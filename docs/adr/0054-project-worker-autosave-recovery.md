@@ -3,7 +3,8 @@
 - **Status:** Accepted (owner, 2026-11-27; recommendations 1–8 of F2.14 presented in the
   briefing, the owner approved every one; then this text, with the details added while writing
   it, approved as it stands). Precisions AP1–AP7 of F2.14a approved by the owner on
-  2026-11-27; precisions AQ1–AQ7 of F2.14b1 proposed on 2026-11-29.
+  2026-11-27; precisions AQ1–AQ7 of F2.14b1 approved by the owner on
+  2026-11-29.
 - **Date:** 2026-11-27
 - **Implements:** SCALETTA F2.14 and decision D13 (automatic saving already in Phase 2A, closed
   2026-11-08); ADR-0050 DG5 (opening and saving "move to a worker thread in that step"; choice 5
@@ -308,7 +309,7 @@ a copy beside the project (AR2); a journal of commands, a description only (AR3)
   `ProjectFlow::finished`, `is_busy`, `close_waiting`, `OpenProject::save_job` and `saved_at`
   (`save_to` is gone).
 
-## Precisions of the implementation (F2.14b1, proposed to the owner on 2026-11-29)
+## Precisions of the implementation (F2.14b1, approved by the owner on 2026-11-29)
 
 The owner approved on 2026-11-29 the recommendations of the analysis of F2.14b: the check by hand
 through an example that crashes on purpose, the settings file's version 2, a new Preferences
