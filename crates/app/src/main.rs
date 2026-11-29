@@ -120,7 +120,29 @@ fn main() -> ExitCode {
     for problem in demo.attach_settings(store) {
         eprintln!("orchestra: settings: {problem}");
     }
+    // This process's recovery session (ADR-0054 AR3, AR5; F2.14b1): a directory of its own under
+    // the recovery directory, locked for the life of the process, where the automatic save copies
+    // the open project. Without one the program runs without automatic saving (the dialog that
+    // says so, and the question about crashed sessions, come with F2.14b2).
+    match orchestra_io::recovery::directory() {
+        Some(root) => match orchestra_io::recovery::Session::start(
+            &root,
+            std::time::SystemTime::now(),
+            std::process::id(),
+        ) {
+            Ok(session) => demo.attach_recovery(session),
+            Err(error) => eprintln!("orchestra: recovery: cannot start the session: {error}"),
+        },
+        None => eprintln!("orchestra: recovery: no directory for the recovery copies"),
+    }
     let result = orchestra_ui::run(&mut demo, options);
+    // A normal exit (AR5): the worker finishes what it holds, then the session's directory is
+    // removed with its copy, so nothing is offered at the next start.
+    if let Some(session) = demo.finish_recovery()
+        && let Err(error) = session.close()
+    {
+        eprintln!("orchestra: recovery: cannot remove the session: {error}");
+    }
     let store = demo.take_settings();
     // What is still waiting is written, and the writer thread is waited for (DG6).
     for failure in store.close() {

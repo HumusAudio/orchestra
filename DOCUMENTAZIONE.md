@@ -3229,7 +3229,7 @@ primo campo è la sua versione del formato, `orchestra_settings`:
 
 ```json
 {
-  "orchestra_settings": 1,
+  "orchestra_settings": 2,
   "theme": {
     "use": "custom:Night desk",
     "mode": "dark",
@@ -3243,9 +3243,20 @@ primo campo è la sua versione del formato, `orchestra_settings`:
   "caret_blink": false,
   "fine_modifier": "shift",
   "shortcuts": [ { "action": "file.save", "keys": ["Primary+s", "F2"] } ],
-  "playback": { "accent-step": 2 }
+  "playback": { "accent-step": 2 },
+  "autosave": { "enabled": true, "minutes": 2 }
 }
 ```
+
+**Due versioni** (F2.14b1). La versione 1 è il file di F2.12a2; la versione 2 aggiunge `autosave`,
+l'interruttore e l'intervallo del salvataggio automatico (ADR-0054 AR4: acceso, ogni 2 minuti, da
+1 a 60). La voce nuova è una versione nuova, non un campo infilato nella versione 1, per due
+motivi: CLAUDE.md §9 chiede una migrazione e i file golden per ogni cambio di formato, e un
+Orchestra più vecchio che trova un file di versione 2 lo tratta come più nuovo e **non lo
+sovrascrive mai**, mentre un lettore della versione 1 avviserebbe di un campo sconosciuto e
+riscriverebbe il file senza, perdendo la scelta dell'utente. La migrazione `v1 → v2` (`migrate.rs`)
+scrive i valori predefiniti nell'albero, così la lettura vede sempre un file di versione 2
+completo; per il resto un file di versione 1 non cambia significato.
 
 **Dove sta** (`crates/io/src/platform/config_dir.rs`, DG7). Su Linux in
 `$XDG_CONFIG_HOME/orchestra/` (oppure `~/.config/orchestra/` quando la variabile manca, è vuota o
@@ -3273,8 +3284,9 @@ progetto):
   tiene. Il percorso si costruisce solo quando nasce un avviso.
 - `write.rs`: la scrittura, con strutture `serde` che prendono in prestito da `Settings`: un
   oggetto `Value` ordinerebbe le chiavi e metterebbe `caret_blink` prima della versione.
-- `migrate.rs`: la catena delle migrazioni delle impostazioni (vuota nella versione 1), provata
-  con una catena di due passi solo per i test.
+- `migrate.rs`: la catena delle migrazioni delle impostazioni, oggi un passo (`v1_to_v2`, che
+  aggiunge `autosave` con i valori predefiniti e tiene quello scritto a mano); il meccanismo è
+  provato anche con una catena di due passi solo per i test.
 
 **Mai un motivo per non partire** (DG6). `load` non fallisce mai. Un file che manca dà i valori
 predefiniti. Un file che non è affatto un file di impostazioni (non è JSON, non ha la versione,
@@ -3328,8 +3340,12 @@ delle impostazioni, non `Display`, perché sullo schermo si vede la grafia di og
 etichette di F2.11d2a), mai questa.
 
 **Test e benchmark.** `crates/io/tests/settings_cases.rs`: i file golden di
-`tests/golden/settings-v1/` (`defaults.json`, `everything.json`) si leggono nelle loro impostazioni
-senza avvisi e si riscrivono byte per byte; un test di proprietà dell'andata e ritorno; un campo
+`tests/golden/settings-v1/` (`defaults.json`, `everything.json`) si leggono, attraverso la
+migrazione, nelle loro impostazioni con i valori predefiniti del salvataggio automatico e senza
+avvisi; quelli di `tests/golden/settings-v2/` si leggono nelle loro impostazioni e si riscrivono
+byte per byte; i campi del salvataggio automatico si leggono con tolleranza uno per uno (un
+intervallo di 0 o 61, un numero con la virgola, un interruttore che non è un booleano, un campo
+sconosciuto); un test di proprietà dell'andata e ritorno; un campo
 sbagliato dopo l'altro che lascia intatti gli altri; temi personalizzati e modifiche controllati
 uno per uno; una versione più nuova; file che non sono impostazioni; e, su file veri, un file che
 manca, uno rovinato spostato da parte, uno più nuovo lasciato intatto, un salvataggio in cartelle
@@ -6791,6 +6807,150 @@ condivisi con copia su scrittura (`Arc`, ADR-0022 §7, pensati proprio per fotog
 la copia li condivide e duplica solo gli indici e le strutture piccole, e una modifica fatta dopo
 copia solo il blocco che tocca. ADR-0054 l'aveva stimata da `to_parts`, una copia completa (36 M
 per la partitura pesante); la sua precisione registra la misura.
+
+#### Salvataggio automatico e copie di recupero
+
+**Che cos'è** (ADR-0054 AR2–AR5, AR7; SCALETTA F2.14b1). Mentre l'utente lavora, Orchestra copia
+il progetto aperto ogni 2 minuti (da 1 a 60 nelle impostazioni) in una **copia di recupero** in una
+cartella tutta sua, mai sopra il file dell'utente. Se il programma si blocca, o viene ucciso, alla
+partenza successiva la copia c'è ancora. Questo passo costruisce solo il motore: la domanda
+all'avvio (*Recupera / Scarta / Più tardi*), la finestra del fallimento e la sezione delle
+Preferenze arrivano con F2.14b2, quindi per ora sullo schermo non cambia nulla (e dalla finestra
+non si modifica ancora nessun documento, F2.21).
+
+**Dove stanno le copie** (`crates/io/src/platform/state_dir.rs`, AR2). Su Linux in
+`$XDG_STATE_HOME/orchestra/recovery/` (o `~/.local/state/orchestra/recovery/`), su Windows in
+`%LOCALAPPDATA%\Orchestra\Recovery\`, su macOS in `~/Library/Application Support/Orchestra/Recovery/`.
+Le regole sono quelle della cartella delle impostazioni: solo variabili d'ambiente, il sistema
+scelto per valore così che i test su Linux controllino tutti e tre, valori vuoti o relativi
+ignorati, `None` quando non c'è niente di usabile (`orchestra_io::recovery::directory()`). La
+cartella di *stato* di XDG è il posto che la specifica dà ai "dati di stato che devono restare tra
+un riavvio e l'altro dell'applicazione"; su Windows i dati applicativi **locali**, non quelli
+itineranti, perché una copia di recupero appartiene a questo computer.
+
+**Una sessione per processo** (`crates/io/src/recovery/session.rs`, AR3, AR5). All'avvio
+`Session::start` crea `recovery/<ora di avvio>-<id del processo>/` (per esempio
+`20261129T101500Z-4242`, in UTC, leggibile da chi guarda la cartella) e ci crea `session.lock`,
+bloccato con `File::try_lock` della libreria standard per tutta la vita del processo. Nella stessa
+cartella il salvataggio automatico scrive `project.orchestra` (il file di progetto v1, il documento
+intero) e poi `recovery.json`, la sua descrizione, entrambi con la scrittura sicura di ADR-0029 S13,
+la descrizione **dopo** la copia così che una descrizione nomini sempre una copia completa
+(`write_copy`); `remove_copy` li toglie nell'ordine opposto. Un'uscita normale chiama
+`Session::close`, che toglie la cartella.
+
+**Come si riconosce un crash.** Il lucchetto appartiene al file aperto, e il sistema operativo lo
+toglie quando il processo finisce, in qualunque modo finisca. Quindi `scan`, all'avvio, prova il
+lucchetto di ogni altra sessione: occupato vuol dire che quell'Orchestra sta girando (lasciata
+stare); ottenuto vuol dire che è finita senza fare pulizia, si è bloccata. Una sessione bloccata
+con una copia completa torna come `Found`, **ancora bloccata** così che un secondo Orchestra che
+parte nello stesso momento non possa offrirla anche lui, la copia più recente per prima, quelle
+con la descrizione illeggibile in fondo; una senza copia viene tolta. Poi `Found::adopt` sposta la
+copia e la sua descrizione nella sessione di questo processo (*Recupera*: due rinomine nella stessa
+cartella, O(1) qualunque sia la dimensione), `Found::discard` la toglie (*Scarta*), e lasciarla
+cadere rilascia il lucchetto (*Più tardi*).
+
+```rust
+let session = Session::start(&root, SystemTime::now(), std::process::id())?;
+let found = recovery::scan(&root, Some(session.directory()), SystemTime::now());
+if let Some(newest) = found.into_iter().next() {
+    newest.adopt(&session)?; // the copy is now ours, opened like any project file
+}
+```
+
+Perché un lucchetto e non un file con l'id del processo: gli id dei processi si riusano, e chiedere
+se un processo è vivo richiede `unsafe` o un crate; il lucchetto risponde a "il proprietario c'è
+ancora?" con la sola libreria standard sui tre sistemi. Due dettagli chiudono i buchi di un
+lucchetto preso in due passi (creare, poi bloccare; precisione AQ3): una scansione non toglie mai
+una sessione senza copia il cui file di lucchetto ha meno di un minuto (può essere di un processo
+che sta partendo proprio adesso), e una sessione che parte e trova occupato il proprio lucchetto
+nuovo riprova, al massimo 20 volte da 5 ms. Su Windows ogni rimozione chiude prima il file del
+lucchetto, perché una cartella con dentro un file aperto non si può togliere. Il nome della
+cartella richiede una data dai secondi dal 1970, che la libreria standard non dà:
+`civil_from_days` è l'algoritmo di pubblico dominio di Howard Hinnant, poche righe verificate su
+date note, invece di un crate di calendario per un nome.
+
+**La descrizione** (`crates/io/src/recovery/description.rs`, un quarto formato di file):
+
+```json
+{
+  "orchestra_recovery": 1,
+  "original": "/home/user/Scores/Song.orchestra",
+  "name": "Song",
+  "copied_at": 1764412345,
+  "written_by": "Orchestra 0.0.0"
+}
+```
+
+`original` e `name` sono `null` per un progetto mai salvato; `copied_at` è in secondi interi
+dall'epoca Unix, in UTC, così non c'è nessun fuso orario da sbagliare (la domanda di F2.14b2 mostra
+un'età, "5 minuti fa"). La lettura è **rigida**: nessuno scrive questi file a mano, quindi un campo
+sconosciuto o mancante, un tipo sbagliato o una versione più nuova sono un errore
+(`DescriptionError`), e la copia viene offerta come una che non si può leggere. Versione,
+migrazioni con il meccanismo comune (una catena vuota per ora), file golden della versione 1
+(`tests/golden/recovery-v1/`). Un percorso che non è Unicode valido (possibile su Unix) non si può
+scrivere in JSON: non viene registrato, e un progetto così torna come *Senza titolo* con il
+contenuto intatto (precisione AQ5).
+
+**Quando si fa la copia** (`crates/app/src/project/autosave.rs`, AR4). `Autosave` è il timer,
+logica semplice senza un orologio suo: l'istante glielo dà la finestra. Le sue regole:
+- il timer **parte alla prima modifica** dopo l'ultima copia o l'ultimo salvataggio (la revisione
+  del documento è diversa da quella della copia), e la copia è dovuta un intervallo dopo;
+- quando è dovuta, `tick` risponde `Tick::Copy`: la dimostrazione fa una fotografia
+  (`OpenProject::copy_job`, lo stesso `Document::clone` economico di un salvataggio manuale) e
+  manda un `Job::Copy` al thread di lavoro dei progetti; **la modifica non si ferma mai**, non si
+  mostra niente;
+- mentre è aperto un **gesto** (un trascinamento a metà non è uno stato da tenere), mentre è in
+  corso un salvataggio manuale o un'apertura, o mentre la copia precedente si sta ancora scrivendo,
+  la copia è **rimandata** di un secondo (`AUTOSAVE_RETRY`), così un trascinamento lungo sveglia la
+  finestra una volta al secondo, non a ogni fotogramma;
+- un salvataggio manuale riuscito, o un altro progetto che prende il posto di questo, **mette via
+  la copia**: il flusso lo dice con `ProjectFlow::take_put_away`, e la dimostrazione manda un
+  `Job::RemoveCopy`;
+- `Autosave::written` restituisce l'errore da mostrare solo per il **primo** fallimento dopo un
+  successo (AR7): una finestra ogni due minuti sarebbe peggio del fallimento.
+
+**Un solo thread di lavoro, in ordine** (precisione AQ1). Le copie e la loro rimozione vanno allo
+stesso `ProjectWorker` dei salvataggi e delle aperture dell'utente. I lavori girano nell'ordine in
+cui sono mandati, quindi una rimozione mandata dopo un salvataggio manuale non può mai essere
+superata da una copia ancora in scrittura, che lascerebbe, e offrirebbe dopo un crash, la copia di
+un progetto che è stato salvato. Le risposte (`JobAnswer::Copied`, `JobAnswer::CopyRemoved`,
+riconosciute da `JobAnswer::is_recovery`) vanno al timer, mai al flusso, e non bloccano mai
+l'interfaccia; una copia che va in panico risponde `CopyError::Stopped`. Se il progetto viene messo
+via mentre una copia si sta scrivendo, quella copia è segnata come vecchia e la sua risposta non
+conta come copia sul disco.
+
+**Nella dimostrazione e nel programma.** `Demo::attach_recovery` consegna la sessione; `advance`
+prende le risposte e poi dà il turno al timer; `next_wakeup` aggiunge l'istante del timer, e chiede
+di svegliarsi subito per una modifica fatta dopo l'`advance` di questo giro (`Autosave::needs_tick`),
+perché `next_wakeup` non può cambiare il timer. `attach_settings` prende l'intervallo da `autosave`
+nelle impostazioni. `finish_recovery` aspetta i lavori del thread e restituisce la sessione;
+`main.rs` avvia la sessione prima della finestra e, all'uscita, la chiude, così un'uscita normale
+non lascia niente da recuperare. Senza una cartella di recupero, o se la sessione non parte, il
+programma gira senza salvataggio automatico e lo dice sull'uscita degli errori (la finestra arriva
+con F2.14b2).
+
+**Test.** `crates/io/tests/recovery_cases.rs` (8), su file veri: le descrizioni golden, una
+sessione in corso lasciata stare e tolta alla chiusura, due nomi nello stesso secondo, sessioni
+bloccate (fatte a mano: una cartella il cui lucchetto non è tenuto da nessuno) trovate dalla più
+recente con quella rovinata in fondo e mai offerte due volte, *Più tardi*, *Scarta* e *Recupera*,
+sessioni senza copia tolte tranne quelle giovani, quello che non è una sessione, la copia scritta,
+sostituita e tolta e mai scritta in una sessione che non c'è più; test di unità per la cartella di
+ogni sistema, il calendario, i danni e i troncamenti della descrizione.
+`crates/app/tests/autosave.rs` (7): la copia dopo l'intervallo e identica al documento, un gesto
+che la rimanda, un salvataggio manuale che la toglie, spento vuol dire mai, un fallimento detto una
+volta sola, un'uscita normale che toglie la sessione, niente senza sessione; il timer ha i suoi test
+di unità. **Un crash vero**: `crates/app/tests/recovery_crash.rs` avvia di nuovo il binario dei test
+come figlio che crea una sessione e una copia, verifica che la sua sessione sia lasciata stare
+mentre gira, lo **uccide** (`SIGKILL`, `TerminateProcess`) e trova la sua copia offerta: la prova,
+sui tre sistemi della CI, che il sistema operativo toglie il lucchetto. Sei bug inseriti apposta
+sono stati presi: il lucchetto ignorato dalla scansione, il gesto ignorato, una copia vecchia
+contata, la copia non tolta dopo un salvataggio, ogni fallimento detto, e una sessione che lascia
+andare il suo lucchetto.
+
+**Misurato** (`crates/app/benches/autosave.rs`, `autosave_turn`): la parte di un salvataggio
+automatico che tocca al thread dell'interfaccia, il turno del timer più la fotografia e la
+descrizione, costa **0,51 M istruzioni** per la partitura normale e **2,24 M** per quella pesante:
+quanto la sola fotografia, molto sotto il budget di un fotogramma (16 ms, circa 24 M).
 
 #### La finestra e il ciclo degli eventi
 

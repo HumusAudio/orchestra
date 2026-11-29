@@ -82,6 +82,17 @@
 //!   falls back on running it on the interface's thread if the system refuses a thread.
 //!
 //! The writes are safe as before (a temporary file renamed over the target, ADR-0029 S13).
+//!
+//! # Recovery copies on the same worker (ADR-0054 AR3–AR4, F2.14b1)
+//! The automatic save ([`Autosave`], module `autosave`) copies the project into this process's
+//! recovery session with a [`Job::Copy`], and the copy is removed with a [`Job::RemoveCopy`] when
+//! the project is put away (saved by the user, or replaced by another one; [`ProjectFlow::take_put_away`]).
+//! Both go to **the same worker** as the user's saves and openings (precision AQ1): jobs run in
+//! the order sent, so a removal sent after a manual save can never be overtaken by a copy still
+//! being written, which would leave behind, and offer after a crash, the copy of a project that
+//! was saved. Their answers ([`JobAnswer::Copied`], [`JobAnswer::CopyRemoved`]) are not the
+//! flow's: the flow ignores them, and the interface hands them to the timer. They never block the
+//! interface.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -93,10 +104,13 @@ use orchestra_core_time::{
     Duration, Meter, MeterChange, MeterError, MeterMap, MeterMapError, Rational, RationalError,
     Tempo, TempoError,
 };
-use orchestra_io::{LoadError, PROJECT_EXTENSION, SaveError};
+use orchestra_io::recovery::Description;
+use orchestra_io::{IoFailure, LoadError, PROJECT_EXTENSION, SaveError};
 
+mod autosave;
 mod worker;
 
+pub use autosave::{Autosave, ProjectState, RETRY, Tick};
 pub use worker::ProjectWorker;
 
 /// The beats per minute of a new document (choice 1 of F2.12a5b): the usual default of notation
@@ -301,6 +315,26 @@ impl OpenProject {
         }
     }
 
+    /// A job that writes a recovery copy of the document into the session directory `directory`
+    /// (ADR-0054 AR3), described as made at `copied_at` seconds since the Unix epoch: the
+    /// snapshot as for [`OpenProject::save_job`], with the project's file and name for the
+    /// description.
+    ///
+    /// # Complexity
+    /// The snapshot's (about 0.51 M instructions for the normal reference score, 2.24 M for the
+    /// heavy one), plus the description's path and name, O(their length): the interface's part of
+    /// an automatic save, measured by the benchmark `autosave`.
+    #[must_use]
+    pub fn copy_job(&self, directory: PathBuf, copied_at: u64) -> Job {
+        let document = self.editor.document();
+        Job::Copy {
+            directory,
+            revision: document.revision(),
+            document: Box::new(document.clone()),
+            description: Description::new(self.path(), self.name(), copied_at),
+        }
+    }
+
     /// A save of the snapshot taken at `revision` succeeded: the project belongs to `path` from
     /// now on, and is no longer modified unless it changed since that snapshot. O(1).
     pub fn saved_at(&mut self, path: PathBuf, revision: u64) {
@@ -328,6 +362,33 @@ pub enum Job {
         /// The file.
         path: PathBuf,
     },
+    /// Write a recovery copy of `document` and its `description` into the session directory
+    /// `directory` (ADR-0054 AR3, `orchestra_io::recovery::write_copy`).
+    Copy {
+        /// The session directory.
+        directory: PathBuf,
+        /// The document's revision when the snapshot was taken.
+        revision: u64,
+        /// The snapshot (boxed, as in [`Job::Write`]).
+        document: Box<Document>,
+        /// What the copy is.
+        description: Description,
+    },
+    /// Remove the recovery copy from the session directory `directory` (ADR-0054 AR4,
+    /// `orchestra_io::recovery::remove_copy`).
+    RemoveCopy {
+        /// The session directory.
+        directory: PathBuf,
+    },
+}
+
+impl JobAnswer {
+    /// Whether this answers a recovery job ([`Job::Copy`], [`Job::RemoveCopy`]), which is the
+    /// timer's, not the flow's. O(1).
+    #[must_use]
+    pub const fn is_recovery(&self) -> bool {
+        matches!(self, Self::Copied { .. } | Self::CopyRemoved { .. })
+    }
 }
 
 impl Job {
@@ -356,8 +417,36 @@ impl Job {
                 let result = orchestra_io::load(&path).map(Box::new);
                 JobAnswer::Read { path, result }
             }
+            Self::Copy {
+                directory,
+                revision,
+                document,
+                description,
+            } => {
+                let result =
+                    orchestra_io::recovery::write_copy(&directory, &document, &description)
+                        .map_err(CopyError::Save);
+                JobAnswer::Copied { revision, result }
+            }
+            Self::RemoveCopy { directory } => {
+                let result =
+                    orchestra_io::recovery::remove_copy(&directory).map_err(CopyError::Remove);
+                JobAnswer::CopyRemoved { result }
+            }
         }
     }
+}
+
+/// Why a recovery copy could not be written or removed (ADR-0054 AR7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CopyError {
+    /// The copy or its description could not be written (disk full, permission refused, the
+    /// session directory gone); the previous copy, if any, is intact.
+    Save(SaveError),
+    /// The copy could not be removed.
+    Remove(IoFailure),
+    /// The job stopped in the middle, by a mistake of the program (a panic the worker caught).
+    Stopped,
 }
 
 /// What a [`Job`] answered, for [`ProjectFlow::finished`].
@@ -379,8 +468,20 @@ pub enum JobAnswer {
         /// The document read (boxed as in [`Job::Write`]), or why it could not be.
         result: Result<Box<Document>, LoadError>,
     },
-    /// The job stopped in the middle, by a mistake of the program (a panic the worker caught,
-    /// module `worker`): nothing is known of its result.
+    /// The answer of a [`Job::Copy`]: not the flow's, but the timer's ([`Autosave::written`]).
+    Copied {
+        /// The revision of the snapshot copied.
+        revision: u64,
+        /// Whether it was written ([`CopyError::Stopped`] if the job panicked).
+        result: Result<(), CopyError>,
+    },
+    /// The answer of a [`Job::RemoveCopy`].
+    CopyRemoved {
+        /// Whether it was removed ([`CopyError::Stopped`] if the job panicked).
+        result: Result<(), CopyError>,
+    },
+    /// A [`Job::Write`] or [`Job::Read`] stopped in the middle, by a mistake of the program (a
+    /// panic the worker caught, module `worker`): nothing is known of its result.
     Stopped {
         /// The job's file.
         path: PathBuf,
@@ -507,6 +608,9 @@ pub struct ProjectFlow {
     /// A request to close the window that came while a job was out (see the module
     /// documentation): it runs after the answer.
     close_waiting: bool,
+    /// The project was put away since the last [`ProjectFlow::take_put_away`]: saved by the user,
+    /// or replaced by a new or opened one (its recovery copy is to be removed, ADR-0054 AR4).
+    put_away: bool,
 }
 
 impl ProjectFlow {
@@ -517,6 +621,7 @@ impl ProjectFlow {
             project,
             step: Step::Idle,
             close_waiting: false,
+            put_away: false,
         }
     }
 
@@ -561,6 +666,16 @@ impl ProjectFlow {
         self.start(Then::Close)
     }
 
+    /// Whether the project was put away since the last call, and forgets it: saved by the user
+    /// (*Save*, *Save as*, or the save before *New*, *Open* or closing), or replaced by a new or
+    /// opened project (ADR-0054 AR4: the recovery copy is then removed, and the timer waits for the
+    /// next change). Throwing the changes away with *Don't save* is not a putting away by itself:
+    /// the project stays until it is really replaced (a *Open* chooser cancelled afterwards keeps
+    /// it, with its copy), and closing the window ends the session, which removes everything. O(1).
+    pub fn take_put_away(&mut self) -> bool {
+        std::mem::take(&mut self.put_away)
+    }
+
     /// Whether a job is out (writing or reading): the interface is blocked until its answer.
     #[must_use]
     pub const fn is_busy(&self) -> bool {
@@ -590,6 +705,7 @@ impl ProjectFlow {
             ) => match result {
                 Ok(()) => {
                     self.project.saved_at(path, revision);
+                    self.put_away = true;
                     then.and_then(|then| self.proceed(then))
                 }
                 Err(error) => Some(ProjectEffect::Failed(ProjectError::Save { path, error })),
@@ -607,11 +723,13 @@ impl ProjectFlow {
             (Step::Reading, JobAnswer::Read { path, result }) => match result {
                 Ok(document) => {
                     self.project = OpenProject::with_document(*document, Some(path));
+                    self.put_away = true;
                     None
                 }
                 Err(error) => Some(ProjectEffect::Failed(ProjectError::Open { path, error })),
             },
-            // Not the job that is out: the step is put back as it was.
+            // Not the job that is out (or a recovery job's answer, which is the timer's): the step is
+            // put back as it was.
             (other, _) => {
                 self.step = other;
                 return None;
@@ -744,6 +862,7 @@ impl ProjectFlow {
             Then::New => match OpenProject::new() {
                 Ok(project) => {
                     self.project = project;
+                    self.put_away = true;
                     None
                 }
                 Err(error) => Some(ProjectEffect::Failed(ProjectError::New(error))),

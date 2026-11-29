@@ -15,8 +15,8 @@
 use serde_json::{Map, Value};
 
 use super::{
-    CUSTOM_PREFIX, CustomTheme, FineModifier, Language, Mode, Settings, ShortcutEntry, ThemeChoice,
-    ThemeOverride, ThemeSettings, Warning,
+    AutosaveSettings, CUSTOM_PREFIX, CustomTheme, FineModifier, Language, Mode, Settings,
+    ShortcutEntry, ThemeChoice, ThemeOverride, ThemeSettings, Warning,
 };
 
 /// The key of the version (ADR-0050 DG6).
@@ -85,10 +85,47 @@ pub(crate) fn settings(tree: &Value, warnings: &mut Vec<Warning>) -> Settings {
                     }
                 }
             }
+            "autosave" => {
+                if let Some(map) = object(value, key, warnings) {
+                    settings.autosave = read_autosave(map, warnings);
+                }
+            }
             _ => warnings.push(Warning::UnknownField(key.clone())),
         }
     }
     settings
+}
+
+/// The automatic save's object (version 2): `enabled`, a boolean, and `minutes`, an integer from
+/// [`AutosaveSettings::MIN_MINUTES`] to [`AutosaveSettings::MAX_MINUTES`]. Each field falls back
+/// to its default alone. O(fields).
+fn read_autosave(map: &Map<String, Value>, warnings: &mut Vec<Warning>) -> AutosaveSettings {
+    let mut autosave = AutosaveSettings::default();
+    for (key, value) in map {
+        let path = join("autosave", key);
+        match key.as_str() {
+            "enabled" => match value.as_bool() {
+                Some(enabled) => autosave.enabled = enabled,
+                None => warnings.push(Warning::WrongType(path)),
+            },
+            "minutes" => match value.as_u64() {
+                // In range: kept. `as_u64` is `None` for negative numbers and fractions, which
+                // are of the wrong type for a count of minutes.
+                Some(minutes) => match u8::try_from(minutes) {
+                    Ok(minutes)
+                        if (AutosaveSettings::MIN_MINUTES..=AutosaveSettings::MAX_MINUTES)
+                            .contains(&minutes) =>
+                    {
+                        autosave.minutes = minutes;
+                    }
+                    _ => warnings.push(Warning::InvalidValue(path)),
+                },
+                None => warnings.push(Warning::WrongType(path)),
+            },
+            _ => warnings.push(Warning::UnknownField(path)),
+        }
+    }
+    autosave
 }
 
 /// The theme's object: `use`, `mode`, `custom`. The custom themes are read first, because `use`

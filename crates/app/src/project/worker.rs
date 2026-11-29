@@ -27,6 +27,10 @@
 //! the calling thread at once, as before F2.14a: slower, the interface pauses, but nothing is
 //! lost. The next job tries to start the thread again.
 //!
+//! # Recovery jobs (F2.14b1)
+//! The automatic save's copies and their removal ([`Job::Copy`], [`Job::RemoveCopy`]) go through
+//! this same thread, in order with the user's saves (ADR-0054 precision AQ1; see `super`).
+//!
 //! # A panic inside a job
 //! The libraries never panic on purpose (CLAUDE.md §4), but a bug could. If a job panics, the
 //! thread catches it (`catch_unwind`; the workspace builds with unwinding) and answers
@@ -47,12 +51,11 @@
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
-use super::{Job, JobAnswer};
+use super::{CopyError, Job, JobAnswer};
 
 /// The name of the thread, as debuggers and system monitors show it.
 const THREAD_NAME: &str = "orchestra-projects";
@@ -254,14 +257,29 @@ impl Running {
     }
 }
 
-/// Runs `job`, turning a panic inside it into [`JobAnswer::Stopped`] (see the module
-/// documentation). The path is copied first, since the job is consumed by running.
+/// Runs `job`, turning a panic inside it into the answer that says so (see the module
+/// documentation): [`JobAnswer::Stopped`] for a save or an opening, which the flow reports, or a
+/// [`CopyError::Stopped`] in the answer of a recovery job, which the timer reports (ADR-0054
+/// AR7). What the answer needs is copied first, since the job is consumed by running.
 fn run_caught(job: Job) -> JobAnswer {
-    let (path, writing): (PathBuf, bool) = match &job {
-        Job::Write { path, .. } => (path.clone(), true),
-        Job::Read { path } => (path.clone(), false),
+    let stopped = match &job {
+        Job::Write { path, .. } => JobAnswer::Stopped {
+            path: path.clone(),
+            writing: true,
+        },
+        Job::Read { path } => JobAnswer::Stopped {
+            path: path.clone(),
+            writing: false,
+        },
+        Job::Copy { revision, .. } => JobAnswer::Copied {
+            revision: *revision,
+            result: Err(CopyError::Stopped),
+        },
+        Job::RemoveCopy { .. } => JobAnswer::CopyRemoved {
+            result: Err(CopyError::Stopped),
+        },
     };
     // `AssertUnwindSafe`: after a panic nothing of the job is used again (it was moved into the
     // closure and is dropped with the unwinding), so no broken invariant can be observed.
-    catch_unwind(AssertUnwindSafe(|| job.run())).unwrap_or(JobAnswer::Stopped { path, writing })
+    catch_unwind(AssertUnwindSafe(|| job.run())).unwrap_or(stopped)
 }

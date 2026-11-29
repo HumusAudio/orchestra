@@ -23,10 +23,16 @@
 //! `config_dir` answers the directory of the settings file on each system (ADR-0050 DG7) from
 //! environment variables only; it is chosen by value, so that every system's answer is tested
 //! everywhere.
+//!
+//! # Where the recovery copies live
+//! `state_dir` answers the directory of the recovery copies (ADR-0054 AR2) with the same rules:
+//! XDG's state directory on Linux, the local (not roaming) application data on Windows, Apple's
+//! application support folder on macOS.
 
 pub(crate) mod config_dir;
 #[cfg(not(unix))]
 mod other;
+pub(crate) mod state_dir;
 #[cfg(unix)]
 mod unix;
 

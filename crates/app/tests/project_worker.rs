@@ -119,7 +119,7 @@ fn a_save_writes_its_snapshot_and_later_changes_stay_modified() {
             assert_eq!(*revision, flow.project().editor().document().revision());
             assert_eq!(document.bars().len(), 5);
         }
-        Job::Read { .. } => panic!("a save reads nothing"),
+        other => panic!("a save is a write, not {other:?}"),
     }
     // An edit while the job is out (the automatic save of F2.14b will allow it): the snapshot is
     // what gets written, and the project stays modified.

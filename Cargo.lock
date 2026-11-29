@@ -1830,6 +1830,7 @@ dependencies = [
  "orchestra-notation-layout",
  "orchestra-playback",
  "orchestra-plugin-host",
+ "orchestra-test-scores",
  "orchestra-text",
  "orchestra-ui",
  "orchestra-video",

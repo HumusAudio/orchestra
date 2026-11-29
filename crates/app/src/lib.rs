@@ -67,9 +67,10 @@ pub use preferences::{
     shortcut_matches, shortcuts_text, shown_commands,
 };
 pub use project::{
-    Job, JobAnswer, NewDocumentError, OpenProject, ProjectEffect, ProjectError, ProjectFlow,
-    ProjectWorker, SaveAnswer, Step, Then, file_name, new_document, project_name,
-    with_extension_added, with_project_extension,
+    Autosave, CopyError, Job, JobAnswer, NewDocumentError, OpenProject, ProjectEffect,
+    ProjectError, ProjectFlow, ProjectState, ProjectWorker, RETRY as AUTOSAVE_RETRY, SaveAnswer,
+    Step, Then, Tick, file_name, new_document, project_name, with_extension_added,
+    with_project_extension,
 };
 pub use screenshots::{
     Record, SCALE, SCENES, Scene, SceneContext, ScreenshotError, TOOLTIP_SCENE_WIDTH, render, theme,

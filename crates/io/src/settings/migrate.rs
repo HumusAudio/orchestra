@@ -3,24 +3,43 @@
 //! Migrations of older settings files (ADR-0050 DG6, CLAUDE.md §9), through the engine shared with
 //! the project file (`crate::migration`).
 //!
-//! # Today
-//! Version 1 is the first, so the chain is empty and no file takes this path yet. The machinery is
-//! tested with a test-only chain below, so that the first real change of the format only has to
-//! add its function to [`MIGRATIONS`] and its golden files to `tests/golden/settings-v1/`'s
-//! successors.
+//! # The chain
+//! - **`v1 → v2`** (F2.14b1, ADR-0054 AR4): adds `autosave` with its defaults, on every 2 minutes
+//!   ([`v1_to_v2`]). Nothing of version 1 changes meaning. The golden files of version 1
+//!   (`tests/golden/settings-v1/`) are read through it in the tests, those of version 2
+//!   (`tests/golden/settings-v2/`) directly.
+//!
+//! The machinery itself is also tested with a test-only chain below.
 //!
 //! # A failed migration
 //! Unlike the project file, a settings file whose migration fails does not stop anything: the
 //! caller treats it as broken (moved aside, the defaults used; `super::Broken::Migration`).
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use super::AutosaveSettings;
 use super::read::KEY;
 use crate::migration::{Migration, MigrationError};
 
-/// The chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Empty while version 1 is the
-/// only one; its length is always `FORMAT_VERSION - 1` (checked by a unit test).
-const MIGRATIONS: [Migration; 0] = [];
+/// The chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Its length is always
+/// `FORMAT_VERSION - 1` (checked by a unit test).
+const MIGRATIONS: [Migration; 1] = [v1_to_v2];
+
+/// `v1 → v2`: adds `"autosave": { "enabled": true, "minutes": 2 }` (ADR-0054 AR4). The defaults
+/// are written explicitly, rather than left to the lenient reader, so that the migrated tree is a
+/// complete version-2 file, as the next migration (if any) will expect. A version-1 file that
+/// already has an `autosave` field (written by hand: version 1 never had one) keeps it, to be
+/// read leniently like any field. O(1).
+///
+/// # Errors
+/// [`MigrationError::NotAnObject`] if the tree is not an object.
+fn v1_to_v2(mut tree: Value) -> Result<Value, MigrationError> {
+    let map = tree.as_object_mut().ok_or(MigrationError::NotAnObject)?;
+    let defaults = AutosaveSettings::default();
+    map.entry("autosave")
+        .or_insert_with(|| json!({ "enabled": defaults.enabled, "minutes": defaults.minutes }));
+    Ok(tree)
+}
 
 /// Migrates the tree of a settings file of version `from` to `to` with the real chain.
 /// O(steps × size of the tree).
@@ -57,6 +76,29 @@ mod tests {
 
     /// The chain of the tests.
     const CHAIN: [Migration; 2] = [rename_blink, add_scale];
+
+    /// `v1 → v2` adds the defaults, and keeps an `autosave` written by hand.
+    #[test]
+    fn version_1_gains_the_automatic_save() {
+        let v1 = json!({"orchestra_settings": 1, "caret_blink": false});
+        assert_eq!(
+            run(v1, 1, 2).ok(),
+            Some(json!({
+                "orchestra_settings": 2,
+                "caret_blink": false,
+                "autosave": {"enabled": true, "minutes": 2}
+            }))
+        );
+        let by_hand = json!({"orchestra_settings": 1, "autosave": {"minutes": 9}});
+        assert_eq!(
+            run(by_hand, 1, 2).ok(),
+            Some(json!({"orchestra_settings": 2, "autosave": {"minutes": 9}}))
+        );
+        assert_eq!(
+            run(json!([1]), 1, 2).err(),
+            Some((1, MigrationError::NotAnObject))
+        );
+    }
 
     /// The real chain covers every version step up to the current one.
     #[test]

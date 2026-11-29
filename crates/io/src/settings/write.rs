@@ -39,6 +39,17 @@ struct File<'a> {
     shortcuts: Vec<Shortcut<'a>>,
     /// The changed playback values, sorted by name (a `BTreeMap`).
     playback: &'a BTreeMap<String, i64>,
+    /// The automatic save (version 2).
+    autosave: Autosave,
+}
+
+/// The automatic save's object.
+#[derive(Serialize)]
+struct Autosave {
+    /// Whether it is on.
+    enabled: bool,
+    /// The interval in minutes.
+    minutes: u8,
 }
 
 /// The theme's object.
@@ -154,6 +165,10 @@ pub(crate) fn to_bytes(settings: &Settings) -> Result<Vec<u8>, SaveError> {
             })
             .collect(),
         playback: &settings.playback,
+        autosave: Autosave {
+            enabled: settings.autosave.enabled,
+            minutes: settings.autosave.minutes,
+        },
     };
     let mut bytes =
         serde_json::to_vec_pretty(&file).map_err(|e| SaveError::Encode(e.to_string()))?;

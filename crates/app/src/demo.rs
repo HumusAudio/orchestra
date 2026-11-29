@@ -34,7 +34,7 @@
 //! Nothing here is business logic (the crate's rule): it is a throw-away view.
 
 use std::collections::VecDeque;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use orchestra_i18n::{I18nError, Locale, Localizer};
 use orchestra_text::{FaceId, Faces, GlyphBox, GlyphId, TextLayout};
@@ -61,12 +61,14 @@ use crate::preferences::{
     PreferencesView, Section, ShortcutEditor, ThemeEditor, ThemeMessage, ThemeOutcome,
 };
 use crate::project::{
-    JobAnswer, OpenProject, ProjectEffect, ProjectFlow, ProjectWorker, SaveAnswer,
+    Autosave, CopyError, Job, JobAnswer, OpenProject, ProjectEffect, ProjectFlow, ProjectState,
+    ProjectWorker, SaveAnswer, Tick,
 };
 use crate::settings::SettingsStore;
 use crate::settings::convert::{
     SettingsProblem, apply_settings_shortcuts, fine_modifier_from_settings,
 };
+use orchestra_io::recovery::Session;
 
 /// The messages of the demonstration's widgets (ADR-0045 WA7).
 #[derive(Debug, Clone, PartialEq)]
@@ -278,6 +280,15 @@ pub struct Demo {
     /// The worker thread that reads and writes the project's files (ADR-0054 AR1, F2.14a): the
     /// flow's jobs go there, and their answers come back in [`WindowApp::advance`].
     worker: ProjectWorker,
+    /// This process's recovery session (ADR-0054 AR3, AR5; F2.14b1): the program hands it in with
+    /// [`Demo::attach_recovery`]; without one (no recovery directory, tests, screenshots) there is
+    /// no automatic save.
+    session: Option<Session>,
+    /// The automatic save's timer (ADR-0054 AR4), with the interval of the settings.
+    autosave: Autosave,
+    /// The first failure of the automatic save not yet shown (ADR-0054 AR7): the dialog comes
+    /// with F2.14b2; until then it is kept here for the program and the tests.
+    autosave_failure: Option<CopyError>,
 }
 
 impl Demo {
@@ -344,6 +355,9 @@ impl Demo {
             project_texts: texts.project.clone(),
             flow: OpenProject::new().ok().map(ProjectFlow::new),
             worker: ProjectWorker::new(),
+            session: None,
+            autosave: Autosave::new(orchestra_io::settings::AutosaveSettings::default()),
+            autosave_failure: None,
             menu_bar,
             mac_menu: MacMenu::new(actions, texts, window_title),
         };
@@ -412,6 +426,8 @@ impl Demo {
     /// for the program to report (choice S4 of F2.12a2: the standard error, no log yet).
     pub fn attach_settings(&mut self, store: SettingsStore) -> Vec<SettingsProblem> {
         let settings = store.settings();
+        // The automatic save's switch and interval (ADR-0054 AR4, settings version 2).
+        self.autosave.set(settings.autosave, Instant::now());
         self.ui.set_caret_blink(settings.caret_blink);
         self.ui
             .set_fine_modifier(fine_modifier_from_settings(settings.fine_modifier));
@@ -705,10 +721,100 @@ impl Demo {
         list: &mut DisplayList,
     ) {
         let effect = self.flow.as_mut().and_then(step);
+        // Saved by the user, or replaced by another project: the recovery copy goes, through the
+        // worker so that it follows any copy still being written (ADR-0054 AR4, precision AQ1).
+        if self.flow.as_mut().is_some_and(ProjectFlow::take_put_away) {
+            self.put_copy_away();
+        }
         if let Some(effect) = effect {
             self.show_effect(effect, list);
         }
         self.refresh_title();
+    }
+
+    /// Removes the recovery copy (ADR-0054 AR4) and resets the timer; nothing without a session.
+    fn put_copy_away(&mut self) {
+        self.autosave.put_away();
+        if let Some(session) = &self.session {
+            self.worker.submit(Job::RemoveCopy {
+                directory: session.directory().to_path_buf(),
+            });
+        }
+    }
+
+    /// What the automatic save needs to know of the open project now, if there is one.
+    fn project_state(&self) -> Option<ProjectState> {
+        let flow = self.flow.as_ref()?;
+        let editor = flow.project().editor();
+        Some(ProjectState {
+            revision: editor.document().revision(),
+            modified: flow.project().is_modified(),
+            in_gesture: editor.in_gesture(),
+            busy: flow.is_busy(),
+        })
+    }
+
+    /// The automatic save's turn (ADR-0054 AR4), after every batch: the timer starts at the first
+    /// change, and when it is due the snapshot goes to the worker with the copy's description
+    /// (made now, in seconds since the epoch). Nothing without a session.
+    fn autosave_tick(&mut self, now: Instant) {
+        let (Some(session), Some(state)) = (self.session.as_ref(), self.project_state()) else {
+            return;
+        };
+        if self.autosave.tick(now, state) == Tick::Copy
+            && let Some(flow) = self.flow.as_ref()
+        {
+            let job = flow.project().copy_job(
+                session.directory().to_path_buf(),
+                unix_seconds(SystemTime::now()),
+            );
+            self.worker.submit(job);
+        }
+    }
+
+    /// Hands this process's recovery session in (ADR-0054 AR3; the program starts it, F2.14b1):
+    /// from now on the open project is copied into it automatically, as the settings say.
+    pub fn attach_recovery(&mut self, session: Session) {
+        self.session = Some(session);
+    }
+
+    /// The recovery session, if one was handed in.
+    #[must_use]
+    pub const fn recovery(&self) -> Option<&Session> {
+        self.session.as_ref()
+    }
+
+    /// The automatic save's timer (the tests).
+    #[must_use]
+    pub const fn autosave(&self) -> &Autosave {
+        &self.autosave
+    }
+
+    /// Takes the first failure of the automatic save not yet shown (ADR-0054 AR7), if any.
+    pub const fn take_autosave_failure(&mut self) -> Option<CopyError> {
+        self.autosave_failure.take()
+    }
+
+    /// At exit (AR5): waits for every job the worker still holds (a copy being written is
+    /// finished, never cut), then gives the recovery session back for the program to close, which
+    /// removes it. The demonstration keeps a fresh worker, idle.
+    pub fn finish_recovery(&mut self) -> Option<Session> {
+        // Dropping the old worker joins its thread after the jobs already sent.
+        drop(std::mem::take(&mut self.worker));
+        self.session.take()
+    }
+
+    /// An answer of a recovery job, given to the timer (never the flow's, never blocking).
+    fn recovery_answered(&mut self, answer: JobAnswer) {
+        // A copy that could not be removed (`CopyRemoved` with an error) stays until the session
+        // ends (a normal exit removes the session's directory with it); a crash before would offer
+        // a copy of a project the user saved, which recovering only reopens: nothing is lost, so
+        // nothing is said, and that answer is dropped here.
+        if let JobAnswer::Copied { result, .. } = answer
+            && let Some(error) = self.autosave.written(result)
+        {
+            self.autosave_failure = Some(error);
+        }
     }
 
     /// Shows what a step of the flow asked for (see `crate::project`): a question, a chooser, an
@@ -770,7 +876,11 @@ impl Demo {
     /// answers) and right after a job is sent. O(answers ready); nothing when none is.
     fn take_project_answers(&mut self, list: &mut DisplayList) {
         while let Some(answer) = self.worker.try_take() {
-            self.project_answered(answer, list);
+            if answer.is_recovery() {
+                self.recovery_answered(answer);
+            } else {
+                self.project_answered(answer, list);
+            }
         }
     }
 
@@ -784,13 +894,32 @@ impl Demo {
     /// when no job was out. For the tests and the screenshots, which have no event loop to wake;
     /// the window never calls it (its loop would stop).
     pub fn wait_for_project(&mut self, list: &mut DisplayList) -> bool {
-        match self.worker.wait() {
-            Some(answer) => {
+        // Answers of recovery jobs sent before it come first (one worker, in order): they go to
+        // the timer, and the wait goes on.
+        while let Some(answer) = self.worker.wait() {
+            if answer.is_recovery() {
+                self.recovery_answered(answer);
+            } else {
                 self.project_answered(answer, list);
-                true
+                return true;
             }
-            None => false,
         }
+        false
+    }
+
+    /// Waits for **every** job out, the recovery jobs included, and hands each answer where it
+    /// belongs: `false` when none was out. For the tests (and nothing with an event loop).
+    pub fn wait_for_jobs(&mut self, list: &mut DisplayList) -> bool {
+        let mut any = false;
+        while let Some(answer) = self.worker.wait() {
+            any = true;
+            if answer.is_recovery() {
+                self.recovery_answered(answer);
+            } else {
+                self.project_answered(answer, list);
+            }
+        }
+        any
     }
 
     /// Replaces the worker (the tests: [`ProjectWorker::on_this_thread`] checks the path taken
@@ -1152,6 +1281,13 @@ enum ChooserOwner {
     Shortcuts,
     /// The theme editor: *Import…*, *Export…* (F2.12b2b, ADR-0052 TF6).
     Theme,
+}
+
+/// `time` in whole seconds since the Unix epoch (0 for a clock set before 1970), as the recovery
+/// description records it (ADR-0054 AR3). O(1).
+fn unix_seconds(time: SystemTime) -> u64 {
+    time.duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
 /// A step of the open project asked by a message, run once the message queue is drained.
@@ -1608,6 +1744,10 @@ impl WindowApp for Demo {
         // The worker woke the window because a job answered (ADR-0054 AR1); a batch started for
         // any other reason finds nothing and costs one empty channel check.
         self.take_project_answers(list);
+        // The automatic save (ADR-0054 AR4): started, postponed or sent now; a copy the worker ran
+        // here at once (no thread) answers at once.
+        self.autosave_tick(now);
+        self.take_project_answers(list);
     }
 
     fn attach_waker(&mut self, waker: WindowWaker) {
@@ -1616,11 +1756,18 @@ impl WindowApp for Demo {
     }
 
     fn next_wakeup(&self) -> Option<Instant> {
-        // The earlier of the interface's wake-up and the settings' write.
-        match (self.ui.next_wakeup(), self.settings.next_wakeup()) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
+        // The earliest of the interface's wake-up, the settings' write and the automatic save
+        // (ADR-0054 AR4). A change the timer has not seen yet (it came with an event, after this
+        // batch's `advance`) wakes the window at once, so that the timer starts from it.
+        let autosave = match (self.session.as_ref(), self.project_state()) {
+            (Some(_), Some(state)) if self.autosave.needs_tick(state) => Some(Instant::now()),
+            (Some(_), _) => self.autosave.next_wakeup(),
+            (None, _) => None,
+        };
+        [self.ui.next_wakeup(), self.settings.next_wakeup(), autosave]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     fn text_input(&self) -> Option<TextInput> {

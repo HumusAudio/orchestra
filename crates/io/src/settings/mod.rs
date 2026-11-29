@@ -7,11 +7,11 @@
 //! One file, `settings.json`, in the directory of [`directory`] (DG7). Plain JSON like the
 //! project file (ADR-0029 S1), indented with two spaces and always written in the same order, so
 //! that a person can read it and change it by hand. Its first field is the **format version**,
-//! `"orchestra_settings": 1`, read before anything else (ADR-0010 §1):
+//! `"orchestra_settings": 2`, read before anything else (ADR-0010 §1):
 //!
 //! ```json
 //! {
-//!   "orchestra_settings": 1,
+//!   "orchestra_settings": 2,
 //!   "theme": {
 //!     "use": "studio",
 //!     "mode": "system",
@@ -24,9 +24,19 @@
 //!   "caret_blink": true,
 //!   "fine_modifier": "primary",
 //!   "shortcuts": [ { "action": "file.save", "keys": ["Primary+s"] } ],
-//!   "playback": {}
+//!   "playback": {},
+//!   "autosave": { "enabled": true, "minutes": 2 }
 //! }
 //! ```
+//!
+//! # Versions
+//! - **1** (F2.12a2): everything above but `autosave`.
+//! - **2** (F2.14b1, ADR-0054 AR4 and its precision AQ2): `autosave`, the automatic save's switch
+//!   and interval. A version of its own, not a field added to version 1, because CLAUDE.md §9
+//!   asks a migration and golden files for every change of a format, and because an older
+//!   Orchestra then sees a newer file and keeps it **read-only** (below) instead of reading it as
+//!   version 1, warning about an unknown field and writing the file back without it. The
+//!   migration `v1 → v2` adds the defaults (`settings::migrate`).
 //!
 //! # Plain types of its own
 //! This crate does not depend on `orchestra-ui`, and `orchestra-ui` does not depend on it (DG6):
@@ -86,7 +96,7 @@ pub use crate::migration::MigrationError;
 use crate::safe_write::IoFailure;
 
 /// The version of the settings file this program writes, and the newest it fully understands.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// The largest settings file read (1 MiB). Ordinary files are a few kilobytes; a larger one is not
 /// a settings file (or is damaged), and refusing it bounds the work at start-up.
@@ -119,11 +129,43 @@ pub struct Settings {
     pub shortcuts: Vec<ShortcutEntry>,
     /// The playback values that differ from the defaults, by name (choice S2).
     pub playback: BTreeMap<String, i64>,
+    /// The automatic save (ADR-0054 AR4; version 2).
+    pub autosave: AutosaveSettings,
+}
+
+/// The automatic save's settings (ADR-0054 AR4): on by default, every 2 minutes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AutosaveSettings {
+    /// Whether the open project is copied for recovery automatically.
+    pub enabled: bool,
+    /// The interval, in minutes, from [`AutosaveSettings::MIN_MINUTES`] to
+    /// [`AutosaveSettings::MAX_MINUTES`].
+    pub minutes: u8,
+}
+
+impl AutosaveSettings {
+    /// The shortest interval (AR4).
+    pub const MIN_MINUTES: u8 = 1;
+    /// The longest interval (AR4).
+    pub const MAX_MINUTES: u8 = 60;
+    /// The default interval, MuseScore's (AR4).
+    pub const DEFAULT_MINUTES: u8 = 2;
+}
+
+impl Default for AutosaveSettings {
+    /// On, every [`AutosaveSettings::DEFAULT_MINUTES`] minutes.
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            minutes: Self::DEFAULT_MINUTES,
+        }
+    }
 }
 
 impl Default for Settings {
     /// The defaults: Studio in the *System* mode, no custom theme, the system's language, a
-    /// blinking caret, the primary modifier, no changed shortcut or playback value.
+    /// blinking caret, the primary modifier, no changed shortcut or playback value, the automatic
+    /// save on every 2 minutes.
     fn default() -> Self {
         Self {
             theme: ThemeSettings::default(),
@@ -132,6 +174,7 @@ impl Default for Settings {
             fine_modifier: FineModifier::Primary,
             shortcuts: Vec::new(),
             playback: BTreeMap::new(),
+            autosave: AutosaveSettings::default(),
         }
     }
 }
