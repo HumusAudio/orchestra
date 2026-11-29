@@ -34,6 +34,8 @@ accesskit.workspace = true
 # Instruction-count benchmark of changing the language while the program runs (ADR-0016,
 # SCALETTA F2.13).
 gungraun.workspace = true
+# The reference scores of the automatic save's benchmark (ADR-0031), test-only.
+orchestra-test-scores.workspace = true
 
 [lints]
 workspace = true
@@ -60,4 +62,10 @@ path = "src/bin/orchestra-screenshots.rs"
 # (ADR-0053 LR1, SCALETTA F2.13).
 [[bench]]
 name = "language"
+harness = false
+
+# Instruction-count benchmark of the interface's part of an automatic save: the timer's turn, the
+# snapshot and the description (ADR-0054 AR9, SCALETTA F2.14b1).
+[[bench]]
+name = "autosave"
 harness = false

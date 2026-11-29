@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The settings file (ADR-0050 DG6–DG7, SCALETTA F2.12a2), case by case:
-//! - **Golden files** of version 1 (`tests/golden/settings-v1/`): read to the expected settings,
-//!   and written back byte for byte (CLAUDE.md §9: every version's files stay readable).
+//! - **Golden files** of every version (CLAUDE.md §9: every version's files stay readable):
+//!   version 1 (`tests/golden/settings-v1/`) read through the migration to the expected settings
+//!   with the automatic save's defaults; version 2 (`tests/golden/settings-v2/`) read to the
+//!   expected settings and written back byte for byte.
 //! - **Round trip**: a property test over generated settings, `to_bytes` then `from_bytes` gives
 //!   the same settings with no warning.
 //! - **Leniency**: every field wrong on its own keeps the others; unknown fields; a newer version;
@@ -22,21 +24,34 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use orchestra_io::settings::{
-    self, BROKEN_FILE_NAME, Broken, CustomTheme, FILE_NAME, FineModifier, Language, Mode, Settings,
-    ShortcutEntry, ThemeChoice, ThemeOverride, ThemeSettings, Warning,
+    self, AutosaveSettings, BROKEN_FILE_NAME, Broken, CustomTheme, FILE_NAME, FineModifier,
+    Language, Mode, Settings, ShortcutEntry, ThemeChoice, ThemeOverride, ThemeSettings, Warning,
 };
 use proptest::prelude::*;
 
-/// The directory of the version-1 golden files.
-fn golden(name: &str) -> PathBuf {
+/// A golden file of `version` (`"settings-v1"`, `"settings-v2"`).
+fn golden(version: &str, name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join("golden")
-        .join("settings-v1")
+        .join(version)
         .join(name)
 }
 
-/// The settings `everything.json` holds.
+/// The settings `everything.json` of version 2 holds: those of version 1 and an automatic save
+/// off, every 15 minutes.
+fn everything_v2() -> Settings {
+    Settings {
+        autosave: AutosaveSettings {
+            enabled: false,
+            minutes: 15,
+        },
+        ..everything()
+    }
+}
+
+/// The settings `everything.json` of version 1 holds (the automatic save at its defaults, as the
+/// migration adds it).
 fn everything() -> Settings {
     Settings {
         theme: ThemeSettings {
@@ -93,6 +108,7 @@ fn everything() -> Settings {
             ("accent-step".to_owned(), 2),
             ("staccato-percent".to_owned(), 50),
         ]),
+        autosave: AutosaveSettings::default(),
     }
 }
 
@@ -105,14 +121,31 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// The golden files read to their settings with no warning, and are written back identical.
+/// The golden files of version 1 read, through the migration, to their settings and the
+/// automatic save's defaults, with no warning.
 #[test]
 fn golden_files_of_version_1() {
     for (name, expected) in [
         ("defaults.json", Settings::default()),
         ("everything.json", everything()),
     ] {
-        let bytes = fs::read(golden(name)).unwrap();
+        let bytes = fs::read(golden("settings-v1", name)).unwrap();
+        let parsed = settings::from_bytes(&bytes).unwrap();
+        assert_eq!(parsed.settings, expected, "{name}");
+        assert!(parsed.warnings.is_empty(), "{name}: {:?}", parsed.warnings);
+        assert!(!parsed.newer);
+    }
+}
+
+/// The golden files of version 2 read to their settings with no warning, and are written back
+/// identical.
+#[test]
+fn golden_files_of_version_2() {
+    for (name, expected) in [
+        ("defaults.json", Settings::default()),
+        ("everything.json", everything_v2()),
+    ] {
+        let bytes = fs::read(golden("settings-v2", name)).unwrap();
         // A checkout on Windows may turn the newlines into CRLF (`.gitattributes` keeps them LF,
         // this is a second guard): the comparison is on the meaning of the bytes.
         let bytes: Vec<u8> = bytes.into_iter().filter(|&b| b != b'\r').collect();
@@ -171,6 +204,10 @@ fn any_settings() -> impl Strategy<Value = Settings> {
             0..4,
         ),
         prop::collection::btree_map(text(), any::<i64>(), 0..4),
+        (
+            any::<bool>(),
+            AutosaveSettings::MIN_MINUTES..=AutosaveSettings::MAX_MINUTES,
+        ),
     )
         .prop_map(
             |(
@@ -182,6 +219,7 @@ fn any_settings() -> impl Strategy<Value = Settings> {
                 fine_modifier,
                 shortcuts,
                 playback,
+                (enabled, minutes),
             )| {
                 let custom: Vec<CustomTheme> = custom
                     .into_iter()
@@ -211,6 +249,7 @@ fn any_settings() -> impl Strategy<Value = Settings> {
                     fine_modifier,
                     shortcuts,
                     playback,
+                    autosave: AutosaveSettings { enabled, minutes },
                 }
             },
         )
@@ -398,12 +437,58 @@ fn a_broken_file_is_moved_aside() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The automatic save's fields fall back to their defaults one by one: an interval out of range
+/// or not a whole number, a switch that is not a boolean, an unknown field.
+#[test]
+fn the_automatic_save_is_read_leniently() {
+    for (text, expected, warning) in [
+        (
+            r#"{ "orchestra_settings": 2, "autosave": { "enabled": false, "minutes": 0 } }"#,
+            AutosaveSettings {
+                enabled: false,
+                minutes: 2,
+            },
+            Warning::InvalidValue("autosave.minutes".to_owned()),
+        ),
+        (
+            r#"{ "orchestra_settings": 2, "autosave": { "minutes": 61 } }"#,
+            AutosaveSettings::default(),
+            Warning::InvalidValue("autosave.minutes".to_owned()),
+        ),
+        (
+            r#"{ "orchestra_settings": 2, "autosave": { "minutes": 1.5 } }"#,
+            AutosaveSettings::default(),
+            Warning::WrongType("autosave.minutes".to_owned()),
+        ),
+        (
+            r#"{ "orchestra_settings": 2, "autosave": { "enabled": "yes", "minutes": 60 } }"#,
+            AutosaveSettings {
+                enabled: true,
+                minutes: 60,
+            },
+            Warning::WrongType("autosave.enabled".to_owned()),
+        ),
+        (
+            r#"{ "orchestra_settings": 2, "autosave": { "minutes": 1, "every": 3 } }"#,
+            AutosaveSettings {
+                enabled: true,
+                minutes: 1,
+            },
+            Warning::UnknownField("autosave.every".to_owned()),
+        ),
+    ] {
+        let (settings, warnings) = read(text);
+        assert_eq!(settings.autosave, expected, "{text}");
+        assert_eq!(warnings, [warning], "{text}");
+    }
+}
+
 /// A newer file is read but marked read-only, and stays as it was.
 #[test]
 fn a_newer_file_is_never_written_over() {
     let dir = scratch("newer");
     let path = dir.join(FILE_NAME);
-    let text = b"{\"orchestra_settings\": 2, \"caret_blink\": false}";
+    let text = b"{\"orchestra_settings\": 99, \"caret_blink\": false}";
     fs::write(&path, text).unwrap();
     let loaded = settings::load(&path);
     assert!(!loaded.writable);

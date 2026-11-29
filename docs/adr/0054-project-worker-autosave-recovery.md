@@ -3,7 +3,8 @@
 - **Status:** Accepted (owner, 2026-11-27; recommendations 1–8 of F2.14 presented in the
   briefing, the owner approved every one; then this text, with the details added while writing
   it, approved as it stands). Precisions AP1–AP7 of F2.14a approved by the owner on
-  2026-11-27.
+  2026-11-27; precisions AQ1–AQ7 of F2.14b1 approved by the owner on
+  2026-11-29.
 - **Date:** 2026-11-27
 - **Implements:** SCALETTA F2.14 and decision D13 (automatic saving already in Phase 2A, closed
   2026-11-08); ADR-0050 DG5 (opening and saving "move to a worker thread in that step"; choice 5
@@ -307,3 +308,57 @@ a copy beside the project (AR2); a journal of commands, a description only (AR3)
   `Step::Writing`, `Step::Reading`, `ProjectEffect::Run`, `ProjectError::Stopped`,
   `ProjectFlow::finished`, `is_busy`, `close_waiting`, `OpenProject::save_job` and `saved_at`
   (`save_to` is gone).
+
+## Precisions of the implementation (F2.14b1, approved by the owner on 2026-11-29)
+
+The owner approved on 2026-11-29 the recommendations of the analysis of F2.14b: the check by hand
+through an example that crashes on purpose, the settings file's version 2, a new Preferences
+section *Saving*, the copy's age instead of its date and time, and the split of F2.14b in F2.14b1
+(the engine, nothing visible) and F2.14b2 (the interface). The precisions below are how F2.14b1
+wrote them.
+
+- **AQ1, the recovery jobs on the same worker** (AR1, AR4). The copy and its removal are two new
+  jobs of the project worker, `Job::Copy` (the snapshot, its revision and the description) and
+  `Job::RemoveCopy`, run in order with the user's saves and openings: a removal sent after a manual
+  save can never be overtaken by a copy still being written, which would leave behind, and offer
+  after a crash, the copy of a project that was saved. Their answers (`JobAnswer::Copied`,
+  `JobAnswer::CopyRemoved`, `JobAnswer::is_recovery`) are the timer's, never the flow's, and never
+  block the interface; a panic in them answers `CopyError::Stopped`. A copy whose project is put
+  away while it is written is marked stale: its answer does not count as a copy on disk, and its
+  failure is not reported.
+- **AQ2, the settings file's version 2** (AR4, DG6). `"autosave": { "enabled": true, "minutes": 2 }`
+  is a new version, with the migration `v1 → v2` writing the defaults and golden files of both
+  versions, not a field added to version 1: CLAUDE.md §9 asks it for every change of a format, and
+  an older Orchestra keeps a newer file read-only instead of writing it back without the entry. A
+  minute count outside 1–60, a fraction or a wrong type fall back to the default alone (DG6).
+- **AQ3, two Orchestras starting at the same moment** (AR5). Creating a session's directory and
+  locking its file are two steps: a scan never removes a crashed session **without a copy** whose
+  lock file is younger than one minute (the shortest interval; it may be a process starting right
+  now), it only releases it; and a starting session that finds its own new lock taken tries again,
+  at most 20 × 5 ms, once, at start-up. A directory without a lock file is opened with one. On
+  Windows every removal closes the lock's handle before removing the directory.
+- **AQ4, the timer's details** (AR4). A copy that cannot run when due (a gesture open, a manual save
+  or an opening out, the previous copy still out) is looked at again **one second** later, so a
+  long drag wakes the window once a second, not on every frame. A change made after a batch's
+  `advance` wakes the window at once, so that the timer starts from it
+  (`Autosave::needs_tick`). "Put away" (the copy removed, the timer waiting) means a manual save
+  that succeeded, or a new or opened project replacing this one; *Don't save* alone is not (a
+  cancelled *Open* chooser keeps the project, and its copy), and closing ends the session, which
+  removes everything. Turning the automatic save off forgets the timer but keeps a copy already
+  on disk; a new interval restarts a running timer from the change of setting.
+- **AQ5, paths that are not Unicode** (AR3). JSON cannot hold them: such an original path is not
+  recorded (`original: null`), and the project comes back as *Untitled*, its content intact. A
+  recorded limit.
+- **AQ6, the description's form** (AR3). Fields `orchestra_recovery`, `original`, `name`,
+  `copied_at` (whole seconds since the Unix epoch, UTC), `written_by`; strict reading as written;
+  at most 64 KiB read. The session's directory is named `YYYYMMDDTHHMMSSZ-<pid>` in UTC (with
+  `-1`, `-2` … if taken), the date computed by our own `civil_from_days` (Howard Hinnant's
+  public-domain algorithm) rather than with a calendar crate.
+- **AQ7, for F2.14b2** (AR4, AR6; approved as recommendations). The Preferences get a new section
+  **Saving** after *Language* (none of the existing four fits), with the switch and a slider of
+  1–60 minutes, unavailable with a line of explanation when there is no recovery directory; the
+  question shows the copy's **age** ("5 minutes ago", Fluent plurals) instead of a date and time,
+  since the standard library has no time zone and a crate would be needed for it; a recovered
+  project is modified until saved (`OpenProject`'s saved revision becomes optional); the check by
+  hand uses an example, `cargo run -p orchestra-app --example crash`, that makes a modified
+  project, lets the real code copy it into the real recovery directory and aborts.

@@ -3025,7 +3025,7 @@ and even changed by hand; its first field is its own format version, `orchestra_
 
 ```json
 {
-  "orchestra_settings": 1,
+  "orchestra_settings": 2,
   "theme": {
     "use": "custom:Night desk",
     "mode": "dark",
@@ -3039,9 +3039,19 @@ and even changed by hand; its first field is its own format version, `orchestra_
   "caret_blink": false,
   "fine_modifier": "shift",
   "shortcuts": [ { "action": "file.save", "keys": ["Primary+s", "F2"] } ],
-  "playback": { "accent-step": 2 }
+  "playback": { "accent-step": 2 },
+  "autosave": { "enabled": true, "minutes": 2 }
 }
 ```
+
+**Two versions** (F2.14b1). Version 1 is the file of F2.12a2; version 2 adds `autosave`, the
+automatic save's switch and interval (ADR-0054 AR4: on, every 2 minutes, from 1 to 60). The new
+entry is a new version, not a field slipped into version 1, for two reasons: CLAUDE.md §9 asks a
+migration and golden files for every change of a format, and an older Orchestra that meets a
+version-2 file treats it as newer and **never writes over it**, while a version-1 reader would
+warn about an unknown field and write the file back without it, losing the user's choice. The
+migration `v1 → v2` (`migrate.rs`) writes the defaults into the tree, so the reader always sees a
+complete version-2 file; a version-1 file is otherwise unchanged in meaning.
 
 **Where it lives** (`crates/io/src/platform/config_dir.rs`, DG7). On Linux in
 `$XDG_CONFIG_HOME/orchestra/` (or `~/.config/orchestra/` when the variable is unset, empty or
@@ -3067,8 +3077,9 @@ because its `load` and `save` would clash with the project file's at the root):
   is made.
 - `write.rs`: the writer, with `serde` structs that borrow from `Settings`: a `Value` object would
   sort its keys and put `caret_blink` before the version.
-- `migrate.rs`: the settings' chain of migrations (empty in version 1), tested with a test-only
-  chain of two steps.
+- `migrate.rs`: the settings' chain of migrations, one step today (`v1_to_v2`, which adds
+  `autosave` with its defaults and keeps one written by hand); the engine is also tested with a
+  test-only chain of two steps.
 
 **Never a reason not to start** (DG6). `load` never fails. A missing file gives the defaults. A
 file that is not settings at all (not JSON, no version, over 1 MiB, an old version whose migration
@@ -3116,8 +3127,11 @@ are methods named after the settings, not `Display`, because the screen shows ea
 spelling (the labels of F2.11d2a), never this one.
 
 **Tests and benchmarks.** `crates/io/tests/settings_cases.rs`: the golden files of
-`tests/golden/settings-v1/` (`defaults.json`, `everything.json`) read to their settings with no
-warning and are written back byte for byte; a property test of the round trip; one wrong field
+`tests/golden/settings-v1/` (`defaults.json`, `everything.json`) read through the migration to
+their settings with the automatic save's defaults and no warning; those of
+`tests/golden/settings-v2/` read to their settings and are written back byte for byte; the
+automatic save's fields read leniently one by one (an interval of 0 or 61, a fraction, a switch
+that is not a boolean, an unknown field); a property test of the round trip; one wrong field
 after another keeping the others; custom themes and overrides checked one by one; a newer
 version; files that are not settings; and, on real files, a missing file, a broken one moved
 aside, a newer one left untouched, a save into directories that do not exist yet.
@@ -6365,6 +6379,139 @@ copy-on-write chunks (`Arc`, ADR-0022 §7, designed for snapshots like this one)
 them and duplicates only the indices and the small structures, and an edit made afterwards copies
 only the chunk it touches. ADR-0054 had estimated it from `to_parts`, a full copy (36 M for the
 heavy score); its precision records the measure.
+
+#### Automatic saving and recovery copies
+
+**What it is** (ADR-0054 AR2–AR5, AR7; SCALETTA F2.14b1). While the user works, Orchestra copies
+the open project every 2 minutes (1 to 60 in the settings) into a **recovery copy** in a folder of
+its own, never over the user's file. If the program crashes, or is killed, the copy is still there
+at the next start. This step builds the engine only: the question at start-up (*Recover / Discard
+/ Later*), the failure's dialog and the Preferences' section come with F2.14b2, so for now nothing
+changes on screen (and nothing edits a document from the window yet, F2.21).
+
+**Where the copies live** (`crates/io/src/platform/state_dir.rs`, AR2). On Linux in
+`$XDG_STATE_HOME/orchestra/recovery/` (or `~/.local/state/orchestra/recovery/`), on Windows in
+`%LOCALAPPDATA%\Orchestra\Recovery\`, on macOS in `~/Library/Application Support/Orchestra/Recovery/`.
+The rules are the settings directory's: environment variables only, the system chosen by value so
+that the tests on Linux check all three, empty or relative values ignored, `None` when nothing is
+usable (`orchestra_io::recovery::directory()`). XDG's *state* directory is the specification's place
+for "state data that should persist between application restarts"; Windows' **local** application
+data, not the roaming one, because a recovery copy belongs to this computer.
+
+**A session per process** (`crates/io/src/recovery/session.rs`, AR3, AR5). At start-up
+`Session::start` makes `recovery/<start time>-<process id>/` (for example
+`20261129T101500Z-4242`, UTC, readable by a person looking at the folder) and creates
+`session.lock` in it, locked with the standard library's `File::try_lock` for the life of the
+process. In the same directory the automatic save writes `project.orchestra` (the project file
+v1, the whole document) and then `recovery.json`, its description, both with the safe write of
+ADR-0029 S13, the description **after** the copy so that a description always names a complete
+copy (`write_copy`); `remove_copy` removes them in the opposite order. A normal exit calls
+`Session::close`, which removes the directory.
+
+**How a crash is recognised.** The lock belongs to the open file handle, and the operating system
+drops it when the process ends, however it ends. So `scan`, at start-up, tries the lock of every
+other session: taken means that Orchestra is running (left alone); obtained means it ended without
+cleaning up, it crashed. A crashed session with a complete copy is returned as a `Found`, **still
+locked** so that a second Orchestra starting at the same moment cannot offer it too, most recent
+copy first, the ones whose description cannot be read last; one without a copy is removed. Then
+`Found::adopt` moves the copy and its description into this process's session (*Recover*: two
+renames in the same folder, O(1) whatever the size), `Found::discard` removes it (*Discard*), and
+dropping it releases the lock (*Later*).
+
+```rust
+let session = Session::start(&root, SystemTime::now(), std::process::id())?;
+let found = recovery::scan(&root, Some(session.directory()), SystemTime::now());
+if let Some(newest) = found.into_iter().next() {
+    newest.adopt(&session)?; // the copy is now ours, opened like any project file
+}
+```
+
+Why a lock and not a file with the process ID: process IDs are reused, and asking whether a
+process is alive needs `unsafe` or a crate; the lock answers "is the owner still there?" with the
+standard library alone on the three systems. Two details close the gaps of a lock taken in two
+steps (create, then lock; precision AQ3): a scan never removes a session without a copy whose lock
+file is younger than one minute (it may belong to a process that is starting right now), and a
+starting session that finds its own new lock taken tries again, at most 20 times 5 ms. On Windows
+every removal closes the lock's handle first, since a directory with an open file inside cannot be
+removed. The folder's name needs a date from seconds since 1970, which the standard library does
+not give: `civil_from_days` is Howard Hinnant's public-domain algorithm, a few lines checked
+against known dates, rather than a calendar crate for one name.
+
+**The description** (`crates/io/src/recovery/description.rs`, a fourth file format):
+
+```json
+{
+  "orchestra_recovery": 1,
+  "original": "/home/user/Scores/Song.orchestra",
+  "name": "Song",
+  "copied_at": 1764412345,
+  "written_by": "Orchestra 0.0.0"
+}
+```
+
+`original` and `name` are `null` for a project never saved; `copied_at` is in whole seconds since
+the Unix epoch, UTC, so there is no time zone to get wrong (the question of F2.14b2 shows an age,
+"5 minutes ago"). The reading is **strict**: nobody writes these files by hand, so an unknown or
+missing field, a wrong type or a newer version is an error (`DescriptionError`), and the copy is
+offered as one that cannot be read. Version, migrations through the shared engine (an empty chain
+today), golden files of version 1 (`tests/golden/recovery-v1/`). A path that is not valid Unicode
+(possible on Unix) cannot be written in JSON: it is not recorded, and such a project comes back as
+*Untitled* with its content intact (precision AQ5).
+
+**When the copy is made** (`crates/app/src/project/autosave.rs`, AR4). `Autosave` is the timer,
+plain logic with no clock of its own: the window gives it the instant. Its rules:
+- the timer **starts at the first change** after the last copy or save (the document's revision
+  differs from the copy's), and the copy is due one interval later;
+- when due, `tick` answers `Tick::Copy`: the demonstration takes a snapshot
+  (`OpenProject::copy_job`, the same cheap `Document::clone` as a manual save) and sends a
+  `Job::Copy` to the project worker; **editing never stops**, nothing is shown;
+- while a **gesture** is open (a drag is not a state to keep), while a manual save or an opening is
+  out, or while the previous copy is still being written, the copy is **postponed** by one second
+  (`AUTOSAVE_RETRY`), so a long drag wakes the window once a second, not on every frame;
+- a manual save that succeeds, or another project replacing this one, **puts the copy away**: the
+  flow says so with `ProjectFlow::take_put_away`, and the demonstration sends a `Job::RemoveCopy`;
+- `Autosave::written` answers the error to show only for the **first** failure after a success
+  (AR7): a dialog every two minutes would be worse than the failure.
+
+**One worker, in order** (precision AQ1). The copies and their removal go to the same
+`ProjectWorker` as the user's saves and openings. Jobs run in the order sent, so a removal sent
+after a manual save can never be overtaken by a copy still being written, which would leave
+behind, and offer after a crash, the copy of a project that was saved. The answers
+(`JobAnswer::Copied`, `JobAnswer::CopyRemoved`, told apart by `JobAnswer::is_recovery`) go to the
+timer, never to the flow, and never block the interface; a copy that panics answers
+`CopyError::Stopped`. If the project is put away while a copy is being written, that copy is
+marked stale and its answer does not count as a copy on disk.
+
+**In the demonstration and the program.** `Demo::attach_recovery` hands the session in; `advance`
+takes the answers and then gives the timer its turn; `next_wakeup` adds the timer's instant, and
+asks to wake at once for a change made after this batch's `advance` (`Autosave::needs_tick`),
+since `next_wakeup` cannot change the timer itself. `attach_settings` sets the interval from the
+settings' `autosave`. `finish_recovery` waits for the worker's jobs and gives the session back;
+`main.rs` starts the session before the window and, at exit, closes it, so a normal exit leaves
+nothing to recover. Without a recovery directory, or if the session cannot start, the program runs
+without automatic saving and says so on the standard error (the dialog comes with F2.14b2).
+
+**Tests.** `crates/io/tests/recovery_cases.rs` (8), on real files: the golden descriptions, a
+running session left alone and removed on close, two names in the same second, crashed sessions
+(made by hand: a directory whose lock nobody holds) found most recent first with the damaged one
+last and not offered twice, *Later*, *Discard* and *Recover*, sessions without a copy removed
+unless young, what is not a session, the copy written, replaced and removed and never written into
+a session that is gone; unit tests for the directory of each system, the calendar, the
+description's damages and truncations. `crates/app/tests/autosave.rs` (7): the copy after the
+interval and identical to the document, a gesture postponing it, a manual save removing it, off
+meaning never, one failure reported once, a normal exit removing the session, nothing without a
+session; the timer has its own unit tests. **A crash for real**:
+`crates/app/tests/recovery_crash.rs` starts the test binary again as a child that makes a session
+and a copy, checks that its session is left alone while it runs, **kills** it (`SIGKILL`,
+`TerminateProcess`) and finds its copy offered: the proof on the three systems of the CI that the
+operating system drops the lock. Six bugs injected on purpose were caught: the lock ignored by the
+scan, the gesture ignored, a stale copy counted, the copy not removed after a save, every failure
+reported, and a session that lets its lock go.
+
+**Measured** (`crates/app/benches/autosave.rs`, `autosave_turn`): the interface's part of an
+automatic save, the timer's turn plus the snapshot and the description, costs **0.51 M
+instructions** for the normal score and **2.24 M** for the heavy one: as much as the snapshot
+alone, far below the budget of one frame (16 ms, about 24 M).
 
 #### The window and the event loop
 

@@ -33,9 +33,12 @@
 //! - [`settings`]: the settings file, version 1 (ADR-0050 DG6–DG7; SCALETTA F2.12a2): read
 //!   leniently with [`settings::load`], written with [`settings::save`], in the directory of
 //!   [`settings::directory`].
+//! - [`recovery`]: the recovery copies after a crash (ADR-0054 AR2–AR5; SCALETTA F2.14b1): the
+//!   recovery directory, this process's [`recovery::Session`] and its lock, the copy and its
+//!   versioned [`recovery::Description`], the crashed sessions found by [`recovery::scan`].
 //! - `safe_write` (internal): the safe write shared by all of them (ADR-0029 S13).
-//! - `migration` (internal): the migration engine and the version scanner shared by the two
-//!   versioned files.
+//! - `migration` (internal): the migration engine and the version scanner shared by every
+//!   versioned file.
 
 // `unsafe` is allowed in this crate (FFI or memory-mapped file access), but only where it is
 // written on purpose: `deny` makes every `unsafe` block an error until the item that needs it says
@@ -51,6 +54,7 @@ pub mod midi;
 mod migration;
 mod platform;
 mod project;
+pub mod recovery;
 mod safe_write;
 pub mod settings;
 pub mod shortcuts;

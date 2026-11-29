@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.08, approvata dal proprietario il 2026-11-27.**
+> **Stato di questo documento: v1.09, approvata dal proprietario il 2026-11-29.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -750,9 +750,11 @@ controllo completo. Va fatta bene una volta sola.
 | F2.12b3a | **Il widget** `ColorPicker` in `orchestra-ui`: quadrato chiarezza/intensità, striscia della tinta, trasparenza solo se serve, campioni prima/adesso, disegnati come immagini; trascinamento, tastiera con regolazione fine, accessibilità; test e misure | ✅ PR #106 | 0,5–1 |
 | F2.12b3b | **Nell'editor dei temi**: il campione apre il selettore dentro l'elenco sotto la riga (variante B), anteprima dal vivo, *Esc* annulla, *Invio* o un nuovo clic sul campione confermano; testi, screenshot, guide | ✅ PR #107 | 0,5 |
 | F2.13 | **i18n a runtime**: cambio lingua senza riavvio, rilevamento della lingua di sistema | ✅ ADR-0053, PR #108 | 1 |
-| F2.14 | **Salvataggio automatico e recupero dopo un crash** (collegato al file di progetto; da F2.12a5b: lettura e scrittura del progetto su un thread di lavoro) | 🔄 ADR-0054 (F2.14a–b) | 1–2 |
+| F2.14 | **Salvataggio automatico e recupero dopo un crash** (collegato al file di progetto; da F2.12a5b: lettura e scrittura del progetto su un thread di lavoro) | 🔄 ADR-0054 (F2.14a, F2.14b1–b2) | 1–2 |
 | F2.14a | **Thread di lavoro dei progetti** (ADR-0054 AR1): apertura e salvataggio manuale fuori dal thread dell'interfaccia, fotografia del documento con la sua revisione, strato di blocco e puntatore *attesa*, chiusura che aspetta la scrittura; benchmark della fotografia | ✅ | 0,5–1 |
-| F2.14b | **Salvataggio automatico e recupero** (ADR-0054 AR2–AR7): cartella di recupero, sessione con lucchetto, formato della descrizione con file golden, timer (2 minuti, 1–60, nelle Preferenze), domanda all'avvio *Recupera / Scarta / Più tardi*, avviso del primo fallimento; test con un processo ucciso davvero; testi, guide | ⬜ | 1 |
+| F2.14b | **Salvataggio automatico e recupero** (ADR-0054 AR2–AR7): cartella di recupero, sessione con lucchetto, formato della descrizione con file golden, timer (2 minuti, 1–60, nelle Preferenze), domanda all'avvio *Recupera / Scarta / Più tardi*, avviso del primo fallimento; test con un processo ucciso davvero; testi, guide | 🔄 (F2.14b1–b2) | 1–2 |
+| F2.14b1 | **Il motore, senza interfaccia** (ADR-0054 AR2–AR5, AR7): cartella di recupero per sistema, sessione con lucchetto, copia e descrizione (formato nuovo con file golden), scansione delle sessioni bloccate, impostazioni versione 2 con la migrazione, timer, lavori sul thread di lavoro dei progetti, test con un processo ucciso davvero, benchmark | ✅ | 1 |
+| F2.14b2 | **L'interfaccia** (ADR-0054 AR2, AR4, AR6, AR7, AQ7): domanda all'avvio *Recupera / Scarta / Più tardi* con l'età della copia, copia illeggibile, progetto recuperato modificato, finestra del primo fallimento, avviso "cartella non disponibile", sezione *Salvataggio* nelle Preferenze, testi nelle sei lingue con ricerca terminologica, screenshot, guide, esempio `crash` e prova a mano | ⬜ | 1 |
 | F2.15 | **Chiusura fase**: guide (primi capitoli con screenshot), documentazione, PR | ⬜ | 1–2 |
 
 - **F2.01** **Fatto il 2026-11-09 (ADR-0036 Accepted):** prima di partire il proprietario ha
@@ -1245,6 +1247,15 @@ controllo completo. Va fatta bene una volta sola.
   `WindowWaker`; lo strato occupato con il puntatore di attesa; un lavoro interrotto da un errore
   del programma detto con i testi esistenti). Provato a mano dal proprietario con la partitura
   pesante: funziona.
+  **F2.14b diviso in F2.14b1 e F2.14b2** (proprietario, 2026-11-29), con tutte le raccomandazioni
+  dell'analisi approvate: prova a mano con un esempio che si blocca apposta, file delle
+  impostazioni alla versione 2, sezione nuova *Salvataggio* dopo *Lingua*, età della copia invece
+  di data e ora (niente fuso orario nella libreria standard), progetto recuperato modificato finché
+  non si salva. **F2.14b1 fatto il 2026-11-29:** precisioni AQ1–AQ7 di ADR-0054 approvate dal
+  proprietario (copia e rimozione sullo stesso thread di lavoro, in ordine; versione 2 delle
+  impostazioni; due Orchestra che partono insieme; dettagli del timer; percorsi non Unicode;
+  forma della descrizione; le scelte per F2.14b2). Il turno del salvataggio automatico costa
+  0,51 M / 2,24 M istruzioni sul thread dell'interfaccia. Niente di visibile fino a F2.14b2.
 
 **Tappa M2A.**
 
@@ -1594,3 +1605,4 @@ raccomandato.
 | 2026-11-27 | 1.06 | F2.13 fatto (PR #108, ADR-0053: la lingua cambia subito ricostruendo le viste dal modello e dalle impostazioni; *Lingua del sistema* letta con `sys-locale` e nominata tra parentesi; regola di ripiego per lingua e, per l'inglese, per regione; provato a mano dal proprietario); prossimo passo F2.14 | proprietario |
 | 2026-11-27 | 1.07 | F2.14 avviato: ADR-0054 Accepted (thread di lavoro dei progetti, salvataggio automatico ogni 2 minuti in una copia di recupero, crash riconosciuto da un lucchetto del sistema, domanda all'avvio); F2.14 diviso in F2.14a e F2.14b | proprietario |
 | 2026-11-27 | 1.08 | F2.14a fatto (aprire e salvare su un thread di lavoro, fotografia del documento, strato occupato con il puntatore di attesa, chiusura che aspetta; precisioni AP1–AP7 di ADR-0054; provato a mano dal proprietario); prossimo passo F2.14b | proprietario |
+| 2026-11-29 | 1.09 | F2.14b diviso in F2.14b1 (il motore) e F2.14b2 (l'interfaccia); F2.14b1 fatto (cartella e sessione di recupero con lucchetto, descrizione con file golden, impostazioni versione 2, timer, test con un processo ucciso davvero; precisioni AQ1–AQ7 di ADR-0054 approvate dal proprietario); prossimo passo F2.14b2 | proprietario |
