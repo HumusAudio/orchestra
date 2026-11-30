@@ -6385,9 +6385,9 @@ heavy score); its precision records the measure.
 **What it is** (ADR-0054 AR2–AR5, AR7; SCALETTA F2.14b1). While the user works, Orchestra copies
 the open project every 2 minutes (1 to 60 in the settings) into a **recovery copy** in a folder of
 its own, never over the user's file. If the program crashes, or is killed, the copy is still there
-at the next start. This step builds the engine only: the question at start-up (*Recover / Discard
-/ Later*), the failure's dialog and the Preferences' section come with F2.14b2, so for now nothing
-changes on screen (and nothing edits a document from the window yet, F2.21).
+at the next start. Step F2.14b1 built the engine; the question at start-up (*Recover / Discard /
+Later*) came with F2.14b2a (next section), the failure's dialog and the Preferences' section come
+with F2.14b2b (and nothing edits a document from the window yet, F2.21).
 
 **Where the copies live** (`crates/io/src/platform/state_dir.rs`, AR2). On Linux in
 `$XDG_STATE_HOME/orchestra/recovery/` (or `~/.local/state/orchestra/recovery/`), on Windows in
@@ -6489,7 +6489,7 @@ since `next_wakeup` cannot change the timer itself. `attach_settings` sets the i
 settings' `autosave`. `finish_recovery` waits for the worker's jobs and gives the session back;
 `main.rs` starts the session before the window and, at exit, closes it, so a normal exit leaves
 nothing to recover. Without a recovery directory, or if the session cannot start, the program runs
-without automatic saving and says so on the standard error (the dialog comes with F2.14b2).
+without automatic saving and says so on the standard error (the dialog comes with F2.14b2b).
 
 **Tests.** `crates/io/tests/recovery_cases.rs` (8), on real files: the golden descriptions, a
 running session left alone and removed on close, two names in the same second, crashed sessions
@@ -6512,6 +6512,121 @@ reported, and a session that lets its lock go.
 automatic save, the timer's turn plus the snapshot and the description, costs **0.51 M
 instructions** for the normal score and **2.24 M** for the heavy one: as much as the snapshot
 alone, far below the budget of one frame (16 ms, about 24 M).
+
+#### The question at start-up after a crash
+
+**What it is** (ADR-0054 AR6, precision AQ7; SCALETTA F2.14b2a). When Orchestra starts and finds
+the copy of a session that crashed, it asks, before anything else: *Recover unsaved changes?* The
+message names the project ("Do you want to recover the unsaved changes to “Sonata”?"), and the
+detail says how long ago the copy was made ("Saved automatically 5 minutes ago.") and, if the
+user's file was saved after the copy, that it was. Three answers: **Recover** (the default,
+Enter), **Discard** (destructive, never the default), **Later** (Escape: the copy stays for the next
+start).
+
+**Who finds the copy.** `main.rs` (`start_recovery`) starts this process's session, then calls
+`recovery::scan` on the recovery directory, skipping its own session. Only the **most recent**
+copy is offered, with `Demo::offer_recovery`: one window holds one project. The others are
+dropped, which releases their locks, so they wait for the next start.
+
+```rust
+let mut found = orchestra_io::recovery::scan(&root, Some(session.directory()), now).into_iter();
+if let Some(first) = found.next() {
+    demo.offer_recovery(first);
+}
+drop(found);
+demo.attach_recovery(session);
+```
+
+**When the question opens.** Not in `offer_recovery`: there is no window yet. The offer waits in
+the demonstration (`OfferStep::Waiting`) and `next_wakeup` asks to wake the window at once; the
+first `advance` calls `show_offer`, which opens the question if the copy's description could be
+read, or the error of a copy that cannot be read if not. So the question comes "after the main
+window opens and before anything else", as AR6 says.
+
+**The texts** (`crates/app/src/recovery.rs`). Plain logic and dialog descriptions, no widgets and
+no files: the facts come in as values, so the tests check every case without a disk or a clock.
+- `CopyAge::between(copied_at, now)` turns two times in seconds into the age: less than a minute,
+  whole minutes, whole hours, whole days, always **rounded down** (so "5 minutes ago" never
+  overstates the work in the copy). A clock set back since the crash (a copy "from the future")
+  counts as less than a minute.
+- `RecoveryOffer::new` collects the name, the original file, the age and whether the original was
+  changed after the copy. That compares whole seconds (the description's unit), and a file saved
+  in the **same** second as the copy counts as not changed: the copy was made after that save.
+  The one file-system read (`modified_seconds`, a `stat` of the original) is done by the
+  demonstration, once.
+- Why AQ7 replaced the date with an age: the standard library has no time zone, and writing a
+  local date would need a crate.
+
+These dialogs are not formatted once per language like the others. The age **selects** a plural
+form on its number ("1 minute", "5 minutes"; other rules in other languages), and the placeholders
+of `Template` cannot select. So `question_dialog`, `unreadable_dialog` and `discard_error_dialog`
+take a `Localizer` and format with the real values. The demonstration makes one for its language
+when it shows them: a few catalogues parsed, at most a few times per run.
+
+```rust
+let mut args = FluentArgs::new();
+args.set("count", FluentValue::from(count));
+text(localizer, "recovery-age-minutes", Some(&args))
+// en-US: "Saved automatically 5 minutes ago."  it: "Salvate automaticamente 5 minuti fa."
+```
+
+**Recover, step by step.** The answer goes to the project flow: `ProjectFlow::recover(copy,
+original)` enters the new step `Step::Recovering` and hands out an ordinary `Job::Read` of the
+copy (the interface is blocked with the wait pointer, as for an opening). When the document
+arrives, it becomes the project through `OpenProject::recovered`:
+- it belongs to the user's **original** file, so *Save* writes there, without a chooser; a project
+  never saved comes back as *Untitled*;
+- it is **modified** until saved. The saved revision is now an `Option<u64>`, and a recovered
+  project has `None`, which no revision equals: the title shows the dot even right after
+  recovering, because the file on disk lacks the changes. The user's file is written only by an
+  explicit *Save*.
+
+Then the flow raises `take_recovered`, and only **now**, with the copy read, does the
+demonstration move it under its own session (`Found::adopt`, two renames). That way a second
+crash before saving loses nothing. The order matters (owner's choice B): moving the copy first
+would put a copy that turns out to be unreadable into this session, whose directory a normal exit
+removes, so it would be lost without the user's answer. Recovering is not a "putting away": no
+copy is removed, and the automatic save then copies the recovered project into this session as
+usual. If the move fails (rare: the recovery directory became read-only in between), the project
+stays recovered and the copy stays where it was, offered again at the next start; the failure is
+written to the standard error at exit (`Demo::take_recovery_problems`, no log yet: owner's choice
+C).
+
+**When the copy cannot be read.** A damaged description, a newer format, or a project file that
+does not open (`ProjectEffect::RecoveryFailed`) lead to the same error dialog: *The unsaved
+changes can't be recovered*, with the reason (damaged, newer version, missing, not allowed, not
+readable, or "a mistake in Orchestra" if the reading stopped), the line "Discard the copy, or
+choose Later…" and the session's folder as a detail. Two buttons, *Discard* and *Later*, and no
+default: the focus starts on *Later*, so Enter and Escape both keep the copy.
+
+**When Discard fails** (owner's choice D). `Found::discard` can fail (permissions): an error dialog
+says why and that the question will come back at the next start. Without it the copy would
+reappear with no explanation.
+
+**Tests.** `crates/app/tests/recovery.rs` (11), on real files in a scratch recovery directory: a
+crashed session is made by hand (a session started, a copy written, the session dropped without
+`close`), found by `scan` as the program does, offered, and answered. Nothing asked without one;
+the question's texts (name, age, no line about the original when it does not exist); *Recover*
+(the project modified, for the original file, with the copy's bars; the copy moved here, the
+crashed session gone, the user's file untouched); saving the recovered project over the original
+and the copy going away; a project never saved coming back as *Untitled*; *Discard*; *Later* (the
+copy found again by the next scan); only the most recent copy offered; a damaged description; an
+unreadable copy **not** moved into this session; the dialogs formatted in the six languages with
+counts 1, 2, 5, 11, 21. Unit tests in `recovery.rs`: the age's boundaries and the clock set back;
+"changed" only when strictly later. Three bugs injected on purpose were caught: a recovered project
+not marked modified, *Later* removing the copy, and the copy not moved after recovering.
+
+**The check by hand: `cargo run -p orchestra-app --example crash`** (`crates/app/examples/crash.rs`).
+It runs the program's own code headless: the demonstration with a session in the **real** recovery
+directory, the project given on the command line opened through the real *Open* path (or a new
+one), three bars inserted, the timer advanced to its due time with a made-up instant, the copy
+written by the real job, and then `std::process::abort()`: no destructor runs, the system drops
+the lock, exactly what a crash leaves. The next `cargo run -p orchestra-app` asks the question. An
+example and not an option of the program, so that the program never carries a "crash now" switch.
+
+**Screenshot.** The scene `recovery-question` makes a crashed session in a scratch folder of the
+system's temporary directory (a copy of "Sonata" made five minutes ago), offers it and runs one
+batch; the folder is removed afterwards.
 
 #### The window and the event loop
 

@@ -261,6 +261,40 @@ messaggio trovi il percorso completo del file.
   progetto.
 ]
 
+=== Se Orchestra si chiude inaspettatamente
+
+Mentre lavori, Orchestra salva automaticamente una copia del progetto ogni due minuti, in una
+cartella tutta sua: mai sopra il tuo file, che cambia solo quando salvi. Se Orchestra si chiude
+inaspettatamente (un arresto anomalo, un'interruzione di corrente, il programma terminato a forza),
+al successivo avvio trova la copia e chiede che cosa farne:
+
+#screenshot-placeholder(
+  [Screenshot: la domanda sul recupero delle modifiche non salvate (recovery-question.png)],
+  [Dopo una chiusura inattesa, Orchestra propone le modifiche che aveva salvato automaticamente.],
+)
+
+La domanda dice il nome del progetto e quanto tempo fa è stata fatta la copia. Se dopo quel
+momento hai salvato il tuo file, lo dice.
+
+- *Recupera* (o Invio) apre la copia. Il progetto appartiene al tuo file come prima, e il titolo
+  mostra il pallino: le modifiche non sono ancora nel tuo file. Salvalo quando ti va bene; fino ad
+  allora Orchestra tiene la copia, così nemmeno un secondo arresto fa perdere nulla.
+- *Scarta* butta via la copia, con le modifiche che contiene. Orchestra non chiede una seconda
+  volta.
+- *Più tardi* (o Esc) lascia la copia dov'è: Orchestra lo chiederà di nuovo al prossimo avvio.
+
+Un progetto che non avevi mai salvato torna come *Senza titolo*. Se ci sono copie di più sessioni,
+Orchestra chiede della più recente; le altre aspettano gli avvii successivi.
+
+Se la copia non si può leggere (è danneggiata, o è stata fatta da una versione più recente di
+Orchestra), Orchestra lo dice e ti fa scegliere fra *Scarta* e *Più tardi*.
+
+#tip("Prova")[
+  Gli sviluppatori possono verificarlo senza un arresto vero: `cargo run -p orchestra-app --example
+  crash` fa una modifica, lascia che Orchestra salvi la copia e si ferma di colpo. Avvia poi
+  Orchestra e compare la domanda.
+]
+
 == Stato di questa guida
 
 Orchestra è in una fase di sviluppo molto iniziale. Questa edizione di anteprima spiega le idee

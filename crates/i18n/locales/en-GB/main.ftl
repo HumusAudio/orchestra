@@ -263,6 +263,48 @@ project-save-error-write = The file could not be written.
 project-save-error-internal = The project could not be prepared for saving. This is a mistake in { app-name }: please report it.
 project-save-error-kept = The file that was already there, if any, has been left as it was.
 
+## Recovery after a crash (F2.14b2a, ADR-0054 AR6; glossary: recover, discard, later,
+## automatic_save, untitled). The question comes at start-up when { app-name } ended without
+## closing normally (a crash, or the process was killed) after saving a copy of the open project
+## automatically. $name is the project's name, as in the questions above (file-untitled for a
+## project never saved); $file is the user's file's whole name ("Song.orchestra"). recovery-age-*
+## is the question's first detail: how long ago the copy was made, $count a whole number of
+## minutes, hours or days (rounded down). recovery-original-changed is a second detail, shown when
+## the user's file was saved after the copy. Its buttons are dialog-recover, dialog-discard and
+## dialog-later (which leaves the copy for the next start). When the copy can't be read, the
+## error's message is recovery-unreadable-damaged, recovery-unreadable-newer or one of
+## project-open-error-not-found, -permission, -read, followed by recovery-unreadable-choice,
+## with dialog-discard and dialog-later. When Discard can't remove the copy, the error's message
+## is followed by recovery-discard-error-again, with dialog-ok.
+
+recovery-title = Recover unsaved changes?
+recovery-message = { app-name } closed unexpectedly. Do you want to recover the unsaved changes to “{ $name }”?
+recovery-age-now = Saved automatically less than a minute ago.
+recovery-age-minutes = { $count ->
+    [one] Saved automatically { $count } minute ago.
+   *[other] Saved automatically { $count } minutes ago.
+}
+recovery-age-hours = { $count ->
+    [one] Saved automatically { $count } hour ago.
+   *[other] Saved automatically { $count } hours ago.
+}
+recovery-age-days = { $count ->
+    [one] Saved automatically { $count } day ago.
+   *[other] Saved automatically { $count } days ago.
+}
+recovery-original-changed = “{ $file }” has been saved since then.
+dialog-recover = Recover
+dialog-discard = Discard
+dialog-later = Later
+recovery-unreadable-title = The unsaved changes can't be recovered
+recovery-unreadable-damaged = The copy saved automatically is damaged.
+recovery-unreadable-newer = The copy was saved by a newer version of { app-name }. Install the latest version to recover it.
+recovery-unreadable-choice = Discard the copy, or choose Later to be asked again the next time { app-name } starts.
+recovery-discard-error-title = The unsaved changes can't be discarded
+recovery-discard-error-permission = { app-name } isn't allowed to remove the copy saved automatically.
+recovery-discard-error-other = The copy saved automatically could not be removed.
+recovery-discard-error-again = You'll be asked about it again the next time { app-name } starts.
+
 ## The shortcut editor in the Preferences' Keyboard section (F2.12c1, ADR-0048 AM7; glossary:
 ## shortcut, command, reassign, add, remove, search, restore_defaults, key_escape). $command and
 ## $owner are commands' names as the menus write them ("Save as…" keeps its ellipsis); $shortcut is a

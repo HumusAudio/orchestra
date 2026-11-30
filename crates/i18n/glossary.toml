@@ -74,6 +74,8 @@ w3c-contrast = "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.htm
 web-dev-es = "https://web.dev/learn/accessibility/color-contrast/?hl=es — 'Color y contraste' (Spanish): 'legibilidad' of text and colour contrast"
 intopia-de = "https://intopia.digital/wp-content/uploads/2024/05/German-WCAG-2.2-Map-by-Intopia.pdf — German WCAG 2.2 map: '1.4.3 Kontrast (Minimum)'"
 musescore-articulations = "https://github.com/musescore/MuseScore/tree/main/share/locale — musescore_<lang>.ts: the articulation symbols' names ('Accent above', 'Soft accent above', 'Stress above', 'Unstress above', 'Marcato above'), 'Articulations', 'Dynamics'"
+musescore-session = "https://github.com/musescore/MuseScore/tree/main/share/locale — musescore_<lang>.ts: the question after a crash ('The previous session quit unexpectedly.', 'Do you want to restore the session?'), 'Discard', 'Not now', 'Auto save', '%n day(s) ago' (catalogues of branch main, read 2026-11-30)"
+libreoffice-recovery = "https://github.com/LibreOffice/translations/tree/master/source — <lang>/svx/messages.po: '%PRODUCTNAME Document Recovery', 'Recovery failed', 'Recovery in progress' (read 2026-11-30)"
 
 # ================================================================================================
 # Notation
@@ -2228,3 +2230,56 @@ es = "más fuerte en, vuelve en, sostenido, cambia en"
 sources = ["musescore-articulations"]
 note = """The column headings of the Playback section (F2.12a4b2): an accent's step, the time to settle back, a hold, the time of a change (ADR-0027 H14). Short phrases read above sliders whose values carry the unit. Research 2026-11-24."""
 review = true
+
+[[term]]
+id = "recover"
+category = "general"
+en-US = "recover"
+en-GB = "recover"
+it = "recuperare"
+fr = "récupérer"
+de = "wiederherstellen"
+es = "recuperar"
+sources = ["libreoffice-recovery", "musescore-session"]
+note = """The button and the question after a crash (F2.14b2a, ADR-0054 AR6: 'Recover unsaved changes?', button 'Recover'). it: the owner's wording of ADR-0054 and Word's 'Recupera documenti non salvati'; LibreOffice and MuseScore write 'ripristino'/'ripristinare', kept apart here because 'Ripristina' already means 'Restore defaults' in our Preferences. fr: LibreOffice 'Récupération de documents'. de: LibreOffice 'Dokumentwiederherstellung', MuseScore 'wiederherstellen'. es: LibreOffice 'Recuperación de documentos'. Research 2026-11-30."""
+review = true
+
+[[term]]
+id = "discard"
+category = "general"
+en-US = "discard"
+en-GB = "discard"
+it = "scartare"
+fr = "abandonner"
+de = "verwerfen"
+es = "descartar"
+sources = ["musescore-session"]
+note = """The destructive answer to the question after a crash, which throws the recovery copy away (F2.14b2a, ADR-0054 AR6). MuseScore Studio's 'Discard' in every language: it 'Scarta', fr 'Abandonner', de 'Verwerfen', es 'Descartar'. Research 2026-11-30."""
+review = false
+
+[[term]]
+id = "later"
+category = "general"
+en-US = "later"
+en-GB = "later"
+it = "più tardi"
+fr = "plus tard"
+de = "später"
+es = "más tarde"
+sources = ["musescore-session"]
+note = """The cancel answer to the question after a crash: the copy is kept and offered again at the next start (F2.14b2a, ADR-0054 AR6). MuseScore says 'Not now' (it 'Non adesso', fr 'Pas maintenant', de 'Nicht jetzt', es 'Ahora no') for questions that come back; ADR-0054 names the button 'Later', which says that the question will come back, and its plain translations are the usual words. Research 2026-11-30."""
+review = true
+
+[[term]]
+id = "automatic_save"
+category = "general"
+en-US = "save automatically"
+en-GB = "save automatically"
+it = "salvare automaticamente"
+fr = "enregistrer automatiquement"
+de = "automatisch speichern"
+es = "guardar automáticamente"
+sources = ["musescore-session"]
+note = """The automatic save of ADR-0054 AR4, written as a verb with an adverb ('Saved automatically 5 minutes ago.', F2.14b2a; the Preferences' switch 'Save automatically' in F2.14b2b). MuseScore's 'Auto save': it 'Salvataggio automatico', fr 'Enregistrement automatique', de 'Automatisches Speichern', es 'Guardado automático'. The verb follows the glossary's 'save' (fr 'enregistrer', es 'guardar'). Research 2026-11-30."""
+review = false
+

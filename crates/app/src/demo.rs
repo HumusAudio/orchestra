@@ -64,11 +64,16 @@ use crate::project::{
     Autosave, CopyError, Job, JobAnswer, OpenProject, ProjectEffect, ProjectFlow, ProjectState,
     ProjectWorker, SaveAnswer, Tick,
 };
+use crate::recovery::{
+    RecoveryAnswer, RecoveryOffer, Unreadable, discard_error_dialog, modified_seconds,
+    question_dialog, unreadable_dialog,
+};
 use crate::settings::SettingsStore;
 use crate::settings::convert::{
     SettingsProblem, apply_settings_shortcuts, fine_modifier_from_settings,
 };
-use orchestra_io::recovery::Session;
+use orchestra_io::IoFailure;
+use orchestra_io::recovery::{Found, Session};
 
 /// The messages of the demonstration's widgets (ADR-0045 WA7).
 #[derive(Debug, Clone, PartialEq)]
@@ -101,6 +106,9 @@ pub enum DemoMessage {
     Replace(bool),
     /// The *OK* of an error of the open project (F2.12a5b): the dialog closes by itself.
     ProjectErrorClosed,
+    /// An answer to the question about a crashed session's copy, or to the error of a copy that
+    /// cannot be read (ADR-0054 AR6, F2.14b2a).
+    Recovery(RecoveryAnswer),
     /// The shortcut editor of the Preferences' Keyboard section (F2.12c1).
     Keyboard(KeyboardMessage),
     /// The theme editor of the Preferences' Appearance section (F2.12b1).
@@ -289,6 +297,35 @@ pub struct Demo {
     /// The first failure of the automatic save not yet shown (ADR-0054 AR7): the dialog comes
     /// with F2.14b2; until then it is kept here for the program and the tests.
     autosave_failure: Option<CopyError>,
+    /// The crashed session's copy offered at start-up (ADR-0054 AR6, F2.14b2a), locked by this
+    /// process until it is answered; `None` when there is none, or once answered.
+    offer: Option<Offer>,
+    /// What went wrong while moving a recovered copy under this session (owner's choice C of
+    /// F2.14b2a): the project stays recovered, the copy stays where it was; the program writes
+    /// these to the standard error at exit (no log yet, ADR-0054 AR8).
+    recovery_problems: Vec<IoFailure>,
+}
+
+/// A crashed session's copy offered at start-up, and where its question stands.
+#[derive(Debug)]
+struct Offer {
+    /// The crashed session, still locked by this process.
+    found: Found,
+    /// Where the question stands.
+    step: OfferStep,
+}
+
+/// Where the question about a crashed session's copy stands (ADR-0054 AR6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OfferStep {
+    /// Not shown yet: it opens in the next batch, after the window has opened.
+    Waiting,
+    /// *Recover unsaved changes?* is open.
+    Asking,
+    /// *Recover* was answered: the copy is being read.
+    Recovering,
+    /// The error of a copy that cannot be read is open (*Discard* or *Later*).
+    Unreadable,
 }
 
 impl Demo {
@@ -358,6 +395,8 @@ impl Demo {
             session: None,
             autosave: Autosave::new(orchestra_io::settings::AutosaveSettings::default()),
             autosave_failure: None,
+            offer: None,
+            recovery_problems: Vec::new(),
             menu_bar,
             mac_menu: MacMenu::new(actions, texts, window_title),
         };
@@ -726,6 +765,11 @@ impl Demo {
         if self.flow.as_mut().is_some_and(ProjectFlow::take_put_away) {
             self.put_copy_away();
         }
+        // A recovery copy became the project (ADR-0054 AR6): only now, the copy read, is it moved
+        // under this session (owner's choice B of F2.14b2a).
+        if self.flow.as_mut().is_some_and(ProjectFlow::take_recovered) {
+            self.adopt_offer();
+        }
         if let Some(effect) = effect {
             self.show_effect(effect, list);
         }
@@ -795,6 +839,175 @@ impl Demo {
         self.autosave_failure.take()
     }
 
+    /// Offers a crashed session's copy (ADR-0054 AR6; the program finds it with
+    /// `orchestra_io::recovery::scan`, the most recent first): the question opens in the next
+    /// batch, once the window is open, before anything else. Replaces an offer not answered yet
+    /// (its lock is released: it stays for the next start).
+    pub fn offer_recovery(&mut self, found: Found) {
+        self.offer = Some(Offer {
+            found,
+            step: OfferStep::Waiting,
+        });
+    }
+
+    /// Whether a crashed session's copy is offered and not answered yet (the tests).
+    #[must_use]
+    pub const fn recovery_offered(&self) -> bool {
+        self.offer.is_some()
+    }
+
+    /// Takes what went wrong while moving recovered copies (owner's choice C of F2.14b2a), for
+    /// the program to write to the standard error.
+    pub fn take_recovery_problems(&mut self) -> Vec<IoFailure> {
+        std::mem::take(&mut self.recovery_problems)
+    }
+
+    /// A localizer in the interface's language, for the recovery dialogs, which are formatted
+    /// when shown (see `crate::recovery`). `None` only if the catalogues cannot be loaded, which
+    /// the program checked at start-up already.
+    fn localizer(&self) -> Option<Localizer> {
+        Localizer::new(self.locale).ok()
+    }
+
+    /// Opens the question about the offered copy if it waits (ADR-0054 AR6): the question
+    /// itself when its description could be read, the error of a copy that cannot be read
+    /// otherwise. Called in every batch; O(1) when nothing waits.
+    fn show_offer(&mut self, list: &mut DisplayList) {
+        if self
+            .offer
+            .as_ref()
+            .is_none_or(|offer| offer.step != OfferStep::Waiting)
+        {
+            return;
+        }
+        let Some(localizer) = self.localizer() else {
+            // Nothing can be said: the offer is dropped, its lock released, as with *Later*.
+            self.offer = None;
+            return;
+        };
+        let Some(offer) = self.offer.as_mut() else {
+            return;
+        };
+        let spec = match offer.found.description() {
+            Ok(description) => {
+                // The few facts the question needs, read now: the time, and when the user's file
+                // was last changed (one metadata read, see `crate::recovery`).
+                let now = crate::recovery::unix_seconds(SystemTime::now()).unwrap_or(0);
+                let original_modified = description.original.as_deref().and_then(modified_seconds);
+                let facts = RecoveryOffer::new(description, now, original_modified);
+                offer.step = OfferStep::Asking;
+                question_dialog(
+                    &localizer,
+                    &facts,
+                    DemoMessage::Recovery(RecoveryAnswer::Recover),
+                    DemoMessage::Recovery(RecoveryAnswer::Discard),
+                    DemoMessage::Recovery(RecoveryAnswer::Later),
+                )
+            }
+            Err(error) => {
+                offer.step = OfferStep::Unreadable;
+                unreadable_dialog(
+                    &localizer,
+                    &Unreadable::Description(error.clone()),
+                    offer.found.directory(),
+                    DemoMessage::Recovery(RecoveryAnswer::Discard),
+                    DemoMessage::Recovery(RecoveryAnswer::Later),
+                )
+            }
+        };
+        // A missing message (the parity tests rule it out) or an inconsistent tree: nothing is
+        // shown, and the offer is left as *Later* would.
+        let shown = spec.is_ok_and(|spec| self.ui.open_dialog(spec, list).is_ok());
+        if !shown {
+            self.offer = None;
+        }
+    }
+
+    /// The error of a copy that cannot be read (ADR-0054 AR6), for the offered copy: *Discard*
+    /// or *Later*. Nothing without an offer.
+    fn show_unreadable(&mut self, reason: &Unreadable, list: &mut DisplayList) {
+        let Some(localizer) = self.localizer() else {
+            self.offer = None;
+            return;
+        };
+        let Some(offer) = self.offer.as_mut() else {
+            return;
+        };
+        offer.step = OfferStep::Unreadable;
+        let spec = unreadable_dialog(
+            &localizer,
+            reason,
+            offer.found.directory(),
+            DemoMessage::Recovery(RecoveryAnswer::Discard),
+            DemoMessage::Recovery(RecoveryAnswer::Later),
+        );
+        let shown = spec.is_ok_and(|spec| self.ui.open_dialog(spec, list).is_ok());
+        if !shown {
+            self.offer = None;
+        }
+    }
+
+    /// An answer about the offered copy (ADR-0054 AR6). *Recover* reads it through the project
+    /// flow (only from the question); *Discard* removes it, and says so if it could not;
+    /// *Later* releases its lock, leaving it for the next start.
+    fn recovery_answer(&mut self, answer: RecoveryAnswer, list: &mut DisplayList) {
+        let Some(step) = self.offer.as_ref().map(|offer| offer.step) else {
+            return;
+        };
+        match (answer, step) {
+            (RecoveryAnswer::Recover, OfferStep::Asking) => {
+                let Some(offer) = self.offer.as_mut() else {
+                    return;
+                };
+                offer.step = OfferStep::Recovering;
+                let copy = offer.found.copy_path();
+                let original = offer
+                    .found
+                    .description()
+                    .as_ref()
+                    .ok()
+                    .and_then(|description| description.original.clone());
+                self.project_step(|flow| flow.recover(copy, original), list);
+            }
+            (RecoveryAnswer::Discard, OfferStep::Asking | OfferStep::Unreadable) => {
+                let Some(offer) = self.offer.take() else {
+                    return;
+                };
+                if let Err(failure) = offer.found.discard() {
+                    let spec = self.localizer().and_then(|localizer| {
+                        discard_error_dialog(&localizer, &failure, DemoMessage::ProjectErrorClosed)
+                            .ok()
+                    });
+                    if let Some(spec) = spec {
+                        let _ = self.ui.open_dialog(spec, list);
+                    }
+                }
+            }
+            (RecoveryAnswer::Later, OfferStep::Asking | OfferStep::Unreadable) => {
+                // Dropping the offer releases the lock: the copy stays for the next start.
+                self.offer = None;
+            }
+            // An answer that does not fit the step (never sent: the dialogs are modal).
+            _ => {}
+        }
+    }
+
+    /// The offered copy was read and became the project (ADR-0054 AR6): it moves under this
+    /// session, so a second crash before saving loses nothing. Without a session (never: an
+    /// offer needs a recovery directory) or if the move fails, the copy stays where it was, to
+    /// be offered again at the next start (owner's choice C of F2.14b2a), and the failure is
+    /// kept for the program.
+    fn adopt_offer(&mut self) {
+        let Some(offer) = self.offer.take() else {
+            return;
+        };
+        if let Some(session) = self.session.as_ref()
+            && let Err(failure) = offer.found.adopt(session)
+        {
+            self.recovery_problems.push(failure);
+        }
+    }
+
     /// At exit (AR5): waits for every job the worker still holds (a copy being written is
     /// finished, never cut), then gives the recovery session back for the program to close, which
     /// removes it. The demonstration keeps a fresh worker, idle.
@@ -856,6 +1069,10 @@ impl Demo {
                     DemoMessage::ProjectErrorClosed,
                 );
                 let _ = self.ui.open_dialog(spec, list);
+            }
+            // The recovery copy could not be read (ADR-0054 AR6): *Discard* or *Later*.
+            ProjectEffect::RecoveryFailed(failure) => {
+                self.show_unreadable(&Unreadable::Project(failure), list);
             }
             // The project was put away: the window closes (Quit, or the answer to the question).
             ProjectEffect::Close => self.requests.push_back(WindowRequest::Close),
@@ -1170,6 +1387,8 @@ impl Demo {
         let mut keyboard = Vec::new();
         // The theme editor's messages (F2.12b1), likewise.
         let mut theme = Vec::new();
+        // The answers about a crashed session's copy (F2.14b2a), likewise.
+        let mut recovery = Vec::new();
         for message in self.ui.take_messages() {
             match message {
                 DemoMessage::RestoreDefaults => restore = true,
@@ -1179,6 +1398,7 @@ impl Demo {
                 DemoMessage::Theme(message) => theme.push(message),
                 DemoMessage::SaveChanges(answer) => steps.push(ProjectInput::SaveChanges(answer)),
                 DemoMessage::Replace(replace) => steps.push(ProjectInput::Replace(replace)),
+                DemoMessage::Recovery(answer) => recovery.push(answer),
                 // Full screen asks the window (F2.11d1), About opens its dialog (F2.12a3b), the
                 // file actions and Quit go through the open project (F2.12a5b: Quit asks about
                 // unsaved changes first); the other actions are disabled until they exist, so
@@ -1216,6 +1436,9 @@ impl Demo {
         for message in theme {
             self.theme_message(message, list);
         }
+        for answer in recovery {
+            self.recovery_answer(answer, list);
+        }
         // A dialog blocks the menus and the shortcuts while it is open (ADR-0050 DG1), so About
         // cannot be asked twice; `open_dialog` fails only if the interface's own tree is
         // inconsistent, and then the dialog is simply not shown.
@@ -1242,33 +1465,39 @@ impl Demo {
             self.ui.frame(list);
         }
         if restore {
-            if let Some(check) = self
-                .ui
-                .widget_mut::<Toggle<DemoMessage>>(self.content.metronome)
-            {
-                check.set_on(DEFAULT_METRONOME);
-            }
-            if let Some(switch) = self
-                .ui
-                .widget_mut::<Toggle<DemoMessage>>(self.content.count_in)
-            {
-                switch.set_on(DEFAULT_COUNT_IN);
-            }
-            if let Some(slider) = self
-                .ui
-                .widget_mut::<Slider<DemoMessage>>(self.content.volume)
-            {
-                slider.set_value(DEFAULT_VOLUME);
-            }
-            for id in [
-                self.content.metronome,
-                self.content.count_in,
-                self.content.volume,
-            ] {
-                self.ui.request_record(id);
-            }
-            self.ui.frame(list);
+            self.reset_options(list);
         }
+    }
+
+    /// *Restore defaults* (the demonstration's own controls): the check box, the switch and the
+    /// slider go back to their default values and are drawn again.
+    fn reset_options(&mut self, list: &mut DisplayList) {
+        if let Some(check) = self
+            .ui
+            .widget_mut::<Toggle<DemoMessage>>(self.content.metronome)
+        {
+            check.set_on(DEFAULT_METRONOME);
+        }
+        if let Some(switch) = self
+            .ui
+            .widget_mut::<Toggle<DemoMessage>>(self.content.count_in)
+        {
+            switch.set_on(DEFAULT_COUNT_IN);
+        }
+        if let Some(slider) = self
+            .ui
+            .widget_mut::<Slider<DemoMessage>>(self.content.volume)
+        {
+            slider.set_value(DEFAULT_VOLUME);
+        }
+        for id in [
+            self.content.metronome,
+            self.content.count_in,
+            self.content.volume,
+        ] {
+            self.ui.request_record(id);
+        }
+        self.ui.frame(list);
     }
 }
 
@@ -1748,6 +1977,8 @@ impl WindowApp for Demo {
         // here at once (no thread) answers at once.
         self.autosave_tick(now);
         self.take_project_answers(list);
+        // The question about a crashed session's copy (ADR-0054 AR6), once, in the first batch.
+        self.show_offer(list);
     }
 
     fn attach_waker(&mut self, waker: WindowWaker) {
@@ -1764,10 +1995,21 @@ impl WindowApp for Demo {
             (Some(_), _) => self.autosave.next_wakeup(),
             (None, _) => None,
         };
-        [self.ui.next_wakeup(), self.settings.next_wakeup(), autosave]
-            .into_iter()
-            .flatten()
-            .min()
+        // A question about a crashed session's copy waiting to be shown wakes the window at once.
+        let offer = self
+            .offer
+            .as_ref()
+            .filter(|offer| offer.step == OfferStep::Waiting)
+            .map(|_| Instant::now());
+        [
+            self.ui.next_wakeup(),
+            self.settings.next_wakeup(),
+            autosave,
+            offer,
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     fn text_input(&self) -> Option<TextInput> {

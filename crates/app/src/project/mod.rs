@@ -32,7 +32,7 @@
 //! same step.
 //!
 //! # The flow, step by step
-//! [`ProjectFlow`] is in one of seven steps ([`Step`]):
+//! [`ProjectFlow`] is in one of eight steps ([`Step`]):
 //! - **idle**: nothing open; every command may start;
 //! - **asking**: the question "Save the changes to «Name»?" is open, with what waits for the
 //!   answer (*New*, *Open* or closing: a [`Then`]);
@@ -41,7 +41,8 @@
 //!   extension was added to the chosen name, so the chooser never confirmed that file);
 //! - **opening**: the *Open* chooser is open;
 //! - **writing**: a [`Job::Write`] is out, maybe with something waiting after the save;
-//! - **reading**: a [`Job::Read`] is out.
+//! - **reading**: a [`Job::Read`] is out;
+//! - **recovering**: a [`Job::Read`] of a recovery copy is out (see below).
 //!
 //! While a step other than idle is open, a new command is ignored (the interface's modal layers
 //! keep it from coming anyway). A request to close the window is refused without a second
@@ -93,6 +94,24 @@
 //! was saved. Their answers ([`JobAnswer::Copied`], [`JobAnswer::CopyRemoved`]) are not the
 //! flow's: the flow ignores them, and the interface hands them to the timer. They never block the
 //! interface.
+//!
+//! # Recovering after a crash (ADR-0054 AR6, F2.14b2a)
+//! When the user answers *Recover* to the question at start-up, [`ProjectFlow::recover`] reads
+//! the crashed session's copy with an ordinary [`Job::Read`] (the interface is blocked as for an
+//! opening). The document read becomes the project through [`OpenProject::recovered`]: it
+//! belongs to the user's **original** file (the copy's description names it), and it is
+//! **modified** until saved, since the file on disk lacks the changes (precision AQ7: the saved
+//! revision is `None`, which no revision equals). The user's file is written only by an explicit
+//! *Save*.
+//!
+//! The copy is opened **where it is**, in the crashed session's directory still locked by this
+//! process, and moved under this process's session only **after** it was read (owner's choice B
+//! of F2.14b2a): [`ProjectFlow::take_recovered`] tells the interface to move it. Moving it first
+//! would put a copy that turns out to be unreadable into this session, whose directory a normal
+//! exit removes: the copy would be lost without the user's answer, against AR6. A copy that
+//! cannot be read answers [`ProjectEffect::RecoveryFailed`], and the interface asks whether to
+//! discard it or leave it for the next start. Recovering is not a putting away (nothing is
+//! removed): the automatic save then copies the recovered project into this session as usual.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -239,8 +258,10 @@ pub struct OpenProject {
     editor: Editor,
     /// Where it was opened from or last saved to; `None` for a project never saved.
     path: Option<PathBuf>,
-    /// The document's revision when it was opened or last saved (DG5).
-    saved: u64,
+    /// The document's revision when it was opened or last saved (DG5); `None` for a project
+    /// **recovered** after a crash (ADR-0054 AR6, precision AQ7), which matches no revision: it
+    /// stays modified, whatever is done or undone, until it is saved.
+    saved: Option<u64>,
 }
 
 impl OpenProject {
@@ -256,11 +277,29 @@ impl OpenProject {
     /// modified. O(1).
     #[must_use]
     pub fn with_document(document: Document, path: Option<PathBuf>) -> Self {
-        let saved = document.revision();
+        let saved = Some(document.revision());
         Self {
             editor: Editor::new(document),
             path,
             saved,
+        }
+    }
+
+    /// The project recovered after a crash (ADR-0054 AR6): `document` read from the recovery
+    /// copy, belonging to the user's file `original` (`None`: a project never saved, which comes
+    /// back as *Untitled*), and **modified** until it is saved (precision AQ7). Its file is
+    /// written only by an explicit *Save*, never here. O(1).
+    ///
+    /// # Why no saved revision
+    /// The copy holds changes the user's file does not have, so no revision of this document
+    /// matches what is on disk: [`OpenProject::is_modified`] compares with `None` and answers
+    /// `true` even right after recovering, and the title shows the mark, as AR6 asks.
+    #[must_use]
+    pub fn recovered(document: Document, original: Option<PathBuf>) -> Self {
+        Self {
+            editor: Editor::new(document),
+            path: original,
+            saved: None,
         }
     }
 
@@ -291,8 +330,9 @@ impl OpenProject {
     /// Whether the document changed since it was opened or last saved (DG5; see the module
     /// documentation for undo). O(1).
     #[must_use]
-    pub const fn is_modified(&self) -> bool {
-        self.editor.document().revision() != self.saved
+    pub fn is_modified(&self) -> bool {
+        // `None` (a recovered project, never saved since) equals no revision: always modified.
+        self.saved != Some(self.editor.document().revision())
     }
 
     /// A job that saves a snapshot of the document to `path` (see the module documentation):
@@ -338,7 +378,7 @@ impl OpenProject {
     /// A save of the snapshot taken at `revision` succeeded: the project belongs to `path` from
     /// now on, and is no longer modified unless it changed since that snapshot. O(1).
     pub fn saved_at(&mut self, path: PathBuf, revision: u64) {
-        self.saved = revision;
+        self.saved = Some(revision);
         self.path = Some(path);
     }
 }
@@ -520,6 +560,15 @@ pub enum ProjectError {
     },
 }
 
+/// Why a recovery copy could not be opened (ADR-0054 AR6), for the interface to say.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecoveryFailure {
+    /// The copy could not be read as a project (missing, unreadable, damaged, newer).
+    Open(LoadError),
+    /// The reading stopped in the middle, by a mistake of the program ([`JobAnswer::Stopped`]).
+    Stopped,
+}
+
 /// What waits for the project to be put away (saved, or its changes discarded).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Then {
@@ -564,6 +613,12 @@ pub enum Step {
     Writing(Option<Then>),
     /// A [`Job::Read`] is out.
     Reading,
+    /// A [`Job::Read`] of a recovery copy is out (ADR-0054 AR6, [`ProjectFlow::recover`]): its
+    /// document becomes the project recovered for the user's file `original`.
+    Recovering {
+        /// The user's file the copy belongs to (`None`: a project never saved).
+        original: Option<PathBuf>,
+    },
 }
 
 /// What the interface has to do next (see the module documentation).
@@ -594,6 +649,9 @@ pub enum ProjectEffect {
     Run(Job),
     /// Say that something failed.
     Failed(ProjectError),
+    /// The recovery copy could not be opened (ADR-0054 AR6): ask whether to discard it or leave
+    /// it for later. The project is as it was.
+    RecoveryFailed(RecoveryFailure),
     /// Close the window: the project was put away.
     Close,
 }
@@ -611,6 +669,9 @@ pub struct ProjectFlow {
     /// The project was put away since the last [`ProjectFlow::take_put_away`]: saved by the user,
     /// or replaced by a new or opened one (its recovery copy is to be removed, ADR-0054 AR4).
     put_away: bool,
+    /// A recovery copy became the project since the last [`ProjectFlow::take_recovered`]
+    /// (ADR-0054 AR6): the interface moves the copy under its own session.
+    recovered: bool,
 }
 
 impl ProjectFlow {
@@ -622,6 +683,7 @@ impl ProjectFlow {
             step: Step::Idle,
             close_waiting: false,
             put_away: false,
+            recovered: false,
         }
     }
 
@@ -676,10 +738,34 @@ impl ProjectFlow {
         std::mem::take(&mut self.put_away)
     }
 
+    /// Whether a recovery copy became the project since the last call, and forgets it
+    /// (ADR-0054 AR6): the interface then moves the copy under its own session, so that a second
+    /// crash before saving loses nothing. Not a putting away: the copy is kept, not removed. O(1).
+    pub fn take_recovered(&mut self) -> bool {
+        std::mem::take(&mut self.recovered)
+    }
+
+    /// *Recover* (ADR-0054 AR6): reads the recovery copy at `copy` on the worker, as an opening
+    /// does; its document then becomes the project, belonging to the user's file `original`
+    /// (`None`: never saved) and modified ([`OpenProject::recovered`]), and
+    /// [`ProjectFlow::take_recovered`] answers `true` once. If the copy cannot be read, the
+    /// answer is [`ProjectEffect::RecoveryFailed`] and the project stays. Ignored unless idle
+    /// (the question is asked at start-up, before anything else).
+    pub fn recover(&mut self, copy: PathBuf, original: Option<PathBuf>) -> Option<ProjectEffect> {
+        if self.step != Step::Idle {
+            return None;
+        }
+        self.step = Step::Recovering { original };
+        Some(ProjectEffect::Run(Job::Read { path: copy }))
+    }
+
     /// Whether a job is out (writing or reading): the interface is blocked until its answer.
     #[must_use]
     pub const fn is_busy(&self) -> bool {
-        matches!(self.step, Step::Writing(_) | Step::Reading)
+        matches!(
+            self.step,
+            Step::Writing(_) | Step::Reading | Step::Recovering { .. }
+        )
     }
 
     /// Whether a request to close the window is waiting for the job's answer.
@@ -719,6 +805,19 @@ impl ProjectFlow {
                     path,
                     writing,
                 }))
+            }
+            // The recovery copy (ADR-0054 AR6): it becomes the project, modified, for the user's
+            // file; not a putting away (the copy stays, moved by the interface).
+            (Step::Recovering { original }, JobAnswer::Read { result, .. }) => match result {
+                Ok(document) => {
+                    self.project = OpenProject::recovered(*document, original);
+                    self.recovered = true;
+                    None
+                }
+                Err(error) => Some(ProjectEffect::RecoveryFailed(RecoveryFailure::Open(error))),
+            },
+            (Step::Recovering { .. }, JobAnswer::Stopped { writing: false, .. }) => {
+                Some(ProjectEffect::RecoveryFailed(RecoveryFailure::Stopped))
             }
             (Step::Reading, JobAnswer::Read { path, result }) => match result {
                 Ok(document) => {
