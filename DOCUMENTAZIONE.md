@@ -7329,8 +7329,11 @@ usano gli utenti.
 scena rinominata non lascia avanzi; gli altri file restano) ed esegue lo strumento con
 `cargo run`. Le immagini non si committano mai, come i PDF: `cargo xtask guides` le disegna per
 prime, così una guida non mostra mai un'immagine più vecchia del codice, e le include come
-`/dist/screenshots/<nome>.png`. Le guide non mostrano la finestra di prova: è una vista provvisoria,
-quindi tengono i loro segnaposto finché non esistono le viste vere.
+`/dist/screenshots/<nome>.png`. Fino a F2.15 le guide tenevano dei riquadri grigi, perché la
+finestra di prova dietro ogni finestra di dialogo è una vista provvisoria; con la chiusura della
+fase 2A (F2.15, approvazione del proprietario) mostrano ogni scena, e l'ultimo capitolo dice che la
+finestra nelle immagini è una dimostrazione. Solo l'immagine delle viste di notazione e DAW non c'è
+più, sostituita da una frase: arriva con quelle viste.
 
 **Test.** `crates/app/tests/screenshots.rs` (4 test) gira sulle tre piattaforme, in memoria: i nomi
 sono nomi di file unici in kebab case; ogni scena ha la sua dimensione per la scala, è del tutto
@@ -8015,8 +8018,12 @@ un'immagine e aggiunge la didascalia. Le due guide si limitano a importarlo:
 `docs/guide/it/` e `docs/guide/en/` contengono gli stessi file con gli stessi capitoli. Gli
 screenshot sono generati senza display dall'applicazione (`cargo xtask screenshots`, ADR-0041), in
 inglese e nel tema scuro di Studio, condivisi dalle due guide e inclusi come
-`/dist/screenshots/<nome>.png`; finché non esistono le viste vere, i capitoli usano
-`screenshot-placeholder`, che ha la stessa cornice e la stessa didascalia di uno screenshot vero. Le parole di Typst ("Figura",
+`/dist/screenshots/<nome>.png` con `screenshot(percorso, didascalia, width: …)`
+(una cornice, una didascalia, e una larghezza minore di quella della pagina per le scene da 640
+pixel, così una finestra di dialogo non è disegnata più grande di una finestra). Lo
+`screenshot-placeholder` delle prime edizioni è stato tolto in F2.15, quando ogni capitolo ha avuto
+le sue immagini; un'immagine che non esiste ferma Typst, quindi il job delle guide nella CI le
+controlla. Le parole di Typst ("Figura",
 "Indice") seguono l'impostazione `lang`, quindi il template non contiene testo in nessuna lingua.
 
 `cargo xtask guides` disegna gli screenshot, poi compila entrambi i PDF in `dist/` con `--ignore-system-fonts`, così vengono

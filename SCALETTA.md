@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.11, approvata dal proprietario il 2026-11-30.**
+> **Stato di questo documento: v1.12, approvata dal proprietario il 2026-11-30.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -81,7 +81,7 @@ possono condividere una PR, se il proprietario è d'accordo).
 | Orizzonte | Fasi | Obiettivo | Stima grezza |
 |---|---|---|---|
 | **Breve** | F0+ raccordo, **F1** | Il "motore" senza interfaccia: tempo esatto, modello unico a due strati, forma, comandi e undo, playback derivato, file di progetto v1 | 25–35 sessioni |
-| **Medio** | **F2A** fondamenta UI, **F2B** notazione, **F3** audio e timeline DAW | Il primo programma usabile: si scrive una partitura, la si vede come spartito e come DAW, la si ascolta, la si salva | 70–110 sessioni |
+| **Medio** | **F2A** fondamenta UI, **F2B** notazione, **F3** audio e timeline DAW | Il primo programma usabile: si scrive una partitura, la si vede come spartito e come DAW, la si ascolta, la si salva | 125–165 sessioni |
 | **Lungo** | **F4** plugin, **F5** video, **F6** prima alpha pubblica, oltre | Programma completo nelle tre anime, distribuito sulle tre piattaforme | da stimare a fine F3 |
 
 Le stime del medio e lungo termine sono **ordini di grandezza**: verranno ricalcolate alla
@@ -756,7 +756,7 @@ controllo completo. Va fatta bene una volta sola.
 | F2.14b1 | **Il motore, senza interfaccia** (ADR-0054 AR2–AR5, AR7): cartella di recupero per sistema, sessione con lucchetto, copia e descrizione (formato nuovo con file golden), scansione delle sessioni bloccate, impostazioni versione 2 con la migrazione, timer, lavori sul thread di lavoro dei progetti, test con un processo ucciso davvero, benchmark | ✅ | 1 |
 | F2.14b2a | **La domanda all'avvio** (ADR-0054 AR6, AQ7): *Recupera / Scarta / Più tardi* con l'età della copia, copia illeggibile, originale salvato dopo la copia, progetto recuperato modificato, *Scarta* non riuscito, testi nelle sei lingue con ricerca terminologica, screenshot, guide, esempio `crash` e prova a mano | ✅ PR #111 | 0,5–1 |
 | F2.14b2b | **Il resto dell'interfaccia** (ADR-0054 AR2, AR4, AR7): finestra del primo fallimento, avviso "cartella non disponibile", sezione *Salvataggio* nelle Preferenze, testi, screenshot rimanenti, chiusura delle guide | ✅ PR #112 | 0,5–1 |
-| F2.15 | **Chiusura fase**: guide (primi capitoli con screenshot), documentazione, PR | ⬜ | 1–2 |
+| F2.15 | **Chiusura fase**: guide (primi capitoli con screenshot), documentazione, PR | ✅ PR #113 | 1–2 |
 
 - **F2.01** **Fatto il 2026-11-09 (ADR-0036 Accepted):** prima di partire il proprietario ha
   approvato un ADR nuovo invece di modificare ADR-0012, solo `skrifa` (niente `ttf-parser`), appunti
@@ -1228,7 +1228,9 @@ controllo completo. Va fatta bene una volta sola.
   (ADR-0044 TX9): l'editor dei temi deve farlo.
 - **F2.15** Da ADR-0041: i primi screenshot veri nelle guide, una voce nuova in `SCENES` per ogni
   vista mostrata; con le viste vere si riconsiderano i confronti con immagini di riferimento
-  (ADR-0041 S5).
+  (ADR-0041 S5). **Fatto il 2026-11-30 (PR #113):** ogni segnaposto delle guide sostituito da
+  uno screenshot vero, sezione su tastiera e lettore di schermo, edizione "Fase 2A"; prova di M2A
+  del proprietario su Linux e sul suo PC Windows. **F2A fatta, tappa M2A raggiunta.**
 - **F2.13** **Fatto il 2026-11-27 (ADR-0053 Accepted, PR #108):** raccomandazioni 1–8 approvate dal
   proprietario. La lingua scelta vale subito: le viste si ricostruiscono dal modello e dalle
   impostazioni (registro, barra dei menu e pulsanti della barra del titolo rinominati sul posto,
@@ -1268,9 +1270,9 @@ controllo completo. Va fatta bene una volta sola.
   nessuna vista modifica il progetto (opzione 2 del proprietario: test e screenshot, prova a mano
   con F2.21). **F2.14 fatto.**
 
-**Tappa M2A.**
+**Tappa M2A** — raggiunta il 2026-11-30.
 
-### F2B — Notazione (20–30 sessioni)
+### F2B — Notazione (35–50 sessioni)
 
 **Obiettivo:** vedere e scrivere musica. Incisione incrementale (ADR-0007: mai ricalcolare tutta
 la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
@@ -1332,7 +1334,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 
 **Tappa M2B.**
 
-### F3 — Motore audio e timeline DAW (25–40 sessioni)
+### F3 — Motore audio e timeline DAW (40–65 sessioni)
 
 **Obiettivo:** ascoltare. Motore in tempo reale con le regole ferree di §5 di CLAUDE.md, vista
 DAW srotolata collegata allo spartito, mixer essenziale, tracce audio.
@@ -1489,11 +1491,16 @@ modifica.
 | D15 | Strumenti interni e suoni | F3.03 | aperta |
 | D16 | Backend audio: crate esistente o nostri | F3.04 | aperta |
 | D17 | "Region" o "clip" | F3.06 | aperta (esiste già nella ROADMAP) |
-| D18 | Accesso a macchine Windows/macOS per prove manuali | F2A | aperta |
+| D18 | Accesso a macchine Windows/macOS per prove manuali | F2A | **chiusa** 2026-11-30: Windows sul PC del proprietario; macOS solo in CI finché il proprietario non avrà un Mac (vedi D23) |
 | D19 | Lingua della scaletta: italiano (attuale) o inglese come gli altri documenti di progetto | F0.17 | **chiusa** 2026-10-30: italiano |
 | D20 | Ordine alternativo: incisione headless (F2B in PNG) **prima** delle fondamenta UI (F2A) | F0.17 | **chiusa** 2026-10-30: F2A poi F2B |
 | D21 | Cambio di metro: mantenere le battute o riscrivere la musica | F1.11 | **chiusa** 2026-11-04: ADR-0026 (riscrivere di default, mantenere come modalità) |
 | D22 | Intonazione (temperamenti, intonazione naturale, segni di comma): in quale passo | F1.13 | **chiusa** 2026-11-05: ADR-0027 (12-TET con microtoni esatti ora, intonazioni dopo F3.04) |
+| D23 | Prima prova a mano su macOS (quando il proprietario avrà un Mac) | F6 | aperta |
+| D24 | Prova su una macchina virtuale GNOME vera (decorazioni, portali, tema di sistema) | F2B | aperta |
+| D25 | Registro degli errori per gli sviluppatori (ADR-0054 AR8) | F6 | aperta |
+| D26 | Font di ripiego per il cinese, il giapponese e il coreano | F6 | aperta |
+| D27 | Revisione del glossario da parte di madrelingua (49 voci marcate `review`) | F6 | aperta |
 
 Nota su **D20**: `notation-layout` non dipende da `ui`, quindi in teoria si potrebbe incidere la
 musica su immagini PNG (headless) subito dopo la Fase 1, vedendo prima i risultati musicali.
@@ -1619,3 +1626,4 @@ raccomandato.
 | 2026-11-29 | 1.09 | F2.14b diviso in F2.14b1 (il motore) e F2.14b2 (l'interfaccia); F2.14b1 fatto (cartella e sessione di recupero con lucchetto, descrizione con file golden, impostazioni versione 2, timer, test con un processo ucciso davvero; precisioni AQ1–AQ7 di ADR-0054 approvate dal proprietario); prossimo passo F2.14b2 | proprietario |
 | 2026-11-30 | 1.10 | F2.14b2 diviso in F2.14b2a (la domanda all'avvio *Recupera / Scarta / Più tardi*, la copia illeggibile, l'esempio `crash`) e F2.14b2b (la finestra del primo fallimento, l'avviso "cartella non disponibile", la sezione *Salvataggio*); F2.14b2a fatto e provato a mano dal proprietario; prossimo passo F2.14b2b | proprietario |
 | 2026-11-30 | 1.11 | F2.14b2b fatto (PR #112: errore del primo fallimento del salvataggio automatico, avviso "non disponibile" all'avvio, sezione *Salvataggio* nelle Preferenze; precisioni AS1–AS5 di ADR-0054); con lui F2.14b e F2.14 fatti; la prova a mano del fallimento rimandata a F2.21 (opzione 2 del proprietario); prossimo passo F2.15 | proprietario |
+| 2026-11-30 | 1.12 | F2.15 fatto (PR #113: guide con tutti gli screenshot, edizione "Fase 2A"); F2A fatta, tappa M2A raggiunta (prova del proprietario su Linux e Windows); D18 chiusa; nuove D23–D27; stime ricalcolate con i dati di F2A (circa 50 PR di passo contro 25–35 sessioni stimate): F2B 35–50, F3 40–65, medio termine 125–165; prossimo un piccolo passo `fix/` per lo spazio attorno alla marcatura del divisore, poi F2.16 | proprietario |

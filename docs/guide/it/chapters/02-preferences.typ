@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Chapter 2 — Preferences (Italian). English counterpart: docs/guide/en/chapters/02-preferences.typ
 
-#import "/docs/guide/template.typ": note, screenshot-placeholder, tip
+#import "/docs/guide/template.typ": note, screenshot, tip
 
 = Preferenze
 
@@ -19,8 +19,8 @@ sezioni con il mouse oppure con le frecce in su e in giù; Tab passa alle impost
 - Orchestra ricorda le tue scelte e le ritrova alla prossima apertura.
 - Chiudi la finestra con *Chiudi*, con Esc oppure di nuovo con Ctrl+, (⌘, su macOS).
 
-#screenshot-placeholder(
-  [Screenshot: le Preferenze aperte sulla sezione Aspetto (preferences-dialog.png)],
+#screenshot(
+  "/dist/screenshots/preferences-dialog.png",
   [Le Preferenze: l'elenco delle sezioni a sinistra, la sezione Aspetto a destra.],
 )
 
@@ -59,8 +59,8 @@ quella scura; ogni cursore si ferma dove l'interfaccia diventerebbe difficile da
 testo più grande niente esce dalla finestra: le impostazioni si risistemano per starci, e un nome
 troppo lungo per il suo posto va su una seconda riga.
 
-#screenshot-placeholder(
-  [Screenshot: testo, linee e densità di un tema tuo (theme-text-lines.png)],
+#screenshot(
+  "/dist/screenshots/theme-text-lines.png",
   [Testo al 110% e angoli più arrotondati: tutta la finestra li usa già.],
 )
 
@@ -78,13 +78,13 @@ campioni in fondo mostrano il colore di prima e quello di adesso. La finestra ca
 Premi Invio, o fai di nuovo clic sul campione, per tenere il colore; Esc ridà il colore da cui eri
 partito. Il codice nella casella segue il selettore, e il selettore segue un codice che scrivi.
 
-#screenshot-placeholder(
-  [Screenshot: il selettore dei colori aperto sotto il colore d'accento (theme-picker.png)],
+#screenshot(
+  "/dist/screenshots/theme-picker.png",
   [Il selettore dei colori: il quadrato, la striscia della tinta, e il colore di prima e di adesso.],
 )
 
-#screenshot-placeholder(
-  [Screenshot: un tema tuo con il colore d'accento cambiato (theme-editor.png)],
+#screenshot(
+  "/dist/screenshots/theme-editor.png",
   [Una copia di Studio con l'accento blu: tutta la finestra lo usa già.],
 )
 
@@ -104,8 +104,8 @@ nessun colore più chiaro o più scuro può aiutare, ti dice di premere *Riprist
 colori coinvolti sono segnate con un pallino, così le trovi subito. È solo un consiglio: il colore
 resta il tuo. Quando va tutto bene, una riga breve lo dice.
 
-#screenshot-placeholder(
-  [Screenshot: un avviso di leggibilità in cima alla sezione (theme-contrast.png)],
+#screenshot(
+  "/dist/screenshots/theme-contrast.png",
   [Il testo secondario reso troppo scuro: quasi invisibile su quattro sfondi; il consiglio è di schiarirlo.],
 )
 
@@ -135,8 +135,8 @@ _measure_). Se il sistema non usa nessuna delle sei lingue, Orchestra parla ingl
   sistema arriva ai programmi solo quando rientri nella sessione.
 ]
 
-#screenshot-placeholder(
-  [Screenshot: la sezione Lingua (preferences-language.png)],
+#screenshot(
+  "/dist/screenshots/preferences-language.png",
   [La sezione Lingua, con la lingua del sistema indicata tra parentesi.],
 )
 
@@ -154,8 +154,8 @@ cambia solo quando salvi.
   Pagina giù di dieci, Inizio e Fine agli estremi.
 - Sotto, Orchestra ti dice la cartella in cui tiene le copie.
 
-#screenshot-placeholder(
-  [Screenshot: la sezione Salvataggio (preferences-saving.png)],
+#screenshot(
+  "/dist/screenshots/preferences-saving.png",
   [La sezione Salvataggio: l'interruttore, l'intervallo e la cartella delle copie.],
 )
 
@@ -181,8 +181,8 @@ valore scritto accanto; *Ripristina predefiniti* li riporta tutti ai valori di p
   stesso progetto con le sue preferenze può sentirlo suonare in modo un po' diverso.
 ]
 
-#screenshot-placeholder(
-  [Screenshot: la sezione Riproduzione (preferences-playback.png)],
+#screenshot(
+  "/dist/screenshots/preferences-playback.png",
   [La sezione Riproduzione: gli accenti, gli accenti dinamici e i cambi di livello.],
 )
 
@@ -203,8 +203,8 @@ Sotto c'è l'elenco di tutti i comandi con le loro scorciatoie da tastiera, nell
 Puoi cambiarle come preferisci: i menu mostrano subito le scorciatoie nuove, e Orchestra se le
 ricorda al prossimo avvio.
 
-#screenshot-placeholder(
-  [Screenshot: la sezione Tastiera (preferences-keyboard.png)],
+#screenshot(
+  "/dist/screenshots/preferences-keyboard.png",
   [La sezione Tastiera: il tasto della regolazione fine e i comandi con le loro scorciatoie.],
 )
 
@@ -228,8 +228,8 @@ altro tasto.
 Se la scorciatoia che premi appartiene già a un altro comando, Orchestra chiede prima di
 spostarla:
 
-#screenshot-placeholder(
-  [Screenshot: la domanda su una scorciatoia già usata (shortcut-conflict.png)],
+#screenshot(
+  "/dist/screenshots/shortcut-conflict.png",
   [Ctrl+N appartiene a Nuovo: Riassegna la dà invece ad Apri.],
 )
 

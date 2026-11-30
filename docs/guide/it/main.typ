@@ -8,7 +8,7 @@
 #show: guide.with(
   title: "Orchestra",
   subtitle: "Guida per l'utente",
-  edition: "Edizione di anteprima · Fase 0 · generata da cargo xtask guides",
+  edition: "Edizione di anteprima · Fase 2A · generata da cargo xtask guides",
   lang: "it",
 )
 
