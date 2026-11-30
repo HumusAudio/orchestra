@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Chapter 1 — Introduction (en-US). Italian counterpart: docs/guide/it/chapters/01-introduction.typ
 
-#import "/docs/guide/template.typ": music, note, screenshot-placeholder, smufl, tip
+#import "/docs/guide/template.typ": music, note, screenshot, smufl, tip
 
 = Introduction
 
@@ -24,10 +24,8 @@ view are two ways of looking at the same notes.
 - *Video* is just another kind of track on the same timeline, so music and picture can never drift
   apart.
 
-#screenshot-placeholder(
-  [Screenshot: notation view and DAW view of the same project],
-  [The same notes seen in the notation view (top) and in the DAW view (bottom).],
-)
+The notation view and the DAW view are not in this preview yet: they come with the next phases of
+development, and this chapter will show them side by side.
 
 #note("Note")[
   Small timing changes made in the DAW view — the kind that make a performance sound human —
@@ -37,9 +35,10 @@ view are two ways of looking at the same notes.
 
 == Light and dark appearance
 
-Orchestra will have a light and a dark appearance. By default it follows the setting of your
-operating system and changes with it; you can also choose light or dark yourself. The score can
-follow the dark appearance or always stay on white paper, as you prefer.
+Orchestra has a light and a dark appearance. By default it follows the setting of your operating
+system and changes with it; you can also choose light or dark yourself, pick one of ten colour
+themes or make your own (see *Appearance* in the Preferences chapter). When the score arrives, it
+will be able to follow the dark appearance or always stay on white paper, as you prefer.
 
 == Adjusting values
 
@@ -75,10 +74,27 @@ of the US letter, so Ctrl+Z is still the key where Z is on a US keyboard. The nu
 position on every layout, so on a French keyboard you do not need Shift to use them.
 
 #note("Note")[
-  You will be able to change every shortcut in the Preferences. A few keys stay as they are on
-  every system: Tab, the arrow keys, Enter, Escape and Space move around the window, and F10
+  You can change every shortcut in the Preferences (see *Keyboard*). A few keys stay as they are
+  on every system: Tab, the arrow keys, Enter, Escape and Space move around the window, and F10
   opens the menus.
 ]
+
+== Using Orchestra with the keyboard and a screen reader
+
+Everything in this preview can be done without a mouse:
+
+- *Tab* and *Shift+Tab* move from one control to the next; the control with the keyboard focus
+  has a coloured ring around it.
+- *Space* or *Enter* presses a button or ticks a box; the arrow keys change a slider, move in a
+  list or choose an option in a group.
+- *F10* (or Alt alone on Linux and Windows) takes the keyboard to the menu bar; the underlined
+  letters open a menu or choose a command.
+- In a dialog, *Enter* chooses the highlighted button and *Escape* cancels.
+
+Orchestra tells screen readers what is on screen: every control has a name, a role and a state
+(on or off, its value, disabled), and a dialog is announced when it opens. On Linux this has been
+checked with Orca. On Windows (Narrator, NVDA) and on macOS (VoiceOver) the same information is
+offered through the system's accessibility interface, but has not been checked by hand yet.
 
 == The menu bar
 
@@ -98,10 +114,9 @@ and on which side, follows the choice you made in GNOME's settings (only Close, 
 the window's edges or corners to resize it. On every other desktop the window keeps the title bar
 of the system, with the menus under it.
 
-#screenshot-placeholder(
-  [Screenshot: Orchestra's own title bar on GNOME (title-bar.png)],
+#screenshot(
+  "/dist/screenshots/title-bar.png",
   [The title bar Orchestra draws on GNOME: the menus, the program's name, the window buttons.],
-  height: 1.5cm,
 )
 
 - *With the mouse*, click a menu's name to open it, and click a command. You can also keep the
@@ -121,9 +136,10 @@ of the system, with the menus under it.
   Their shortcuts are still written next to them, so the menus are also a list of the shortcuts.
 ]
 
-#screenshot-placeholder(
-  [Screenshot: the File menu opened from the menu bar],
+#screenshot(
+  "/dist/screenshots/demo-menu-bar.png",
   [The File menu opened from the keyboard, with the underlined letters.],
+  width: 85%,
 )
 
 == Context menus
@@ -148,9 +164,10 @@ Shift+F10: it then opens at the text cursor, with its first available command al
   while the menu is open, so Copy copies exactly the text you had selected.
 ]
 
-#screenshot-placeholder(
-  [Screenshot: the context menu of a text box],
+#screenshot(
+  "/dist/screenshots/demo-context-menu.png",
   [The context menu of a text box, with the shortcut of each command on the right.],
+  width: 85%,
 )
 
 == Dialogs
@@ -175,9 +192,10 @@ software, under the GNU GPL version 3 or later; the logo is not part of it), the
 the source code is, and the fonts bundled with the program with their licence. Press *Close*,
 Enter or Escape to go back to work.
 
-#screenshot-placeholder(
-  [Screenshot: the About Orchestra dialog (about-dialog.png)],
+#screenshot(
+  "/dist/screenshots/about-dialog.png",
   [The About Orchestra dialog: the logo, the version, the licences, the source code.],
+  width: 70%,
 )
 
 === Choosing a file
@@ -228,9 +246,10 @@ window while a project is being saved, Orchestra finishes the save first and the
 Before New, before Open and before closing the window, Orchestra checks for unsaved changes. If
 there are any, it asks whether to save them first:
 
-#screenshot-placeholder(
-  [Screenshot: the question about unsaved changes (save-changes-dialog.png)],
+#screenshot(
+  "/dist/screenshots/save-changes-dialog.png",
   [Before closing a project with unsaved changes Orchestra asks whether to save them.],
+  width: 70%,
 )
 
 - *Save* saves the project (asking where, if it was never saved), then goes on.
@@ -255,9 +274,10 @@ never over your file, which changes only when you save. If Orchestra closes
 unexpectedly (a crash, a power cut, the program killed), the next time it starts it finds that copy
 and asks what to do with it:
 
-#screenshot-placeholder(
-  [Screenshot: the question about recovering unsaved changes (recovery-question.png)],
+#screenshot(
+  "/dist/screenshots/recovery-question.png",
   [After an unexpected close, Orchestra offers the changes it had saved automatically.],
+  width: 70%,
 )
 
 The question names the project and says how long ago the copy was made. If you saved your file
@@ -285,9 +305,10 @@ says so and lets you choose between *Discard* and *Later*.
 If an automatic copy cannot be written (the disk is full, the folder is no longer there, Orchestra
 has no permission), Orchestra tells you once, with the reason:
 
-#screenshot-placeholder(
-  [Screenshot: the error of a failed automatic save (autosave-error.png)],
+#screenshot(
+  "/dist/screenshots/autosave-error.png",
   [When a copy cannot be saved automatically, Orchestra says why, once.],
+  width: 70%,
 )
 
 Your work is not lost: it is still open, and *Save* works as usual. Orchestra keeps trying at every
@@ -298,16 +319,20 @@ a menu is open or you are dragging, it waits until you are done.
 If the system gives Orchestra no folder for its copies, or Orchestra cannot use it, it tells you
 when it starts, and works without automatic saving:
 
-#screenshot-placeholder(
-  [Screenshot: the notice that automatic saving is not available (autosave-unavailable.png)],
+#screenshot(
+  "/dist/screenshots/autosave-unavailable.png",
   [Orchestra says at start-up when it cannot save copies automatically.],
+  width: 70%,
 )
 
 == Status of this guide
 
-Orchestra is at a very early stage of development. This preview edition explains the ideas
-behind the program; each chapter will grow, with screenshots, as the corresponding features
-become available.
+This preview edition covers the foundations of Orchestra that exist today: the window, the menus,
+the dialogs, projects that are opened, saved and recovered after a crash, the Preferences and
+their themes, languages and shortcuts. The window you see in these pictures is a demonstration:
+the notation view, the DAW view and the video arrive with the next phases, and each chapter will
+grow with them. Every picture in this guide is made by Orchestra itself, so it always shows the
+program as it is.
 
 #tip("Tip")[
   This guide exists in two languages, English (GUIDE.pdf) and Italian (GUIDA.pdf), with exactly

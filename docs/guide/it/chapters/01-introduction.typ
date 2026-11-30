@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Chapter 1 — Introduction (Italian). English counterpart: docs/guide/en/chapters/01-introduction.typ
 
-#import "/docs/guide/template.typ": music, note, screenshot-placeholder, smufl, tip
+#import "/docs/guide/template.typ": music, note, screenshot, smufl, tip
 
 = Introduzione
 
@@ -25,10 +25,8 @@ di notazione e la vista DAW sono due modi di guardare le stesse note.
 - Il *video* è semplicemente un altro tipo di traccia sulla stessa linea temporale, così musica e
   immagini non possono mai andare fuori sincrono.
 
-#screenshot-placeholder(
-  [Screenshot: notation view and DAW view of the same project],
-  [Le stesse note viste nella vista di notazione (in alto) e nella vista DAW (in basso).],
-)
+La vista di notazione e la vista DAW non sono ancora in questa anteprima: arrivano con le prossime
+fasi dello sviluppo, e questo capitolo le mostrerà una accanto all'altra.
 
 #note("Nota")[
   I piccoli spostamenti di tempo fatti nella vista DAW, quelli che rendono umana un'esecuzione,
@@ -38,9 +36,10 @@ di notazione e la vista DAW sono due modi di guardare le stesse note.
 
 == Aspetto chiaro e scuro
 
-Orchestra avrà un aspetto chiaro e uno scuro. In modo predefinito segue l'impostazione del tuo
-sistema operativo e cambia insieme a lei; puoi anche scegliere tu chiaro o scuro. La partitura può
-seguire l'aspetto scuro oppure restare sempre su carta bianca, come preferisci.
+Orchestra ha un aspetto chiaro e uno scuro. In modo predefinito segue l'impostazione del tuo
+sistema operativo e cambia insieme a lei; puoi anche scegliere tu chiaro o scuro, uno dei dieci temi
+di colori o farne uno tuo (vedi *Aspetto* nel capitolo sulle Preferenze). Quando arriverà la
+partitura, potrà seguire l'aspetto scuro oppure restare sempre su carta bianca, come preferisci.
 
 == Regolare i valori
 
@@ -80,9 +79,28 @@ tasti dei numeri funzionano per posizione su ogni layout, così su una tastiera 
 Maiusc per usarli.
 
 #note("Nota")[
-  Potrai cambiare ogni scorciatoia nelle Preferenze. Alcuni tasti restano uguali su ogni sistema:
-  Tab, le frecce, Invio, Esc e Spazio servono a muoversi nella finestra, e F10 apre i menu.
+  Puoi cambiare ogni scorciatoia nelle Preferenze (vedi *Tastiera*). Alcuni tasti restano uguali su
+  ogni sistema: Tab, le frecce, Invio, Esc e Spazio servono a muoversi nella finestra, e F10 apre
+  i menu.
 ]
+
+== Usare Orchestra con la tastiera e un lettore di schermo
+
+In questa anteprima tutto si può fare senza mouse:
+
+- *Tab* e *Maiusc+Tab* passano da un controllo al successivo; il controllo che ha il fuoco della
+  tastiera ha un anello colorato intorno.
+- *Spazio* o *Invio* premono un pulsante o spuntano una casella; le frecce cambiano un cursore, si
+  muovono in un elenco o scelgono un'opzione in un gruppo.
+- *F10* (o Alt da solo su Linux e Windows) porta la tastiera sulla barra dei menu; le lettere
+  sottolineate aprono un menu o scelgono un comando.
+- In una finestra di dialogo *Invio* sceglie il pulsante evidenziato ed *Esc* annulla.
+
+Orchestra dice ai lettori di schermo che cosa c'è sullo schermo: ogni controllo ha un nome, un
+ruolo e uno stato (acceso o spento, il suo valore, disattivato), e una finestra di dialogo viene
+annunciata quando si apre. Su Linux è stato verificato con Orca. Su Windows (Assistente vocale,
+NVDA) e su macOS (VoiceOver) le stesse informazioni passano dall'interfaccia di accessibilità del
+sistema, ma non sono ancora state verificate a mano.
 
 == La barra dei menu
 
@@ -105,11 +123,10 @@ impostazioni di GNOME (solo Chiudi, normalmente). Trascina i bordi o gli angoli 
 ridimensionarla. Su ogni altro desktop la finestra tiene la barra del titolo del sistema, con i
 menu sotto.
 
-#screenshot-placeholder(
-  [Screenshot: la barra del titolo di Orchestra su GNOME (title-bar.png)],
+#screenshot(
+  "/dist/screenshots/title-bar.png",
   [La barra del titolo che Orchestra disegna su GNOME: i menu, il nome del programma, i pulsanti
   della finestra.],
-  height: 1.5cm,
 )
 
 - *Con il mouse*, fai clic sul nome di un menu per aprirlo e poi su un comando. Puoi anche tenere
@@ -132,9 +149,10 @@ menu sotto.
   scorciatoie.
 ]
 
-#screenshot-placeholder(
-  [Screenshot: il menu File aperto dalla barra dei menu],
+#screenshot(
+  "/dist/screenshots/demo-menu-bar.png",
   [Il menu File aperto dalla tastiera, con le lettere sottolineate.],
+  width: 85%,
 )
 
 == Menu contestuali
@@ -160,9 +178,10 @@ comando disponibile già evidenziato.
   tastiera mentre il menu è aperto, così Copia copia proprio il testo che avevi selezionato.
 ]
 
-#screenshot-placeholder(
-  [Screenshot: il menu contestuale di una casella di testo],
+#screenshot(
+  "/dist/screenshots/demo-context-menu.png",
   [Il menu contestuale di una casella di testo, con la scorciatoia di ogni comando a destra.],
+  width: 85%,
 )
 
 == Finestre di dialogo
@@ -187,9 +206,10 @@ software libero, distribuito con la licenza GNU GPL versione 3 o successive; il 
 parte), l'indirizzo dove trovare il codice sorgente e i caratteri inclusi nel programma con la loro
 licenza. Premi *Chiudi*, Invio o Esc per tornare al lavoro.
 
-#screenshot-placeholder(
-  [Screenshot: la finestra Informazioni su Orchestra (about-dialog.png)],
+#screenshot(
+  "/dist/screenshots/about-dialog.png",
   [La finestra Informazioni su Orchestra: il logo, la versione, le licenze, il codice sorgente.],
+  width: 70%,
 )
 
 === Scegliere un file
@@ -241,9 +261,10 @@ salvataggio e poi si chiude.
 Prima di Nuovo, prima di Apri e prima di chiudere la finestra, Orchestra controlla se ci sono
 modifiche non salvate. Se ci sono, chiede se salvarle prima:
 
-#screenshot-placeholder(
-  [Screenshot: la domanda sulle modifiche non salvate (save-changes-dialog.png)],
+#screenshot(
+  "/dist/screenshots/save-changes-dialog.png",
   [Prima di chiudere un progetto con modifiche non salvate Orchestra chiede se salvarle.],
+  width: 70%,
 )
 
 - *Salva* salva il progetto (chiedendo dove, se non è mai stato salvato), poi prosegue.
@@ -269,9 +290,10 @@ tutta sua: mai sopra il tuo file, che cambia solo quando salvi. Se Orchestra si 
 inaspettatamente (un arresto anomalo, un'interruzione di corrente, il programma terminato a forza),
 al successivo avvio trova la copia e chiede che cosa farne:
 
-#screenshot-placeholder(
-  [Screenshot: la domanda sul recupero delle modifiche non salvate (recovery-question.png)],
+#screenshot(
+  "/dist/screenshots/recovery-question.png",
   [Dopo una chiusura inattesa, Orchestra propone le modifiche che aveva salvato automaticamente.],
+  width: 70%,
 )
 
 La domanda dice il nome del progetto e quanto tempo fa è stata fatta la copia. Se dopo quel
@@ -299,9 +321,10 @@ Orchestra), Orchestra lo dice e ti fa scegliere fra *Scarta* e *Più tardi*.
 Se una copia automatica non si può scrivere (il disco è pieno, la cartella non c'è più, Orchestra
 non ha il permesso), Orchestra te lo dice una volta, con il motivo:
 
-#screenshot-placeholder(
-  [Screenshot: l'errore di un salvataggio automatico non riuscito (autosave-error.png)],
+#screenshot(
+  "/dist/screenshots/autosave-error.png",
   [Quando una copia non si può salvare automaticamente, Orchestra dice perché, una volta.],
+  width: 70%,
 )
 
 Il tuo lavoro non è perso: è ancora aperto, e *Salva* funziona come sempre. Orchestra riprova a ogni
@@ -312,16 +335,20 @@ finestra, un menu, o stai trascinando, aspetta che tu abbia finito.
 Se il sistema non dà a Orchestra una cartella per le copie, o Orchestra non riesce a usarla, te lo
 dice all'avvio e lavora senza salvataggio automatico:
 
-#screenshot-placeholder(
-  [Screenshot: l'avviso che il salvataggio automatico non è disponibile (autosave-unavailable.png)],
+#screenshot(
+  "/dist/screenshots/autosave-unavailable.png",
   [All'avvio Orchestra dice quando non può salvare copie automaticamente.],
+  width: 70%,
 )
 
 == Stato di questa guida
 
-Orchestra è in una fase di sviluppo molto iniziale. Questa edizione di anteprima spiega le idee
-alla base del programma; ogni capitolo crescerà, con gli screenshot, man mano che le funzioni
-corrispondenti diventeranno disponibili.
+Questa edizione di anteprima descrive le fondamenta di Orchestra che esistono oggi: la finestra, i
+menu, le finestre di dialogo, i progetti che si aprono, si salvano e si recuperano dopo un crash, le
+Preferenze con i temi, le lingue e le scorciatoie. La finestra che vedi in queste immagini è una
+dimostrazione: la vista di notazione, la vista DAW e il video arrivano con le prossime fasi, e ogni
+capitolo crescerà con loro. Ogni immagine di questa guida è fatta da Orchestra stesso, così mostra
+sempre il programma com'è.
 
 #tip("Suggerimento")[
   Questa guida esiste in due lingue, italiano (GUIDA.pdf) e inglese (GUIDE.pdf), con esattamente

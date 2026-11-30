@@ -104,21 +104,6 @@
   kind: image,
 )
 
-/// A placeholder used until real screenshots exist (our UI layer does not exist yet,
-/// ADR-0012): same frame and caption as a real screenshot, so the layout stays representative.
-#let screenshot-placeholder(label, caption, height: 6cm) = figure(
-  block(
-    width: 100%,
-    height: height,
-    radius: 4pt,
-    fill: palette.paper,
-    stroke: (paint: palette.rule, thickness: 0.8pt, dash: "dashed"),
-    align(center + horizon, text(font: fonts.heading, size: 10pt, fill: palette.muted, label)),
-  ),
-  caption: caption,
-  kind: image,
-)
-
 // ------------------------------------------------------------------------------------------------
 // Cover page
 // ------------------------------------------------------------------------------------------------

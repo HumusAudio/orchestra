@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Chapter 2 — Preferences (English). Italian counterpart: docs/guide/it/chapters/02-preferences.typ
 
-#import "/docs/guide/template.typ": note, screenshot-placeholder, tip
+#import "/docs/guide/template.typ": note, screenshot, tip
 
 = Preferences
 
@@ -19,8 +19,8 @@ the sections with the mouse or with the up and down arrow keys; Tab goes to the 
 - Orchestra remembers your choices and finds them again the next time you open it.
 - Close the window with *Close*, with Escape or with Ctrl+, again (⌘, on macOS).
 
-#screenshot-placeholder(
-  [Screenshot: the Preferences open on the Appearance section (preferences-dialog.png)],
+#screenshot(
+  "/dist/screenshots/preferences-dialog.png",
   [The Preferences: the list of sections on the left, the Appearance section on the right.],
 )
 
@@ -58,8 +58,8 @@ stops where the interface would become hard to use. Even with the largest text n
 out of the window: the settings rearrange themselves to fit, and a name too long for its place
 goes on to a second line.
 
-#screenshot-placeholder(
-  [Screenshot: the text, lines and density of a theme of your own (theme-text-lines.png)],
+#screenshot(
+  "/dist/screenshots/theme-text-lines.png",
   [Text at 110% and rounder corners: the whole window already uses them.],
 )
 
@@ -77,13 +77,13 @@ before and now. The window changes as you move. Press Enter, or click the sample
 colour; Escape gives back the colour you started from. The code in the box follows the picker, and
 the picker follows a code you type.
 
-#screenshot-placeholder(
-  [Screenshot: the colour picker open under the accent colour (theme-picker.png)],
+#screenshot(
+  "/dist/screenshots/theme-picker.png",
   [The colour picker: the square, the hue strip, and the colour before and now.],
 )
 
-#screenshot-placeholder(
-  [Screenshot: a theme of your own with the accent colour changed (theme-editor.png)],
+#screenshot(
+  "/dist/screenshots/theme-editor.png",
   [A copy of Studio with a blue accent: the whole window already uses it.],
 )
 
@@ -103,8 +103,8 @@ other one. If no lighter or darker colour can help, it tells you to press *Resto
 the colours involved are marked with a dot, so you find them at once. It is only advice: the
 colour stays yours. When everything is fine, a short line says so.
 
-#screenshot-placeholder(
-  [Screenshot: a readability warning at the top of the section (theme-contrast.png)],
+#screenshot(
+  "/dist/screenshots/theme-contrast.png",
   [Secondary text made too dark: almost invisible on four backgrounds; the advice is to make it lighter.],
 )
 
@@ -134,8 +134,8 @@ system uses none of the six languages, Orchestra speaks American English.
   reaches programs only when you log in again.
 ]
 
-#screenshot-placeholder(
-  [Screenshot: the Language section (preferences-language.png)],
+#screenshot(
+  "/dist/screenshots/preferences-language.png",
   [The Language section, with the system's language named in brackets.],
 )
 
@@ -152,8 +152,8 @@ in the first chapter). The copy never replaces your file: your file changes only
   Page Up and Page Down by ten, Home and End to the ends.
 - Under them, Orchestra tells you the folder where it keeps the copies.
 
-#screenshot-placeholder(
-  [Screenshot: the Saving section (preferences-saving.png)],
+#screenshot(
+  "/dist/screenshots/preferences-saving.png",
   [The Saving section: the switch, the interval and the folder of the copies.],
 )
 
@@ -179,8 +179,8 @@ beside it; *Restore defaults* brings them all back to the starting values.
   opens the same project with their own preferences may hear it played a little differently.
 ]
 
-#screenshot-placeholder(
-  [Screenshot: the Playback section (preferences-playback.png)],
+#screenshot(
+  "/dist/screenshots/preferences-playback.png",
   [The Playback section: the accents, the dynamic accents and the changes of level.],
 )
 
@@ -201,8 +201,8 @@ Under it is the list of every command with its keyboard shortcuts, in the order 
 can change them as you like: the menus show the new shortcuts at once, and Orchestra remembers
 them the next time it starts.
 
-#screenshot-placeholder(
-  [Screenshot: the Keyboard section (preferences-keyboard.png)],
+#screenshot(
+  "/dist/screenshots/preferences-keyboard.png",
   [The Keyboard section: the key of fine adjustment and the commands with their shortcuts.],
 )
 
@@ -225,8 +225,8 @@ for another key.
 
 If the shortcut you press already belongs to another command, Orchestra asks before moving it:
 
-#screenshot-placeholder(
-  [Screenshot: the question about a shortcut already in use (shortcut-conflict.png)],
+#screenshot(
+  "/dist/screenshots/shortcut-conflict.png",
   [Ctrl+N belongs to New: Reassign gives it to Open instead.],
 )
 

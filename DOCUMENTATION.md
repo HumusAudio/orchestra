@@ -6872,8 +6872,11 @@ run.
 renamed scene leaves nothing behind; other files are left alone) and runs the tool with
 `cargo run`. The pictures are never committed, like the PDFs: `cargo xtask guides` renders them
 first, so a guide never shows a picture older than the code, and includes them as
-`/dist/screenshots/<name>.png`. The guides do not show the demonstration window: it is a
-throw-away view, so they keep their placeholders until the real views exist.
+`/dist/screenshots/<name>.png`. Until F2.15 the guides kept grey placeholders, since the
+demonstration window behind every dialog is a throw-away view; closing Phase 2A (F2.15, owner's
+approval) they show every scene, and the last chapter says that the window in the pictures is a
+demonstration. Only the picture of the notation and DAW views is gone, replaced by a sentence: it
+comes with those views.
 
 **Tests.** `crates/app/tests/screenshots.rs` (4 tests) runs on the three platforms, in memory:
 names are unique kebab-case file names; every scene has its size times the scale, is fully opaque,
@@ -7536,9 +7539,11 @@ that frames an image and adds a caption. The two guides only import it:
 
 `docs/guide/it/` and `docs/guide/en/` contain the same files with the same chapters. Screenshots
 are generated headless by the application (`cargo xtask screenshots`, ADR-0041), in English and in
-Studio's dark theme, shared by both guides and included as `/dist/screenshots/<name>.png`; until
-the real views exist, chapters use `screenshot-placeholder`, which has the same frame and caption
-as a real screenshot. Typst's own words ("Figure", "Contents") follow the `lang`
+Studio's dark theme, shared by both guides and included as `/dist/screenshots/<name>.png` through `screenshot(path, caption, width: …)`
+(a frame, a caption, and a width below the page's for the 640-pixel scenes, so a dialog is not
+drawn larger than a window). The `screenshot-placeholder` of the first editions was removed in
+F2.15, when every chapter got its pictures; a picture that does not exist stops Typst, so the CI's
+guides job checks them. Typst's own words ("Figure", "Contents") follow the `lang`
 setting, so the template contains no text in any language.
 
 `cargo xtask guides` renders the screenshots, then compiles both PDFs into `dist/` with `--ignore-system-fonts`, so only the
