@@ -249,8 +249,9 @@ find the file's full path.
 
 === If Orchestra closes unexpectedly
 
-While you work, Orchestra saves a copy of your project automatically every two minutes, in a
-folder of its own: never over your file, which changes only when you save. If Orchestra closes
+While you work, Orchestra saves a copy of your project automatically every two minutes (you can
+change how often, or turn it off, in the Preferences' *Saving* section), in a folder of its own:
+never over your file, which changes only when you save. If Orchestra closes
 unexpectedly (a crash, a power cut, the program killed), the next time it starts it finds that copy
 and asks what to do with it:
 
@@ -280,6 +281,27 @@ says so and lets you choose between *Discard* and *Later*.
   makes a change, lets Orchestra save the copy and stops on the spot. Start Orchestra afterwards
   and the question appears.
 ]
+
+If an automatic copy cannot be written (the disk is full, the folder is no longer there, Orchestra
+has no permission), Orchestra tells you once, with the reason:
+
+#screenshot-placeholder(
+  [Screenshot: the error of a failed automatic save (autosave-error.png)],
+  [When a copy cannot be saved automatically, Orchestra says why, once.],
+)
+
+Your work is not lost: it is still open, and *Save* works as usual. Orchestra keeps trying at every
+interval without asking again; the message comes back only if saving automatically works again and
+then fails once more. It never appears in the middle of something else: if another window is open,
+a menu is open or you are dragging, it waits until you are done.
+
+If the system gives Orchestra no folder for its copies, or Orchestra cannot use it, it tells you
+when it starts, and works without automatic saving:
+
+#screenshot-placeholder(
+  [Screenshot: the notice that automatic saving is not available (autosave-unavailable.png)],
+  [Orchestra says at start-up when it cannot save copies automatically.],
+)
 
 == Status of this guide
 

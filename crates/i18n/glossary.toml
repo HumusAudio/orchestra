@@ -75,6 +75,7 @@ web-dev-es = "https://web.dev/learn/accessibility/color-contrast/?hl=es — 'Col
 intopia-de = "https://intopia.digital/wp-content/uploads/2024/05/German-WCAG-2.2-Map-by-Intopia.pdf — German WCAG 2.2 map: '1.4.3 Kontrast (Minimum)'"
 musescore-articulations = "https://github.com/musescore/MuseScore/tree/main/share/locale — musescore_<lang>.ts: the articulation symbols' names ('Accent above', 'Soft accent above', 'Stress above', 'Unstress above', 'Marcato above'), 'Articulations', 'Dynamics'"
 musescore-session = "https://github.com/musescore/MuseScore/tree/main/share/locale — musescore_<lang>.ts: the question after a crash ('The previous session quit unexpectedly.', 'Do you want to restore the session?'), 'Discard', 'Not now', 'Auto save', '%n day(s) ago' (catalogues of branch main, read 2026-11-30)"
+libreoffice-options = "https://github.com/LibreOffice/translations/tree/master/source — <lang>/cui/messages.po: 'Save AutoRecovery information every:' (it 'Salva informazioni di ripristino automatico ogni:', fr 'Enregistrer les informations de récupération automatique toutes les :', de 'Informationen zur automatischen Wiederherstellung speichern alle:', es 'Guardar datos de recuperación automática cada:') (read 2026-11-30)"
 libreoffice-recovery = "https://github.com/LibreOffice/translations/tree/master/source — <lang>/svx/messages.po: '%PRODUCTNAME Document Recovery', 'Recovery failed', 'Recovery in progress' (read 2026-11-30)"
 
 # ================================================================================================
@@ -2283,3 +2284,29 @@ sources = ["musescore-session"]
 note = """The automatic save of ADR-0054 AR4, written as a verb with an adverb ('Saved automatically 5 minutes ago.', F2.14b2a; the Preferences' switch 'Save automatically' in F2.14b2b). MuseScore's 'Auto save': it 'Salvataggio automatico', fr 'Enregistrement automatique', de 'Automatisches Speichern', es 'Guardado automático'. The verb follows the glossary's 'save' (fr 'enregistrer', es 'guardar'). Research 2026-11-30."""
 review = false
 
+
+[[term]]
+id = "recovery_copy"
+category = "general"
+en-US = "recovery copy"
+en-GB = "recovery copy"
+it = "copia di recupero"
+fr = "copie de récupération"
+de = "Wiederherstellungskopie"
+es = "copia de recuperación"
+sources = ["libreoffice-options", "musescore-session"]
+note = """The copy the automatic save keeps in the program's state directory (ADR-0054 AR2, AR3), named in the Preferences' Saving section and in the automatic save's errors (F2.14b2b). The noun follows the glossary's 'recover' (it 'recuperare', not 'ripristino', which means 'Restore defaults' in our Preferences); LibreOffice's 'AutoRecovery information' gives fr 'récupération', de 'Wiederherstellung', es 'recuperación'. Research 2026-11-30."""
+review = true
+
+[[term]]
+id = "save_interval"
+category = "general"
+en-US = "save a copy every N minutes"
+en-GB = "save a copy every N minutes"
+it = "salva una copia ogni N minuti"
+fr = "enregistrer une copie toutes les N minutes"
+de = "alle N Minuten eine Kopie speichern"
+es = "guardar una copia cada N minutos"
+sources = ["musescore-session", "libreoffice-options"]
+note = """The automatic save's interval written above its slider (F2.14b2b, ADR-0054 AR4), a Fluent plural. MuseScore's 'Auto save every': it 'Salvataggio automatico ogni', fr 'Enregistrer toutes les', de 'Automatische Speicherung alle', es 'Autoguardado cada'; LibreOffice the same prepositions (ogni, toutes les, alle, cada). The section holding it is named after the glossary's 'save' as a noun: it 'Salvataggio', fr 'Enregistrement', de 'Speichern', es 'Guardado' (MuseScore's 'Salvataggio automatico', 'Enregistrement automatique', 'Guardado automático'). Research 2026-11-30."""
+review = false

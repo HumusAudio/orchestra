@@ -6386,8 +6386,8 @@ heavy score); its precision records the measure.
 the open project every 2 minutes (1 to 60 in the settings) into a **recovery copy** in a folder of
 its own, never over the user's file. If the program crashes, or is killed, the copy is still there
 at the next start. Step F2.14b1 built the engine; the question at start-up (*Recover / Discard /
-Later*) came with F2.14b2a (next section), the failure's dialog and the Preferences' section come
-with F2.14b2b (and nothing edits a document from the window yet, F2.21).
+Later*) came with F2.14b2a (next section), the failure's dialog and the Preferences' section with
+F2.14b2b (the section after it; nothing edits a document from the window yet, F2.21).
 
 **Where the copies live** (`crates/io/src/platform/state_dir.rs`, AR2). On Linux in
 `$XDG_STATE_HOME/orchestra/recovery/` (or `~/.local/state/orchestra/recovery/`), on Windows in
@@ -6489,7 +6489,8 @@ since `next_wakeup` cannot change the timer itself. `attach_settings` sets the i
 settings' `autosave`. `finish_recovery` waits for the worker's jobs and gives the session back;
 `main.rs` starts the session before the window and, at exit, closes it, so a normal exit leaves
 nothing to recover. Without a recovery directory, or if the session cannot start, the program runs
-without automatic saving and says so on the standard error (the dialog comes with F2.14b2b).
+without automatic saving, says so on the standard error and tells the demonstration, which shows
+a notice (F2.14b2b).
 
 **Tests.** `crates/io/tests/recovery_cases.rs` (8), on real files: the golden descriptions, a
 running session left alone and removed on close, two names in the same second, crashed sessions
@@ -6627,6 +6628,104 @@ example and not an option of the program, so that the program never carries a "c
 **Screenshot.** The scene `recovery-question` makes a crashed session in a scratch folder of the
 system's temporary directory (a copy of "Sonata" made five minutes ago), offers it and runs one
 batch; the folder is removed afterwards.
+
+#### The automatic save's dialogs and the Saving section
+
+**What it is** (ADR-0054 AR2, AR4, AR7, precision AQ7; SCALETTA F2.14b2b). The last part of the
+automatic save the user sees: the **error of its first failure**, the **notice** at start-up when
+automatic saving is not available, and the Preferences' **Saving** section. The engine (F2.14b1)
+already knew to report a failure only once (`Autosave::written` answers the first failure and then
+nothing until a copy succeeds); now the demonstration shows it.
+
+**The dialogs** (`crates/app/src/autosave_dialogs.rs`). Two dialog descriptions built from plain
+values, so the tests need neither a disk nor a window:
+
+```rust
+pub enum Unavailable {
+    NoDirectory,
+    Unusable { directory: PathBuf, failure: IoFailure },
+}
+
+pub fn autosave_unavailable_dialog<M>(localizer: &Localizer, reason: &Unavailable, ok: M)
+    -> Result<DialogSpec<M>, I18nError>;
+pub fn autosave_error_dialog<M>(localizer: &Localizer, error: &CopyError, directory: &Path, ok: M)
+    -> Result<DialogSpec<M>, I18nError>;
+```
+
+The reason named is one the user can act on: a permission refused or a read-only disk gives
+*Orchestra isn't allowed to write in the folder for its recovery copies* (the save's own sentence
+speaks of "this file or its folder", and the user never chose this folder); a full disk reuses the
+save's `project-save-error-full`; anything else has a sentence of its own ("couldn't use the
+folder", "the recovery copy couldn't be written"); a copy that could not be encoded or a job
+stopped by a mistake of the program reuses `project-save-error-internal`. The error adds *Your work
+isn't lost: you can still save it with Save. This message won't appear again until saving
+automatically works again.* and the session's folder; the notice adds what it means (unsaved
+changes cannot be recovered after a crash) and the folder when there is one. Both have one *OK*.
+
+**When they open** (owner's choice B). Dialogs are layers of a stack, and closing one closes those
+above it: an error opened over *Save the changes?* would vanish with the answer, unread, and one
+opened during a drag would cut it off. So the demonstration keeps the notice waiting
+(`autosave_failure`, `unavailable_notice`) and `show_notices`, at the end of every `advance`, opens
+it only when nothing holds the user:
+
+```rust
+fn calm(&self) -> bool {
+    self.ui.dialogs().next().is_none()
+        && !self.ui.choosing_file()
+        && !self.ui.is_busy()
+        && self.ui.menus().next().is_none()
+        && !self.ui.pointer_captured()
+        && self.project_state().is_none_or(|state| !state.in_gesture)
+}
+```
+
+The Preferences count as a dialog: the error waits until they close. `next_wakeup` asks to wake at
+once when a notice waits and nothing holds the user; while something does, the input that ends it
+(a click, a key, a release) starts the batch that shows it. `Ui::pointer_captured` is new in
+`orchestra-ui` for this: a captured pointer is a press not released yet.
+
+**Not available** (owner's choice C). `main.rs`'s `start_recovery` calls
+`Demo::autosave_unavailable` when the system names no directory (`Unavailable::NoDirectory`) or
+when `Session::start` fails (`Unavailable::Unusable`, with the directory and the failure); the
+notice opens in the first batch, once per start. The crashed sessions are not looked at then:
+without a session of its own the program could not take a recovered copy in, and they wait on the
+disk for a start that can.
+
+**The Saving section** (`crates/app/src/preferences/saving.rs`). After *Language* in the list
+(`SECTIONS` now has five), in a vertical scroll area: a muted introduction, the switch *Save
+automatically*, the sentence *Save a copy every 2 minutes* above a slider of 1 to 60 (step 1, Page
+Up and Page Down by 10, the default 2 for its double click), and the folder of the copies in the
+code font, which `Demo::attach_recovery` takes from the session (its parent directory). The slider
+is disabled while the switch is off. With automatic saving not available, the title and the
+reason replace the folder and both controls are disabled. No *Restore defaults*: two controls, the
+default in the guides (owner's choice D).
+
+The sentence selects a plural form on its number, which needs the localizer; the slider's changes
+have none at hand, so `SavingTexts` formats the sixty sentences once per language and `every(m)`
+picks one in O(1). The messages `PreferencesMessage::Autosave(bool)` and `AutosaveMinutes(u8)` go
+through `apply` into `settings.autosave` and come back as `Effect::Autosave`, which the
+demonstration gives to the timer (`Autosave::set` with the interface's instant: a new interval
+restarts a running timer from now, AQ4) and to the section (`refresh_saving`: the sentence, the
+slider's state). `Toggle::is_enabled` and `Slider::is_enabled` are new, for the tests.
+
+**Tests.** `crates/app/tests/autosave_interface.rs` (6), on real files in scratch directories: the
+error said once, with its texts and the folder, and said again after a copy succeeded; the error
+waiting for *About* to close, for a captured pointer (a press on *Restore defaults*) and for a
+gesture of the project begun while the copy was on its way; the notice for no directory and for a
+directory where a file stands, once per start, and the Saving section with the reason and both
+controls disabled; the section writing the settings (the switch, Right, Page Up, Home) and the
+timer taking the new interval, the sentence following in the singular and the plural; the texts in
+the six languages. Unit tests: the reasons of each kind of failure, the dialogs' texts, the
+sentences' plurals, the slider's whole minutes (NaN included), the settings written by `apply`.
+The other tests follow the new order of the sections (Playback is now three Downs away, the focus
+rings of the Saving section are checked too). Six bugs injected on purpose were caught: a notice
+opened over a dialog, during a captured pointer, during a gesture; the timer not told of a new
+interval; the slider never disabled; the notice shown at every batch.
+
+**Screenshots.** `preferences-saving` (the section, the folder named as Linux's default for a user
+"you", `Demo::show_recovery_folder`, so the picture never shows the machine's paths),
+`autosave-error` (a real failure, a copy written into a folder that is gone, its dialog opened with
+a session folder under the same made-up path) and `autosave-unavailable` (no directory).
 
 #### The window and the event loop
 

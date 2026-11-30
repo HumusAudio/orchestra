@@ -645,6 +645,15 @@ impl<M: 'static> Ui<M> {
         self.hovered.and_then(|slot| self.id_of(slot))
     }
 
+    /// Whether a widget has captured the pointer: a press it handled, not released yet (a drag
+    /// in progress, WA3). An application waits for the release before opening a dialog of its
+    /// own accord (the automatic save's notices, ADR-0054 AR7), so a drag is never cut off by a
+    /// window that appears under the pointer. O(1).
+    #[must_use]
+    pub const fn pointer_captured(&self) -> bool {
+        self.captured.is_some()
+    }
+
     /// The shape the pointer should have now (F2.09e, a precision of ADR-0045 WA3), for the
     /// window to show ([`WindowApp::pointer_shape`](crate::WindowApp)).
     ///

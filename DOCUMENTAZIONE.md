@@ -6815,8 +6815,8 @@ il progetto aperto ogni 2 minuti (da 1 a 60 nelle impostazioni) in una **copia d
 cartella tutta sua, mai sopra il file dell'utente. Se il programma si blocca, o viene ucciso, alla
 partenza successiva la copia c'è ancora. Il passo F2.14b1 ha costruito il motore; la domanda
 all'avvio (*Recupera / Scarta / Più tardi*) è arrivata con F2.14b2a (sezione successiva), la
-finestra del fallimento e la sezione delle Preferenze arrivano con F2.14b2b (e dalla finestra non si
-modifica ancora nessun documento, F2.21).
+finestra del fallimento e la sezione delle Preferenze con F2.14b2b (la sezione dopo; dalla finestra
+non si modifica ancora nessun documento, F2.21).
 
 **Dove stanno le copie** (`crates/io/src/platform/state_dir.rs`, AR2). Su Linux in
 `$XDG_STATE_HOME/orchestra/recovery/` (o `~/.local/state/orchestra/recovery/`), su Windows in
@@ -6926,8 +6926,8 @@ perché `next_wakeup` non può cambiare il timer. `attach_settings` prende l'int
 nelle impostazioni. `finish_recovery` aspetta i lavori del thread e restituisce la sessione;
 `main.rs` avvia la sessione prima della finestra e, all'uscita, la chiude, così un'uscita normale
 non lascia niente da recuperare. Senza una cartella di recupero, o se la sessione non parte, il
-programma gira senza salvataggio automatico e lo dice sull'uscita degli errori (la finestra arriva
-con F2.14b2b).
+programma gira senza salvataggio automatico, lo dice sull'uscita degli errori e lo dice alla
+dimostrazione, che mostra un avviso (F2.14b2b).
 
 **Test.** `crates/io/tests/recovery_cases.rs` (8), su file veri: le descrizioni golden, una
 sessione in corso lasciata stare e tolta alla chiusura, due nomi nello stesso secondo, sessioni
@@ -7071,6 +7071,110 @@ programma non porta mai con sé un interruttore "fai crash adesso".
 **Screenshot.** La scena `recovery-question` crea una sessione in crash in una cartella di prova
 della cartella temporanea del sistema (una copia di "Sonata" fatta cinque minuti prima), la offre
 ed esegue un turno; poi la cartella viene tolta.
+
+#### Le finestre del salvataggio automatico e la sezione Salvataggio
+
+**Che cos'è** (ADR-0054 AR2, AR4, AR7, precisione AQ7; SCALETTA F2.14b2b). L'ultima parte del
+salvataggio automatico che l'utente vede: l'**errore del primo fallimento**, l'**avviso** all'avvio
+quando il salvataggio automatico non è disponibile, e la sezione **Salvataggio** delle Preferenze.
+Il motore (F2.14b1) sapeva già segnalare un fallimento una volta sola (`Autosave::written`
+risponde il primo fallimento e poi niente finché una copia riesce); ora la dimostrazione lo mostra.
+
+**Le finestre** (`crates/app/src/autosave_dialogs.rs`). Due descrizioni di finestre costruite da
+valori semplici, così i test non hanno bisogno né di un disco né di una finestra:
+
+```rust
+pub enum Unavailable {
+    NoDirectory,
+    Unusable { directory: PathBuf, failure: IoFailure },
+}
+
+pub fn autosave_unavailable_dialog<M>(localizer: &Localizer, reason: &Unavailable, ok: M)
+    -> Result<DialogSpec<M>, I18nError>;
+pub fn autosave_error_dialog<M>(localizer: &Localizer, error: &CopyError, directory: &Path, ok: M)
+    -> Result<DialogSpec<M>, I18nError>;
+```
+
+Il motivo detto è uno su cui l'utente può agire: un permesso negato o un disco in sola lettura dà
+*Orchestra non ha il permesso di scrivere nella cartella delle copie di recupero* (la frase del
+salvataggio parla di "questo file o la sua cartella", e l'utente questa cartella non l'ha mai
+scelta); un disco pieno riusa `project-save-error-full` del salvataggio; tutto il resto ha una frase
+sua ("non è riuscito a usare la cartella", "non è stato possibile scrivere la copia di recupero");
+una copia che non si è potuta codificare o un lavoro fermato da un errore del programma riusa
+`project-save-error-internal`. L'errore aggiunge *Il tuo lavoro non è perso: puoi ancora salvarlo
+con Salva. Questo messaggio non comparirà più finché il salvataggio automatico non tornerà a
+funzionare.* e la cartella della sessione; l'avviso aggiunge che cosa significa (dopo un crash le
+modifiche non salvate non si possono recuperare) e la cartella quando c'è. Entrambe hanno un solo
+*OK*.
+
+**Quando si aprono** (scelta B del proprietario). Le finestre sono strati di una pila, e chiuderne
+una chiude quelle sopra: un errore aperto sopra *Salvare le modifiche?* sparirebbe con la risposta,
+senza essere letto, e uno aperto durante un trascinamento lo interromperebbe. Così la dimostrazione
+tiene l'avviso in attesa (`autosave_failure`, `unavailable_notice`) e `show_notices`, alla fine di
+ogni `advance`, lo apre solo quando niente trattiene l'utente:
+
+```rust
+fn calm(&self) -> bool {
+    self.ui.dialogs().next().is_none()
+        && !self.ui.choosing_file()
+        && !self.ui.is_busy()
+        && self.ui.menus().next().is_none()
+        && !self.ui.pointer_captured()
+        && self.project_state().is_none_or(|state| !state.in_gesture)
+}
+```
+
+Le Preferenze contano come una finestra: l'errore aspetta che si chiudano. `next_wakeup` chiede di
+svegliarsi subito quando un avviso aspetta e niente trattiene l'utente; finché qualcosa lo
+trattiene, è l'input che lo fa finire (un clic, un tasto, un rilascio) a far partire il giro che lo
+mostra. `Ui::pointer_captured` è nuovo in `orchestra-ui` per questo: un puntatore catturato è una
+pressione non ancora rilasciata.
+
+**Non disponibile** (scelta C del proprietario). `start_recovery` di `main.rs` chiama
+`Demo::autosave_unavailable` quando il sistema non indica nessuna cartella
+(`Unavailable::NoDirectory`) o quando `Session::start` fallisce (`Unavailable::Unusable`, con la
+cartella e il fallimento); l'avviso si apre nel primo giro, una volta per avvio. Le sessioni bloccate
+allora non si guardano: senza una sessione sua il programma non potrebbe prendere in carico una
+copia recuperata, e aspettano sul disco un avvio che possa farlo.
+
+**La sezione Salvataggio** (`crates/app/src/preferences/saving.rs`). Dopo *Lingua* nell'elenco
+(`SECTIONS` ora ne ha cinque), in un'area che scorre in verticale: un'introduzione attenuata,
+l'interruttore *Salva automaticamente*, la frase *Salva una copia ogni 2 minuti* sopra un cursore da
+1 a 60 (passo 1, Pagina su e Pagina giù di 10, il predefinito 2 per il suo doppio clic), e la
+cartella delle copie nel carattere del codice, che `Demo::attach_recovery` prende dalla sessione (la
+sua cartella madre). Il cursore è disattivato finché l'interruttore è spento. Con il salvataggio
+automatico non disponibile, il titolo e il motivo prendono il posto della cartella e i due controlli
+sono disattivati. Niente *Ripristina predefiniti*: due controlli, il predefinito nelle guide (scelta
+D del proprietario).
+
+La frase sceglie una forma plurale sul suo numero, il che richiede il localizzatore; i cambiamenti
+del cursore non ne hanno uno a portata di mano, così `SavingTexts` formatta le sessanta frasi una
+volta per lingua e `every(m)` ne prende una in O(1). I messaggi `PreferencesMessage::Autosave(bool)`
+e `AutosaveMinutes(u8)` passano da `apply` in `settings.autosave` e tornano come `Effect::Autosave`,
+che la dimostrazione dà al timer (`Autosave::set` con l'istante dell'interfaccia: un intervallo
+nuovo fa ripartire da adesso un timer in corso, AQ4) e alla sezione (`refresh_saving`: la frase, lo
+stato del cursore). `Toggle::is_enabled` e `Slider::is_enabled` sono nuovi, per i test.
+
+**Test.** `crates/app/tests/autosave_interface.rs` (6), su file veri in cartelle temporanee:
+l'errore detto una volta, con i suoi testi e la cartella, e detto di nuovo dopo una copia riuscita;
+l'errore che aspetta la chiusura di *Informazioni*, un puntatore catturato (una pressione su
+*Ripristina predefiniti*) e un gesto del progetto cominciato mentre la copia era in viaggio;
+l'avviso per nessuna cartella e per una cartella dove c'è un file, una volta per avvio, e la sezione
+Salvataggio con il motivo e i due controlli disattivati; la sezione che scrive le impostazioni
+(l'interruttore, Destra, Pagina su, Inizio) e il timer che prende il nuovo intervallo, la frase che
+segue al singolare e al plurale; i testi nelle sei lingue. Test unitari: i motivi di ogni tipo di
+fallimento, i testi delle finestre, i plurali delle frasi, i minuti interi del cursore (NaN
+compreso), le impostazioni scritte da `apply`. Gli altri test seguono il nuovo ordine delle sezioni
+(Riproduzione ora è a tre frecce in giù, e si controllano anche gli anelli di fuoco della sezione
+Salvataggio). Sei bug inseriti apposta sono stati trovati: un avviso aperto sopra una finestra,
+durante un puntatore catturato, durante un gesto; il timer non avvisato del nuovo intervallo; il
+cursore mai disattivato; l'avviso mostrato a ogni giro.
+
+**Screenshot.** `preferences-saving` (la sezione, con la cartella indicata come quella predefinita
+di Linux per un utente "you", `Demo::show_recovery_folder`, così l'immagine non mostra mai i
+percorsi della macchina), `autosave-error` (un fallimento vero, una copia scritta in una cartella
+che non c'è più, con la finestra aperta su una cartella di sessione sotto lo stesso percorso
+inventato) e `autosave-unavailable` (nessuna cartella).
 
 #### La finestra e il ciclo degli eventi
 

@@ -263,8 +263,9 @@ messaggio trovi il percorso completo del file.
 
 === Se Orchestra si chiude inaspettatamente
 
-Mentre lavori, Orchestra salva automaticamente una copia del progetto ogni due minuti, in una
-cartella tutta sua: mai sopra il tuo file, che cambia solo quando salvi. Se Orchestra si chiude
+Mentre lavori, Orchestra salva automaticamente una copia del progetto ogni due minuti (puoi
+cambiare l'intervallo, o spegnerlo, nella sezione *Salvataggio* delle Preferenze), in una cartella
+tutta sua: mai sopra il tuo file, che cambia solo quando salvi. Se Orchestra si chiude
 inaspettatamente (un arresto anomalo, un'interruzione di corrente, il programma terminato a forza),
 al successivo avvio trova la copia e chiede che cosa farne:
 
@@ -294,6 +295,27 @@ Orchestra), Orchestra lo dice e ti fa scegliere fra *Scarta* e *Più tardi*.
   crash` fa una modifica, lascia che Orchestra salvi la copia e si ferma di colpo. Avvia poi
   Orchestra e compare la domanda.
 ]
+
+Se una copia automatica non si può scrivere (il disco è pieno, la cartella non c'è più, Orchestra
+non ha il permesso), Orchestra te lo dice una volta, con il motivo:
+
+#screenshot-placeholder(
+  [Screenshot: l'errore di un salvataggio automatico non riuscito (autosave-error.png)],
+  [Quando una copia non si può salvare automaticamente, Orchestra dice perché, una volta.],
+)
+
+Il tuo lavoro non è perso: è ancora aperto, e *Salva* funziona come sempre. Orchestra riprova a ogni
+intervallo senza chiedere di nuovo; il messaggio ritorna solo se il salvataggio automatico torna a
+funzionare e poi fallisce ancora. Non compare mai nel mezzo di altro: se è aperta un'altra
+finestra, un menu, o stai trascinando, aspetta che tu abbia finito.
+
+Se il sistema non dà a Orchestra una cartella per le copie, o Orchestra non riesce a usarla, te lo
+dice all'avvio e lavora senza salvataggio automatico:
+
+#screenshot-placeholder(
+  [Screenshot: l'avviso che il salvataggio automatico non è disponibile (autosave-unavailable.png)],
+  [All'avvio Orchestra dice quando non può salvare copie automaticamente.],
+)
 
 == Stato di questa guida
 

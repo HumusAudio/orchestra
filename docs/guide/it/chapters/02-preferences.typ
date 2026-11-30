@@ -6,7 +6,7 @@
 = Preferenze
 
 Le Preferenze raccolgono le scelte che valgono per Orchestra, non per un singolo progetto: l'aspetto
-della finestra, la lingua, il modo di suonare, la tastiera. Aprile con *Modifica → Preferenze…* oppure con Ctrl+, (su
+della finestra, la lingua, il salvataggio automatico, il modo di suonare, la tastiera. Aprile con *Modifica → Preferenze…* oppure con Ctrl+, (su
 macOS con *Orchestra → Impostazioni…* oppure ⌘,).
 
 == Come funzionano
@@ -139,6 +139,35 @@ _measure_). Se il sistema non usa nessuna delle sei lingue, Orchestra parla ingl
   [Screenshot: la sezione Lingua (preferences-language.png)],
   [La sezione Lingua, con la lingua del sistema indicata tra parentesi.],
 )
+
+== Salvataggio
+
+Finché un progetto ha modifiche non salvate, Orchestra ne tiene una copia in una cartella tutta sua,
+così puoi recuperare il lavoro se il programma si chiude inaspettatamente (vedi *Se Orchestra si
+chiude inaspettatamente* nel primo capitolo). La copia non sostituisce mai il tuo file: il tuo file
+cambia solo quando salvi.
+
+- *Salva automaticamente* accende o spegne le copie. È acceso quando cominci a usare Orchestra.
+- Il cursore sotto *Salva una copia ogni 2 minuti* sceglie ogni quanto, da ogni minuto a ogni 60
+  minuti; la frase segue il cursore. Due minuti è il valore di partenza. Il cursore è grigio finché
+  *Salva automaticamente* è spento. Con la tastiera le frecce lo spostano di un minuto, Pagina su e
+  Pagina giù di dieci, Inizio e Fine agli estremi.
+- Sotto, Orchestra ti dice la cartella in cui tiene le copie.
+
+#screenshot-placeholder(
+  [Screenshot: la sezione Salvataggio (preferences-saving.png)],
+  [La sezione Salvataggio: l'interruttore, l'intervallo e la cartella delle copie.],
+)
+
+#note("Nota")[
+  Spegnere *Salva automaticamente* non elimina una copia già fatta: se Orchestra si chiude
+  inaspettatamente, al prossimo avvio te la propone comunque.
+]
+
+Se il sistema non dà a Orchestra una cartella per le copie, o Orchestra non riesce a usarla (manca
+il permesso, il disco è pieno o in sola lettura), la sezione dice *Il salvataggio automatico non è
+disponibile* e perché, e le sue impostazioni sono grigie. Orchestra te lo dice anche all'avvio
+(vedi il primo capitolo).
 
 == Riproduzione
 

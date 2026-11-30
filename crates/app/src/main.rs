@@ -151,18 +151,29 @@ fn main() -> ExitCode {
 /// Starts this process's recovery session (ADR-0054 AR3, AR5; F2.14b1): a directory of its own
 /// under the recovery directory, locked for the life of the process, where the automatic save
 /// copies the open project; and offers the most recent crashed session's copy, if any (AR6,
-/// F2.14b2a). Without a recovery directory the program runs without automatic saving (the dialog
-/// that says so comes with F2.14b2b).
+/// F2.14b2a). Without a usable recovery directory the program runs without automatic saving and
+/// tells the demonstration, which says so (F2.14b2b).
 fn start_recovery(demo: &mut Demo) {
+    // Without a usable directory the program runs without automatic saving and says so once
+    // (ADR-0054 AR2, owner's choice C of F2.14b2b): a notice in the first batch, and the reason in
+    // the Preferences' Saving section. The crashed sessions are not looked at then: without a
+    // session of its own the program could not take a recovered copy in, so they wait on the
+    // disk for a start that can. The developers' details still go to the standard error (no log
+    // yet, AR8).
     let Some(root) = orchestra_io::recovery::directory() else {
         eprintln!("orchestra: recovery: no directory for the recovery copies");
+        demo.autosave_unavailable(orchestra_app::Unavailable::NoDirectory);
         return;
     };
     let now = std::time::SystemTime::now();
     let session = match orchestra_io::recovery::Session::start(&root, now, std::process::id()) {
         Ok(session) => session,
-        Err(error) => {
-            eprintln!("orchestra: recovery: cannot start the session: {error}");
+        Err(failure) => {
+            eprintln!("orchestra: recovery: cannot start the session: {failure}");
+            demo.autosave_unavailable(orchestra_app::Unavailable::Unusable {
+                directory: root,
+                failure,
+            });
             return;
         }
     };

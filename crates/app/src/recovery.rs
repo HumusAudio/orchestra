@@ -166,8 +166,8 @@ pub fn unix_seconds(time: SystemTime) -> Option<u64> {
 }
 
 /// The message `key` with `args`, without Fluent's isolation marks (as every text of the
-/// program: they would reach the screen readers).
-fn text(
+/// program: they would reach the screen readers). Shared with `crate::autosave_dialogs`.
+pub(crate) fn text(
     localizer: &Localizer,
     key: &str,
     args: Option<&FluentArgs<'_>>,
