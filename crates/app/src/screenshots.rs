@@ -219,6 +219,24 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_preferences_language),
     },
     Scene {
+        name: "preferences-saving",
+        width: 960.0,
+        height: 600.0,
+        record: Record::Plain(record_preferences_saving),
+    },
+    Scene {
+        name: "autosave-error",
+        width: 640.0,
+        height: ABOUT_SCENE_HEIGHT,
+        record: Record::Plain(record_autosave_error),
+    },
+    Scene {
+        name: "autosave-unavailable",
+        width: 640.0,
+        height: ABOUT_SCENE_HEIGHT,
+        record: Record::Plain(record_autosave_unavailable),
+    },
+    Scene {
         name: "preferences-playback",
         width: 960.0,
         height: 600.0,
@@ -298,16 +316,96 @@ fn record_preferences_language(bounds: Rect, list: &mut DisplayList, context: &S
     record_preferences_section(bounds, list, context, 1);
 }
 
+/// The recovery folder the screenshots name (F2.14b2b): Linux's default for a user called
+/// "you" (`$HOME/.local/state/orchestra/recovery`, ADR-0054 AR2), so the pictures never show
+/// the machine's own paths.
+const SHOWN_RECOVERY_FOLDER: &str = "/home/you/.local/state/orchestra/recovery";
+
+/// The Preferences' Saving section (F2.14b2b, ADR-0054 AQ7): the switch on, *Save a copy every
+/// 2 minutes* above its slider, and the folder of the recovery copies
+/// ([`SHOWN_RECOVERY_FOLDER`]).
+fn record_preferences_saving(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    demo.show_recovery_folder(std::path::PathBuf::from(SHOWN_RECOVERY_FOLDER));
+    demo.layout(bounds, list);
+    if let Some(ids) = demo.actions() {
+        demo.run_action(ids.preferences, list);
+    }
+    for _ in 0..2 {
+        for state in [ButtonState::Pressed, ButtonState::Released] {
+            demo.input(
+                &InputEvent::Key {
+                    key: Key::Named(NamedKey::ArrowDown),
+                    physical: orchestra_ui::PhysicalKey::Other,
+                    state,
+                    repeat: false,
+                    modifiers: Modifiers::default(),
+                },
+                list,
+            );
+        }
+    }
+}
+
+/// The error of the automatic save's first failure (F2.14b2b, ADR-0054 AR7), over the
+/// demonstration window: a real failure (a copy written into a session's directory that is gone,
+/// the case of `tests/autosave.rs`), its dialog opened as the demonstration opens it, with a
+/// session folder under [`SHOWN_RECOVERY_FOLDER`] instead of the temporary one, so the picture
+/// does not depend on the machine.
+fn record_autosave_error(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    demo.layout(bounds, list);
+    let gone = std::env::temp_dir().join(format!(
+        "orchestra-screenshot-autosave-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&gone);
+    let Ok(project) = crate::OpenProject::new() else {
+        return;
+    };
+    let description = orchestra_io::recovery::Description::new(None, None, 0);
+    let Err(error) =
+        orchestra_io::recovery::write_copy(&gone, project.editor().document(), &description)
+    else {
+        let _ = std::fs::remove_dir_all(&gone);
+        return;
+    };
+    let session = std::path::Path::new(SHOWN_RECOVERY_FOLDER).join("20261130T101500Z-4242");
+    let spec = Localizer::new(context.demo.locale)
+        .ok()
+        .and_then(|localizer| {
+            crate::autosave_error_dialog(
+                &localizer,
+                &crate::CopyError::Save(error),
+                &session,
+                crate::DemoMessage::ProjectErrorClosed,
+            )
+            .ok()
+        });
+    if let Some(spec) = spec {
+        let _ = demo.ui_mut().open_dialog(spec, list);
+    }
+}
+
+/// The notice at start-up when automatic saving is not available (F2.14b2b, ADR-0054 AR2): the
+/// system names no folder for the recovery copies, so the program says so in its first batch.
+fn record_autosave_unavailable(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    demo.layout(bounds, list);
+    demo.autosave_unavailable(crate::Unavailable::NoDirectory);
+    demo.advance(std::time::Instant::now(), list);
+}
+
 /// The Preferences' Playback section (F2.12a4b2): the tuning's eighteen values with their
 /// sliders, in three groups, the first ones visible.
 fn record_preferences_playback(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    record_preferences_section(bounds, list, context, 2);
+    record_preferences_section(bounds, list, context, 3);
 }
 
 /// The Preferences' Keyboard section (F2.12a4b1): the modifier of fine adjustment, as Linux
 /// names the keys (the scenes are rendered on Linux).
 fn record_preferences_keyboard(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    record_preferences_section(bounds, list, context, 3);
+    record_preferences_section(bounds, list, context, 4);
 }
 
 /// The shortcut editor's question about a conflict (F2.12c1, ADR-0048 AM7): in the Keyboard

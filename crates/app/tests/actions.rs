@@ -316,8 +316,10 @@ fn the_playback_values_are_saved_and_shown() {
     let (mut demo, mut list) = demo();
     let ids = demo.actions().unwrap();
     demo.run_action(ids.preferences, &mut list);
-    // Down twice: Playback. Tab: the first slider. Right: one step up.
+    // Down three times: Playback (after Language and Saving). Tab: the first slider. Right: one
+    // step up.
     for key in [
+        NamedKey::ArrowDown,
         NamedKey::ArrowDown,
         NamedKey::ArrowDown,
         NamedKey::Tab,

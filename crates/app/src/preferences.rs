@@ -6,7 +6,7 @@
 //! # What the user sees
 //! A large dialog (`Ui::open_large_dialog`): on the left the **list of sections**, on the right the
 //! chosen section's controls, and one *Close* button. Choosing a section in the list replaces the
-//! controls on the right ([`show_section`]). The sections (Playback comes with F2.12a4b2):
+//! controls on the right ([`show_section`]). The sections:
 //! - **Appearance** (F2.12a4a): the **Theme** (a drop-down of the ten built-in pairs, ADR-0037
 //!   T1, by their names in the catalogues, plus the custom theme in use, if the settings chose
 //!   one, choice 4 of F2.12a4a), the **Mode** (*System / Light / Dark*, a group of options) and
@@ -15,6 +15,9 @@
 //!   system's languages give (ADR-0053 LR5), or one of the six languages, each named in its own
 //!   language (choice 1 of F2.12a4b1). The choice applies at once: the whole interface is shown
 //!   in the new language, the Preferences open again on this section (ADR-0053 LR1);
+//! - **Saving** (F2.14b2b, ADR-0054 AQ7, `saving`): the automatic save's switch and interval,
+//!   and the folder of the recovery copies, or why automatic saving is not available;
+//! - **Playback** (F2.12a4b2, `playback`): the playback's tuning;
 //! - **Keyboard** (F2.12a4b1): the modifier of **fine adjustment** (ADR-0046 V3), a group of
 //!   three options named as the platform writes the keys (Ctrl, Shift, Alt; ⌘, ⇧, ⌥ on macOS),
 //!   then the **shortcut editor** (F2.12c1, `keyboard`): the commands with their shortcuts,
@@ -35,13 +38,14 @@
 //! program's only view until the real ones exist, and it is the one that opens this dialog.
 
 use orchestra_i18n::{I18nError, Locale, Localizer};
-use orchestra_io::settings::Settings;
+use orchestra_io::settings::{AutosaveSettings, Settings};
 use orchestra_ui::{
     ActionId, Appearance, BuiltInTheme, DisplayList, DropDown, FineModifier, Flex, Grid, KeyNames,
     Label, LargeDialog, LayoutProps, Length, ListBox, Platform, RadioGroup, Space, ThemeMode,
     ThemePair, Toggle, Track, Ui, UiError, WidgetId, modifier_label,
 };
 
+use crate::autosave_dialogs::AutosavePlace;
 use crate::demo::DemoMessage;
 use crate::settings::convert::{
     SettingsProblem, fine_modifier_from_settings, fine_modifier_to_settings,
@@ -51,6 +55,7 @@ use crate::settings::convert::{
 
 mod keyboard;
 mod playback;
+mod saving;
 mod theme;
 
 pub use keyboard::{
@@ -59,6 +64,7 @@ pub use keyboard::{
 };
 use orchestra_playback::{Tuning, TuningValue};
 pub use playback::PlaybackTexts;
+pub use saving::{SavingTexts, SavingWidgets};
 pub use theme::{
     ChoiceRow, SharedRows, SliderRow, ThemeEditor, ThemeMessage, ThemeOutcome, ThemeTexts,
     theme_values,
@@ -81,16 +87,20 @@ pub enum Section {
     Appearance,
     /// The interface's language.
     Language,
+    /// The automatic save (F2.14b2b, `saving`).
+    Saving,
     /// The playback's tuning (F2.12a4b2, `playback`).
     Playback,
     /// The modifier of fine adjustment.
     Keyboard,
 }
 
-/// The sections in the list's order (DG9's: Appearance, Language, Playback, Keyboard).
-pub const SECTIONS: [Section; 4] = [
+/// The sections in the list's order (DG9's: Appearance, Language, Playback, Keyboard; Saving
+/// after Language, precision AQ7 of ADR-0054: none of the four fits the automatic save).
+pub const SECTIONS: [Section; 5] = [
     Section::Appearance,
     Section::Language,
+    Section::Saving,
     Section::Playback,
     Section::Keyboard,
 ];
@@ -116,6 +126,10 @@ pub enum PreferencesMessage {
     Playback(usize, i64),
     /// *Restore defaults* in the Playback section: the tuning by ear again.
     RestorePlayback,
+    /// The automatic save was turned on or off (F2.14b2b).
+    Autosave(bool),
+    /// The automatic save's interval changed, in whole minutes (F2.14b2b).
+    AutosaveMinutes(u8),
     /// The dialog closed (*Close*, Escape, or the shortcut that opened it).
     Closed,
 }
@@ -157,6 +171,8 @@ pub struct PreferencesTexts {
     pub fine_modifiers: Vec<String>,
     /// The Playback section's texts (F2.12a4b2).
     pub playback: PlaybackTexts,
+    /// The Saving section's texts (F2.14b2b).
+    pub saving: SavingTexts,
     /// The shortcut editor's texts (F2.12c1).
     pub keyboard: KeyboardTexts,
     /// The theme editor's texts (F2.12b1).
@@ -212,6 +228,7 @@ impl PreferencesTexts {
             section_names: vec![
                 text("prefs-section-appearance")?,
                 text("prefs-section-language")?,
+                text("prefs-section-saving")?,
                 text("prefs-section-playback")?,
                 text("prefs-section-keyboard")?,
             ],
@@ -233,6 +250,7 @@ impl PreferencesTexts {
                 .map(|fine| modifier_label(*fine, platform, keys))
                 .collect(),
             playback: PlaybackTexts::new(localizer)?,
+            saving: SavingTexts::new(localizer)?,
             keyboard: KeyboardTexts::new(localizer)?,
             theme_editor: ThemeTexts::new(localizer)?,
         })
@@ -277,7 +295,8 @@ pub struct PreferencesView {
     pub section: Section,
 }
 
-/// Opens the Preferences on `settings` in `ui`, on `section` (the first one when the user opens
+/// Opens the Preferences on `settings` in `ui` (with `place`, where this run keeps its recovery
+/// copies, for the Saving section), on `section` (the first one when the user opens
 /// them; the Language section again after a change of language, ADR-0053 LR1), with the focus on
 /// the list of sections, or on the language's drop-down when `section` is Language (the user was
 /// choosing there: the focus comes back where it was); `closed_by` is the action that opened them
@@ -288,7 +307,7 @@ pub struct PreferencesView {
 pub fn open_preferences(
     ui: &mut Ui<DemoMessage>,
     texts: &PreferencesTexts,
-    settings: &Settings,
+    (settings, place): (&Settings, Option<&AutosavePlace>),
     (section, closed_by): (Section, Option<ActionId>),
     appearance: Appearance,
     list: &mut DisplayList,
@@ -325,7 +344,15 @@ pub fn open_preferences(
         pane,
         section,
     };
-    let widgets = show_section(ui, view, section, texts, settings, appearance, list)?;
+    let widgets = show_section(
+        ui,
+        view,
+        section,
+        texts,
+        (settings, place),
+        appearance,
+        list,
+    )?;
     match widgets.language {
         Some(language) => ui.set_focus(Some(language), list)?,
         None => ui.focus_first(list),
@@ -347,10 +374,12 @@ pub struct SectionWidgets {
     /// The language's drop-down (Language, F2.13): the focus goes back to it when the
     /// Preferences open again after a change of language.
     pub language: Option<WidgetId>,
+    /// The switch, the slider and the interval's sentence (Saving, F2.14b2b).
+    pub saving: Option<SavingWidgets>,
 }
 
 /// Replaces the controls in the Preferences' pane with those of `section`, showing `settings`'
-/// values. The list of sections keeps the focus (the user is moving in it). Answers what the
+/// values (and `place`'s folder in the Saving section). The list of sections keeps the focus (the user is moving in it). Answers what the
 /// section keeps for its changes ([`SectionWidgets`]).
 ///
 /// # Errors
@@ -360,12 +389,24 @@ pub fn show_section(
     view: PreferencesView,
     section: Section,
     texts: &PreferencesTexts,
-    settings: &Settings,
+    (settings, place): (&Settings, Option<&AutosavePlace>),
     appearance: Appearance,
     list: &mut DisplayList,
 ) -> Result<SectionWidgets, UiError> {
     for child in ui.children(view.pane) {
         ui.remove(child, list)?;
+    }
+    if section == Section::Saving {
+        return Ok(SectionWidgets {
+            saving: Some(saving::build(
+                ui,
+                view.pane,
+                &texts.saving,
+                (settings.autosave, place),
+                list,
+            )?),
+            ..SectionWidgets::default()
+        });
     }
     if section == Section::Playback {
         let tuning = tuning_from_settings(&settings.playback, &mut Vec::new());
@@ -378,7 +419,7 @@ pub fn show_section(
     // section has (an empty line would still take the grid's spacing).
     let lines = match section {
         Section::Appearance => 3,
-        Section::Language | Section::Playback | Section::Keyboard => 1,
+        Section::Language | Section::Saving | Section::Playback | Section::Keyboard => 1,
     };
     // Appearance scrolls (F2.12b1: the theme editor's 24 colours do not fit a small window); the
     // others are short.
@@ -449,8 +490,8 @@ pub fn show_section(
                 ..SectionWidgets::default()
             });
         }
-        // Built above, in its own scroll area.
-        Section::Playback => {}
+        // Built above, Playback in its own scroll area, Saving in its column.
+        Section::Playback | Section::Saving => {}
         Section::Keyboard => {
             return keyboard_section(ui, view, grid, texts, settings, list);
         }
@@ -587,6 +628,19 @@ pub fn playback_value_text(texts: &PreferencesTexts, index: usize, n: i64) -> St
         })
 }
 
+/// Shows the automatic save's `settings` in the Saving section's `widgets` after a change
+/// (F2.14b2b): the interval's sentence follows the slider, the slider is enabled only with the
+/// switch on and while automatic saving is `available`.
+pub fn refresh_saving(
+    ui: &mut Ui<DemoMessage>,
+    widgets: SavingWidgets,
+    texts: &PreferencesTexts,
+    (settings, available): (AutosaveSettings, bool),
+    list: &mut DisplayList,
+) {
+    saving::refresh(ui, widgets, &texts.saving, (settings, available), list);
+}
+
 /// What a change asks of the interface, once written into the settings ([`apply`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(
@@ -608,6 +662,9 @@ pub enum Effect {
     /// The playback value number `.0` of [`TuningValue::ALL`] is now `.1` (its label follows; the
     /// performance, when there is one, takes the new tuning).
     PlaybackValue(usize, i64),
+    /// The automatic save's settings are now these (F2.14b2b): the timer takes them, the Saving
+    /// section's sentence and slider follow.
+    Autosave(AutosaveSettings),
     /// Show the interface in this language from now on (F2.13, ADR-0053 LR1): `Some` for one of
     /// the six, `None` for the system's, which the demonstration reads again (LR4).
     Language(Option<Locale>),
@@ -672,6 +729,15 @@ pub fn apply(settings: &mut Settings, message: PreferencesMessage) -> Effect {
             // section is built again with the defaults.
             tuning_to_settings(&Tuning::default(), &mut settings.playback);
             Effect::Section(Section::Playback)
+        }
+        PreferencesMessage::Autosave(on) => {
+            settings.autosave.enabled = on;
+            Effect::Autosave(settings.autosave)
+        }
+        PreferencesMessage::AutosaveMinutes(minutes) => {
+            settings.autosave.minutes =
+                minutes.clamp(AutosaveSettings::MIN_MINUTES, AutosaveSettings::MAX_MINUTES);
+            Effect::Autosave(settings.autosave)
         }
         PreferencesMessage::Closed => Effect::None,
     }
@@ -762,9 +828,38 @@ mod tests {
             orchestra_io::settings::FineModifier::Shift
         );
         assert_eq!(
-            apply(&mut settings, PreferencesMessage::Section(3)),
+            apply(&mut settings, PreferencesMessage::Section(2)),
+            Effect::Section(Section::Saving)
+        );
+        assert_eq!(
+            apply(&mut settings, PreferencesMessage::Section(4)),
             Effect::Section(Section::Keyboard)
         );
+    }
+
+    /// The automatic save's switch and interval go into the settings (F2.14b2b), the interval
+    /// clamped to 1–60 as the file allows (AQ2).
+    #[test]
+    fn the_automatic_save_is_written() {
+        let mut settings = Settings::default();
+        let off = AutosaveSettings {
+            enabled: false,
+            minutes: AutosaveSettings::DEFAULT_MINUTES,
+        };
+        assert_eq!(
+            apply(&mut settings, PreferencesMessage::Autosave(false)),
+            Effect::Autosave(off)
+        );
+        assert_eq!(settings.autosave, off);
+        assert_eq!(
+            apply(&mut settings, PreferencesMessage::AutosaveMinutes(90)),
+            Effect::Autosave(AutosaveSettings {
+                enabled: false,
+                minutes: 60
+            })
+        );
+        apply(&mut settings, PreferencesMessage::AutosaveMinutes(0));
+        assert_eq!(settings.autosave.minutes, 1);
     }
 
     /// A playback value goes into the file's map by name, clamped; back at its default it leaves

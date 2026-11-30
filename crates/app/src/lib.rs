@@ -35,6 +35,7 @@
 
 mod about;
 mod actions;
+mod autosave_dialogs;
 mod demo;
 mod files;
 mod preferences;
@@ -49,6 +50,10 @@ pub use actions::{
     ActionIds, ActionTexts, ActionsError, TITLES, action_texts, field_menu, menu_bar, registry,
     system_texts,
 };
+pub use autosave_dialogs::{
+    AutosavePlace, UNAVAILABLE_REASONS, Unavailable, autosave_error_dialog,
+    autosave_unavailable_dialog, failure_key, unavailable_reason,
+};
 pub use demo::{Demo, DemoMessage, DemoTexts, StaffPreview};
 pub use files::{
     FileTexts, NameTemplate, ProjectTexts, open_request, project_error_dialog, replace_dialog,
@@ -60,8 +65,8 @@ pub use preferences::{
 };
 pub use preferences::{
     Effect, FINE_MODIFIERS, MODES, PlaybackTexts, PreferencesMessage, PreferencesTexts,
-    PreferencesView, SECTIONS, Section, apply as apply_preference, open_preferences,
-    playback_value_text, show_section,
+    PreferencesView, SECTIONS, SavingTexts, SavingWidgets, Section, apply as apply_preference,
+    open_preferences, playback_value_text, refresh_saving, show_section,
 };
 pub use preferences::{
     KeyboardMessage, KeyboardOutcome, KeyboardTexts, SectionWidgets, ShortcutEditor,

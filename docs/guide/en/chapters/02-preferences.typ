@@ -6,7 +6,7 @@
 = Preferences
 
 The Preferences hold the choices that apply to Orchestra itself, not to one project: the window's
-appearance, the language, the way of playing, the keyboard. Open them with *Edit → Preferences…* or with Ctrl+, (on
+appearance, the language, the automatic saving, the way of playing, the keyboard. Open them with *Edit → Preferences…* or with Ctrl+, (on
 macOS with *Orchestra → Settings…* or ⌘,).
 
 == How they work
@@ -138,6 +138,34 @@ system uses none of the six languages, Orchestra speaks American English.
   [Screenshot: the Language section (preferences-language.png)],
   [The Language section, with the system's language named in brackets.],
 )
+
+== Saving
+
+While a project has unsaved changes, Orchestra keeps a copy of it in a folder of its own, so you
+can recover your work if the program closes unexpectedly (see *If Orchestra closes unexpectedly*
+in the first chapter). The copy never replaces your file: your file changes only when you save.
+
+- *Save automatically* turns the copies on or off. It is on when you start using Orchestra.
+- The slider under *Save a copy every 2 minutes* chooses how often, from every minute to every 60
+  minutes; the sentence follows the slider. Two minutes is the starting value. The slider is
+  greyed out while *Save automatically* is off. With the keyboard, the arrows move it by a minute,
+  Page Up and Page Down by ten, Home and End to the ends.
+- Under them, Orchestra tells you the folder where it keeps the copies.
+
+#screenshot-placeholder(
+  [Screenshot: the Saving section (preferences-saving.png)],
+  [The Saving section: the switch, the interval and the folder of the copies.],
+)
+
+#note("Note")[
+  Turning *Save automatically* off does not delete a copy already made: if Orchestra closes
+  unexpectedly, it is still offered at the next start.
+]
+
+If your system gives Orchestra no folder for the copies, or Orchestra cannot use it (no
+permission, a full or read-only disk), the section says *Automatic saving isn't available* and
+why, and its settings are greyed out. Orchestra also tells you when it starts (see the first
+chapter).
 
 == Playback
 

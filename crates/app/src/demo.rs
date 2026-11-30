@@ -52,13 +52,17 @@ use orchestra_ui::{
 
 use crate::about::{AboutTexts, about_dialog};
 use crate::actions::{self, ActionIds, ActionTexts};
+use crate::autosave_dialogs::{
+    AutosavePlace, Unavailable, autosave_error_dialog, autosave_unavailable_dialog,
+};
 use crate::files::{
     FileTexts, ProjectTexts, open_request, project_error_dialog, replace_dialog,
     save_changes_dialog, save_request, unavailable_dialog, window_title,
 };
 use crate::preferences::{
     self, Effect, KeyboardMessage, KeyboardOutcome, PreferencesMessage, PreferencesTexts,
-    PreferencesView, Section, ShortcutEditor, ThemeEditor, ThemeMessage, ThemeOutcome,
+    PreferencesView, SavingWidgets, Section, ShortcutEditor, ThemeEditor, ThemeMessage,
+    ThemeOutcome,
 };
 use crate::project::{
     Autosave, CopyError, Job, JobAnswer, OpenProject, ProjectEffect, ProjectFlow, ProjectState,
@@ -294,9 +298,18 @@ pub struct Demo {
     session: Option<Session>,
     /// The automatic save's timer (ADR-0054 AR4), with the interval of the settings.
     autosave: Autosave,
-    /// The first failure of the automatic save not yet shown (ADR-0054 AR7): the dialog comes
-    /// with F2.14b2; until then it is kept here for the program and the tests.
+    /// The first failure of the automatic save not yet shown (ADR-0054 AR7): its error opens as
+    /// soon as nothing else holds the user (`Demo::show_notices`, owner's choice B of F2.14b2b).
     autosave_failure: Option<CopyError>,
+    /// Where this run keeps its recovery copies (F2.14b2b): the folder the Saving section names,
+    /// or why automatic saving is not available; `None` until the program says (tests,
+    /// screenshots).
+    autosave_place: Option<AutosavePlace>,
+    /// Whether the notice "Automatic saving isn't available" waits to be shown (ADR-0054 AR2,
+    /// once per start).
+    unavailable_notice: bool,
+    /// The Saving section's switch, slider and sentence while it is shown (F2.14b2b).
+    saving_widgets: Option<SavingWidgets>,
     /// The crashed session's copy offered at start-up (ADR-0054 AR6, F2.14b2a), locked by this
     /// process until it is answered; `None` when there is none, or once answered.
     offer: Option<Offer>,
@@ -395,6 +408,9 @@ impl Demo {
             session: None,
             autosave: Autosave::new(orchestra_io::settings::AutosaveSettings::default()),
             autosave_failure: None,
+            autosave_place: None,
+            unavailable_notice: false,
+            saving_widgets: None,
             offer: None,
             recovery_problems: Vec::new(),
             menu_bar,
@@ -643,7 +659,7 @@ impl Demo {
         if let Ok((view, widgets)) = preferences::open_preferences(
             &mut self.ui,
             &self.preferences_texts,
-            self.settings.settings(),
+            (self.settings.settings(), self.autosave_place.as_ref()),
             (section, closed_by),
             appearance,
             list,
@@ -653,6 +669,7 @@ impl Demo {
             self.shortcut_editor = widgets.keyboard;
             self.theme_editor = widgets.theme;
             self.language_choice = widgets.language;
+            self.saving_widgets = widgets.saving;
         }
     }
 
@@ -685,6 +702,7 @@ impl Demo {
     /// Forgets the Preferences' widgets: they closed, or are about to be built again.
     fn forget_preferences(&mut self) {
         self.preferences = None;
+        self.saving_widgets = None;
         self.playback_labels.clear();
         self.shortcut_editor = None;
         self.theme_editor = None;
@@ -819,6 +837,13 @@ impl Demo {
     /// Hands this process's recovery session in (ADR-0054 AR3; the program starts it, F2.14b1):
     /// from now on the open project is copied into it automatically, as the settings say.
     pub fn attach_recovery(&mut self, session: Session) {
+        // The recovery directory holds the sessions' directories: the Saving section names it.
+        let directory = session
+            .directory()
+            .parent()
+            .unwrap_or_else(|| session.directory())
+            .to_path_buf();
+        self.autosave_place = Some(AutosavePlace::Ready(directory));
         self.session = Some(session);
     }
 
@@ -834,9 +859,93 @@ impl Demo {
         &self.autosave
     }
 
-    /// Takes the first failure of the automatic save not yet shown (ADR-0054 AR7), if any.
-    pub const fn take_autosave_failure(&mut self) -> Option<CopyError> {
-        self.autosave_failure.take()
+    /// Whether the error of the automatic save's first failure waits to be shown (ADR-0054 AR7;
+    /// the tests: it waits while a dialog, a chooser, a menu or a drag holds the user).
+    #[must_use]
+    pub const fn autosave_failure_waiting(&self) -> bool {
+        self.autosave_failure.is_some()
+    }
+
+    /// Says that automatic saving is not available in this run (ADR-0054 AR2; the program finds
+    /// it out at start-up, F2.14b2b): the notice opens in the first batch, and the Preferences'
+    /// Saving section shows the reason with its controls disabled.
+    pub fn autosave_unavailable(&mut self, reason: Unavailable) {
+        self.autosave_place = Some(AutosavePlace::Unavailable(reason));
+        self.unavailable_notice = true;
+    }
+
+    /// Names `directory` as the folder of the recovery copies **without a session** (the
+    /// screenshots: a path that does not depend on the machine they are made on). Nothing is
+    /// copied: automatic saving still needs [`Demo::attach_recovery`].
+    pub fn show_recovery_folder(&mut self, directory: std::path::PathBuf) {
+        self.autosave_place = Some(AutosavePlace::Ready(directory));
+    }
+
+    /// Where this run keeps its recovery copies, as the program said (`None` before it did).
+    #[must_use]
+    pub const fn autosave_place(&self) -> Option<&AutosavePlace> {
+        self.autosave_place.as_ref()
+    }
+
+    /// Whether nothing holds the user now, so a notice of the program's own accord may open
+    /// (owner's choice B of F2.14b2b): no dialog (a question would close it with its answer, the
+    /// Preferences included), no file chooser, no busy layer, no menu (the dialog would close it
+    /// under the user's pointer), no captured pointer and no gesture of the project (a drag
+    /// would be cut off). O(dialogs + menus), a handful.
+    fn calm(&self) -> bool {
+        self.ui.dialogs().next().is_none()
+            && !self.ui.choosing_file()
+            && !self.ui.is_busy()
+            && self.ui.menus().next().is_none()
+            && !self.ui.pointer_captured()
+            && self.project_state().is_none_or(|state| !state.in_gesture)
+    }
+
+    /// Whether a notice waits to be shown (the unavailable automatic save, or its first
+    /// failure).
+    const fn notice_waiting(&self) -> bool {
+        self.unavailable_notice || self.autosave_failure.is_some()
+    }
+
+    /// Opens the notices that wait, when nothing holds the user ([`Demo::calm`]): first that
+    /// automatic saving is not available (start-up), then the error of its first failure (AR7).
+    /// One at a time: the second waits for the first to close. Called in every batch; O(1) when
+    /// nothing waits.
+    fn show_notices(&mut self, list: &mut DisplayList) {
+        if !self.notice_waiting() || !self.calm() {
+            return;
+        }
+        // A missing message (the parity tests rule it out) drops the notice: nothing is shown.
+        let localizer = self.localizer();
+        if self.unavailable_notice {
+            self.unavailable_notice = false;
+            let spec = match (&localizer, &self.autosave_place) {
+                (Some(localizer), Some(AutosavePlace::Unavailable(reason))) => {
+                    autosave_unavailable_dialog(localizer, reason, DemoMessage::ProjectErrorClosed)
+                        .ok()
+                }
+                _ => None,
+            };
+            if let Some(spec) = spec {
+                let _ = self.ui.open_dialog(spec, list);
+                return;
+            }
+        }
+        if let Some(error) = self.autosave_failure.take() {
+            let spec = match (&localizer, &self.session) {
+                (Some(localizer), Some(session)) => autosave_error_dialog(
+                    localizer,
+                    &error,
+                    session.directory(),
+                    DemoMessage::ProjectErrorClosed,
+                )
+                .ok(),
+                _ => None,
+            };
+            if let Some(spec) = spec {
+                let _ = self.ui.open_dialog(spec, list);
+            }
+        }
     }
 
     /// Offers a crashed session's copy (ADR-0054 AR6; the program finds it with
@@ -1208,6 +1317,22 @@ impl Demo {
             }
             Effect::CaretBlink(on) => self.ui.set_caret_blink(on),
             Effect::FineModifier(fine) => self.ui.set_fine_modifier(fine),
+            Effect::Autosave(autosave) => {
+                // The timer takes the new switch and interval at once (a new interval restarts a
+                // running timer from now, AQ4); the section's sentence and slider follow.
+                self.autosave.set(autosave, now);
+                if let Some(widgets) = self.saving_widgets {
+                    let available =
+                        !matches!(self.autosave_place, Some(AutosavePlace::Unavailable(_)));
+                    preferences::refresh_saving(
+                        &mut self.ui,
+                        widgets,
+                        &self.preferences_texts,
+                        (autosave, available),
+                        list,
+                    );
+                }
+            }
             Effect::Language(choice) => self.language_chosen(choice, list),
             Effect::Section(section) => {
                 if let Some(view) = self.preferences.as_mut() {
@@ -1222,7 +1347,7 @@ impl Demo {
                         view,
                         section,
                         &self.preferences_texts,
-                        self.settings.settings(),
+                        (self.settings.settings(), self.autosave_place.as_ref()),
                         appearance,
                         list,
                     )
@@ -1231,6 +1356,7 @@ impl Demo {
                     self.shortcut_editor = widgets.keyboard;
                     self.theme_editor = widgets.theme;
                     self.language_choice = widgets.language;
+                    self.saving_widgets = widgets.saving;
                 }
             }
             Effect::PlaybackValue(index, n) => {
@@ -1979,6 +2105,8 @@ impl WindowApp for Demo {
         self.take_project_answers(list);
         // The question about a crashed session's copy (ADR-0054 AR6), once, in the first batch.
         self.show_offer(list);
+        // The automatic save's notices (AR2, AR7), when nothing holds the user.
+        self.show_notices(list);
     }
 
     fn attach_waker(&mut self, waker: WindowWaker) {
@@ -2001,11 +2129,15 @@ impl WindowApp for Demo {
             .as_ref()
             .filter(|offer| offer.step == OfferStep::Waiting)
             .map(|_| Instant::now());
+        // A notice that may open now wakes the window at once; one that waits for a dialog, a
+        // menu or a drag to end is looked at again in the batch that ends it (an input).
+        let notice = (self.notice_waiting() && self.calm()).then(Instant::now);
         [
             self.ui.next_wakeup(),
             self.settings.next_wakeup(),
             autosave,
             offer,
+            notice,
         ]
         .into_iter()
         .flatten()

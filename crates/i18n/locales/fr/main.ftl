@@ -305,6 +305,38 @@ recovery-discard-error-permission = { app-name } n'est pas autorisé à supprime
 recovery-discard-error-other = La copie enregistrée automatiquement n'a pas pu être supprimée.
 recovery-discard-error-again = La question vous sera reposée au prochain démarrage d'{ app-name }.
 
+## The automatic save (ADR-0054 AR2, AR4, AR7; F2.14b2b). The Preferences' Saving section:
+## prefs-section-saving names it in the list of sections; prefs-saving-intro is a muted sentence
+## at its top; prefs-autosave is the switch; prefs-autosave-every is written above the slider and
+## follows it ($count, from 1 to 60: a plural); prefs-autosave-interval is the slider's name for
+## screen readers; prefs-saving-folder is written above the folder's path. When automatic saving is
+## not available, autosave-unavailable-title is written instead, with one reason under it
+## (autosave-unavailable-none, autosave-permission, autosave-unavailable-folder, or the save error
+## project-save-error-full), and the controls are disabled.
+## The same title and reason open an information dialog at start-up, followed by
+## autosave-unavailable-effect and the folder's path, with dialog-ok.
+## When a copy fails, the error dialog autosave-error-title says why (autosave-permission,
+## autosave-error-write, or project-save-error-full / project-save-error-internal), followed by
+## autosave-error-kept and the folder's path, with dialog-ok. "Save" is the File menu's command.
+
+prefs-section-saving = Enregistrement
+prefs-saving-intro = Tant qu'un projet a des modifications non enregistrées, { app-name } en garde une copie, pour que vous puissiez récupérer votre travail si le programme se ferme de façon inattendue. La copie ne remplace jamais votre fichier.
+prefs-autosave = Enregistrer automatiquement
+prefs-autosave-every = { $count ->
+    [one] Enregistrer une copie toutes les minutes
+   *[other] Enregistrer une copie toutes les { $count } minutes
+}
+prefs-autosave-interval = Intervalle entre les copies
+prefs-saving-folder = Les copies sont conservées dans ce dossier :
+autosave-unavailable-title = L'enregistrement automatique n'est pas disponible
+autosave-unavailable-none = Ce système n'indique aucun dossier où { app-name } puisse conserver ses copies de récupération.
+autosave-unavailable-folder = { app-name } n'a pas pu utiliser le dossier de ses copies de récupération.
+autosave-permission = { app-name } n'est pas autorisé à écrire dans le dossier de ses copies de récupération.
+autosave-unavailable-effect = Si { app-name } se ferme de façon inattendue, les modifications non enregistrées ne pourront pas être récupérées. Enregistrer fonctionne comme d'habitude.
+autosave-error-title = Votre travail n'a pas pu être enregistré automatiquement
+autosave-error-write = La copie de récupération n'a pas pu être écrite.
+autosave-error-kept = Votre travail n'est pas perdu : vous pouvez toujours l'enregistrer avec Enregistrer. Ce message ne réapparaîtra pas tant que l'enregistrement automatique ne fonctionnera pas de nouveau.
+
 ## The shortcut editor in the Preferences' Keyboard section (F2.12c1, ADR-0048 AM7; glossary:
 ## shortcut, command, reassign, add, remove, search, restore_defaults, key_escape). $command and
 ## $owner are commands' names as the menus write them ("Save as…" keeps its ellipsis); $shortcut is a

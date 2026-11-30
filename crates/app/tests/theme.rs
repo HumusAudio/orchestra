@@ -507,7 +507,7 @@ fn ring_room(demo: &Demo, id: WidgetId) -> Option<(Rect, Vec<Rect>)> {
 }
 
 /// Every control of the Appearance section (with a custom theme, so the editor's rows are there)
-/// and of the Playback section leaves room for its focus ring inside the scroll area, which clips:
+/// and of the Saving and Playback sections leaves room for its focus ring inside the scroll area, which clips:
 /// a ring reaches 1 px + `focus-width` (2 px) beyond its control. Left and right for every
 /// control; at the top for those in view with the area scrolled to its start. The owner saw
 /// *Duplicate*'s ring cut on the left (2026-11-26).
@@ -543,8 +543,9 @@ fn focus_rings_are_not_cut_by_the_scroll_areas() {
         .set_focus(Some(duplicate_button), &mut list)
         .unwrap();
     check(&demo, "Appearance");
-    // Playback, in a new demonstration: the Preferences open with the focus on the list of
-    // sections, where Down twice chooses the third section.
+    // Saving, in a new demonstration: the Preferences open with the focus on the list of
+    // sections, where Down twice chooses the third section (F2.14b2b: the switch and the slider,
+    // so at least one more control is asked for below).
     let (mut demo, mut list) = appearance_section();
     for _ in 0..2 {
         key(
@@ -555,6 +556,22 @@ fn focus_rings_are_not_cut_by_the_scroll_areas() {
         );
     }
     assert!(demo.theme_editor().is_none(), "another section");
+    let panel = demo.preferences().unwrap();
+    let (viewport, rects) = ring_room(&demo, panel).unwrap();
+    assert_eq!(rects.len(), 2, "Saving: the switch and the slider");
+    for rect in rects {
+        assert!(
+            rect.x0 - REACH >= viewport.x0 && rect.x1 + REACH <= viewport.x1,
+            "Saving: {rect:?} in {viewport:?}"
+        );
+    }
+    // Playback, the next section.
+    key(
+        &mut demo,
+        &mut list,
+        &Key::Named(NamedKey::ArrowDown),
+        Modifiers::default(),
+    );
     check(&demo, "Playback");
     // Keyboard, the next section: the commands' list is the scroll area's only control.
     key(
@@ -778,7 +795,7 @@ fn the_rows_fit_in_every_language_with_the_largest_text() {
         }
         // The other sections, with the same large text: every control inside the pane. The
         // list of sections has the focus after Home on it; Down goes to the next section.
-        for section in 1..4 {
+        for section in 1..orchestra_app::SECTIONS.len() {
             demo.ui_mut().set_focus(None, &mut list).unwrap();
             let ids = demo.actions().unwrap();
             // Close and open again: the list of sections takes the focus, then Down `section`

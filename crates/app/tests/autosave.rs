@@ -6,7 +6,8 @@
 //!   over the copy and its description are in the session; nothing while a gesture is open;
 //! - a manual save removes the copy, and the timer waits for the next change;
 //! - off in the settings: no copy ever;
-//! - a failure (the session's directory gone) is kept once, not at every interval;
+//! - a failure (the session's directory gone) is said once, not at every interval (the error's
+//!   details are in `tests/autosave_interface.rs`);
 //! - at exit the worker finishes and the session's directory is removed; without a session
 //!   (no recovery directory) nothing is copied.
 //!
@@ -22,7 +23,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use orchestra_app::{CopyError, Demo, SceneContext, SettingsStore};
+use orchestra_app::{Demo, SceneContext, SettingsStore};
 use orchestra_core_model::Command;
 use orchestra_core_time::BarIndex;
 use orchestra_io::recovery::{self, COPY_FILE, DESCRIPTION_FILE, Session, description};
@@ -136,7 +137,8 @@ fn a_change_is_copied_after_the_interval() {
     // Nothing new: nothing due.
     batch(&mut demo, &mut list, start + EVERY * 2);
     assert_eq!(demo.autosave().next_wakeup(), None);
-    assert_eq!(demo.take_autosave_failure(), None);
+    assert!(!demo.autosave_failure_waiting());
+    assert_eq!(demo.ui().dialogs().count(), 0);
 }
 
 #[test]
@@ -255,16 +257,27 @@ fn a_failure_is_kept_once() {
     modify(&mut demo);
     batch(&mut demo, &mut list, start);
     batch(&mut demo, &mut list, start + EVERY);
-    assert!(matches!(
-        demo.take_autosave_failure(),
-        Some(CopyError::Save(_))
-    ));
+    // The error opens in the batch that takes the failure: the one that sent the copy if the
+    // worker answered at once, otherwise the next one (the worker wakes the window for its
+    // answer, and a waiting notice asks to wake at once). It is closed as `OK` would.
+    if demo.autosave_failure_waiting() {
+        assert_eq!(
+            WindowApp::next_wakeup(&demo).map(|at| at <= Instant::now()),
+            Some(true)
+        );
+        demo.advance(start + EVERY, &mut list);
+    }
+    assert!(!demo.autosave_failure_waiting());
+    assert_eq!(demo.ui().dialogs().count(), 1, "the first failure's error");
+    let error = demo.ui().dialogs().next().unwrap();
+    demo.ui_mut().close_dialog(error, &mut list).unwrap();
     assert!(!dir.exists());
     // The next interval tries again, and fails silently.
     batch(&mut demo, &mut list, start + EVERY);
     assert_eq!(demo.autosave().next_wakeup(), Some(start + EVERY * 2));
     batch(&mut demo, &mut list, start + EVERY * 2);
-    assert_eq!(demo.take_autosave_failure(), None);
+    assert!(!demo.autosave_failure_waiting());
+    assert_eq!(demo.ui().dialogs().count(), 0, "said once");
 }
 
 #[test]

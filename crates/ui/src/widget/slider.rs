@@ -164,6 +164,13 @@ impl<M> Slider<M> {
         self.value = self.snap(value);
     }
 
+    /// Whether it can be used (an application that disables it while a setting makes it
+    /// meaningless reads it back, and so do the tests).
+    #[must_use]
+    pub const fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
     /// Enables or disables the slider; the caller asks the interface to record it again.
     pub const fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;

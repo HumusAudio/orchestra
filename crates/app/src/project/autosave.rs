@@ -102,7 +102,7 @@ impl Autosave {
         }
     }
 
-    /// The settings changed (the Preferences, F2.14b2): a timer running starts again from `now`
+    /// The settings changed (the Preferences, F2.14b2b): a timer running starts again from `now`
     /// with the new interval; turning it off forgets it. A copy on disk stays (it is still the
     /// best there is after a crash).
     pub fn set(&mut self, settings: AutosaveSettings, now: Instant) {

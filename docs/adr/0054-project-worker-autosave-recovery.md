@@ -4,7 +4,7 @@
   briefing, the owner approved every one; then this text, with the details added while writing
   it, approved as it stands). Precisions AP1–AP7 of F2.14a approved by the owner on
   2026-11-27; precisions AQ1–AQ7 of F2.14b1 approved by the owner on
-  2026-11-29.
+  2026-11-29; precisions AS1–AS5 of F2.14b2a–b approved by the owner on 2026-11-30.
 - **Date:** 2026-11-27
 - **Implements:** SCALETTA F2.14 and decision D13 (automatic saving already in Phase 2A, closed
   2026-11-08); ADR-0050 DG5 (opening and saving "move to a worker thread in that step"; choice 5
@@ -362,3 +362,37 @@ wrote them.
   project is modified until saved (`OpenProject`'s saved revision becomes optional); the check by
   hand uses an example, `cargo run -p orchestra-app --example crash`, that makes a modified
   project, lets the real code copy it into the real recovery directory and aborts.
+
+## Precisions of the implementation (F2.14b2a–b, approved by the owner on 2026-11-30)
+
+The owner approved on 2026-11-30 the split of F2.14b2 in F2.14b2a (the question at start-up) and
+F2.14b2b (the failure's dialog, the notice, the Saving section), and the choices of both analyses.
+The precisions below are how the two steps wrote them.
+
+- **AS1, the question at start-up** (AR6; choices B–D of F2.14b2a). The copy is opened where it
+  is and moved under this session only once read (moving it first would put an unreadable copy
+  where a normal exit removes it); a move that fails leaves the project recovered and the copy
+  where it was, written to the standard error at exit (AR8); a *Discard* that fails says why in an
+  error dialog. Only the most recent crashed session is offered; the others are released and wait
+  for the next starts.
+- **AS2, when a notice of the automatic save opens** (AR2, AR7; choice B of F2.14b2b). The error
+  of the first failure, and the notice that automatic saving is not available, open only when
+  nothing holds the user: no dialog (the Preferences included), no file chooser, no busy layer, no
+  menu, no captured pointer, no gesture of the project. Until then they wait, and the input that
+  ends what held the user starts the batch that shows them. Dialogs are a stack and closing one
+  closes those above it: an error over a question would vanish with its answer, unread.
+- **AS3, automatic saving not available** (AR2; choice C of F2.14b2b). Two cases, one notice: the
+  system names no directory, or the session cannot start in it. An information dialog at every
+  start, with the reason the user can act on and the folder when there is one; the Saving section
+  shows the same title and reason with its controls disabled. The crashed sessions are not looked
+  at then: without a session of its own the program could not take a recovered copy in.
+- **AS4, the reasons** (AR7; choice 6 of F2.12a5b). A permission refused or a read-only disk:
+  *Orchestra isn't allowed to write in the folder for its recovery copies*; a full disk or a quota:
+  the save's sentence; anything else: a sentence of its own; a copy that could not be encoded or a
+  job stopped by a mistake of the program: the save's "please report it". The error says the work
+  is not lost and that the message will not come back until a copy succeeds.
+- **AS5, the Saving section** (AQ7; choice D of F2.14b2b). In a vertical scroll area: an
+  introduction, the switch, the interval as a sentence (*Save a copy every 2 minutes*, a plural
+  formatted once per language for the sixty values) above its slider (disabled with the switch
+  off), and the folder of the copies; no *Restore defaults*. `orchestra-ui` gains
+  `Ui::pointer_captured`, `Toggle::is_enabled` and `Slider::is_enabled`.

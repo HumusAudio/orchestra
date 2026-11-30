@@ -311,6 +311,38 @@ recovery-discard-error-permission = { app-name } isn't allowed to remove the cop
 recovery-discard-error-other = The copy saved automatically could not be removed.
 recovery-discard-error-again = You'll be asked about it again the next time { app-name } starts.
 
+## The automatic save (ADR-0054 AR2, AR4, AR7; F2.14b2b). The Preferences' Saving section:
+## prefs-section-saving names it in the list of sections; prefs-saving-intro is a muted sentence
+## at its top; prefs-autosave is the switch; prefs-autosave-every is written above the slider and
+## follows it ($count, from 1 to 60: a plural); prefs-autosave-interval is the slider's name for
+## screen readers; prefs-saving-folder is written above the folder's path. When automatic saving is
+## not available, autosave-unavailable-title is written instead, with one reason under it
+## (autosave-unavailable-none, autosave-permission, autosave-unavailable-folder, or the save error
+## project-save-error-full), and the controls are disabled.
+## The same title and reason open an information dialog at start-up, followed by
+## autosave-unavailable-effect and the folder's path, with dialog-ok.
+## When a copy fails, the error dialog autosave-error-title says why (autosave-permission,
+## autosave-error-write, or project-save-error-full / project-save-error-internal), followed by
+## autosave-error-kept and the folder's path, with dialog-ok. "Save" is the File menu's command.
+
+prefs-section-saving = Saving
+prefs-saving-intro = While a project has unsaved changes, { app-name } keeps a copy of it, so you can recover your work if the program closes unexpectedly. The copy never replaces your file.
+prefs-autosave = Save automatically
+prefs-autosave-every = { $count ->
+    [one] Save a copy every minute
+   *[other] Save a copy every { $count } minutes
+}
+prefs-autosave-interval = Interval between copies
+prefs-saving-folder = The copies are kept in this folder:
+autosave-unavailable-title = Automatic saving isn't available
+autosave-unavailable-none = This system doesn't name a folder where { app-name } can keep its recovery copies.
+autosave-unavailable-folder = { app-name } couldn't use the folder for its recovery copies.
+autosave-permission = { app-name } isn't allowed to write in the folder for its recovery copies.
+autosave-unavailable-effect = If { app-name } closes unexpectedly, unsaved changes can't be recovered. Save works as usual.
+autosave-error-title = Your work couldn't be saved automatically
+autosave-error-write = The recovery copy couldn't be written.
+autosave-error-kept = Your work isn't lost: you can still save it with Save. This message won't appear again until saving automatically works again.
+
 ## The shortcut editor in the Preferences' Keyboard section (F2.12c1, ADR-0048 AM7; glossary:
 ## shortcut, command, reassign, add, remove, search, restore_defaults, key_escape). $command and
 ## $owner are commands' names as the menus write them ("Save as…" keeps its ellipsis); $shortcut is a
