@@ -120,22 +120,13 @@ fn main() -> ExitCode {
     for problem in demo.attach_settings(store) {
         eprintln!("orchestra: settings: {problem}");
     }
-    // This process's recovery session (ADR-0054 AR3, AR5; F2.14b1): a directory of its own under
-    // the recovery directory, locked for the life of the process, where the automatic save copies
-    // the open project. Without one the program runs without automatic saving (the dialog that
-    // says so, and the question about crashed sessions, come with F2.14b2).
-    match orchestra_io::recovery::directory() {
-        Some(root) => match orchestra_io::recovery::Session::start(
-            &root,
-            std::time::SystemTime::now(),
-            std::process::id(),
-        ) {
-            Ok(session) => demo.attach_recovery(session),
-            Err(error) => eprintln!("orchestra: recovery: cannot start the session: {error}"),
-        },
-        None => eprintln!("orchestra: recovery: no directory for the recovery copies"),
-    }
+    start_recovery(&mut demo);
     let result = orchestra_ui::run(&mut demo, options);
+    // A recovered copy that could not be moved under this session (F2.14b2a, owner's choice C):
+    // it stays where it was, offered again at the next start; written here for lack of a log.
+    for failure in demo.take_recovery_problems() {
+        eprintln!("orchestra: recovery: cannot move the recovered copy: {failure}");
+    }
     // A normal exit (AR5): the worker finishes what it holds, then the session's directory is
     // removed with its copy, so nothing is offered at the next start.
     if let Some(session) = demo.finish_recovery()
@@ -155,4 +146,34 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Starts this process's recovery session (ADR-0054 AR3, AR5; F2.14b1): a directory of its own
+/// under the recovery directory, locked for the life of the process, where the automatic save
+/// copies the open project; and offers the most recent crashed session's copy, if any (AR6,
+/// F2.14b2a). Without a recovery directory the program runs without automatic saving (the dialog
+/// that says so comes with F2.14b2b).
+fn start_recovery(demo: &mut Demo) {
+    let Some(root) = orchestra_io::recovery::directory() else {
+        eprintln!("orchestra: recovery: no directory for the recovery copies");
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    let session = match orchestra_io::recovery::Session::start(&root, now, std::process::id()) {
+        Ok(session) => session,
+        Err(error) => {
+            eprintln!("orchestra: recovery: cannot start the session: {error}");
+            return;
+        }
+    };
+    // The other sessions (AR5): running ones are left alone, crashed ones without a copy
+    // removed, crashed ones with a copy returned most recent first. Only the most recent is
+    // offered (AR6: one window holds one project); dropping the others releases their locks, so
+    // they wait for the next start.
+    let mut found = orchestra_io::recovery::scan(&root, Some(session.directory()), now).into_iter();
+    if let Some(first) = found.next() {
+        demo.offer_recovery(first);
+    }
+    drop(found);
+    demo.attach_recovery(session);
 }

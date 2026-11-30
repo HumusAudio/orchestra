@@ -39,6 +39,7 @@ mod demo;
 mod files;
 mod preferences;
 mod project;
+mod recovery;
 mod screenshots;
 mod settings;
 mod template;
@@ -68,9 +69,13 @@ pub use preferences::{
 };
 pub use project::{
     Autosave, CopyError, Job, JobAnswer, NewDocumentError, OpenProject, ProjectEffect,
-    ProjectError, ProjectFlow, ProjectState, ProjectWorker, RETRY as AUTOSAVE_RETRY, SaveAnswer,
-    Step, Then, Tick, file_name, new_document, project_name, with_extension_added,
-    with_project_extension,
+    ProjectError, ProjectFlow, ProjectState, ProjectWorker, RETRY as AUTOSAVE_RETRY,
+    RecoveryFailure, SaveAnswer, Step, Then, Tick, file_name, new_document, project_name,
+    with_extension_added, with_project_extension,
+};
+pub use recovery::{
+    CopyAge, RecoveryAnswer, RecoveryOffer, Unreadable, discard_error_dialog, modified_seconds,
+    question_dialog, unix_seconds, unreadable_dialog,
 };
 pub use screenshots::{
     Record, SCALE, SCENES, Scene, SceneContext, ScreenshotError, TOOLTIP_SCENE_WIDTH, render, theme,

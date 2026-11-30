@@ -201,6 +201,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_save_changes_dialog),
     },
     Scene {
+        name: "recovery-question",
+        width: 640.0,
+        height: ABOUT_SCENE_HEIGHT,
+        record: Record::Plain(record_recovery_question),
+    },
+    Scene {
         name: "preferences-dialog",
         width: 960.0,
         height: 600.0,
@@ -620,6 +626,56 @@ fn record_save_changes_dialog(bounds: Rect, list: &mut DisplayList, context: &Sc
     }
     demo.refresh_title();
     let _ = demo.close_requested(list);
+}
+
+/// The question at start-up after a crash (F2.14b2a, ADR-0054 AR6): a crashed session is made
+/// in a scratch recovery directory of the system's temporary folder (a session started, the copy
+/// of a project "Sonata" changed five minutes ago written, the session dropped without closing,
+/// as a crash leaves it), found by `scan` and offered to the demonstration as the program does;
+/// its first batch opens the question. The folder is removed afterwards. The age is computed
+/// from the clock, so the picture says "5 minutes ago" unless rendering takes a minute.
+fn record_recovery_question(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    use orchestra_io::recovery::{self, Description, Session};
+    use std::time::{Duration, SystemTime};
+    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    demo.layout(bounds, list);
+    let root = std::env::temp_dir().join(format!(
+        "orchestra-screenshot-recovery-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    let now = SystemTime::now();
+    let five_minutes = Duration::from_mins(5);
+    let crashed = Session::start(&root, now.checked_sub(five_minutes).unwrap_or(now), 2);
+    let made = crashed.ok().and_then(|session| {
+        let mut project = crate::OpenProject::new().ok()?;
+        let insert = orchestra_core_model::Command::InsertBars {
+            at: orchestra_core_time::BarIndex::FIRST,
+            count: 2,
+        };
+        project.editor_mut().execute(&insert).ok()?;
+        let copied_at = crate::recovery::unix_seconds(now)?.saturating_sub(five_minutes.as_secs());
+        let original = std::path::Path::new("Sonata.orchestra");
+        let description = Description::new(Some(original), Some("Sonata".to_owned()), copied_at);
+        recovery::write_copy(
+            session.directory(),
+            project.editor().document(),
+            &description,
+        )
+        .ok()?;
+        // Dropped without `close`: what a crash leaves.
+        drop(session);
+        Some(())
+    });
+    if made.is_some()
+        && let Some(found) = recovery::scan(&root, None, now).into_iter().next()
+    {
+        demo.offer_recovery(found);
+        demo.advance(std::time::Instant::now(), list);
+    }
+    // The offer (its lock) goes with the demonstration, then the folder.
+    drop(demo);
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// The height of the title bar's strip (F2.11b3): the bar (a control's height at Studio's

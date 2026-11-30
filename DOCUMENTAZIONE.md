@@ -6813,10 +6813,10 @@ per la partitura pesante); la sua precisione registra la misura.
 **Che cos'è** (ADR-0054 AR2–AR5, AR7; SCALETTA F2.14b1). Mentre l'utente lavora, Orchestra copia
 il progetto aperto ogni 2 minuti (da 1 a 60 nelle impostazioni) in una **copia di recupero** in una
 cartella tutta sua, mai sopra il file dell'utente. Se il programma si blocca, o viene ucciso, alla
-partenza successiva la copia c'è ancora. Questo passo costruisce solo il motore: la domanda
-all'avvio (*Recupera / Scarta / Più tardi*), la finestra del fallimento e la sezione delle
-Preferenze arrivano con F2.14b2, quindi per ora sullo schermo non cambia nulla (e dalla finestra
-non si modifica ancora nessun documento, F2.21).
+partenza successiva la copia c'è ancora. Il passo F2.14b1 ha costruito il motore; la domanda
+all'avvio (*Recupera / Scarta / Più tardi*) è arrivata con F2.14b2a (sezione successiva), la
+finestra del fallimento e la sezione delle Preferenze arrivano con F2.14b2b (e dalla finestra non si
+modifica ancora nessun documento, F2.21).
 
 **Dove stanno le copie** (`crates/io/src/platform/state_dir.rs`, AR2). Su Linux in
 `$XDG_STATE_HOME/orchestra/recovery/` (o `~/.local/state/orchestra/recovery/`), su Windows in
@@ -6927,7 +6927,7 @@ nelle impostazioni. `finish_recovery` aspetta i lavori del thread e restituisce 
 `main.rs` avvia la sessione prima della finestra e, all'uscita, la chiude, così un'uscita normale
 non lascia niente da recuperare. Senza una cartella di recupero, o se la sessione non parte, il
 programma gira senza salvataggio automatico e lo dice sull'uscita degli errori (la finestra arriva
-con F2.14b2).
+con F2.14b2b).
 
 **Test.** `crates/io/tests/recovery_cases.rs` (8), su file veri: le descrizioni golden, una
 sessione in corso lasciata stare e tolta alla chiusura, due nomi nello stesso secondo, sessioni
@@ -6951,6 +6951,126 @@ andare il suo lucchetto.
 automatico che tocca al thread dell'interfaccia, il turno del timer più la fotografia e la
 descrizione, costa **0,51 M istruzioni** per la partitura normale e **2,24 M** per quella pesante:
 quanto la sola fotografia, molto sotto il budget di un fotogramma (16 ms, circa 24 M).
+
+#### La domanda all'avvio dopo un crash
+
+**Che cos'è** (ADR-0054 AR6, precisione AQ7; SCALETTA F2.14b2a). Quando Orchestra parte e trova la
+copia di una sessione finita in crash, chiede, prima di ogni altra cosa: *Recuperare le modifiche
+non salvate?* Il messaggio nomina il progetto ("Vuoi recuperare le modifiche non salvate a
+«Sonata»?"), e il dettaglio dice quanto tempo fa è stata fatta la copia ("Salvate automaticamente 5
+minuti fa.") e, se il file dell'utente è stato salvato dopo la copia, che lo è stato. Tre risposte:
+**Recupera** (quella predefinita, Invio), **Scarta** (distruttiva, mai predefinita), **Più tardi**
+(Esc: la copia resta per il prossimo avvio).
+
+**Chi trova la copia.** `main.rs` (`start_recovery`) avvia la sessione di questo processo, poi
+chiama `recovery::scan` sulla cartella di recupero, saltando la propria sessione. Viene offerta
+solo la copia **più recente**, con `Demo::offer_recovery`: una finestra tiene un progetto. Le altre
+vengono lasciate andare, il che rilascia i loro lucchetti, così aspettano il prossimo avvio.
+
+```rust
+let mut found = orchestra_io::recovery::scan(&root, Some(session.directory()), now).into_iter();
+if let Some(first) = found.next() {
+    demo.offer_recovery(first);
+}
+drop(found);
+demo.attach_recovery(session);
+```
+
+**Quando si apre la domanda.** Non in `offer_recovery`: lì la finestra non c'è ancora. L'offerta
+aspetta nella dimostrazione (`OfferStep::Waiting`) e `next_wakeup` chiede di svegliare subito la
+finestra; il primo `advance` chiama `show_offer`, che apre la domanda se la descrizione della copia
+si è potuta leggere, altrimenti l'errore di una copia illeggibile. Così la domanda arriva "dopo che
+si è aperta la finestra principale e prima di ogni altra cosa", come dice AR6.
+
+**I testi** (`crates/app/src/recovery.rs`). Logica semplice e descrizioni di finestre, niente widget
+e niente file: i fatti entrano come valori, così i test controllano ogni caso senza disco e senza
+orologio.
+- `CopyAge::between(copied_at, now)` trasforma due istanti in secondi nell'età: meno di un minuto,
+  minuti interi, ore intere, giorni interi, sempre **arrotondati per difetto** (così "5 minuti fa"
+  non esagera mai il lavoro contenuto nella copia). Un orologio portato indietro dopo il crash (una
+  copia "dal futuro") conta come meno di un minuto.
+- `RecoveryOffer::new` raccoglie il nome, il file originale, l'età e se l'originale è cambiato dopo
+  la copia. Il confronto è in secondi interi (l'unità della descrizione), e un file salvato nello
+  **stesso** secondo della copia conta come non cambiato: la copia è stata fatta dopo quel
+  salvataggio. L'unica lettura dal file system (`modified_seconds`, uno `stat` dell'originale) la
+  fa la dimostrazione, una volta.
+- Perché AQ7 ha sostituito la data con l'età: la libreria standard non ha i fusi orari, e scrivere
+  una data locale richiederebbe un crate.
+
+Queste finestre non sono formattate una volta per lingua come le altre. L'età **sceglie** una forma
+plurale in base al suo numero ("1 minuto", "5 minuti"; altre regole in altre lingue), e i segnaposto
+di `Template` non possono scegliere. Così `question_dialog`, `unreadable_dialog` e
+`discard_error_dialog` ricevono un `Localizer` e formattano con i valori veri. La dimostrazione ne
+crea uno per la sua lingua quando le mostra: pochi cataloghi letti, al massimo qualche volta per
+esecuzione.
+
+```rust
+let mut args = FluentArgs::new();
+args.set("count", FluentValue::from(count));
+text(localizer, "recovery-age-minutes", Some(&args))
+// en-US: "Saved automatically 5 minutes ago."  it: "Salvate automaticamente 5 minuti fa."
+```
+
+**Recupera, passo per passo.** La risposta va al flusso del progetto: `ProjectFlow::recover(copy,
+original)` entra nel nuovo passo `Step::Recovering` e consegna un normale `Job::Read` della copia
+(l'interfaccia è bloccata con il puntatore di attesa, come per un'apertura). Quando arriva il
+documento, diventa il progetto tramite `OpenProject::recovered`:
+- appartiene al file **originale** dell'utente, così *Salva* scrive lì, senza selettore; un
+  progetto mai salvato torna come *Senza titolo*;
+- è **modificato** finché non si salva. La revisione salvata ora è un `Option<u64>`, e un progetto
+  recuperato ha `None`, che nessuna revisione eguaglia: il titolo mostra il pallino anche subito
+  dopo il recupero, perché il file su disco non ha le modifiche. Il file dell'utente si scrive solo
+  con un *Salva* esplicito.
+
+Poi il flusso alza `take_recovered`, e solo **adesso**, con la copia letta, la dimostrazione la
+sposta sotto la propria sessione (`Found::adopt`, due rinomine). Così un secondo crash prima di
+salvare non fa perdere nulla. L'ordine conta (scelta B del proprietario): spostare prima la copia
+metterebbe una copia che poi si rivela illeggibile dentro questa sessione, la cui cartella viene
+tolta da un'uscita normale, e così andrebbe persa senza la risposta dell'utente. Recuperare non è
+"mettere via": nessuna copia viene tolta, e il salvataggio automatico poi copia il progetto
+recuperato in questa sessione come al solito. Se lo spostamento fallisce (raro: la cartella di
+recupero è diventata di sola lettura nel frattempo), il progetto resta recuperato e la copia resta
+dov'era, riproposta al prossimo avvio; il fallimento viene scritto sull'errore standard all'uscita
+(`Demo::take_recovery_problems`, ancora nessun registro: scelta C del proprietario).
+
+**Quando la copia non si legge.** Una descrizione danneggiata, un formato più recente, o un file
+del progetto che non si apre (`ProjectEffect::RecoveryFailed`) portano alla stessa finestra
+d'errore: *Non è possibile recuperare le modifiche non salvate*, con il motivo (danneggiata,
+versione più recente, mancante, permesso negato, illeggibile, oppure "un errore di Orchestra" se la
+lettura si è fermata), la riga "Scarta la copia, oppure scegli Più tardi…" e la cartella della
+sessione come dettaglio. Due pulsanti, *Scarta* e *Più tardi*, e nessun predefinito: il fuoco parte
+da *Più tardi*, così Invio ed Esc conservano entrambi la copia.
+
+**Quando Scarta fallisce** (scelta D del proprietario). `Found::discard` può fallire (permessi):
+una finestra d'errore dice perché e che la domanda tornerà al prossimo avvio. Senza, la copia
+ricomparirebbe senza spiegazioni.
+
+**Test.** `crates/app/tests/recovery.rs` (11), su file veri in una cartella di recupero di prova:
+una sessione in crash viene costruita a mano (una sessione avviata, una copia scritta, la sessione
+lasciata andare senza `close`), trovata da `scan` come fa il programma, offerta e risposta. Niente
+domanda senza una sessione così; i testi della domanda (nome, età, nessuna riga sull'originale se
+non esiste); *Recupera* (il progetto modificato, per il file originale, con le battute della copia;
+la copia spostata qui, la sessione in crash sparita, il file dell'utente intatto); il salvataggio
+del progetto recuperato sopra l'originale e la copia che se ne va; un progetto mai salvato che
+torna come *Senza titolo*; *Scarta*; *Più tardi* (la copia ritrovata dalla scansione successiva);
+solo la copia più recente offerta; una descrizione danneggiata; una copia illeggibile **non**
+spostata in questa sessione; le finestre formattate nelle sei lingue con i numeri 1, 2, 5, 11, 21.
+Test di unità in `recovery.rs`: i confini dell'età e l'orologio portato indietro; "cambiato" solo
+se strettamente dopo. Tre bug inseriti apposta sono stati presi: un progetto recuperato non
+segnato come modificato, *Più tardi* che toglie la copia, e la copia non spostata dopo il recupero.
+
+**La prova a mano: `cargo run -p orchestra-app --example crash`** (`crates/app/examples/crash.rs`).
+Esegue il codice stesso del programma senza finestra: la dimostrazione con una sessione nella
+cartella di recupero **vera**, il progetto dato sulla riga di comando aperto con il vero percorso
+di *Apri* (oppure uno nuovo), tre battute inserite, il timer portato alla scadenza con un istante
+inventato, la copia scritta dal lavoro vero, e poi `std::process::abort()`: nessun distruttore
+gira, il sistema toglie il lucchetto, esattamente ciò che lascia un crash. Il successivo
+`cargo run -p orchestra-app` fa la domanda. Un esempio e non un'opzione del programma, così il
+programma non porta mai con sé un interruttore "fai crash adesso".
+
+**Screenshot.** La scena `recovery-question` crea una sessione in crash in una cartella di prova
+della cartella temporanea del sistema (una copia di "Sonata" fatta cinque minuti prima), la offre
+ed esegue un turno; poi la cartella viene tolta.
 
 #### La finestra e il ciclo degli eventi
 

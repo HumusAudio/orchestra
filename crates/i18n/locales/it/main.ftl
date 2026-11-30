@@ -262,6 +262,48 @@ project-save-error-write = Non è stato possibile scrivere il file.
 project-save-error-internal = Non è stato possibile preparare il progetto per il salvataggio. È un errore di { app-name }: per favore segnalalo.
 project-save-error-kept = Il file che c'era già, se c'era, è rimasto com'era.
 
+## Recovery after a crash (F2.14b2a, ADR-0054 AR6; glossary: recover, discard, later,
+## automatic_save, untitled). The question comes at start-up when { app-name } ended without
+## closing normally (a crash, or the process was killed) after saving a copy of the open project
+## automatically. $name is the project's name, as in the questions above (file-untitled for a
+## project never saved); $file is the user's file's whole name ("Song.orchestra"). recovery-age-*
+## is the question's first detail: how long ago the copy was made, $count a whole number of
+## minutes, hours or days (rounded down). recovery-original-changed is a second detail, shown when
+## the user's file was saved after the copy. Its buttons are dialog-recover, dialog-discard and
+## dialog-later (which leaves the copy for the next start). When the copy can't be read, the
+## error's message is recovery-unreadable-damaged, recovery-unreadable-newer or one of
+## project-open-error-not-found, -permission, -read, followed by recovery-unreadable-choice,
+## with dialog-discard and dialog-later. When Discard can't remove the copy, the error's message
+## is followed by recovery-discard-error-again, with dialog-ok.
+
+recovery-title = Recuperare le modifiche non salvate?
+recovery-message = { app-name } si è chiuso inaspettatamente. Vuoi recuperare le modifiche non salvate a «{ $name }»?
+recovery-age-now = Salvate automaticamente meno di un minuto fa.
+recovery-age-minutes = { $count ->
+    [one] Salvate automaticamente { $count } minuto fa.
+   *[other] Salvate automaticamente { $count } minuti fa.
+}
+recovery-age-hours = { $count ->
+    [one] Salvate automaticamente { $count } ora fa.
+   *[other] Salvate automaticamente { $count } ore fa.
+}
+recovery-age-days = { $count ->
+    [one] Salvate automaticamente { $count } giorno fa.
+   *[other] Salvate automaticamente { $count } giorni fa.
+}
+recovery-original-changed = «{ $file }» è stato salvato dopo di allora.
+dialog-recover = Recupera
+dialog-discard = Scarta
+dialog-later = Più tardi
+recovery-unreadable-title = Non è possibile recuperare le modifiche non salvate
+recovery-unreadable-damaged = La copia salvata automaticamente è danneggiata.
+recovery-unreadable-newer = La copia è stata salvata da una versione più recente di { app-name }. Installa l'ultima versione per recuperarla.
+recovery-unreadable-choice = Scarta la copia, oppure scegli Più tardi per ricevere di nuovo la domanda al prossimo avvio di { app-name }.
+recovery-discard-error-title = Non è possibile scartare le modifiche non salvate
+recovery-discard-error-permission = { app-name } non ha il permesso di eliminare la copia salvata automaticamente.
+recovery-discard-error-other = Non è stato possibile eliminare la copia salvata automaticamente.
+recovery-discard-error-again = La domanda verrà ripetuta al prossimo avvio di { app-name }.
+
 ## The shortcut editor in the Preferences' Keyboard section (F2.12c1, ADR-0048 AM7; glossary:
 ## shortcut, command, reassign, add, remove, search, restore_defaults, key_escape). $command and
 ## $owner are commands' names as the menus write them ("Save as…" keeps its ellipsis); $shortcut is a

@@ -247,6 +247,40 @@ find the file's full path.
   never shows the dot. New, Open and Save already work with real project files.
 ]
 
+=== If Orchestra closes unexpectedly
+
+While you work, Orchestra saves a copy of your project automatically every two minutes, in a
+folder of its own: never over your file, which changes only when you save. If Orchestra closes
+unexpectedly (a crash, a power cut, the program killed), the next time it starts it finds that copy
+and asks what to do with it:
+
+#screenshot-placeholder(
+  [Screenshot: the question about recovering unsaved changes (recovery-question.png)],
+  [After an unexpected close, Orchestra offers the changes it had saved automatically.],
+)
+
+The question names the project and says how long ago the copy was made. If you saved your file
+after that moment, it says so too.
+
+- *Recover* (or Enter) opens the copy. The project belongs to your file as before, and its title
+  shows the dot: the changes are not in your file yet. Save it when you are happy with it; until
+  then Orchestra keeps the copy, so even a second crash loses nothing.
+- *Discard* throws the copy away, with the changes in it. Orchestra does not ask a second time.
+- *Later* (or Escape) leaves the copy where it is: Orchestra will ask again the next time it
+  starts.
+
+A project you had never saved comes back as *Untitled*. If there are copies from several
+sessions, Orchestra asks about the most recent one; the others wait for the following starts.
+
+If the copy cannot be read (it is damaged, or was made by a newer version of Orchestra), Orchestra
+says so and lets you choose between *Discard* and *Later*.
+
+#tip("Try it")[
+  Developers can check this without a real crash: `cargo run -p orchestra-app --example crash`
+  makes a change, lets Orchestra save the copy and stops on the spot. Start Orchestra afterwards
+  and the question appears.
+]
+
 == Status of this guide
 
 Orchestra is at a very early stage of development. This preview edition explains the ideas
