@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.10, approvata dal proprietario il 2026-11-30.**
+> **Stato di questo documento: v1.11, approvata dal proprietario il 2026-11-30.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -750,12 +750,12 @@ controllo completo. Va fatta bene una volta sola.
 | F2.12b3a | **Il widget** `ColorPicker` in `orchestra-ui`: quadrato chiarezza/intensità, striscia della tinta, trasparenza solo se serve, campioni prima/adesso, disegnati come immagini; trascinamento, tastiera con regolazione fine, accessibilità; test e misure | ✅ PR #106 | 0,5–1 |
 | F2.12b3b | **Nell'editor dei temi**: il campione apre il selettore dentro l'elenco sotto la riga (variante B), anteprima dal vivo, *Esc* annulla, *Invio* o un nuovo clic sul campione confermano; testi, screenshot, guide | ✅ PR #107 | 0,5 |
 | F2.13 | **i18n a runtime**: cambio lingua senza riavvio, rilevamento della lingua di sistema | ✅ ADR-0053, PR #108 | 1 |
-| F2.14 | **Salvataggio automatico e recupero dopo un crash** (collegato al file di progetto; da F2.12a5b: lettura e scrittura del progetto su un thread di lavoro) | 🔄 ADR-0054 (F2.14a, F2.14b1, F2.14b2a–b) | 1–2 |
+| F2.14 | **Salvataggio automatico e recupero dopo un crash** (collegato al file di progetto; da F2.12a5b: lettura e scrittura del progetto su un thread di lavoro) | ✅ ADR-0054, PR #109–#112 | 1–2 |
 | F2.14a | **Thread di lavoro dei progetti** (ADR-0054 AR1): apertura e salvataggio manuale fuori dal thread dell'interfaccia, fotografia del documento con la sua revisione, strato di blocco e puntatore *attesa*, chiusura che aspetta la scrittura; benchmark della fotografia | ✅ | 0,5–1 |
-| F2.14b | **Salvataggio automatico e recupero** (ADR-0054 AR2–AR7): cartella di recupero, sessione con lucchetto, formato della descrizione con file golden, timer (2 minuti, 1–60, nelle Preferenze), domanda all'avvio *Recupera / Scarta / Più tardi*, avviso del primo fallimento; test con un processo ucciso davvero; testi, guide | 🔄 (F2.14b1, F2.14b2a–b) | 1–2 |
+| F2.14b | **Salvataggio automatico e recupero** (ADR-0054 AR2–AR7): cartella di recupero, sessione con lucchetto, formato della descrizione con file golden, timer (2 minuti, 1–60, nelle Preferenze), domanda all'avvio *Recupera / Scarta / Più tardi*, avviso del primo fallimento; test con un processo ucciso davvero; testi, guide | ✅ (F2.14b1, F2.14b2a–b) | 1–2 |
 | F2.14b1 | **Il motore, senza interfaccia** (ADR-0054 AR2–AR5, AR7): cartella di recupero per sistema, sessione con lucchetto, copia e descrizione (formato nuovo con file golden), scansione delle sessioni bloccate, impostazioni versione 2 con la migrazione, timer, lavori sul thread di lavoro dei progetti, test con un processo ucciso davvero, benchmark | ✅ | 1 |
 | F2.14b2a | **La domanda all'avvio** (ADR-0054 AR6, AQ7): *Recupera / Scarta / Più tardi* con l'età della copia, copia illeggibile, originale salvato dopo la copia, progetto recuperato modificato, *Scarta* non riuscito, testi nelle sei lingue con ricerca terminologica, screenshot, guide, esempio `crash` e prova a mano | ✅ PR #111 | 0,5–1 |
-| F2.14b2b | **Il resto dell'interfaccia** (ADR-0054 AR2, AR4, AR7): finestra del primo fallimento, avviso "cartella non disponibile", sezione *Salvataggio* nelle Preferenze, testi, screenshot rimanenti, chiusura delle guide | ⬜ | 0,5–1 |
+| F2.14b2b | **Il resto dell'interfaccia** (ADR-0054 AR2, AR4, AR7): finestra del primo fallimento, avviso "cartella non disponibile", sezione *Salvataggio* nelle Preferenze, testi, screenshot rimanenti, chiusura delle guide | ✅ PR #112 | 0,5–1 |
 | F2.15 | **Chiusura fase**: guide (primi capitoli con screenshot), documentazione, PR | ⬜ | 1–2 |
 
 - **F2.01** **Fatto il 2026-11-09 (ADR-0036 Accepted):** prima di partire il proprietario ha
@@ -1260,7 +1260,13 @@ controllo completo. Va fatta bene una volta sola.
   **F2.14b2 diviso in F2.14b2a e F2.14b2b** (proprietario, 2026-11-30), con le scelte B–D e i
   punti 1–6 dell'analisi approvati (la copia aperta dov'è e spostata sotto la sessione solo dopo
   averla letta; solo la copia più recente offerta). **F2.14b2a fatto il 2026-11-30:** provato a mano
-  dal proprietario con l'esempio `crash`: funziona.
+  dal proprietario con l'esempio `crash`: funziona. **F2.14b2b fatto il 2026-11-30** (punti A–F
+  dell'analisi approvati: errore del primo fallimento che aspetta che niente trattenga l'utente,
+  un solo avviso all'avvio per cartella assente o inutilizzabile, sezione *Salvataggio* con la
+  cartella e senza *Ripristina predefiniti*; precisioni AS1–AS5 di ADR-0054 approvate). Provati a
+  mano dal proprietario la sezione e l'avviso; il fallimento non si può provocare a mano finché
+  nessuna vista modifica il progetto (opzione 2 del proprietario: test e screenshot, prova a mano
+  con F2.21). **F2.14 fatto.**
 
 **Tappa M2A.**
 
@@ -1612,3 +1618,4 @@ raccomandato.
 | 2026-11-27 | 1.08 | F2.14a fatto (aprire e salvare su un thread di lavoro, fotografia del documento, strato occupato con il puntatore di attesa, chiusura che aspetta; precisioni AP1–AP7 di ADR-0054; provato a mano dal proprietario); prossimo passo F2.14b | proprietario |
 | 2026-11-29 | 1.09 | F2.14b diviso in F2.14b1 (il motore) e F2.14b2 (l'interfaccia); F2.14b1 fatto (cartella e sessione di recupero con lucchetto, descrizione con file golden, impostazioni versione 2, timer, test con un processo ucciso davvero; precisioni AQ1–AQ7 di ADR-0054 approvate dal proprietario); prossimo passo F2.14b2 | proprietario |
 | 2026-11-30 | 1.10 | F2.14b2 diviso in F2.14b2a (la domanda all'avvio *Recupera / Scarta / Più tardi*, la copia illeggibile, l'esempio `crash`) e F2.14b2b (la finestra del primo fallimento, l'avviso "cartella non disponibile", la sezione *Salvataggio*); F2.14b2a fatto e provato a mano dal proprietario; prossimo passo F2.14b2b | proprietario |
+| 2026-11-30 | 1.11 | F2.14b2b fatto (PR #112: errore del primo fallimento del salvataggio automatico, avviso "non disponibile" all'avvio, sezione *Salvataggio* nelle Preferenze; precisioni AS1–AS5 di ADR-0054); con lui F2.14b e F2.14 fatti; la prova a mano del fallimento rimandata a F2.21 (opzione 2 del proprietario); prossimo passo F2.15 | proprietario |

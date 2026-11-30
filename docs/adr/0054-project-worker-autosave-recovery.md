@@ -4,7 +4,7 @@
   briefing, the owner approved every one; then this text, with the details added while writing
   it, approved as it stands). Precisions AP1–AP7 of F2.14a approved by the owner on
   2026-11-27; precisions AQ1–AQ7 of F2.14b1 approved by the owner on
-  2026-11-29.
+  2026-11-29; precisions AS1–AS5 of F2.14b2a–b approved by the owner on 2026-11-30.
 - **Date:** 2026-11-27
 - **Implements:** SCALETTA F2.14 and decision D13 (automatic saving already in Phase 2A, closed
   2026-11-08); ADR-0050 DG5 (opening and saving "move to a worker thread in that step"; choice 5
@@ -363,7 +363,7 @@ wrote them.
   hand uses an example, `cargo run -p orchestra-app --example crash`, that makes a modified
   project, lets the real code copy it into the real recovery directory and aborts.
 
-## Precisions of the implementation (F2.14b2a–b, proposed to the owner on 2026-11-30)
+## Precisions of the implementation (F2.14b2a–b, approved by the owner on 2026-11-30)
 
 The owner approved on 2026-11-30 the split of F2.14b2 in F2.14b2a (the question at start-up) and
 F2.14b2b (the failure's dialog, the notice, the Saving section), and the choices of both analyses.
