@@ -20,8 +20,9 @@ owner's PC from M2A on; macOS by CI only until the owner has a Mac (decision D18
 still a demonstration: the notation view starts with Phase 2B.
 
 **After M2A (2026-12-01).** The divider's focus ring found during the check of M2A is fixed
-(`fix/splitter-focus-ring`, see the log). **Next:** F2.16, the engraving architecture's ADR
-(SCALETTA). Open: a property test of the text field's accessibility description fails on `main`
+(`fix/splitter-focus-ring`, see the log; SCALETTA F2.15b). **Next:** F2.15c, the text field's
+accessibility fix below (owner's choice: before F2.16), then F2.16, the engraving architecture's
+ADR (SCALETTA v1.13). Open: a property test of the text field's accessibility description fails on `main`
 for a text ending with a zero-width joiner (see *Open decisions and open items*).
 
 **Phase 1 summary (2026-11-08, F1.17).** Phases 0 and 1 are done. The workspace has the musical engine,
