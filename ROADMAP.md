@@ -1685,6 +1685,13 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
 
 ## Open decisions and open items
 
+- **A recovery test that failed once on macOS (2026-12-01, not reproduced):** in the CI of PR #116,
+  which does not touch the application, `an_unreadable_copy_is_not_moved_into_this_session`
+  (`crates/app/tests/recovery.rs`) failed on macOS at `assert!(demo.wait_for_project(&mut list))`:
+  no project job was out after Enter on the recovery question. The rerun passed, as did Linux,
+  Windows and every other run. To watch: if it comes back, look at what can keep Enter from
+  reaching *Recover* on macOS (the button order, the dialog's default) or the job from starting.
+
 - **Text field accessibility, a word start at the end (found 2026-12-01): fixed in F2.15c** (see
   the log): the property test's oracle listed a word start inside the last grapheme as the text's
   end; the widget rightly leaves it out.
