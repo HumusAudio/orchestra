@@ -130,9 +130,10 @@ pub(crate) fn push_vlq(out: &mut Vec<u8>, value: u64) -> Result<(), TooLong> {
     let mut groups = [0_u8; 4];
     let mut count = 0;
     let mut rest = value;
-    loop {
-        let group = (rest & 0x7F) as u8;
-        groups[count] = group;
+    // At most four groups: `value` fits 28 bits (checked above), so the slot always exists; a
+    // fifth would simply stop the loop (no panicking index, sixth codebase review, P1.3).
+    for slot in &mut groups {
+        *slot = (rest & 0x7F) as u8;
         count += 1;
         rest >>= 7;
         if rest == 0 {
@@ -141,7 +142,7 @@ pub(crate) fn push_vlq(out: &mut Vec<u8>, value: u64) -> Result<(), TooLong> {
     }
     // The most significant group comes first; every group but the last one written (the least
     // significant) carries the continuation bit.
-    for (i, group) in groups[..count].iter().enumerate().rev() {
+    for (i, group) in groups.iter().take(count).enumerate().rev() {
         out.push(if i == 0 { *group } else { group | 0x80 });
     }
     Ok(())

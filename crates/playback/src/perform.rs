@@ -56,8 +56,8 @@ use orchestra_core_model::{
     EventId, GraceAttach, GraceKind, IdMap, IdSet, InstrumentId, NoteId, PassOffsets,
     PerformanceOffsets, PitchError, StaffId, Tie, VoiceId,
 };
-use orchestra_core_time::invariant::convert_or;
 use orchestra_core_time::{Duration, Position, Rational, RationalError, Seconds};
+use orchestra_invariant::convert_or;
 
 use crate::loudness::{self, PathPoint, Timeline};
 use crate::tuning::Tuning;

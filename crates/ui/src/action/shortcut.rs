@@ -43,6 +43,7 @@
 //! Everything here is a few comparisons on `Copy` values: no allocation, O(1).
 
 use crate::window::input::{Key, Modifiers, NamedKey, PhysicalKey};
+use orchestra_invariant::convert_or;
 
 /// The platform whose conventions apply (AM6): its default shortcuts and its fixed keys.
 ///
@@ -136,7 +137,7 @@ impl Shortcut {
                 }
                 if let Some(digit) = character.to_digit(10).filter(|_| character.is_ascii()) {
                     // `to_digit(10)` answers 0–9 only, so the cast cannot truncate.
-                    ShortcutKey::Digit(u8::try_from(digit).unwrap_or(0))
+                    ShortcutKey::Digit(convert_or(digit, 0_u8))
                 } else if has_case(character) {
                     ShortcutKey::Character(lower(character))
                 } else {

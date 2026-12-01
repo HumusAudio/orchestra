@@ -32,8 +32,8 @@
 use std::error::Error;
 use std::fmt;
 
-use orchestra_core_time::invariant::{convert_or, some_or};
 use orchestra_core_time::{Rational, RationalError};
+use orchestra_invariant::{convert_or, some_or};
 
 // ------------------------------------------------------------------------------------------------
 // Errors

@@ -16,6 +16,7 @@ There is **one project document** (`orchestra-core-model`). Notation, DAW and vi
 
 | Directory | Package | Responsibility |
 |---|---|---|
+| `crates/invariant` | `orchestra-invariant` | Fallbacks for what cannot fail while the program is correct, loud in debug builds (`convert_or`, `some_or`, `ok_or_bug`); no dependency, usable by every crate |
 | `crates/core-time` | `orchestra-core-time` | Rational musical time, tempo/meter map, conversions to seconds, samples, video frames |
 | `crates/core-model` | `orchestra-core-model` | The single document: tracks, two-layer notes, form (repeats/jumps), commands (including the DAW move with its tolerance threshold, ADR-0028), undo/redo |
 | `crates/text` | `orchestra-text` | Bundled fonts, shaping, line breaking, measuring, glyph outlines (ADR-0044); no rasterising, which is `ui`'s |
@@ -61,17 +62,18 @@ declared dependency is allowed here:
 
 | Crate | May depend on |
 |---|---|
+| invariant | — (the very bottom: every crate may use it) |
 | core-time | — |
-| core-model | core-time |
-| text | — (external: `skrifa`, `harfrust`, `icu_segmenter`, ADR-0044) |
-| playback | core-time, core-model |
+| core-model | invariant, core-time |
+| text | invariant (external: `skrifa`, `harfrust`, `icu_segmenter`, ADR-0044) |
+| playback | invariant, core-time, core-model |
 | notation-layout | core-time, core-model |
 | plugin-host | core-time |
 | audio-engine | core-time, playback, plugin-host |
-| io | core-time, core-model, playback (the played notes of the MIDI export, ADR-0032 E11) (external: `serde`, `serde_json`, ADR-0029) |
+| io | invariant, core-time, core-model, playback (the played notes of the MIDI export, ADR-0032 E11) (external: `serde`, `serde_json`, ADR-0029) |
 | i18n | — |
 | video | core-time |
-| ui | core-time, core-model, playback, notation-layout, i18n, video, text (ADR-0044) |
+| ui | invariant, core-time, core-model, playback, notation-layout, i18n, video, text (ADR-0044) |
 | app | everything |
 | test-support | — (and it may be used by any crate, but **only** in `[dev-dependencies]`: ADR-0016 §6, checked by `cargo xtask check`) |
 | test-scores | core-time, core-model (and it may be used by any crate, but **only** in `[dev-dependencies]` and not by the unit tests of the two crates it depends on: ADR-0031 §2–§3, checked by `cargo xtask check`) |

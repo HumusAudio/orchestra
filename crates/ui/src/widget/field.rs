@@ -106,6 +106,7 @@
 //! scripts the bundled faces do not cover (ADR-0044 TX4): Japanese or Chinese, composed or
 //! committed, shows boxes for now.
 
+use orchestra_invariant::convert_or;
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
@@ -802,7 +803,7 @@ impl<M> TextField<M> {
             }
             // A piece is at most 255 bytes by construction; the fallback is never taken.
             info.character_lengths
-                .push(u8::try_from(piece.len()).unwrap_or(u8::MAX));
+                .push(convert_or(piece.len(), u8::MAX));
             if piece.start == grapheme.start {
                 // The grapheme's first (usually only) piece has its whole advance. It starts
                 // where the grapheme before it ended, so one `caret_x` per grapheme is enough

@@ -49,7 +49,7 @@
 
 use orchestra_core_model::{ChangeSet, Document, DocumentError, Instrument};
 use orchestra_core_time::Position;
-use orchestra_core_time::invariant::convert_or;
+use orchestra_invariant::convert_or;
 
 use super::{Extra, Part, PerformError, Performance, PlayedNote, last_played, order_key};
 use crate::loudness::{PathPoint, Profile, Timeline};

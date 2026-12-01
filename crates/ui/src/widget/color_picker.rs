@@ -58,6 +58,7 @@ use crate::draw::paint::{Paint, StrokeStyle};
 use crate::theme::color::Color;
 use crate::theme::token::ColorToken;
 use crate::window::input::{ButtonState, Key, NamedKey, PointerButton};
+use orchestra_invariant::convert_or;
 
 use super::access::{AccessInfo, AccessRole};
 use super::layout::{Constraints, Size};
@@ -180,7 +181,7 @@ fn premultiplied(color: Color) -> [u8; 4] {
     let a = u16::from(color.a);
     let scale = |c: u8| -> u8 {
         // (c × a + 127) / 255, the rounded product: at most 255.
-        u8::try_from((u16::from(c) * a + 127) / 255).unwrap_or(u8::MAX)
+        convert_or((u16::from(c) * a + 127) / 255, u8::MAX)
     };
     [scale(color.r), scale(color.g), scale(color.b), color.a]
 }

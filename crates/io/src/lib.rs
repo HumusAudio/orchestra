@@ -45,6 +45,11 @@
 // `#[expect(unsafe_code, reason = "...")]`, next to its `// SAFETY:` comment. So `unsafe` cannot
 // slip in unnoticed, and a search for that `allow` lists every place that uses it.
 #![deny(unsafe_code)]
+// No panicking index in library code (CLAUDE.md §4; owner's decision of the sixth codebase review,
+// P1.3, extending SCALETTA F0.16's choice for core-time and core-model to every library crate):
+// `v[i]` panics when `i` is out of range, so use `get` and handle `None`, or iterate. Tests are
+// exempt through clippy.toml.
+#![deny(clippy::indexing_slicing)]
 
 // The two public modules (ADR-0034 D1): the MIDI export's `export` and `save`, and the settings
 // file's `load` and `save`, would clash at the root with the project file's `save`, and

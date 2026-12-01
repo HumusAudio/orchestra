@@ -29,6 +29,7 @@
 //! over-long word once per line it produces.
 
 use crate::{CaretStop, GlyphId, Line, LineMetrics, PositionedGlyph, TextLayout};
+use orchestra_invariant::convert_or;
 
 /// A glyph as the shaper produced it, in logical pixels.
 #[derive(Debug, Clone, Copy)]
@@ -359,7 +360,7 @@ impl Walk<'_> {
                 last_cluster = Some(glyph.cluster);
                 self.layout.carets.push(CaretStop {
                     // Byte offsets fit in u32: the caller refused texts of 4 GiB or more.
-                    offset: u32::try_from(glyph.cluster).unwrap_or(u32::MAX),
+                    offset: convert_or(glyph.cluster, u32::MAX),
                     x: pen,
                 });
             }
@@ -369,7 +370,7 @@ impl Walk<'_> {
                     x: pen + glyph.x_offset,
                     y: baseline + glyph.y_offset,
                     // Byte offsets fit in u32: the caller refused texts of 4 GiB or more.
-                    cluster: u32::try_from(glyph.cluster).unwrap_or(u32::MAX),
+                    cluster: convert_or(glyph.cluster, u32::MAX),
                 });
             }
             pen += glyph.advance;
@@ -381,13 +382,13 @@ impl Walk<'_> {
                 glyph: added.glyph,
                 x: content - added.advance,
                 y: baseline,
-                cluster: u32::try_from(end_byte.saturating_sub(2)).unwrap_or(u32::MAX),
+                cluster: convert_or(end_byte.saturating_sub(2), u32::MAX),
             });
         }
         // The line's end: after its last cluster, trailing spaces included (they have a width
         // the caret must pass), the added hyphen excluded (it is not in the text).
         self.layout.carets.push(CaretStop {
-            offset: u32::try_from(end_byte).unwrap_or(u32::MAX),
+            offset: convert_or(end_byte, u32::MAX),
             x: pen,
         });
         self.layout.width = self.layout.width.max(content);

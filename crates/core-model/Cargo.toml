@@ -12,6 +12,7 @@ publish.workspace = true
 
 # Allowed internal dependencies are listed in docs/ARCHITECTURE.md (only "downwards").
 [dependencies]
+orchestra-invariant.workspace = true
 orchestra-core-time.workspace = true
 
 # Test-only tools (ADR-0016): property tests and the allocation counter. Never shipped.

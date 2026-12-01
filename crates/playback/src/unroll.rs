@@ -56,10 +56,10 @@ use orchestra_core_model::{
     BarId, ChangeSet, Document, DocumentError, DynamicScope, JumpFires, JumpTarget,
     RepeatsAfterJump, StaffId, VoiceId,
 };
-use orchestra_core_time::invariant::convert_or;
 use orchestra_core_time::{
     BarIndex, Duration, MeterMapError, Position, RationalError, Seconds, TempoMapError, TimeAt,
 };
+use orchestra_invariant::convert_or;
 
 // ------------------------------------------------------------------------------------------------
 // Errors

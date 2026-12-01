@@ -27,6 +27,7 @@
 //! This module knows nothing of `tiny-skia`: the renderer passes the function that rasterises
 //! (`skia.rs` stays the only file that knows `tiny-skia`).
 
+use orchestra_invariant::convert_or;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
@@ -126,7 +127,7 @@ impl CoverageMask {
     /// # Complexity
     /// O(width × height), once per rasterisation; the runs add 10 bytes per row.
     pub(crate) fn new(left: i32, top: i32, width: u32, height: u32, coverage: Vec<u8>) -> Self {
-        let stride = usize::try_from(width).unwrap_or(0).max(1);
+        let stride = convert_or(width, 0_usize).max(1);
         let rows = if width >= RUNS_MIN_WIDTH {
             coverage.chunks(stride).map(RowRuns::of).collect()
         } else {
@@ -147,7 +148,7 @@ impl RowRuns {
     /// The runs of one row of coverage (at most `u16::MAX` wide: masks are at most 512).
     fn of(row: &[u8]) -> Self {
         // Columns as u16: the caches' masks are at most a few hundred pixels wide.
-        let column = |index: usize| u16::try_from(index).unwrap_or(u16::MAX);
+        let column = |index: usize| convert_or(index, u16::MAX);
         let Some(first) = row.iter().position(|&value| value != 0) else {
             let width = column(row.len());
             return Self {

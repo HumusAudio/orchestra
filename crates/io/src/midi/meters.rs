@@ -21,8 +21,8 @@
 //! marker), so a score in one meter has one time signature.
 
 use orchestra_core_model::Document;
-use orchestra_core_time::invariant::convert_or;
 use orchestra_core_time::{Duration, Meter, Rational};
+use orchestra_invariant::convert_or;
 use orchestra_playback::Unrolled;
 
 use super::MidiError;

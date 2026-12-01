@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Conversions that **cannot fail** while the program is correct, made loud in debug builds.
+//! # orchestra-invariant — what cannot fail while the program is correct, loud in debug builds
+//!
+//! Conversions, values and results that **cannot fail** while the program is correct, made loud in
+//! debug builds.
+//!
+//! # Why a crate of its own
+//! These rules lived in `orchestra-core-time` (`core-time::invariant`, second codebase review,
+//! P1.3) and served only the crates that depend on it. The interface (`orchestra-ui`), the text
+//! (`orchestra-text`) and the application had the same kind of "impossible" fallbacks and the
+//! same kind of discarded errors, but no access to the rules (`ui` does not depend on `core-time`
+//! since the fourth review, C6). The sixth codebase review (P1.2, owner's choice (a)) moved them
+//! here, at the bottom of the workspace with no dependency, so every crate can use them.
 //!
 //! # The problem
 //! Library code never panics (CLAUDE.md §4), so a conversion such as `u32::try_from(index)` whose
@@ -18,7 +29,14 @@
 //! interval that saturates on purpose, a capacity hint, an index turned into a lookup that fails
 //! with `None` on its own), keep the plain `unwrap_or`, with a comment saying so.
 
-use core::fmt::Debug;
+#![forbid(unsafe_code)]
+// No panicking index in library code (CLAUDE.md §4; owner's decision of the sixth codebase review,
+// P1.3, extending SCALETTA F0.16's choice for core-time and core-model to every library crate):
+// `v[i]` panics when `i` is out of range, so use `get` and handle `None`, or iterate. Tests are
+// exempt through clippy.toml.
+#![deny(clippy::indexing_slicing)]
+
+use core::fmt::{Debug, Display};
 
 /// Converts `value` with `TryFrom`; if that fails, which must never happen while the program is
 /// correct, returns `fallback` in release builds and fails a `debug_assert!` in debug builds.
@@ -60,6 +78,34 @@ pub fn some_or<T>(value: Option<T>, fallback: T) -> T {
     value.unwrap_or(fallback)
 }
 
+/// The value of `result`, or `None` when it is an error, which must never happen while the
+/// program is correct: a failed `debug_assert!` in debug builds, with the error and the caller's
+/// location, and `None` in release builds, so the caller goes on as if the call had done nothing.
+///
+/// For calls whose only errors are bugs of ours: the interface's `UiError` (an unknown widget, the
+/// root removed) when the application asks for a dialog, a focus or a widget it has just made.
+/// Until the sixth codebase review (P1.1) the application discarded those results with
+/// `let _ =`, so a dialog that failed to open left no trace anywhere. Where an error is a
+/// legitimate outcome (a widget removed by the user since), the caller handles it, or discards it
+/// with a comment saying so.
+///
+/// # Complexity
+/// O(1); the assertion is compiled out of release builds.
+#[track_caller]
+#[inline]
+pub fn ok_or_bug<T, E: Display>(result: Result<T, E>) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(error) => {
+            debug_assert!(
+                false,
+                "a call that cannot fail did: {error} (an invariant is broken)"
+            );
+            None
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! The fallback is returned only in release builds; in debug builds a failure panics.
@@ -79,6 +125,20 @@ mod tests {
     #[should_panic(expected = "an invariant is broken")]
     fn a_failing_conversion_is_caught() {
         let _ = convert_or(-1_i64, 0_u16);
+    }
+
+    /// A successful result gives its value.
+    #[test]
+    fn a_successful_result_gives_its_value() {
+        assert_eq!(ok_or_bug::<u8, &str>(Ok(3)), Some(3));
+    }
+
+    /// A failed result is caught in debug builds.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "an invariant is broken")]
+    fn a_failed_result_is_caught() {
+        let _ = ok_or_bug::<u8, &str>(Err("no widget"));
     }
 
     /// A missing value is caught in debug builds.

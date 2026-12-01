@@ -32,6 +32,11 @@
 //! Every workspace crate (it is the only crate allowed to see all of them).
 
 #![forbid(unsafe_code)]
+// No panicking index in library code (CLAUDE.md §4; owner's decision of the sixth codebase review,
+// P1.3, extending SCALETTA F0.16's choice for core-time and core-model to every library crate):
+// `v[i]` panics when `i` is out of range, so use `get` and handle `None`, or iterate. Tests are
+// exempt through clippy.toml.
+#![deny(clippy::indexing_slicing)]
 
 mod about;
 mod actions;
