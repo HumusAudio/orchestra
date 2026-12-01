@@ -463,11 +463,56 @@ pub(crate) fn install(
 /// (ADR-0048 AM15). Must run on the main thread.
 ///
 /// # Errors
-/// `muda`'s message when it refuses an item.
+/// [`SystemMenuError`] when `muda` refuses an item.
 #[cfg(target_os = "macos")]
-pub fn build_system_menu(menu: &SystemMenu) -> Result<usize, String> {
+pub fn build_system_menu(menu: &SystemMenu) -> Result<usize, SystemMenuError> {
     muda::build(menu).map(|built| built.count())
 }
+
+/// Why `muda` refused the system's menu (macOS): the step that failed, the item it failed for
+/// (its name, as shown), and `muda`'s own message, which says why in `AppKit`'s terms. A typed
+/// error rather than the plain `String` it was until the seventh codebase review (R2.1, CLAUDE.md
+/// §4: errors are typed). Exhaustive (ADR-0034).
+#[cfg(target_os = "macos")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SystemMenuError {
+    /// The shortcut of an item could not be given to it.
+    Shortcut {
+        /// The item's name.
+        item: String,
+        /// `muda`'s message.
+        message: String,
+    },
+    /// An item, a submenu or a separator could not be added to its menu.
+    Append {
+        /// The item's name ("separator" for a separator).
+        item: String,
+        /// `muda`'s message.
+        message: String,
+    },
+}
+
+#[cfg(target_os = "macos")]
+impl std::fmt::Display for SystemMenuError {
+    /// A short English description, for developers (the program only logs it: a menu bar that
+    /// cannot be built leaves the window without one, ADR-0048 AM9).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Shortcut { item, message } => {
+                write!(
+                    f,
+                    "the shortcut of the menu item \"{item}\" was refused: {message}"
+                )
+            }
+            Self::Append { item, message } => {
+                write!(f, "the menu item \"{item}\" could not be added: {message}")
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl std::error::Error for SystemMenuError {}
 
 #[cfg(test)]
 mod tests;

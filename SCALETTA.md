@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.17, approvata dal proprietario il 2026-12-01.**
+> **Stato di questo documento: v1.18, approvata dal proprietario il 2026-12-01.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1644,3 +1644,4 @@ raccomandato.
 | 2026-12-01 | 1.15 | Quarta revisione del codice (fuori dai passi): duplicati in `ui`, `io`, `app` e nei test, codice obsoleto, dipendenze interne non usate, spike GUI rimossi, aggiornamenti compatibili, bug di `bench --compare` corretto (PR #116–#121, tutto approvato dal proprietario); `muda` 0.22 e `zbus` 6 da valutare in un passo a sé; prossimo passo F2.16 | proprietario |
 | 2026-12-01 | 1.16 | Quinta revisione del codice (fuori dai passi): 128 `allow` inutili rimossi e `#[expect]` come regola (ADR-0055), un solo errore per i file di scorciatoie e di tema e un solo `SaveError`, piccoli aggiustamenti, una voce superata di `deny.toml` (PR #122–#125, tutto approvato dal proprietario); prossimo passo F2.16 | proprietario |
 | 2026-12-01 | 1.17 | Sesta revisione del codice (fuori dai passi), sulle pratiche: crate `orchestra-invariant` e indici senza panic in tutte le librerie, errori impossibili dell'app resi visibili, un solo orologio, risposte del thread di lavoro al passo successivo (ADR-0054 AT1, causa dei test intermittenti), indicatori con un nome invece di booleani, `TempDir` per i test, `rust-toolchain.toml` (PR #126–#129, tutto approvato dal proprietario; P2.2 tolto dal proprietario); nota per F2.21 sulla divisione di `Demo`; prossimo passo F2.16 | proprietario |
+| 2026-12-01 | 1.18 | Settima revisione del codice (fuori dai passi), sulle pratiche: limite di 100 000 battute (precisazione di ADR-0022), `#[must_use]` sui risultati da non buttare, sottosequenze "impossibili" rese visibili nelle build di debug, errore tipizzato della barra dei menu di macOS, nota sui numeri nei testi tradotti (PR #130–#133, tutto approvato dal proprietario); prossimo passo F2.16 | proprietario |

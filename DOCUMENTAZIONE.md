@@ -5855,6 +5855,13 @@ macOS: ha un `main` suo, perché i menu di AppKit si creano sul thread principal
 ed Esci, nessun segno di isolamento, i puntini di Impostazioni) e che nessuna azione abbia ⌘H, ⌥⌘H
 o ⌘M.
 
+**Un errore tipizzato (settima revisione del codice, R2.1).** `build_system_menu` e il modulo che
+costruisce il menu con `muda` restituivano una semplice `String` quando `muda` rifiutava una voce.
+Ora restituiscono `SystemMenuError`, un enum esaustivo (ADR-0034): `Shortcut { item, message }`
+quando la scorciatoia di una voce è rifiutata, `Append { item, message }` quando non si può
+aggiungere una voce, un sottomenu o un separatore, con il nome della voce e il messaggio di `muda`.
+Esiste solo su macOS, come il codice che lo produce.
+
 #### La nostra barra del titolo (Wayland senza la cornice del compositore)
 
 Il passo F2.11b2 (ADR-0049) disegna la nostra barra del titolo **solo dove il sistema non disegna
@@ -8157,6 +8164,15 @@ evidenti; una stringa solo per sviluppatori si può esentare con un commento
 `// i18n-ignore: <motivo>` sulla stessa riga. Quando esisteranno i nostri widget (ADR-0012), il
 piano è una garanzia più forte, a livello di tipi: le loro API per le etichette accetteranno solo
 chiavi di messaggio, non stringhe qualsiasi.
+
+**I numeri nei testi: un limite noto (settima revisione del codice, R3.1).** I valori che
+l'interfaccia mette nelle frasi tradotte (i millisecondi della taratura della riproduzione, le
+percentuali, i pixel, i conteggi delle voci non usate) diventano testo con `to_string` di Rust e
+poi riempiono un modello: non ricevono il separatore delle migliaia della lingua dell'utente (il
+`NUMBER` di Fluent non entra in gioco). Oggi ogni valore di questo tipo è piccolo (al massimo 2000
+ms), e "2000 ms" si legge correttamente nelle sei lingue, quindi non si cambia nulla. Da riprendere
+quando arriveranno numeri grandi (numeri di battuta, tempi in secondi nella vista DAW): passeranno
+da Fluent con un formattatore di numeri.
 
 ## Automazione
 

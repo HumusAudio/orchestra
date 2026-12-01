@@ -5491,6 +5491,13 @@ are made on the main thread, and answers `nextest`'s `--list` so it runs in `car
 `crates/app/tests/actions.rs` checks the names in the six catalogues (the program's name in Hide
 and Quit, no isolation mark, the ellipsis of Settings) and that no action has ⌘H, ⌥⌘H or ⌘M.
 
+**A typed error (seventh codebase review, R2.1).** `build_system_menu` and the module that builds
+the menu with `muda` answered a plain `String` when `muda` refused an item. They now answer
+`SystemMenuError`, an exhaustive enum (ADR-0034): `Shortcut { item, message }` when an item's
+shortcut is refused, `Append { item, message }` when an item, a submenu or a separator cannot be
+added, with the item's name and `muda`'s own message. It exists on macOS only, like the code that
+makes it.
+
 #### Our own title bar (Wayland without the compositor's frame)
 
 Step F2.11b2 (ADR-0049) draws our own title bar **only where the system draws no frame**: on
@@ -7658,6 +7665,14 @@ that look like interface text (a capital letter and at least two words). It is a
 obvious cases; a developer-only string can be exempted with a `// i18n-ignore: <reason>` comment
 on the same line. When our own widgets exist (ADR-0012), the plan is a stronger, type-level
 guarantee: their label APIs will accept only message keys, not arbitrary strings.
+
+**Numbers in the texts: a known limit (seventh codebase review, R3.1).** The values the interface
+puts into translated sentences (milliseconds of the playback's tuning, percentages, pixels, counts
+of entries not used) are turned into text with Rust's `to_string`, then filled into a template:
+they get no separator of thousands in the user's language (Fluent's `NUMBER` is not involved).
+Today every such value is small (at most 2000 ms), and "2000 ms" reads correctly in the six
+languages, so nothing is changed. To take up again when large numbers arrive (bar numbers, times
+in seconds in the DAW view): they will go through Fluent with a number formatter.
 
 ## Automation
 

@@ -97,9 +97,9 @@ pub use platform::dialog::{ButtonOrder, button_order, system_button_order};
 pub use platform::file_chooser::{FileChoice, FileRequest, FileRequestKind};
 
 // The system's menu bar (ADR-0048 AM9, F2.11e1): a description on every platform, `muda` on macOS.
-#[cfg(target_os = "macos")]
-pub use platform::menu::build_system_menu;
 pub use platform::menu::{SystemCommand, SystemItem, SystemMenu, SystemTexts};
+#[cfg(target_os = "macos")]
+pub use platform::menu::{SystemMenuError, build_system_menu};
 
 // The user's languages from the system (ADR-0053 LR2, F2.13).
 pub use platform::language::{FixedLanguages, LanguageSource, SystemLanguages};

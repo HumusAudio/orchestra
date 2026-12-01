@@ -822,6 +822,20 @@ intermittent tests, and dropped P2.2 when Claude found its own assessment wrong:
   (**the owner installs it once**: `rustup toolchain install 1.99.1 --profile minimal -c clippy,rustfmt`);
   a SCALETTA note for F2.21: split `Demo` per view.
 
+**Seventh codebase review (2026-12-01, not a SCALETTA step):** at the owner's request Claude
+analysed the workspace again from scratch for practices that high-quality code avoids, with new
+angles (untrusted sizes, results that can be dropped, silent empty slices, string errors, numbers
+in translated texts). The owner approved every point as proposed (snapshot tag
+`pre-refactor-2026-12-01-review7`):
+- **#130 (R1.1, ADR-0022 precision):** `MAX_BARS = 100 000`; `InsertBars` with a count of billions
+  used to end the program for lack of memory, now it is refused before any reservation.
+- **#131 (R1.2):** `#[must_use = "why"]` on the 28 methods whose result must be acted on (the
+  project flow's effects first: forgetting one would not save).
+- **#132 (R1.3):** `orchestra_invariant::SomeOr`; the 29 empty-slice fallbacks that depend on our
+  invariants are loud in debug builds.
+- **This PR (R2.1, R3.1):** `SystemMenuError` instead of `String` on macOS; the limit of numbers in
+  translated texts written down (no change).
+
 **Phase 2A started (2026-11-09).** Step **F2.01** (`docs/f2-01-ui-building-blocks`): the
 building blocks of ADR-0012 checked on crates.io and measured together in `spikes/gui-blocks`
 (`RESULTS.md`). Choices approved by the owner before starting: a new ADR rather than an edit of
