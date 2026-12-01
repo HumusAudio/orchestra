@@ -307,6 +307,35 @@ lì, O(log n + d) invece di O(n) ricerche, e `add_dynamic` è più veloce del 12
 della divisione. `BarList::key` e `index_of` sono `#[inline]`, perché `structure.rs` è un'unità di
 compilazione a sé (tra unità diverse LLVM inlinea una funzione non generica solo se è marcata).
 
+### Pulizia della quarta revisione del codice
+
+La quarta revisione del codice (2026-12-01, approvata dal proprietario) ha tolto ciò che era
+diventato obsoleto. Per l'utente non cambia nulla.
+
+- **Dipendenze interne dichiarate solo quando servono (C6).** `orchestra-ui` dichiarava
+  `core-time`, `core-model`, `playback`, `notation-layout` e `video` senza usarne nessuno; `app`
+  dichiarava `notation-layout`, `audio-engine`, `plugin-host` e `video`; i crate vuoti
+  (`audio-engine`, `notation-layout`, `plugin-host`, `video`) dichiaravano i crate che useranno.
+  Una dipendenza non usata fa comunque ricompilare il crate a ogni modifica della dipendenza: ogni
+  modifica di `core-model` ricompilava le 35 000 righe di `orchestra-ui`. Le sezioni
+  `[dependencies]` ora elencano solo ciò che il codice usa, ciascuna con una nota che lo dice, e la
+  tabella di `docs/ARCHITECTURE.md` dice da che cosa ogni crate **può** dipendere; un crate
+  acquista la dipendenza successiva nel passo che la usa per primo.
+- **Commenti che parlavano al futuro di passi conclusi (C1).** Una decina di commenti diceva ancora
+  "fino a F2.13", "arriva con F2.11d2b", "non c'è ancora: arriva con F2.12", "la forma arriva in
+  F1.10" e simili; ora descrivono il codice com'è (si segue la lingua del sistema, le lettere
+  scelgono le voci dei menu, About è nel menu dell'applicazione di macOS, il documento contiene la
+  forma).
+- **Una promessa non mantenuta (C2).** La documentazione del divisore diceva che la sua quota
+  sarebbe stata salvata con le impostazioni in F2.12; non lo è. Il commento ora lo dice, e la
+  disposizione della finestra (quali pannelli, le loro dimensioni) è una questione aperta per le
+  viste vere di F2.21 nella ROADMAP.
+- **Codice morto (C3).** `Damage::add_damage` di `orchestra-ui` non aveva chiamanti ed è rimosso.
+- **Testi non usati (C4).** Le chiavi `menu-view-score`, `menu-view-tracks` e `menu-view-mixer`,
+  nei cataloghi dalla Fase 0 per viste che non esistono ancora, sono rimosse dalle sei lingue. I
+  loro termini restano in `crates/i18n/glossary.toml`, la cui ricerca servirà alle viste quando
+  arriveranno.
+
 ## I crate
 
 Nella Fase 0 ogni crate conteneva solo la sua documentazione di crate (scopo, responsabilità,

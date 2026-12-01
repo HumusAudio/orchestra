@@ -289,6 +289,33 @@ list for the point and compares only the dynamics there, O(log n + d) instead of
 `#[inline]`, since `structure.rs` is its own codegen unit (across codegen units LLVM inlines a
 non-generic function only when it is marked).
 
+### Cleanup of the fourth codebase review
+
+The fourth codebase review (2026-12-01, approved by the owner) removed what had become obsolete.
+Nothing changes for the user.
+
+- **Internal dependencies declared only when used (C6).** `orchestra-ui` declared `core-time`,
+  `core-model`, `playback`, `notation-layout` and `video` without using any of them; `app`
+  declared `notation-layout`, `audio-engine`, `plugin-host` and `video`; the empty crates
+  (`audio-engine`, `notation-layout`, `plugin-host`, `video`) declared the crates they will use.
+  An unused dependency still makes cargo rebuild the crate whenever the dependency changes: every
+  edit of `core-model` recompiled the 35 000 lines of `orchestra-ui`. The `[dependencies]` sections
+  now list only what the code uses, each with a note saying so, and `docs/ARCHITECTURE.md`'s table
+  says what each crate **may** depend on; a crate gains the next dependency in the step that first
+  uses it.
+- **Comments that spoke of finished steps in the future (C1).** About ten comments still said
+  "until F2.13", "comes with F2.11d2b", "none yet: it comes with F2.12", "the form arrives in
+  F1.10" and the like; they now describe the code as it is (the system's language is followed,
+  letters choose menu items, About is in the macOS application menu, the document holds the form).
+- **A promise not kept (C2).** The splitter's documentation said its share would be saved with
+  the settings in F2.12; it is not. The comment now says so, and the window's layout (which panes,
+  their sizes) is an open item for the real views of F2.21 in the ROADMAP.
+- **Dead code (C3).** `Damage::add_damage` of `orchestra-ui` had no caller and is removed.
+- **Unused texts (C4).** The keys `menu-view-score`, `menu-view-tracks` and `menu-view-mixer`, in
+  the catalogues since Phase 0 for views that do not exist yet, are removed from the six
+  languages. Their terms stay in `crates/i18n/glossary.toml`, whose research serves the views
+  when they come.
+
 ## The crates
 
 In Phase 0 every crate contained only its crate-level documentation (purpose, responsibilities,
