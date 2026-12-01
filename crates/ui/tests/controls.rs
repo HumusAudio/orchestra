@@ -19,22 +19,19 @@
 use accesskit::{Action, NodeId, Role};
 use orchestra_text::Faces;
 use orchestra_ui::{
-    AccessAction, AccessActionKind, Appearance, BuiltInTheme, Button, ButtonKind, ButtonState,
-    ColorToken, CpuRenderer, DisplayList, FamilyToken, Flex, Image, InputEvent, Key, Label,
-    LayoutProps, Modifiers, NamedKey, Point, PointerButton, Rect, SizeToken, Space, Theme, Ui,
-    WidgetId,
+    AccessAction, AccessActionKind, Button, ButtonKind, ButtonState, ColorToken, CpuRenderer,
+    DisplayList, FamilyToken, Flex, Image, InputEvent, Key, Label, LayoutProps, Modifiers,
+    NamedKey, Point, PointerButton, Rect, SizeToken, Space, Ui, WidgetId,
 };
+
+mod common;
+use common::{rgba, theme};
 
 /// The messages of these tests.
 #[derive(Debug, Clone, PartialEq)]
 enum Msg {
     /// The OK button.
     Ok,
-}
-
-/// Studio light.
-fn theme() -> Theme {
-    *BuiltInTheme::Studio.pair().instance(Appearance::Light)
 }
 
 /// A window of 400 × 200.
@@ -99,12 +96,6 @@ fn draw(list: &DisplayList) -> Image {
     CpuRenderer::new(Faces::bundled().unwrap())
         .render_to_image(list, &theme(), 400, 200, 1.0)
         .unwrap()
-}
-
-/// The pixel of a token.
-fn rgba(token: ColorToken) -> [u8; 4] {
-    let c = theme().color(token);
-    [c.r, c.g, c.b, 255]
 }
 
 #[test]

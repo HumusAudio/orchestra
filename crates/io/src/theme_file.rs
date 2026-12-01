@@ -39,15 +39,15 @@
 //! failed export never leaves a half-written file where a good one was.
 
 use std::fmt;
-use std::fs;
 use std::path::Path;
 
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::migration::{BOM, Migration, MigrationError, leading_version};
+use crate::migration::{Migration, MigrationError};
 use crate::safe_write::IoFailure;
 use crate::settings::CustomTheme;
+use crate::versioned::{Format, ParseFailure, ReadFailure};
 
 /// The extension of a theme file, without the dot (TF1): `Night.orchestra-theme`.
 pub const EXTENSION: &str = "orchestra-theme";
@@ -62,8 +62,15 @@ pub const MAX_FILE_BYTES: u64 = 1 << 20;
 /// The key of the version.
 const KEY: &str = "orchestra_theme";
 
-/// [`KEY`] in quotes, as the version scanner looks for it.
-const KEY_QUOTED: &str = "\"orchestra_theme\"";
+/// The format's constants, for the steps every small versioned file shares
+/// (`crate::versioned::parse`).
+const FORMAT: Format = Format {
+    key: KEY,
+    key_quoted: b"\"orchestra_theme\"",
+    version: FORMAT_VERSION,
+    max_bytes: MAX_FILE_BYTES,
+    migrations: &MIGRATIONS,
+};
 
 /// The migration chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Empty while version
 /// 1 is the only one; its length is always `FORMAT_VERSION - 1` (a unit test checks it).
@@ -151,34 +158,25 @@ impl std::error::Error for ThemeFileError {
     }
 }
 
+impl From<ParseFailure> for ThemeFileError {
+    /// The shared step that refused the bytes, as this file's error.
+    fn from(failure: ParseFailure) -> Self {
+        match failure {
+            ParseFailure::TooLarge(bytes) => Self::TooLarge { bytes },
+            ParseFailure::NotThisFormat => Self::NotTheme,
+            ParseFailure::Newer { found, supported } => Self::NewerFormat { found, supported },
+            ParseFailure::Syntax { line, column } => Self::Syntax { line, column },
+            ParseFailure::Migration { from, reason } => Self::Migration { from, reason },
+        }
+    }
+}
+
 /// Reads a theme file from its bytes (see the module documentation). O(size of the file).
 ///
 /// # Errors
 /// [`ThemeFileError`] for a file that is not a theme file this version can read.
 pub fn from_bytes(bytes: &[u8]) -> Result<ThemeFile, ThemeFileError> {
-    let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    if size > MAX_FILE_BYTES {
-        return Err(ThemeFileError::TooLarge { bytes: size });
-    }
-    let found = leading_version(bytes, KEY_QUOTED.as_bytes()).ok_or(ThemeFileError::NotTheme)?;
-    let current = u64::from(FORMAT_VERSION);
-    if found > current {
-        return Err(ThemeFileError::NewerFormat {
-            found,
-            supported: FORMAT_VERSION,
-        });
-    }
-    let body = bytes.strip_prefix(BOM).unwrap_or(bytes);
-    let tree: Value = serde_json::from_slice(body).map_err(|e| ThemeFileError::Syntax {
-        line: e.line(),
-        column: e.column(),
-    })?;
-    let tree = if found < current {
-        crate::migration::run(tree, found, current, &MIGRATIONS, KEY)
-            .map_err(|(from, reason)| ThemeFileError::Migration { from, reason })?
-    } else {
-        tree
-    };
+    let tree = crate::versioned::parse(bytes, &FORMAT).map_err(ThemeFileError::from)?;
     // Without a theme object there is nothing to import: not a theme file (TF5).
     let map = tree
         .get("theme")
@@ -203,18 +201,11 @@ pub fn from_bytes(bytes: &[u8]) -> Result<ThemeFile, ThemeFileError> {
 /// # Errors
 /// [`ThemeFileError::Io`] if it cannot be read; otherwise as [`from_bytes`].
 pub fn load(path: &Path) -> Result<ThemeFile, ThemeFileError> {
-    use std::io::Read;
-    let io_error = |e: std::io::Error| ThemeFileError::Io(IoFailure::new(&e, path));
-    let file = fs::File::open(path).map_err(io_error)?;
-    let size = file.metadata().map_err(io_error)?.len();
-    if size > MAX_FILE_BYTES {
-        return Err(ThemeFileError::TooLarge { bytes: size });
-    }
-    // At most 1 MiB: it fits a `usize` everywhere, so the fallback (no reservation) is never taken.
-    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
-    file.take(MAX_FILE_BYTES.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(io_error)?;
+    let bytes =
+        crate::versioned::read_bounded(path, MAX_FILE_BYTES).map_err(|failure| match failure {
+            ReadFailure::Io(e) => ThemeFileError::Io(IoFailure::new(&e, path)),
+            ReadFailure::TooLarge(bytes) => ThemeFileError::TooLarge { bytes },
+        })?;
     from_bytes(&bytes)
 }
 

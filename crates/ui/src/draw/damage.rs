@@ -78,17 +78,6 @@ impl Damage {
         self.len = 0;
     }
 
-    /// Adds everything `other` damages.
-    pub fn add_damage(&mut self, other: &Self) {
-        if other.all {
-            self.add_all();
-        } else {
-            for rect in other.rects() {
-                self.add(*rect);
-            }
-        }
-    }
-
     /// Adds a damaged rectangle, merging as ADR-0039 D5 says.
     ///
     /// 1. An empty rectangle, or any rectangle when everything is already damaged, changes

@@ -750,6 +750,24 @@ fn theme_effect(settings: &Settings) -> Effect {
     Effect::Theme(pair, mode)
 }
 
+/// Gives the label `id` the text `text`, laying it out again only when it changed (a label laid
+/// out again costs a shaping of its text; most refreshes of a section give a label the text it
+/// already has). Shared by every section and the demonstration's window (fourth codebase review,
+/// A8: the keyboard and theme sections each had a copy, two other places always laid out).
+pub(crate) fn set_label(ui: &mut Ui<DemoMessage>, id: WidgetId, text: &str) {
+    let changed = ui.widget_mut::<Label>(id).is_some_and(|label| {
+        if label.text() == text {
+            false
+        } else {
+            label.set_text(text);
+            true
+        }
+    });
+    if changed {
+        ui.request_layout(id);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! The changes written into the settings, and the drop-downs' values.

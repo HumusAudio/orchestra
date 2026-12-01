@@ -18,19 +18,8 @@ use orchestra_ui::{
     PointerButton, PointerShape, Rect, WidgetId, WindowApp, WindowRequest,
 };
 
-/// The demonstration, laid out in a 640 × 370 window.
-fn demo() -> (Demo, DisplayList) {
-    let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
-        &context.faces,
-        &orchestra_app::theme(),
-        "Orchestra",
-        &context.demo,
-    );
-    let mut list = DisplayList::new();
-    demo.layout(Rect::from_origin_size(0.0, 0.0, 640.0, 370.0), &mut list);
-    (demo, list)
-}
+mod common;
+use common::demo;
 
 /// A click at the centre of `id`.
 fn click(demo: &mut Demo, list: &mut DisplayList, id: WidgetId) {

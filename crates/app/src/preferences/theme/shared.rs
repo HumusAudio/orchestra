@@ -34,8 +34,9 @@ use orchestra_ui::{
     Space, Theme, Ui, UiError, Weight, WidgetId,
 };
 
-use super::{ThemeMessage, chosen_custom, instance, set_label};
+use super::{ThemeMessage, chosen_custom, instance};
 use crate::demo::DemoMessage;
+use crate::preferences::set_label;
 use crate::template::{ISOLATION_MARKS, Template};
 
 /// The smallest text size the editor offers, percent of the base's sizes.

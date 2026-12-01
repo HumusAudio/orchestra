@@ -114,7 +114,6 @@ use orchestra_text::{TextLayout, grapheme_boundaries, prev_grapheme, word_at, wo
 use crate::action::registry::EditRole;
 use crate::draw::geometry::{Point, Rect, RoundedRect};
 use crate::draw::list::Recorder;
-use crate::draw::paint::StrokeStyle;
 use crate::theme::text::{FamilyToken, SizeToken, Weight};
 use crate::theme::token::ColorToken;
 use crate::window::input::{ButtonState, ImeEvent, Key, Modifiers, NamedKey, PointerButton};
@@ -1138,11 +1137,6 @@ fn for_each_character(text: &str, mut f: impl FnMut(Range<usize>, Range<usize>))
     }
 }
 
-/// `true` when `point` is inside `rect` (edges included on the top and left, as hit testing).
-fn contains(rect: Rect, point: Point) -> bool {
-    point.x >= rect.x0 && point.x < rect.x1 && point.y >= rect.y0 && point.y < rect.y1
-}
-
 impl<M: std::fmt::Debug + 'static> Widget<M> for TextField<M> {
     fn measure(&mut self, cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
         self.lay_out(cx);
@@ -1176,11 +1170,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for TextField<M> {
         let radius = f32::from(cx.shape.corner_radius);
         recorder.fill_rounded_rect(RoundedRect::new(rect, radius), ColorToken::SurfaceSunken);
         let line = f32::from(cx.shape.line_width.max(1));
-        recorder.stroke_rounded_rect(
-            RoundedRect::new(rect.inflate(-line / 2.0), (radius - line / 2.0).max(0.0)),
-            StrokeStyle::new(line),
-            ColorToken::ControlBorder,
-        );
+        super::look::inner_border(recorder, rect, radius, line, ColorToken::ControlBorder);
         let (text_color, placeholder_color) = self.text_colors();
         let origin = Point::new(self.text_left(), self.text_top());
         // The text is clipped to its area only when it overflows it: a clip costs a mask of the
@@ -1392,7 +1382,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for TextField<M> {
 
     fn pointer_shape(&self, point: Point) -> Option<PointerShape> {
         // During a drag (captured) the beam stays wherever the pointer goes.
-        (self.enabled && (self.drag.is_some() || contains(self.rect, point)))
+        (self.enabled && (self.drag.is_some() || self.rect.contains(point)))
             .then_some(PointerShape::Text)
     }
 

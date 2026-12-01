@@ -12,7 +12,9 @@ publish.workspace = true
 
 # Allowed internal dependencies are listed in docs/ARCHITECTURE.md (only "downwards").
 [dependencies]
-orchestra-core-time.workspace = true
+# Internal crates are added here when the code first uses one (fourth codebase review, C6):
+# docs/ARCHITECTURE.md lists the dependencies each crate is *allowed*; a declared but unused one
+# only made this crate rebuild whenever that one changed.
 
 [lints]
 workspace = true

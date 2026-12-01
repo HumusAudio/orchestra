@@ -11,11 +11,14 @@
 )]
 
 use orchestra_ui::{
-    Align, Appearance, BuiltInTheme, ButtonState, ColorToken, Constraints, Damage, Density,
-    DisplayList, EventCx, Flex, Grid, Handled, InputEvent, Key, LayoutCx, LayoutProps, Length,
-    Modifiers, NamedKey, Point, PointerButton, RecordCx, Recorder, Rect, Size, Space, Stack, Theme,
-    Track, Ui, Widget, WidgetEvent, WidgetId,
+    Align, ButtonState, ColorToken, Constraints, Damage, Density, DisplayList, EventCx, Flex, Grid,
+    Handled, InputEvent, Key, LayoutCx, LayoutProps, Length, Modifiers, NamedKey, Point,
+    PointerButton, RecordCx, Recorder, Rect, Size, Space, Stack, Track, Ui, Widget, WidgetEvent,
+    WidgetId,
 };
+
+mod common;
+use common::theme;
 
 /// The application's messages in these tests.
 #[derive(Debug, Clone, PartialEq)]
@@ -114,11 +117,6 @@ impl Widget<Msg> for Probe {
     fn focusable(&self) -> bool {
         self.focusable
     }
-}
-
-/// Studio light.
-fn theme() -> Theme {
-    *BuiltInTheme::Studio.pair().instance(Appearance::Light)
 }
 
 /// A window of 400 × 300.

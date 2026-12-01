@@ -240,11 +240,7 @@ impl<M: 'static> Widget<M> for MenuPanel {
         // both appearances): see the module documentation.
         recorder.fill_rounded_rect(RoundedRect::new(rect, radius), ColorToken::SurfaceOverlay);
         let width = f32::from(cx.shape.line_width.max(1));
-        recorder.stroke_rounded_rect(
-            RoundedRect::new(rect.inflate(-width / 2.0), (radius - width / 2.0).max(0.0)),
-            StrokeStyle::new(width),
-            ColorToken::Border,
-        );
+        super::look::inner_border(recorder, rect, radius, width, ColorToken::Border);
     }
 
     fn access_role(&self) -> AccessRole {

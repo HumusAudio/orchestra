@@ -141,19 +141,10 @@ fn stepped(key: &Key, index: usize, count: usize) -> Option<usize> {
     (next != index).then_some(next)
 }
 
-/// `true` if `point` is inside `rect`.
-fn contains(rect: Rect, point: Point) -> bool {
-    point.x >= rect.x0 && point.x < rect.x1 && point.y >= rect.y0 && point.y < rect.y1
-}
-
 /// The control's border, inside its rectangle, as buttons draw theirs.
 fn border(recorder: &mut Recorder<'_>, cx: &RecordCx, rect: Rect, radius: f32) {
     let width = f32::from(cx.shape.line_width.max(1));
-    recorder.stroke_rounded_rect(
-        RoundedRect::new(rect.inflate(-width / 2.0), (radius - width / 2.0).max(0.0)),
-        StrokeStyle::new(width),
-        ColorToken::ControlBorder,
-    );
+    super::look::inner_border(recorder, rect, radius, width, ColorToken::ControlBorder);
 }
 
 /// A drop-down (see the module documentation).
@@ -564,7 +555,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for RadioGroup<M> {
                 ..
             } => {
                 cx.request_focus();
-                if contains(cx.rect(), *position)
+                if cx.rect().contains(*position)
                     && let Some(index) = self.segment_at(cx.rect(), position.x)
                 {
                     self.choose(cx, index);
@@ -797,7 +788,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ListBox<M> {
                     reason = "a handful of items, exact in f32"
                 )]
                 let row = cx.rect().height() / self.values.len().max(1) as f32;
-                if row > 0.0 && contains(cx.rect(), *position) {
+                if row > 0.0 && cx.rect().contains(*position) {
                     #[allow(
                         clippy::cast_possible_truncation,
                         clippy::cast_sign_loss,

@@ -56,6 +56,7 @@ use crate::window::input::{ButtonState, PointerButton};
 use orchestra_text::TextLayout;
 
 use super::access::{AccessInfo, AccessRole};
+use super::click::{Click, Clickable, Looks};
 use super::layout::{Constraints, Size};
 use super::tree::{EventCx, Handled, LayoutCx, RecordCx, Widget, WidgetEvent};
 
@@ -356,18 +357,17 @@ impl<M: 'static> Widget<M> for TitleBar {
 #[derive(Debug)]
 #[allow(
     clippy::struct_excessive_bools,
-    reason = "five independent states (hovered, pressed, maximised, focused, full screen) set by \
-              different events; an enum would have to list their combinations"
+    reason = "three independent states (maximised, focused, full screen) set by different \
+              events; an enum would have to list their combinations"
 )]
 pub(crate) struct WindowButtonWidget {
     /// Which button.
     kind: WindowButton,
     /// Its names (Maximise's changes while maximised).
     names: WindowButtonNames,
-    /// The pointer is over it.
-    hovered: bool,
-    /// The primary button was pressed on it and not released yet.
-    pressed: bool,
+    /// The pointer over it and a press on it not released yet ([`Clickable`], the rule of every
+    /// button).
+    click: Clickable,
     /// The window is maximised: Maximise shows and says Restore.
     maximized: bool,
     /// The window has the keyboard focus.
@@ -382,8 +382,7 @@ impl WindowButtonWidget {
         Self {
             kind,
             names,
-            hovered: false,
-            pressed: false,
+            click: Clickable::new(),
             maximized: false,
             focused: true,
             fullscreen: false,
@@ -486,11 +485,6 @@ impl WindowButtonWidget {
     }
 }
 
-/// `true` if `point` is inside `rect`.
-fn contains(rect: Rect, point: Point) -> bool {
-    point.x >= rect.x0 && point.x < rect.x1 && point.y >= rect.y0 && point.y < rect.y1
-}
-
 impl<M: 'static> Widget<M> for WindowButtonWidget {
     fn measure(&mut self, cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
         if self.fullscreen {
@@ -509,8 +503,8 @@ impl<M: 'static> Widget<M> for WindowButtonWidget {
         // The round background under the pointer, as GNOME's buttons have it.
         let pad = cx.spacing.gap_xs;
         let back = rect.inflate(-pad);
-        if self.pressed || self.hovered {
-            let fill = if self.pressed {
+        if self.click.pressed() || self.click.hovered() {
+            let fill = if self.click.pressed() {
                 ColorToken::ControlPressed
             } else {
                 ColorToken::ControlHover
@@ -535,38 +529,21 @@ impl<M: 'static> Widget<M> for WindowButtonWidget {
         if self.fullscreen {
             return Handled::No;
         }
+        // The pointer first (hover and press are drawn): released over the button it asks the
+        // window; dragged off first it is cancelled, as every button.
+        let looks = Looks {
+            hover: true,
+            press: true,
+        };
+        match self.click.pointer(cx, event, looks) {
+            Click::Clicked => {
+                cx.request_window(self.request());
+                return Handled::Yes;
+            }
+            Click::Handled => return Handled::Yes,
+            Click::NotMine => {}
+        }
         match *event {
-            WidgetEvent::PointerEntered | WidgetEvent::PointerLeft => {
-                self.hovered = matches!(event, WidgetEvent::PointerEntered);
-                cx.request_record();
-                Handled::Yes
-            }
-            WidgetEvent::PointerButton {
-                button: PointerButton::Left,
-                state: ButtonState::Pressed,
-                ..
-            } => {
-                self.pressed = true;
-                cx.request_record();
-                Handled::Yes
-            }
-            WidgetEvent::PointerButton {
-                button: PointerButton::Left,
-                state: ButtonState::Released,
-                position,
-                ..
-            } => {
-                // Released over the button: done; dragged off first: cancelled (every button).
-                if self.pressed {
-                    self.pressed = false;
-                    cx.request_record();
-                    if contains(cx.rect(), position) {
-                        cx.request_window(self.request());
-                    }
-                }
-                Handled::Yes
-            }
-            WidgetEvent::PointerMoved { .. } => Handled::Yes,
             WidgetEvent::Activate => {
                 cx.request_window(self.request());
                 Handled::Yes
@@ -608,7 +585,7 @@ pub(crate) const CORNER: f32 = 16.0;
 /// A few comparisons.
 pub(crate) fn band_edge(bounds: Rect, point: Point) -> Option<crate::ResizeEdge> {
     use crate::ResizeEdge;
-    if !contains(bounds, point) {
+    if !bounds.contains(point) {
         return None;
     }
     let (left, right) = (point.x - bounds.x0, bounds.x1 - point.x);

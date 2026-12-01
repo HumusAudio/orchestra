@@ -1813,28 +1813,19 @@ version = "0.0.0"
 dependencies = [
  "accesskit",
  "gungraun",
- "orchestra-audio-engine",
  "orchestra-core-model",
  "orchestra-core-time",
  "orchestra-i18n",
  "orchestra-io",
- "orchestra-notation-layout",
  "orchestra-playback",
- "orchestra-plugin-host",
  "orchestra-test-scores",
  "orchestra-text",
  "orchestra-ui",
- "orchestra-video",
 ]
 
 [[package]]
 name = "orchestra-audio-engine"
 version = "0.0.0"
-dependencies = [
- "orchestra-core-time",
- "orchestra-playback",
- "orchestra-plugin-host",
-]
 
 [[package]]
 name = "orchestra-core-model"
@@ -1884,10 +1875,6 @@ dependencies = [
 [[package]]
 name = "orchestra-notation-layout"
 version = "0.0.0"
-dependencies = [
- "orchestra-core-model",
- "orchestra-core-time",
-]
 
 [[package]]
 name = "orchestra-playback"
@@ -1903,9 +1890,6 @@ dependencies = [
 [[package]]
 name = "orchestra-plugin-host"
 version = "0.0.0"
-dependencies = [
- "orchestra-core-time",
-]
 
 [[package]]
 name = "orchestra-test-scores"
@@ -1949,14 +1933,9 @@ dependencies = [
  "futures-lite",
  "gungraun",
  "muda",
- "orchestra-core-model",
- "orchestra-core-time",
  "orchestra-i18n",
- "orchestra-notation-layout",
- "orchestra-playback",
  "orchestra-test-support",
  "orchestra-text",
- "orchestra-video",
  "proptest",
  "rfd",
  "softbuffer",
@@ -1971,9 +1950,6 @@ dependencies = [
 [[package]]
 name = "orchestra-video"
 version = "0.0.0"
-dependencies = [
- "orchestra-core-time",
-]
 
 [[package]]
 name = "ordered-stream"

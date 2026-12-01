@@ -263,10 +263,7 @@ pub(super) fn refresh(
     (settings, available): (AutosaveSettings, bool),
     list: &mut DisplayList,
 ) {
-    if let Some(label) = ui.widget_mut::<Label>(widgets.every) {
-        label.set_text(texts.every(settings.minutes));
-    }
-    ui.request_layout(widgets.every);
+    super::set_label(ui, widgets.every, texts.every(settings.minutes));
     if let Some(slider) = ui.widget_mut::<Slider<DemoMessage>>(widgets.slider) {
         slider.set_enabled(available && settings.enabled);
     }

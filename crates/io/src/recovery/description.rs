@@ -51,7 +51,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::SaveError;
-use crate::migration::{BOM, Migration, MigrationError, leading_version};
+use crate::migration::{Migration, MigrationError};
+use crate::versioned::{Format, ParseFailure};
 
 /// The version of the description this program writes, and the newest it reads.
 pub const FORMAT_VERSION: u32 = 1;
@@ -63,8 +64,15 @@ pub const MAX_DESCRIPTION_BYTES: u64 = 64 << 10;
 /// The key of the version.
 const KEY: &str = "orchestra_recovery";
 
-/// [`KEY`] in quotes, as the version scanner looks for it.
-const KEY_QUOTED: &[u8] = b"\"orchestra_recovery\"";
+/// The format's constants, for the steps every small versioned file shares
+/// (`crate::versioned::parse`).
+const FORMAT: Format = Format {
+    key: KEY,
+    key_quoted: b"\"orchestra_recovery\"",
+    version: FORMAT_VERSION,
+    max_bytes: MAX_DESCRIPTION_BYTES,
+    migrations: &MIGRATIONS,
+};
 
 /// The migrations: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Empty while version 1 is
 /// the only one; its length is always `FORMAT_VERSION - 1` (checked by a unit test).
@@ -216,31 +224,26 @@ pub fn to_bytes(description: &Description) -> Result<Vec<u8>, SaveError> {
     Ok(bytes)
 }
 
+impl From<ParseFailure> for DescriptionError {
+    /// The shared step that refused the bytes, as this file's error.
+    fn from(failure: ParseFailure) -> Self {
+        match failure {
+            ParseFailure::TooLarge(bytes) => Self::TooLarge { bytes },
+            ParseFailure::NotThisFormat => Self::NotDescription,
+            ParseFailure::Newer { found, supported } => Self::NewerFormat { found, supported },
+            ParseFailure::Syntax { line, column } => Self::Syntax { line, column },
+            ParseFailure::Migration { from, reason } => Self::Migration { from, reason },
+        }
+    }
+}
+
 /// Reads a description from the bytes of its file, strictly (see the module documentation).
 /// O(size of the bytes).
 ///
 /// # Errors
 /// [`DescriptionError`]: the bytes are not a description this program reads.
 pub fn from_bytes(bytes: &[u8]) -> Result<Description, DescriptionError> {
-    let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    if size > MAX_DESCRIPTION_BYTES {
-        return Err(DescriptionError::TooLarge { bytes: size });
-    }
-    let found = leading_version(bytes, KEY_QUOTED).ok_or(DescriptionError::NotDescription)?;
-    let current = u64::from(FORMAT_VERSION);
-    if found > current {
-        return Err(DescriptionError::NewerFormat {
-            found,
-            supported: FORMAT_VERSION,
-        });
-    }
-    let body = bytes.strip_prefix(BOM).unwrap_or(bytes);
-    let tree: Value = serde_json::from_slice(body).map_err(|e| DescriptionError::Syntax {
-        line: e.line(),
-        column: e.column(),
-    })?;
-    let tree = crate::migration::run(tree, found, current, &MIGRATIONS, KEY)
-        .map_err(|(from, reason)| DescriptionError::Migration { from, reason })?;
+    let tree = crate::versioned::parse(bytes, &FORMAT).map_err(DescriptionError::from)?;
     read(&tree)
 }
 

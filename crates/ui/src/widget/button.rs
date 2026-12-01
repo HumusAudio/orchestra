@@ -21,12 +21,12 @@
 
 use crate::draw::geometry::{Point, Rect, RoundedRect};
 use crate::draw::list::Recorder;
-use crate::draw::paint::StrokeStyle;
 use crate::theme::text::{FamilyToken, SizeToken, Weight};
 use crate::theme::token::ColorToken;
-use crate::window::input::{ButtonState, Key, NamedKey, PointerButton};
+use crate::window::input::{ButtonState, Key, NamedKey};
 
 use super::access::{AccessInfo, AccessRole};
+use super::click::{Click, Clickable, Looks};
 use super::elide::ElidedText;
 use super::layout::{Constraints, Size};
 use super::tree::{EventCx, Handled, LayoutCx, RecordCx, Widget, WidgetEvent};
@@ -48,8 +48,8 @@ pub enum ButtonKind {
 #[derive(Debug)]
 #[allow(
     clippy::struct_excessive_bools,
-    reason = "independent flags (enabled, hovered, pressed, closes its dialog), each set by a \
-              different event or builder"
+    reason = "independent flags (enabled, closes its dialog), each set by a different event or \
+              builder"
 )]
 pub struct Button<M> {
     /// The text, already localised.
@@ -60,10 +60,9 @@ pub struct Button<M> {
     kind: ButtonKind,
     /// Whether it can be used.
     enabled: bool,
-    /// The pointer is over it.
-    hovered: bool,
-    /// A press inside is held (the pointer is captured).
-    pressed: bool,
+    /// The pointer over it and a press inside held (the pointer is captured): the shared rule
+    /// of every button ([`Clickable`]).
+    click: Clickable,
     /// The laid-out text: whole and, when the button is narrower than its text and padding,
     /// shortened with an ellipsis (F2.09f, ADR-0045 WJ1).
     layout: ElidedText,
@@ -80,8 +79,7 @@ impl<M: Clone> Button<M> {
             message,
             kind: ButtonKind::Normal,
             enabled: true,
-            hovered: false,
-            pressed: false,
+            click: Clickable::new(),
             layout: ElidedText::new(),
             closes_dialog: false,
         }
@@ -118,7 +116,7 @@ impl<M: Clone> Button<M> {
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
         if !enabled {
-            self.pressed = false;
+            self.click.cancel();
         }
     }
 
@@ -158,9 +156,9 @@ impl<M: Clone> Button<M> {
         }
         match self.kind {
             ButtonKind::Normal => {
-                let fill = if self.pressed {
+                let fill = if self.click.pressed() {
                     ColorToken::ControlPressed
-                } else if self.hovered {
+                } else if self.click.hovered() {
                     ColorToken::ControlHover
                 } else {
                     ColorToken::Control
@@ -168,9 +166,9 @@ impl<M: Clone> Button<M> {
                 (fill, ColorToken::Text, true)
             }
             ButtonKind::Primary => {
-                let fill = if self.pressed {
+                let fill = if self.click.pressed() {
                     ColorToken::AccentPressed
-                } else if self.hovered {
+                } else if self.click.hovered() {
                     ColorToken::AccentHover
                 } else {
                     ColorToken::Accent
@@ -179,11 +177,6 @@ impl<M: Clone> Button<M> {
             }
         }
     }
-}
-
-/// `true` if `point` is inside `rect`.
-fn contains(rect: Rect, point: Point) -> bool {
-    point.x >= rect.x0 && point.x < rect.x1 && point.y >= rect.y0 && point.y < rect.y1
 }
 
 impl<M: Clone + std::fmt::Debug + 'static> Widget<M> for Button<M> {
@@ -211,11 +204,7 @@ impl<M: Clone + std::fmt::Debug + 'static> Widget<M> for Button<M> {
         recorder.fill_rounded_rect(shape, fill);
         if border {
             let width = f32::from(cx.shape.line_width.max(1));
-            recorder.stroke_rounded_rect(
-                RoundedRect::new(rect.inflate(-width / 2.0), (radius - width / 2.0).max(0.0)),
-                StrokeStyle::new(width),
-                ColorToken::ControlBorder,
-            );
+            super::look::inner_border(recorder, rect, radius, width, ColorToken::ControlBorder);
         }
         // The text (whole, or shortened by `arrange`) centred in the button.
         let layout = self.layout.shown();
@@ -231,37 +220,20 @@ impl<M: Clone + std::fmt::Debug + 'static> Widget<M> for Button<M> {
         if !self.enabled {
             return Handled::No;
         }
+        // The pointer first: hover and press are drawn (the fill changes).
+        let looks = Looks {
+            hover: true,
+            press: true,
+        };
+        match self.click.pointer(cx, event, looks) {
+            Click::Clicked => {
+                self.activate(cx);
+                return Handled::Yes;
+            }
+            Click::Handled => return Handled::Yes,
+            Click::NotMine => {}
+        }
         match *event {
-            WidgetEvent::PointerEntered | WidgetEvent::PointerLeft => {
-                self.hovered = matches!(event, WidgetEvent::PointerEntered);
-                cx.request_record();
-                Handled::Yes
-            }
-            WidgetEvent::PointerButton {
-                button: PointerButton::Left,
-                state: ButtonState::Pressed,
-                ..
-            } => {
-                self.pressed = true;
-                cx.request_record();
-                Handled::Yes
-            }
-            WidgetEvent::PointerButton {
-                button: PointerButton::Left,
-                state: ButtonState::Released,
-                position,
-                ..
-            } => {
-                if self.pressed {
-                    self.pressed = false;
-                    cx.request_record();
-                    if contains(cx.rect(), position) {
-                        self.activate(cx);
-                    }
-                }
-                Handled::Yes
-            }
-            WidgetEvent::PointerMoved { .. } => Handled::Yes,
             WidgetEvent::Key {
                 key: Key::Named(NamedKey::Enter | NamedKey::Space),
                 state: ButtonState::Pressed,

@@ -307,6 +307,35 @@ lì, O(log n + d) invece di O(n) ricerche, e `add_dynamic` è più veloce del 12
 della divisione. `BarList::key` e `index_of` sono `#[inline]`, perché `structure.rs` è un'unità di
 compilazione a sé (tra unità diverse LLVM inlinea una funzione non generica solo se è marcata).
 
+### Pulizia della quarta revisione del codice
+
+La quarta revisione del codice (2026-12-01, approvata dal proprietario) ha tolto ciò che era
+diventato obsoleto. Per l'utente non cambia nulla.
+
+- **Dipendenze interne dichiarate solo quando servono (C6).** `orchestra-ui` dichiarava
+  `core-time`, `core-model`, `playback`, `notation-layout` e `video` senza usarne nessuno; `app`
+  dichiarava `notation-layout`, `audio-engine`, `plugin-host` e `video`; i crate vuoti
+  (`audio-engine`, `notation-layout`, `plugin-host`, `video`) dichiaravano i crate che useranno.
+  Una dipendenza non usata fa comunque ricompilare il crate a ogni modifica della dipendenza: ogni
+  modifica di `core-model` ricompilava le 35 000 righe di `orchestra-ui`. Le sezioni
+  `[dependencies]` ora elencano solo ciò che il codice usa, ciascuna con una nota che lo dice, e la
+  tabella di `docs/ARCHITECTURE.md` dice da che cosa ogni crate **può** dipendere; un crate
+  acquista la dipendenza successiva nel passo che la usa per primo.
+- **Commenti che parlavano al futuro di passi conclusi (C1).** Una decina di commenti diceva ancora
+  "fino a F2.13", "arriva con F2.11d2b", "non c'è ancora: arriva con F2.12", "la forma arriva in
+  F1.10" e simili; ora descrivono il codice com'è (si segue la lingua del sistema, le lettere
+  scelgono le voci dei menu, About è nel menu dell'applicazione di macOS, il documento contiene la
+  forma).
+- **Una promessa non mantenuta (C2).** La documentazione del divisore diceva che la sua quota
+  sarebbe stata salvata con le impostazioni in F2.12; non lo è. Il commento ora lo dice, e la
+  disposizione della finestra (quali pannelli, le loro dimensioni) è una questione aperta per le
+  viste vere di F2.21 nella ROADMAP.
+- **Codice morto (C3).** `Damage::add_damage` di `orchestra-ui` non aveva chiamanti ed è rimosso.
+- **Testi non usati (C4).** Le chiavi `menu-view-score`, `menu-view-tracks` e `menu-view-mixer`,
+  nei cataloghi dalla Fase 0 per viste che non esistono ancora, sono rimosse dalle sei lingue. I
+  loro termini restano in `crates/i18n/glossary.toml`, la cui ricerca servirà alle viste quando
+  arriveranno.
+
 ## I crate
 
 Nella Fase 0 ogni crate conteneva solo la sua documentazione di crate (scopo, responsabilità,
@@ -3367,6 +3396,61 @@ Circa 0,7 M istruzioni per scrittura e 3,1 M per lettura: con la regola di F1.16
 thread di scrittura e 3 ms una volta all'avvio (budget 3 s); i file normali ne costano una piccola
 frazione.
 
+#### Cosa condividono i file versionati
+
+Quarta revisione del codice (2026-12-01, punti A5 e A6, approvati dal proprietario), in
+`orchestra-io`: `src/versioned.rs` (nuovo), i lettori dei cinque file versionati e
+`src/platform/`. Per l'utente e nei file non cambia nulla.
+
+**Leggere con un limite.** Il file di progetto, le impostazioni, i file di scorciatoie e di tema e
+la descrizione del recupero aprivano ciascuno il file una volta, ne controllavano la dimensione
+sull'handle aperto e leggevano al massimo un byte oltre il loro limite, ognuno con la propria copia
+delle stesse righe. Ora chiamano
+
+```rust
+pub(crate) fn read_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>, ReadFailure>
+```
+
+e trasformano `ReadFailure::Io` o `ReadFailure::TooLarge` nel proprio errore pubblico, che resta
+esattamente com'era (ADR-0034: gli errori pubblici sono quelli di ciascun file, esaustivi). La
+funzione controlla anche quanto è stato letto davvero, così un file cresciuto fra il controllo e la
+lettura finisce come `TooLarge` in ogni lettore. La descrizione del recupero leggeva senza
+controllare prima la dimensione dell'handle; ora lo fa, e segnala subito come `TooLarge` una
+descrizione troppo grande invece che dopo averla letta.
+
+**I piccoli formati JSON.** Il file di scorciatoie, il file di tema e la descrizione del recupero
+condividevano ogni passo prima dei propri campi: la dimensione, la versione scritta per prima, una
+versione più recente, il BOM, la sintassi JSON, la catena delle migrazioni. Ora un `Format` dà un
+nome alle costanti di ciascun file
+
+```rust
+const FORMAT: Format = Format {
+    key: KEY,
+    key_quoted: b"\"orchestra_shortcuts\"",
+    version: FORMAT_VERSION,
+    max_bytes: MAX_FILE_BYTES,
+    migrations: &MIGRATIONS,
+};
+```
+
+e `versioned::parse(bytes, &FORMAT)` restituisce l'albero JSON della versione corrente, oppure un
+`ParseFailure` che nomina il passo che ha rifiutato i byte; ogni file lo converte con
+un'implementazione di `From` nel proprio errore (`NotShortcuts`, `NotTheme`, `NotDescription` per
+un file di un altro formato). Il file di progetto tiene la sua lettura tipizzata veloce (ADR-0029)
+e il file delle impostazioni la sua lettura tollerante (ADR-0050 DG6): dopo la versione leggono in
+modo diverso, quindi con loro si condivide solo la lettura con limite.
+
+**Le due tabelle delle cartelle.** La cartella delle impostazioni (`config_dir`) e quella delle
+copie di recupero (`state_dir`) tengono ciascuna la propria tabella, una riga per sistema, così
+resta in vista quale variabile legge ogni sistema (il motivo scritto in `state_dir` da F2.14b1).
+Ora condividono la regola per una variabile, `absolute_var` (i valori non impostati, vuoti o
+relativi sono ignorati), e i loro test condividono gli ambienti inventati
+(`config_dir::test_env`).
+
+Test: tre test unitari nuovi in `versioned.rs` (il rifiuto di ogni passo, la versione corrente letta
+così com'è e una più vecchia migrata, la lettura con limite al suo limite), e tutti i test esistenti
+dei cinque file e dei loro file golden, invariati.
+
 #### Il comando di prova della tappa M1
 
 La tappa M1 della scaletta ("il motore musicale senza interfaccia", F1.17) si verifica a mano con
@@ -4016,6 +4100,74 @@ posizioni frazionarie e a tre scale (entro 3 passi su 255, salvo pochi pixel d'a
 curvi, il cui contorno `tiny-skia` suddivide in modo leggermente diverso con altre coordinate
 assolute) e verifica la clip; sette difetti iniettati, tutti presi (uno dopo il test sulla clip
 scritto apposta).
+
+#### Cosa condividono i controlli: test di contenimento, bordi interni, clic
+
+Quarta revisione del codice (2026-12-01, punti A1–A4, approvati dal proprietario), in
+`orchestra-ui`: `src/draw/geometry.rs`, `src/widget/look.rs`, `src/widget/click.rs` (nuovo) e i
+widget che ne avevano copie proprie. Sullo schermo non cambia nulla; quattro pezzi di codice che
+ogni controllo ripeteva ora stanno ciascuno in un posto solo.
+
+**Un solo test di contenimento: `Rect::contains`.** Sette widget (pulsante, menu a tendina, pulsanti
+della finestra, campo di testo, area scorrevole, divisore, e il test di contenimento
+dell'interfaccia stessa in `ui.rs`) avevano una funzione privata con la stessa riga, e
+l'interruttore la scriveva in linea. Ora è un metodo del rettangolo: i bordi sinistro e superiore
+sono dentro, quelli destro e inferiore fuori, così due rettangoli che si toccano non contengono mai
+entrambi un punto. Il selettore di colore tiene di proposito il suo test con tutti i bordi inclusi
+(una pressione sull'ultimo pixel del quadrato lo sceglie ancora). I pulsanti campione dell'editor
+dei temi usavano i bordi inclusi per i clic; ora seguono la regola di ogni altro pulsante.
+
+**Un solo bordo interno: `look::inner_border`.** Nove controlli e pannelli (pulsanti, campi, menu a
+tendina, la cattura delle scorciatoie, campioni, menu, suggerimenti, dialoghi) disegnavano la
+cornice con la stessa formula: un rettangolo arrotondato ristretto di metà dello spessore della
+linea, con il raggio ristretto anche lui, così il lato esterno della linea cade esattamente sul
+bordo. Ognuno ora chiama
+
+```rust
+pub(crate) fn inner_border(
+    recorder: &mut Recorder<'_>,
+    rect: Rect,
+    radius: f32,
+    width: f32,
+    token: ColorToken,
+)
+```
+
+accanto a `look::focus_ring`, con il proprio spessore (quello della linea, o della cornice dei
+dialoghi) e il proprio token.
+
+**Una sola regola del clic: `Clickable`.** Pulsanti, pulsanti della finestra nella barra del
+titolo, caselle di spunta e interruttori, e pulsanti campione ripetevano gli stessi rami del
+`match`: il passaggio del puntatore entrando e uscendo, la pressione che arma, il rilascio che
+clicca solo sul controllo (trascinare fuori annulla). Il nuovo modulo `click.rs` tiene questa
+macchina a stati in un piccolo valore, `Clickable` (due flag, nessuna allocazione), che ogni
+widget interroga per primo:
+
+```rust
+let looks = Looks { hover: true, press: true };
+match self.click.pointer(cx, event, looks) {
+    Click::Clicked => {
+        self.activate(cx);
+        return Handled::Yes;
+    }
+    Click::Handled => return Handled::Yes,
+    Click::NotMine => {}
+}
+```
+
+`Looks` dice quali stati si vedono, così solo quelli chiedono un nuovo disegno: un interruttore
+premuto è uguale a uno sotto il puntatore, quindi la sua pressione non registra nulla, come prima;
+un campione non mostra né l'uno né l'altro. Cosa fa un clic (mandare un messaggio, chiedere alla
+finestra, cambiare l'interruttore) e i tasti restano in ogni widget. Il menu a tendina non è fra
+questi: si apre alla pressione, come i menu. Un widget contenitore è stato scartato: aggiungerebbe
+un livello all'albero dei widget e a quello dell'accessibilità per ogni pulsante.
+
+**Campioni.** `Swatch` e `SwatchButton` condividono `measure_square` e `draw_square` invece di due
+copie della loro misura e del loro disegno.
+
+Test: tutte le suite di `orchestra-ui` e `orchestra-app`, invariate (pixel, clic, tasti,
+accessibilità); il controllo dei benchmark della pull request confronta i conteggi di istruzioni
+con `main`.
 
 #### Caselle, interruttori e cursori; l'anteprima Riproduzione
 
@@ -6530,6 +6682,61 @@ cambio; cinque errori inseriti apposta sono stati tutti scoperti. `crates/app/be
 misura tutto il cambio con il fotogramma disegnato: 17,2 M istruzioni, circa 10 ms sul portatile
 di riferimento (budget: 50 ms dall'input al fotogramma).
 
+#### Cosa condividono file, sezioni e azioni dell'applicazione
+
+Quarta revisione del codice (2026-12-01, punti A7–A9, approvati dal proprietario), in
+`orchestra-app`: `src/file_failure.rs` (nuovo), `src/actions.rs`, `src/preferences.rs` e i punti
+che ne avevano copie proprie. Sullo schermo e nei cataloghi non cambia nulla.
+
+**Una sola regola per i motivi del sistema (A7).** Quando un file non si può leggere o scrivere,
+l'utente può intervenire su pochi motivi (il file non c'è, un permesso è negato, il disco è
+pieno); ogni altro è "non si è potuto leggere" o "non si è potuto scrivere". *Apri* e *Salva*, il
+recupero di una copia, e l'importazione e l'esportazione dei file di scorciatoie e di tema
+sceglievano ciascuno con il proprio `match` sul tipo di errore. Ora chiedono
+
+```rust
+pub(crate) const fn io_reason(kind: ErrorKind, writing: bool) -> IoReason
+```
+
+e scelgono solo le proprie parole; `IoReason::key` dà la chiave di catalogo del progetto, che la
+finestra del recupero formatta da sé. Il salvataggio automatico tiene il suo breve elenco
+(`autosave_dialogs`): nomina solo i motivi che lo fanno fermare.
+
+I file di scorciatoie (`KeyboardTexts`) e i file di tema (`FileTexts`) caricavano ciascuno gli
+stessi 11 testi (le frasi del progetto per quei motivi, la nota "lasciato com'era" dopo una
+scrittura fallita, e la domanda prima di sostituire un file). Ora tengono ciascuno un
+`FileFailureTexts`, in un campo chiamato `files`, il cui `io_message(kind, writing)` sceglie la
+frase; il modello con un valore è ancora controllato nelle sei lingue attraverso i `templates()` di
+ogni sezione.
+
+**Un solo `set_label` (A8).** Dare a un'etichetta un testo nuovo e rifarne il layout solo quando
+cambia era scritto due volte (le sezioni Tastiera e Tema); la sezione Salvataggio e i valori della
+Riproduzione rifacevano sempre il layout dell'etichetta. `preferences::set_label` è ora l'unico
+aiuto, usato da tutti e quattro, così un aggiornamento che dà a un'etichetta il testo che ha già
+non costa nessun layout.
+
+**Una sola tabella delle azioni (A9).** Le quindici azioni erano nominate in cinque punti (la
+struttura `ActionIds`, `all()`, le tabelle delle specifiche, la registrazione, la costruzione degli
+indici). Una macro locale, `action_table!`, ora prende ogni azione una volta sola, con la sua
+documentazione e la sua specifica:
+
+```rust
+action_table! {
+    /// `file.new`.
+    new => global("file.new", "menu-file-new", everywhere(ch(PRIMARY, 'n')?), None),
+    // …
+}
+```
+
+e scrive `ActionIds` con i suoi campi con nome (così `ids.preferences` si legge come prima),
+`all()`, `from_registered`, il numero delle azioni e `specs()`, tutti nello stesso ordine per
+costruzione. I passi della Fase 2B aggiungeranno molte azioni (solo l'inserimento delle note); ognuna
+sarà una voce.
+
+Test: un test unitario di `io_reason` (motivi di lettura e di scrittura, un file mancante mentre si
+scrive è un fallimento di scrittura); tutti i test esistenti dell'applicazione (finestre dei file di
+scorciatoie e di tema, *Apri* e *Salva*, recupero, il registro sulle tre piattaforme) invariati.
+
 #### Le finestre di scelta dei file
 
 **Che cosa vede l'utente** (ADR-0050 DG4, SCALETTA F2.12a5a). *File → Apri…* (Ctrl+O, ⌘O) e *File
@@ -7952,6 +8159,33 @@ l'input al caso più semplice che fallisce ancora, e ne salva il seme in un file
 `proptest-regressions/` accanto al test: quei file si committano, così il caso viene rieseguito
 per sempre. Lo usiamo senza le sue funzionalità predefinite (`fork` e `timeout` porterebbero altri
 crate che non ci servono).
+
+#### Aiuti dei test condivisi di `orchestra-ui` e `orchestra-app`
+
+Quarta revisione del codice (2026-12-01, punti B1 e C3, approvati dal proprietario). I due crate
+dell'interfaccia non avevano un modulo `tests/common`, a differenza di `core-model`, `io`,
+`playback` e `test-scores`, e i loro file di test ripetevano gli stessi aiuti: `theme()` (Studio
+chiaro) in dieci file, `rgba()` in quattro, `ctrl()`, `NONE` e `middle()` in tre ciascuno;
+nell'applicazione, `demo()` in cinque file, `press()` e `PRIMARY` in tre. Ognuno ora sta una volta
+sola in `crates/ui/tests/common/mod.rs` o `crates/app/tests/common/mod.rs`, che un file di test
+include con
+
+```rust
+mod common;
+use common::{rgba, theme};
+```
+
+Si sono spostati solo gli aiuti con lo stesso corpo **e lo stesso significato** (la regola della
+terza revisione): gli aiuti con lo stesso nome che in ogni file significano altro (la dimensione di
+una finestra, un banco di prova, un `press` di un solo tasto con nome, `PRIMARY` con o senza altri
+tasti) restano dove sono. Come in `playback`, il modulo permette `dead_code`, perché ogni file di
+test è un crate a sé e usa solo alcuni aiuti.
+
+`ThemeTexts::file_templates` dell'editor dei temi esisteva perché un test controllasse nelle sei
+lingue i testi con valori dei file di tema, ma nessun test la chiamava: una traduzione che avesse
+perso `$file` o `$count` dal resoconto dell'importazione non sarebbe stata scoperta. Il test
+`the_texts_exist_in_the_six_languages` di `crates/app/tests/theme.rs` ora li controlla tutti (ogni
+variabile al suo posto esattamente una volta); con un conteggio sbagliato iniettato fallisce.
 
 ### Gli hook di Claude Code
 

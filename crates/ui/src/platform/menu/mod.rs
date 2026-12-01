@@ -27,7 +27,7 @@
 //! Every Mac program's application menu has the same items around ours, in Apple's order:
 //!
 //! ```text
-//! About Orchestra            (none yet: it comes with its window, F2.12)
+//! About Orchestra            (our About action, F2.12a3b)
 //! ───────────────
 //! Settings…            ⌘,    (our Preferences action, named the macOS way)
 //! ───────────────

@@ -23,11 +23,13 @@ use std::ops::Range;
 
 use orchestra_text::Faces;
 use orchestra_ui::{
-    Appearance, BuiltInTheme, Button, ButtonState, ColorToken, Constraints, CpuRenderer,
-    DisplayList, EditConvention, Image, ImeEvent, InputEvent, Key, LayoutCx, LayoutProps,
-    Modifiers, NamedKey, Point, PointerButton, RecordCx, Recorder, Rect, Size, TextField, Theme,
-    Ui, Widget, WidgetId,
+    Button, ButtonState, ColorToken, Constraints, CpuRenderer, DisplayList, EditConvention, Image,
+    ImeEvent, InputEvent, Key, LayoutCx, LayoutProps, Modifiers, NamedKey, Point, PointerButton,
+    RecordCx, Recorder, Rect, Size, TextField, Ui, Widget, WidgetId,
 };
+
+mod common;
+use common::{ctrl, theme};
 
 /// The messages of these tests.
 #[derive(Debug, Clone, PartialEq)]
@@ -59,11 +61,6 @@ impl Widget<Msg> for Root {
     }
 
     fn record(&self, _cx: &RecordCx, _recorder: &mut Recorder<'_>) {}
-}
-
-/// Studio light.
-fn theme() -> Theme {
-    *BuiltInTheme::Studio.pair().instance(Appearance::Light)
 }
 
 /// A window of 400 × 200.
@@ -198,14 +195,6 @@ impl Bench {
         CpuRenderer::new(Faces::bundled().unwrap())
             .render_to_image(&self.list, &theme(), 400, 200, 1.0)
             .unwrap()
-    }
-}
-
-/// The modifiers with the primary one (Ctrl on Linux) held.
-fn ctrl() -> Modifiers {
-    Modifiers {
-        primary: true,
-        ..Modifiers::default()
     }
 }
 

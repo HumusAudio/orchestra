@@ -68,65 +68,162 @@ use orchestra_ui::{
     ShortcutKey, SystemTexts,
 };
 
-/// The program's actions, by their index in the registry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ActionIds {
+/// Declares the program's actions **once** (fourth codebase review, A9): each entry is the
+/// field of [`ActionIds`] that names the action, its documentation, and its [`ActionSpec`] (an
+/// expression that may use `?` on a [`ShortcutError`]). From the one table the macro writes
+/// [`ActionIds`], [`ActionIds::all`], `ActionIds::from_registered`, the number of actions and
+/// `specs`, the table in registration order.
+///
+/// # Why a macro
+/// Until the review the fifteen names were written in five places (the struct, `all`, the specs'
+/// tables, the registration and the building of the indices), and the steps of F2B will add
+/// dozens of actions (step input alone). A plain array of specs indexed by an enum would change
+/// every `ids.preferences` of the program and its tests into an index; the macro keeps the named
+/// fields and writes the lists itself, in the same order by construction.
+macro_rules! action_table {
+    ($($(#[$doc:meta])* $field:ident => $spec:expr,)+) => {
+        /// The program's actions, by their index in the registry.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct ActionIds {
+            $($(#[$doc])* pub $field: ActionId,)+
+        }
+
+        /// How many actions the program registers.
+        const ACTION_COUNT: usize = [$(stringify!($field)),+].len();
+
+        impl ActionIds {
+            /// Every action, in registration order.
+            #[must_use]
+            pub const fn all(&self) -> [ActionId; ACTION_COUNT] {
+                [$(self.$field),+]
+            }
+
+            /// The indices from the results of registering [`specs`] in order: the first
+            /// refusal, if any.
+            fn from_registered(
+                registered: [Result<ActionId, RegistryError>; ACTION_COUNT],
+            ) -> Result<Self, RegistryError> {
+                let [$($field),+] = registered;
+                Ok(Self { $($field: $field?),+ })
+            }
+        }
+
+        /// Every action with the defaults of AM6, in the order of [`ActionIds::all`].
+        ///
+        /// # Errors
+        /// [`ShortcutError`] when a default shortcut is malformed; the tests prevent it.
+        fn specs() -> Result<[ActionSpec; ACTION_COUNT], ShortcutError> {
+            Ok([$($spec),+])
+        }
+    };
+}
+
+action_table! {
     /// `file.new`.
-    pub new: ActionId,
+    new => global("file.new", "menu-file-new", everywhere(ch(PRIMARY, 'n')?), None),
     /// `file.open`.
-    pub open: ActionId,
+    open => global("file.open", "menu-file-open", everywhere(ch(PRIMARY, 'o')?), None),
     /// `file.save`.
-    pub save: ActionId,
+    save => global("file.save", "menu-file-save", everywhere(ch(PRIMARY, 's')?), None),
     /// `file.save-as`.
-    pub save_as: ActionId,
-    /// `file.quit`.
-    pub quit: ActionId,
+    save_as => global(
+        "file.save-as",
+        "menu-file-save-as",
+        everywhere(ch(PRIMARY_SHIFT, 's')?),
+        None,
+    ),
+    /// `file.quit`. On Windows a window is closed with Alt+F4, which `winit` reports as a close
+    /// request: no shortcut there.
+    quit => global(
+        "file.quit",
+        "menu-file-quit",
+        Defaults {
+            linux: vec![ch(PRIMARY, 'q')?],
+            windows: Vec::new(),
+            macos: vec![ch(PRIMARY, 'q')?],
+        },
+        None,
+    ),
     /// `edit.undo`.
-    pub undo: ActionId,
+    undo => global(
+        "edit.undo",
+        "menu-edit-undo",
+        everywhere(ch(PRIMARY, 'z')?),
+        Some(EditRole::Undo),
+    ),
     /// `edit.redo`.
-    pub redo: ActionId,
+    redo => global(
+        "edit.redo",
+        "menu-edit-redo",
+        Defaults {
+            linux: vec![ch(PRIMARY_SHIFT, 'z')?],
+            windows: vec![ch(PRIMARY, 'y')?, ch(PRIMARY_SHIFT, 'z')?],
+            macos: vec![ch(PRIMARY_SHIFT, 'z')?],
+        },
+        Some(EditRole::Redo),
+    ),
     /// `edit.cut`.
-    pub cut: ActionId,
+    cut => global(
+        "edit.cut",
+        "menu-edit-cut",
+        everywhere(ch(PRIMARY, 'x')?),
+        Some(EditRole::Cut),
+    ),
     /// `edit.copy`.
-    pub copy: ActionId,
+    copy => global(
+        "edit.copy",
+        "menu-edit-copy",
+        everywhere(ch(PRIMARY, 'c')?),
+        Some(EditRole::Copy),
+    ),
     /// `edit.paste`.
-    pub paste: ActionId,
+    paste => global(
+        "edit.paste",
+        "menu-edit-paste",
+        everywhere(ch(PRIMARY, 'v')?),
+        Some(EditRole::Paste),
+    ),
     /// `edit.select-all`.
-    pub select_all: ActionId,
+    select_all => global(
+        "edit.select-all",
+        "menu-edit-select-all",
+        everywhere(ch(PRIMARY, 'a')?),
+        Some(EditRole::SelectAll),
+    ),
     /// `edit.preferences`.
-    pub preferences: ActionId,
+    preferences => global(
+        "edit.preferences",
+        "menu-edit-preferences",
+        everywhere(ch(PRIMARY, ',')?),
+        None,
+    ),
     /// `view.full-screen`.
-    pub full_screen: ActionId,
-    /// `help.contents`.
-    pub help: ActionId,
-    /// `help.about` (F2.12a3b).
-    pub about: ActionId,
+    full_screen => global(
+        "view.full-screen",
+        "menu-view-full-screen",
+        Defaults {
+            linux: vec![function(11)?],
+            windows: vec![function(11)?],
+            macos: vec![ch(PRIMARY_SECONDARY, 'f')?],
+        },
+        None,
+    ),
+    /// `help.contents`. ⌘? is Shift+⌘/ on the US layout; the shortcut is the character
+    /// (precision A).
+    help => global(
+        "help.contents",
+        "menu-help-contents",
+        Defaults {
+            linux: vec![function(1)?],
+            windows: vec![function(1)?],
+            macos: vec![ch(PRIMARY, '?')?],
+        },
+        None,
+    ),
+    /// `help.about` (F2.12a3b). No shortcut anywhere: no platform gives one to About (ADR-0050
+    /// DG10).
+    about => global("help.about", "menu-help-about", Defaults::everywhere(&[]), None),
 }
-
-impl ActionIds {
-    /// Every action, in registration order.
-    #[must_use]
-    pub const fn all(&self) -> [ActionId; 15] {
-        [
-            self.new,
-            self.open,
-            self.save,
-            self.save_as,
-            self.quit,
-            self.undo,
-            self.redo,
-            self.cut,
-            self.copy,
-            self.paste,
-            self.select_all,
-            self.preferences,
-            self.full_screen,
-            self.help,
-            self.about,
-        ]
-    }
-}
-
 /// Why the program's registry could not be built: its own tables are wrong (the tests of this
 /// crate build it for the three platforms, so this never reaches a user).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -213,164 +310,9 @@ const fn global(
     }
 }
 
-/// The fifteen actions, in the order of [`ActionIds::all`], with the defaults of AM6: the File
-/// group, the Edit group, then View and Help (three tables, so each stays readable).
-///
-/// # Errors
-/// [`ShortcutError`] when a default shortcut is malformed; the tests prevent it.
-fn specs() -> Result<[ActionSpec; 15], ShortcutError> {
-    let [new, open, save, save_as, quit] = file_specs()?;
-    let [undo, redo, cut, copy, paste, select_all, preferences] = edit_specs()?;
-    let [full_screen, help, about] = view_and_help_specs()?;
-    Ok([
-        new,
-        open,
-        save,
-        save_as,
-        quit,
-        undo,
-        redo,
-        cut,
-        copy,
-        paste,
-        select_all,
-        preferences,
-        full_screen,
-        help,
-        about,
-    ])
-}
-
 /// The same shortcut on the three platforms.
 fn everywhere(shortcut: Shortcut) -> Defaults {
     Defaults::everywhere(&[shortcut])
-}
-
-/// New, Open, Save, Save as, Quit.
-fn file_specs() -> Result<[ActionSpec; 5], ShortcutError> {
-    Ok([
-        global(
-            "file.new",
-            "menu-file-new",
-            everywhere(ch(PRIMARY, 'n')?),
-            None,
-        ),
-        global(
-            "file.open",
-            "menu-file-open",
-            everywhere(ch(PRIMARY, 'o')?),
-            None,
-        ),
-        global(
-            "file.save",
-            "menu-file-save",
-            everywhere(ch(PRIMARY, 's')?),
-            None,
-        ),
-        global(
-            "file.save-as",
-            "menu-file-save-as",
-            everywhere(ch(PRIMARY_SHIFT, 's')?),
-            None,
-        ),
-        // On Windows a window is closed with Alt+F4, which `winit` reports as a close request.
-        global(
-            "file.quit",
-            "menu-file-quit",
-            Defaults {
-                linux: vec![ch(PRIMARY, 'q')?],
-                windows: Vec::new(),
-                macos: vec![ch(PRIMARY, 'q')?],
-            },
-            None,
-        ),
-    ])
-}
-
-/// Undo, Redo, Cut, Copy, Paste, Select all, Preferences.
-fn edit_specs() -> Result<[ActionSpec; 7], ShortcutError> {
-    Ok([
-        global(
-            "edit.undo",
-            "menu-edit-undo",
-            everywhere(ch(PRIMARY, 'z')?),
-            Some(EditRole::Undo),
-        ),
-        global(
-            "edit.redo",
-            "menu-edit-redo",
-            Defaults {
-                linux: vec![ch(PRIMARY_SHIFT, 'z')?],
-                windows: vec![ch(PRIMARY, 'y')?, ch(PRIMARY_SHIFT, 'z')?],
-                macos: vec![ch(PRIMARY_SHIFT, 'z')?],
-            },
-            Some(EditRole::Redo),
-        ),
-        global(
-            "edit.cut",
-            "menu-edit-cut",
-            everywhere(ch(PRIMARY, 'x')?),
-            Some(EditRole::Cut),
-        ),
-        global(
-            "edit.copy",
-            "menu-edit-copy",
-            everywhere(ch(PRIMARY, 'c')?),
-            Some(EditRole::Copy),
-        ),
-        global(
-            "edit.paste",
-            "menu-edit-paste",
-            everywhere(ch(PRIMARY, 'v')?),
-            Some(EditRole::Paste),
-        ),
-        global(
-            "edit.select-all",
-            "menu-edit-select-all",
-            everywhere(ch(PRIMARY, 'a')?),
-            Some(EditRole::SelectAll),
-        ),
-        global(
-            "edit.preferences",
-            "menu-edit-preferences",
-            everywhere(ch(PRIMARY, ',')?),
-            None,
-        ),
-    ])
-}
-
-/// Full screen, Help, About.
-fn view_and_help_specs() -> Result<[ActionSpec; 3], ShortcutError> {
-    Ok([
-        global(
-            "view.full-screen",
-            "menu-view-full-screen",
-            Defaults {
-                linux: vec![function(11)?],
-                windows: vec![function(11)?],
-                macos: vec![ch(PRIMARY_SECONDARY, 'f')?],
-            },
-            None,
-        ),
-        // ⌘? is Shift+⌘/ on the US layout; the shortcut is the character (precision A).
-        global(
-            "help.contents",
-            "menu-help-contents",
-            Defaults {
-                linux: vec![function(1)?],
-                windows: vec![function(1)?],
-                macos: vec![ch(PRIMARY, '?')?],
-            },
-            None,
-        ),
-        // No shortcut anywhere: no platform gives one to About (ADR-0050 DG10).
-        global(
-            "help.about",
-            "menu-help-about",
-            Defaults::everywhere(&[]),
-            None,
-        ),
-    ])
 }
 
 /// The program's registry for `platform`, with the initial states of choice E (see the module
@@ -380,41 +322,8 @@ fn view_and_help_specs() -> Result<[ActionSpec; 3], ShortcutError> {
 /// [`ActionsError`] when the tables above are wrong; the tests prevent it.
 pub fn registry(platform: Platform) -> Result<(Registry, ActionIds), ActionsError> {
     let mut registry = Registry::new(platform);
-    // Registered in the order of `specs`, which is the order of the fields below.
-    let [
-        new,
-        open,
-        save,
-        save_as,
-        quit,
-        undo,
-        redo,
-        cut,
-        copy,
-        paste,
-        select_all,
-        preferences,
-        full_screen,
-        help,
-        about,
-    ] = specs()?.map(|spec| registry.register(spec));
-    let ids = ActionIds {
-        new: new?,
-        open: open?,
-        save: save?,
-        save_as: save_as?,
-        quit: quit?,
-        undo: undo?,
-        redo: redo?,
-        cut: cut?,
-        copy: copy?,
-        paste: paste?,
-        select_all: select_all?,
-        preferences: preferences?,
-        full_screen: full_screen?,
-        help: help?,
-        about: about?,
-    };
+    // Registered in the order of the table, which is the order of `ActionIds`'s fields.
+    let ids = ActionIds::from_registered(specs()?.map(|spec| registry.register(spec)))?;
     // What does not exist yet is disabled (choice E). The editing actions are enabled by the
     // focused field itself when it has the focus (AM13); outside it there is nothing to edit.
     let working = [

@@ -469,7 +469,7 @@ impl Demo {
         self.content.staff
     }
 
-    /// The menu bar (F2.11d2b): `None` on macOS, where the system's bar comes with F2.11e.
+    /// The menu bar (F2.11d2b): `None` on macOS, where the system's bar is used instead (F2.11e).
     #[must_use]
     pub const fn menu_bar(&self) -> Option<WidgetId> {
         self.menu_bar
@@ -1376,10 +1376,7 @@ impl Demo {
                 // will take the new tuning when the program plays (F3); there is none yet.
                 if let Some(&label) = self.playback_labels.get(index) {
                     let text = preferences::playback_value_text(&self.preferences_texts, index, n);
-                    if let Some(widget) = self.ui.widget_mut::<Label>(label) {
-                        widget.set_text(&text);
-                    }
-                    self.ui.request_layout(label);
+                    preferences::set_label(&mut self.ui, label, &text);
                     self.ui.frame(list);
                 }
             }

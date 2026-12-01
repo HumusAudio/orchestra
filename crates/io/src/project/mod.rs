@@ -37,14 +37,13 @@ mod schema;
 mod writer;
 
 use std::fmt;
-use std::fs;
-use std::io;
 use std::path::Path;
 
 use orchestra_core_model::{Document, DocumentError};
 use serde::Serialize;
 
 use crate::safe_write::IoFailure;
+use crate::versioned::ReadFailure;
 
 pub use migrate::MigrationError;
 
@@ -292,22 +291,13 @@ fn json_error(e: serde_json::Error) -> LoadError {
 /// # Complexity
 /// O(size of the file) to read, plus [`from_bytes`].
 pub fn load(path: &Path) -> Result<Document, LoadError> {
-    use std::io::Read;
-    let io_error = |e: io::Error| LoadError::Io(IoFailure::new(&e, path));
-    let file = fs::File::open(path).map_err(io_error)?;
-    let size = file.metadata().map_err(io_error)?.len();
-    if size > MAX_FILE_BYTES {
-        return Err(LoadError::TooLarge { bytes: size });
-    }
-    // The size of the handle sizes the buffer (one allocation for a file that does not change);
-    // it fits a `usize` because it is at most `MAX_FILE_BYTES` (1 GiB), so the fallback (no
-    // reservation) is never taken on 32- or 64-bit platforms.
-    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
-    file.take(MAX_FILE_BYTES.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(io_error)?;
-    // `from_bytes` checks the limit again on what was actually read: a file that grew after the
-    // check above ends here as `TooLarge`.
+    // Opened once, the size checked on the handle, the read capped (`crate::versioned`, shared by
+    // every file of the crate): a file that grew after the check ends as `TooLarge` too.
+    let bytes =
+        crate::versioned::read_bounded(path, MAX_FILE_BYTES).map_err(|failure| match failure {
+            ReadFailure::Io(e) => LoadError::Io(IoFailure::new(&e, path)),
+            ReadFailure::TooLarge(bytes) => LoadError::TooLarge { bytes },
+        })?;
     from_bytes(&bytes)
 }
 

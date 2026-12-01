@@ -35,7 +35,6 @@ use orchestra_text::TextLayout;
 use crate::action::shortcut::{Platform, Shortcut, candidates};
 use crate::draw::geometry::{Point, RoundedRect};
 use crate::draw::list::Recorder;
-use crate::draw::paint::StrokeStyle;
 use crate::theme::text::{FamilyToken, SizeToken, Weight};
 use crate::theme::token::ColorToken;
 use crate::window::input::{ButtonState, Key, NamedKey, PointerButton};
@@ -161,11 +160,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ShortcutCapture<M> {
         let radius = f32::from(cx.shape.corner_radius);
         recorder.fill_rounded_rect(RoundedRect::new(rect, radius), ColorToken::SurfaceSunken);
         let line = f32::from(cx.shape.line_width.max(1));
-        recorder.stroke_rounded_rect(
-            RoundedRect::new(rect.inflate(-line / 2.0), (radius - line / 2.0).max(0.0)),
-            StrokeStyle::new(line),
-            ColorToken::ControlBorder,
-        );
+        super::look::inner_border(recorder, rect, radius, line, ColorToken::ControlBorder);
         let y = rect.y0 + (rect.height() - self.layout.height()) / 2.0;
         recorder.text(
             &self.layout,

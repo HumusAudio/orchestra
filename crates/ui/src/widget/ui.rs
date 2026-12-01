@@ -1729,7 +1729,7 @@ impl<M: 'static> Ui<M> {
     /// is not reachable.
     fn hit_in(&self, index: usize, point: Point) -> Option<usize> {
         let slot = self.tree.slot(index)?;
-        if !contains(slot.rect, point) || slot.clip.is_some_and(|clip| !contains(clip, point)) {
+        if !slot.rect.contains(point) || slot.clip.is_some_and(|clip| !clip.contains(point)) {
             return None;
         }
         for &child in slot.children.iter().rev() {
@@ -2142,7 +2142,7 @@ impl<M: 'static> Ui<M> {
                 .tooltip
                 .root
                 .and_then(|root| self.tree.slot(root))
-                .is_some_and(|slot| contains(slot.rect, self.pointer))
+                .is_some_and(|slot| slot.rect.contains(self.pointer))
     }
 
     /// Shows the tooltip of `control` below the pointer (ADR-0048 AM14). The tooltip's widget is
@@ -2449,12 +2449,6 @@ fn record_clipped(
 /// `true` when `inner` lies entirely within `outer` (edges may touch).
 fn encloses(outer: Rect, inner: Rect) -> bool {
     inner.x0 >= outer.x0 && inner.y0 >= outer.y0 && inner.x1 <= outer.x1 && inner.y1 <= outer.y1
-}
-
-/// `true` when `point` is inside `rect` (left and top edges in, right and bottom out, so two
-/// rectangles that touch never both contain a point).
-fn contains(rect: Rect, point: Point) -> bool {
-    point.x >= rect.x0 && point.x < rect.x1 && point.y >= rect.y0 && point.y < rect.y1
 }
 
 impl WidgetId {

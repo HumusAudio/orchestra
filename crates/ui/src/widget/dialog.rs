@@ -48,7 +48,6 @@
 
 use crate::draw::geometry::{Rect, RoundedRect};
 use crate::draw::list::Recorder;
-use crate::draw::paint::StrokeStyle;
 use crate::theme::token::ColorToken;
 use crate::widget::access::{AccessInfo, AccessRole};
 use crate::widget::layout::{Constraints, Size};
@@ -473,11 +472,7 @@ impl<M: Clone + std::fmt::Debug + 'static> Widget<M> for DialogPanel<M> {
         // wide as the `dialog-frame` token; at least one pixel, so a custom theme that sets it
         // to 0 still shows the panel's edge.
         let width = f32::from(cx.shape.dialog_frame.max(1));
-        recorder.stroke_rounded_rect(
-            RoundedRect::new(rect.inflate(-width / 2.0), (radius - width / 2.0).max(0.0)),
-            StrokeStyle::new(width),
-            ColorToken::Accent,
-        );
+        super::look::inner_border(recorder, rect, radius, width, ColorToken::Accent);
     }
 
     /// Enter and Escape that no child handled (C4): the default's or the cancel button's message,

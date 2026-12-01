@@ -20,6 +20,9 @@ use orchestra_ui::{
     ShortcutKey, Space, TextField, Ui, WidgetId,
 };
 
+mod common;
+use common::middle;
+
 /// The messages of these tests.
 #[derive(Debug, Clone, PartialEq)]
 enum Msg {
@@ -149,14 +152,6 @@ impl Bench {
     fn messages(&mut self) -> Vec<Msg> {
         self.ui.take_messages().collect()
     }
-}
-
-/// The middle of `rect`.
-fn middle(rect: Rect) -> Point {
-    Point::new(
-        f32::midpoint(rect.x0, rect.x1),
-        f32::midpoint(rect.y0, rect.y1),
-    )
 }
 
 /// The request is handed to the window once; while it is pending or open a second one is refused.

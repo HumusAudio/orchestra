@@ -289,6 +289,33 @@ list for the point and compares only the dynamics there, O(log n + d) instead of
 `#[inline]`, since `structure.rs` is its own codegen unit (across codegen units LLVM inlines a
 non-generic function only when it is marked).
 
+### Cleanup of the fourth codebase review
+
+The fourth codebase review (2026-12-01, approved by the owner) removed what had become obsolete.
+Nothing changes for the user.
+
+- **Internal dependencies declared only when used (C6).** `orchestra-ui` declared `core-time`,
+  `core-model`, `playback`, `notation-layout` and `video` without using any of them; `app`
+  declared `notation-layout`, `audio-engine`, `plugin-host` and `video`; the empty crates
+  (`audio-engine`, `notation-layout`, `plugin-host`, `video`) declared the crates they will use.
+  An unused dependency still makes cargo rebuild the crate whenever the dependency changes: every
+  edit of `core-model` recompiled the 35 000 lines of `orchestra-ui`. The `[dependencies]` sections
+  now list only what the code uses, each with a note saying so, and `docs/ARCHITECTURE.md`'s table
+  says what each crate **may** depend on; a crate gains the next dependency in the step that first
+  uses it.
+- **Comments that spoke of finished steps in the future (C1).** About ten comments still said
+  "until F2.13", "comes with F2.11d2b", "none yet: it comes with F2.12", "the form arrives in
+  F1.10" and the like; they now describe the code as it is (the system's language is followed,
+  letters choose menu items, About is in the macOS application menu, the document holds the form).
+- **A promise not kept (C2).** The splitter's documentation said its share would be saved with
+  the settings in F2.12; it is not. The comment now says so, and the window's layout (which panes,
+  their sizes) is an open item for the real views of F2.21 in the ROADMAP.
+- **Dead code (C3).** `Damage::add_damage` of `orchestra-ui` had no caller and is removed.
+- **Unused texts (C4).** The keys `menu-view-score`, `menu-view-tracks` and `menu-view-mixer`, in
+  the catalogues since Phase 0 for views that do not exist yet, are removed from the six
+  languages. Their terms stay in `crates/i18n/glossary.toml`, whose research serves the views
+  when they come.
+
 ## The crates
 
 In Phase 0 every crate contained only its crate-level documentation (purpose, responsibilities,
@@ -3151,6 +3178,58 @@ settings_read  (100 ×)         314 763 376 instructions
 About 0.7 M instructions per write and 3.1 M per read: by the rule of F1.16c about 0.7 ms on the
 writer thread and 3 ms once at start-up (budget 3 s); ordinary files are a small fraction of that.
 
+#### What the versioned files share
+
+Fourth codebase review (2026-12-01, points A5 and A6, approved by the owner), in `orchestra-io`:
+`src/versioned.rs` (new), the readers of the five versioned files and `src/platform/`. Nothing
+changes for the user or in the files.
+
+**Reading with a limit.** The project file, the settings, the shortcut and theme files and the
+recovery description each opened the file once, checked its size on the open handle, and read at
+most one byte more than their limit, each with its own copy of the same lines. They now call
+
+```rust
+pub(crate) fn read_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>, ReadFailure>
+```
+
+and turn `ReadFailure::Io` or `ReadFailure::TooLarge` into their own public error, which stays
+exactly what it was (ADR-0034: the public errors are each file's, exhaustive). The function also
+checks what was actually read, so a file that grew between the check and the read ends as
+`TooLarge` in every reader. The recovery description used to read without checking the handle's
+size first; it now does, and reports a description that is too large as `TooLarge` straight away
+rather than after reading it.
+
+**The small JSON formats.** The shortcut file, the theme file and the recovery description shared
+every step before their own fields: the size, the version written first, a newer version, the
+byte order mark, the JSON syntax, the migration chain. A `Format` now names each file's constants
+
+```rust
+const FORMAT: Format = Format {
+    key: KEY,
+    key_quoted: b"\"orchestra_shortcuts\"",
+    version: FORMAT_VERSION,
+    max_bytes: MAX_FILE_BYTES,
+    migrations: &MIGRATIONS,
+};
+```
+
+and `versioned::parse(bytes, &FORMAT)` returns the JSON tree of the current version, or a
+`ParseFailure` naming the step that refused the bytes; each file converts it with a `From`
+implementation into its own error (`NotShortcuts`, `NotTheme`, `NotDescription` for a file of
+another format). The project file keeps its typed fast path (ADR-0029) and the settings file its
+lenient reading (ADR-0050 DG6): after the version they read differently, so only the bounded read
+is shared with them.
+
+**The two directory tables.** The settings' directory (`config_dir`) and the recovery copies'
+(`state_dir`) each keep their table, one line per system, so which variable each system reads
+stays in plain sight (the reason written in `state_dir` since F2.14b1). They now share the rule
+for one variable, `absolute_var` (unset, empty or relative values are ignored), and their tests
+share the made-up environments (`config_dir::test_env`).
+
+Tests: three new unit tests in `versioned.rs` (each step's refusal, the current version read as is
+and an older one migrated, the bounded read at its limit), and every existing test of the five
+files and their golden files, unchanged.
+
 #### The test command of milestone M1
 
 Milestone M1 of SCALETTA ("the musical engine without an interface", F1.17) is checked by hand with
@@ -3755,6 +3834,69 @@ from 2.7 M to **1.12 M instructions** for its three redraws, about 0.37 M each, 
 but for a few corner pixels of curved strokes whose outline `tiny-skia` subdivides slightly
 differently at other absolute coordinates) and checks the clip; seven injected bugs, all caught
 (one after the clip test written for it).
+
+#### What the controls share: hit tests, inner borders, clicks
+
+Fourth codebase review (2026-12-01, points A1–A4, approved by the owner), in `orchestra-ui`:
+`src/draw/geometry.rs`, `src/widget/look.rs`, `src/widget/click.rs` (new) and the widgets that
+used their own copies. Nothing changes on screen; four pieces of code that every control repeated
+now live in one place each.
+
+**One hit test: `Rect::contains`.** Seven widgets (button, drop-down, window buttons, text field,
+scroll area, splitter, and the interface's own hit test in `ui.rs`) had a private function with
+the same line, and the switch wrote it inline. It is now a method of the rectangle: the left and
+top edges are in, the right and bottom ones out, so two rectangles that touch never both contain
+a point. The colour picker keeps its own test with every edge included, on purpose (a press on the
+square's last pixel still picks it). The theme editor's swatch buttons used edges included for
+their clicks; they now follow the rule of every other button.
+
+**One inner border: `look::inner_border`.** Nine controls and panels (buttons, fields, drop-downs,
+the shortcut capture, swatches, menus, tooltips, dialogs) drew their frame with the same formula:
+a rounded rectangle shrunk by half the line's width, its radius shrunk too, so the line's outer
+side lies exactly on the edge. Each now calls
+
+```rust
+pub(crate) fn inner_border(
+    recorder: &mut Recorder<'_>,
+    rect: Rect,
+    radius: f32,
+    width: f32,
+    token: ColorToken,
+)
+```
+
+next to `look::focus_ring`, with its own width (the line width, or the dialog frame's) and token.
+
+**One click rule: `Clickable`.** Buttons, the title bar's window buttons, check boxes and switches,
+and the swatch buttons all repeated the same `match` arms: the hover on entering and leaving, the
+press that arms, the release that clicks only on the control (dragging off cancels). The new
+module `click.rs` keeps that state machine in a small value, `Clickable` (two flags, no
+allocation), which each widget asks first:
+
+```rust
+let looks = Looks { hover: true, press: true };
+match self.click.pointer(cx, event, looks) {
+    Click::Clicked => {
+        self.activate(cx);
+        return Handled::Yes;
+    }
+    Click::Handled => return Handled::Yes,
+    Click::NotMine => {}
+}
+```
+
+`Looks` says which states are drawn, so only those ask for a new picture: a switch looks the same
+pressed and hovered, so its press records nothing, as before; a swatch draws neither. What a click
+does (send a message, ask the window, flip the switch) and the keys stay in each widget. The drop-
+down is not one of them: it opens on the press, as menus do. A wrapper widget was rejected: it
+would add a level to the widget tree and to the accessibility tree for every button.
+
+**Swatches.** `Swatch` and `SwatchButton` share `measure_square` and `draw_square` instead of two
+copies of their size and their picture.
+
+Tests: the whole `orchestra-ui` and `orchestra-app` suites, unchanged (pixels, clicks, keys,
+accessibility); the benchmark gate of the pull request compares the instruction counts with
+`main`.
 
 #### Check boxes, switches and sliders; the Playback preview
 
@@ -6123,6 +6265,57 @@ on purpose were all caught. `crates/app/benches/language.rs` measures the whole 
 frame drawn: 17.2 M instructions, about 10 ms on the reference laptop (budget: 50 ms from input
 to frame).
 
+#### What the application's files, sections and actions share
+
+Fourth codebase review (2026-12-01, points A7–A9, approved by the owner), in `orchestra-app`:
+`src/file_failure.rs` (new), `src/actions.rs`, `src/preferences.rs` and the places that used
+their own copies. Nothing changes on screen or in the catalogues.
+
+**One rule for the system's reasons (A7).** When a file cannot be read or written, the user can
+act on a few reasons (the file is not there, a permission is refused, the disk is full); every
+other one is "could not be read" or "could not be written". *Open* and *Save*, the recovery of a
+copy, and the shortcut and theme files' import and export each chose with their own `match` on
+the error kind. They now ask
+
+```rust
+pub(crate) const fn io_reason(kind: ErrorKind, writing: bool) -> IoReason
+```
+
+and only pick their own words; `IoReason::key` gives the project's catalogue key, which the
+recovery dialog formats itself. The automatic save keeps its own short list
+(`autosave_dialogs`): it names only the reasons that make it stop.
+
+The shortcut files (`KeyboardTexts`) and the theme files (`FileTexts`) each loaded the same 11
+texts (the project's sentences for those reasons, the "kept" note after a failed write, and the
+question before replacing a file). They now keep one `FileFailureTexts` each, in a field named
+`files`, whose `io_message(kind, writing)` picks the sentence; the template with a value is still
+checked in the six languages through each section's `templates()`.
+
+**One `set_label` (A8).** Giving a label a new text and laying it out again only when it changed
+was written twice (the keyboard and theme sections); the Saving section and the Playback values
+always laid the label out again. `preferences::set_label` is now the one helper, used by all
+four, so a refresh that gives a label the text it already has costs no layout.
+
+**One table of actions (A9).** The fifteen actions were named in five places (the `ActionIds`
+struct, `all()`, the specs' tables, the registration, the building of the indices). A local macro,
+`action_table!`, now takes each action once, with its documentation and its specification:
+
+```rust
+action_table! {
+    /// `file.new`.
+    new => global("file.new", "menu-file-new", everywhere(ch(PRIMARY, 'n')?), None),
+    // …
+}
+```
+
+and writes `ActionIds` with its named fields (so `ids.preferences` reads as before), `all()`,
+`from_registered`, the number of actions and `specs()`, all in the same order by construction.
+The steps of Phase 2B will add many actions (note input alone); each will be one entry.
+
+Tests: a unit test of `io_reason` (reading and writing reasons, a missing file while writing is a
+write failure); every existing test of the app (dialogs of the shortcut and theme files, *Open*
+and *Save*, recovery, the registry on the three platforms) unchanged.
+
 #### The file choosers
 
 **What the user sees** (ADR-0050 DG4, SCALETTA F2.12a5a). *File → Open…* (Ctrl+O, ⌘O) and *File →
@@ -7475,6 +7668,32 @@ proptest checks it on hundreds of random inputs. When it finds a failure it **sh
 to the simplest case that still fails, and saves its seed in a `proptest-regressions/` file next
 to the test: those files are committed, so the case is re-run forever. It is used without its
 default features (`fork` and `timeout` would bring in more crates we do not need).
+
+#### Shared test helpers of `orchestra-ui` and `orchestra-app`
+
+Fourth codebase review (2026-12-01, points B1 and C3, approved by the owner). The two interface
+crates had no `tests/common` module, unlike `core-model`, `io`, `playback` and `test-scores`, and
+their test files repeated the same helpers: `theme()` (Studio light) in ten files, `rgba()` in
+four, `ctrl()`, `NONE` and `middle()` in three each; in the application, `demo()` in five files,
+`press()` and `PRIMARY` in three. Each now lives once in `crates/ui/tests/common/mod.rs` or
+`crates/app/tests/common/mod.rs`, which a test file includes with
+
+```rust
+mod common;
+use common::{rgba, theme};
+```
+
+Only helpers with the same body **and the same meaning** moved (the rule of the third review):
+same-named helpers that mean something else in each file (a window's size, a bench, a `press` of
+a named key alone, `PRIMARY` with or without other keys) stay where they are. As in `playback`,
+the module allows `dead_code`, because each test file is its own crate and uses only some
+helpers.
+
+The theme editor's `ThemeTexts::file_templates` existed so a test could check the theme files'
+texts with values in the six languages, but no test called it: a translation that dropped
+`$file` or `$count` from the import report would not have been caught. The test
+`the_texts_exist_in_the_six_languages` of `crates/app/tests/theme.rs` now checks each of them
+(every variable in place exactly once); with a wrong count injected it fails.
 
 ### Claude Code hooks
 

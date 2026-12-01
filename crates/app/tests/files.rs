@@ -13,26 +13,15 @@
 
 use std::path::{Path, PathBuf};
 
-use orchestra_app::{Demo, FileTexts, SceneContext};
+use orchestra_app::{Demo, FileTexts};
 use orchestra_i18n::{Locale, Localizer};
 use orchestra_ui::{
     ButtonState, DisplayList, FileChoice, FileRequestKind, InputEvent, Key, Modifiers, PhysicalKey,
-    Rect, WindowApp,
+    WindowApp,
 };
 
-/// The demonstration, laid out, in en-US.
-fn demo() -> (Demo, DisplayList) {
-    let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
-        &context.faces,
-        &orchestra_app::theme(),
-        "Orchestra",
-        &context.demo,
-    );
-    let mut list = DisplayList::new();
-    demo.layout(Rect::from_origin_size(0.0, 0.0, 640.0, 370.0), &mut list);
-    (demo, list)
-}
+mod common;
+use common::demo;
 
 /// Presses and releases the character `c` with *Primary* (and Shift when `shift`).
 fn primary(demo: &mut Demo, list: &mut DisplayList, c: &str, shift: bool) {

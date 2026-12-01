@@ -8,7 +8,7 @@
 //! - [`Document`]: the one project document of ADR-0003. It holds the structure (F1.08), the
 //!   events of every voice, the clefs and the key signatures (F1.09b), the markings on the events
 //!   and the slurs, dynamics and hairpins of each instrument, the tempo marks with the tempo map
-//!   derived from them (F1.09c); the form arrives in F1.10.
+//!   derived from them (F1.09c), and the form: repeats, voltas, jumps and bar repeats (F1.10).
 //! - [`Track`] → [`Instrument`] → [`Staff`] and [`Voice`]: one instrument per instrument track,
 //!   one or more staves per instrument, voices that **belong to the instrument** and have a home
 //!   staff (ADR-0022 §2), so that a melody crossing from one staff to the other stays one voice.

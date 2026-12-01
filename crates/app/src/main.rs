@@ -36,7 +36,8 @@ use orchestra_ui::{LanguageSource, SystemLanguages, WindowOptions};
 /// exists.
 ///
 /// The title is the localised application name (CLAUDE.md §7), in the language of the settings
-/// file (F2.12a4b1; *System language* is en-US until F2.13 detects the system's). The theme comes from the **settings file** (ADR-0050 DG6,
+/// file (F2.12a4b1; *System language* is the system's, when it is one of the six, F2.13). The
+/// theme comes from the **settings file** (ADR-0050 DG6,
 /// F2.12a2): the pair (or custom theme) and the mode saved there, Studio in the *System* mode by
 /// default; in *System* the window reads the system's light/dark preference and follows its
 /// changes (ADR-0038). What the settings could not use is written to the standard error (choice
@@ -93,9 +94,9 @@ fn main() -> ExitCode {
         decorations,
     };
     // The density, text and shape tokens of the chosen pair's light half: the same in both halves
-    // of every built-in pair, so only a custom theme that changes them in one half differs (the
-    // layout following the mode for those comes with the Preferences, F2.12a4); the colours
-    // follow the mode through the window.
+    // of every pair, built-in or custom (a custom theme keeps text, lines and density equal in its
+    // two halves, ADR-0037's precision of F2.12b2a), so either half would do; the colours follow
+    // the mode through the window.
     let theme = *options.pair.instance(orchestra_ui::Appearance::Light);
     // GNOME's choice of title bar buttons, read once, only where our title bar is drawn (F2.11b3).
     let button_layout = (decorations == orchestra_ui::Decorations::Own)

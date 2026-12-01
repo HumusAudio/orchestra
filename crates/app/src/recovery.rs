@@ -53,6 +53,7 @@ use orchestra_io::recovery::{Description, DescriptionError};
 use orchestra_io::{IoFailure, LoadError};
 use orchestra_ui::{ButtonRole, DialogKind, DialogSpec};
 
+use crate::file_failure::io_reason;
 use crate::project::{RecoveryFailure, file_name};
 use crate::template::ISOLATION_MARKS;
 
@@ -268,11 +269,7 @@ fn unreadable_key(reason: &Unreadable) -> &'static str {
             "recovery-unreadable-newer"
         }
         Unreadable::Project(RecoveryFailure::Open(LoadError::Io(failure))) => {
-            match failure.kind() {
-                ErrorKind::NotFound => "project-open-error-not-found",
-                ErrorKind::PermissionDenied => "project-open-error-permission",
-                _ => "project-open-error-read",
-            }
+            io_reason(failure.kind(), false).key()
         }
         // A reading stopped by a mistake of the program: the message that asks to report it.
         Unreadable::Project(RecoveryFailure::Stopped) => "project-new-error-message",

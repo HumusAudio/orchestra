@@ -26,6 +26,9 @@ use orchestra_ui::{
     Point, PointerButton, Rect, Registry, Shortcut, ShortcutKey, Space, TextField, Ui, WidgetId,
 };
 
+mod common;
+use common::NONE;
+
 /// The messages of these tests.
 #[derive(Debug, Clone, PartialEq)]
 enum Msg {
@@ -34,14 +37,6 @@ enum Msg {
     /// The field committed its text.
     Committed(String),
 }
-
-/// No modifier.
-const NONE: Modifiers = Modifiers {
-    primary: false,
-    secondary: false,
-    shift: false,
-    alt: false,
-};
 
 /// The primary modifier.
 const PRIMARY: Modifiers = Modifiers {
