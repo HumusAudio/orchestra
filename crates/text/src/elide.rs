@@ -27,6 +27,7 @@
 
 use crate::boundary::{grapheme_boundaries, next_grapheme, prev_grapheme};
 use crate::{FaceId, Faces, Shaper, TextError, TextLayout, TextStyle};
+use orchestra_invariant::SomeOr;
 
 /// The ellipsis as one character, U+2026 HORIZONTAL ELLIPSIS (WJ3): the typographic sign, drawn
 /// by the face as one glyph with its own spacing. A typographic constant, the same in every
@@ -206,7 +207,7 @@ impl Shaper {
 /// `cut` always comes from the grapheme boundaries of `text`, so it is a character boundary; if
 /// it ever were not, `get` answers `None` and nothing is kept, rather than panicking.
 fn kept_part(text: &str, cut: usize) -> &str {
-    text.get(..cut).unwrap_or_default().trim_end()
+    text.get(..cut).some_or_default().trim_end()
 }
 
 /// The ellipsis to append in `face` and its advance in logical pixels (`scale` turns the face's

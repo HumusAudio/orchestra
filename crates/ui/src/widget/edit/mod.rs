@@ -27,6 +27,7 @@
 pub(crate) mod history;
 pub(crate) mod keys;
 
+use orchestra_invariant::SomeOr;
 use std::ops::Range;
 
 use orchestra_text::{
@@ -133,7 +134,7 @@ impl TextEditor {
     /// The selected text.
     #[must_use]
     pub fn selected_text(&self) -> &str {
-        self.text.get(self.selection()).unwrap_or_default()
+        self.text.get(self.selection()).some_or_default()
     }
 
     /// The conventions this editor follows.
@@ -330,7 +331,7 @@ impl TextEditor {
         if range.is_empty() && added == 0 {
             return EditResponse::Unchanged;
         }
-        let removed = self.text.get(range.clone()).unwrap_or_default();
+        let removed = self.text.get(range.clone()).some_or_default();
         let new_text = self.text.get(range.end..at).unwrap_or_default();
         // The caret's place is only known once the edit is complete (below): recorded now with
         // a provisional one, amended after.

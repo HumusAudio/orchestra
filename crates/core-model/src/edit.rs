@@ -48,6 +48,7 @@
 //! because their order at one (offset, slot) is musical (three grace notes in a row): a removed
 //! event remembers its exact place in the chunk ([`Object::Event`]'s `place`).
 
+use orchestra_invariant::SomeOr;
 use std::mem::size_of;
 
 use orchestra_core_time::{
@@ -1886,7 +1887,7 @@ impl Document {
                 .content
                 .chunks
                 .get(range.clone())
-                .unwrap_or(&[])
+                .some_or(&[])
                 .iter()
                 .enumerate()
             {

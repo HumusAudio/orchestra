@@ -30,6 +30,7 @@ use tiny_skia::{
     PixmapPaint, PixmapRef, Rect as SkiaRect, Shader, Stroke, Transform as SkiaTransform,
 };
 
+use orchestra_invariant::SomeOr;
 use orchestra_invariant::convert_or;
 use orchestra_text::{FaceId, Faces, GlyphId, OutlineSink};
 
@@ -418,7 +419,7 @@ impl CpuRenderer {
                     rule,
                     paint,
                 } => {
-                    let elements = segment.elements.get(elements.clone()).unwrap_or(&[]);
+                    let elements = segment.elements.get(elements.clone()).some_or(&[]);
                     self.fill_path(frame, &transform, elements, *rule, *paint);
                 }
                 Command::StrokePath {
@@ -426,7 +427,7 @@ impl CpuRenderer {
                     stroke,
                     paint,
                 } => {
-                    let elements = segment.elements.get(elements.clone()).unwrap_or(&[]);
+                    let elements = segment.elements.get(elements.clone()).some_or(&[]);
                     self.stroke_path(frame, &transform, elements, *stroke, *paint);
                 }
                 Command::Shadow { shape, blur, paint } => {
@@ -438,7 +439,7 @@ impl CpuRenderer {
                     glyphs,
                     paint,
                 } => {
-                    let glyphs = segment.glyphs.get(glyphs.clone()).unwrap_or(&[]);
+                    let glyphs = segment.glyphs.get(glyphs.clone()).some_or(&[]);
                     self.glyph_run(frame, &transform, *face, *size, glyphs, *paint);
                 }
                 Command::Image { image, dest } => self.image(frame, &transform, *image, dest),

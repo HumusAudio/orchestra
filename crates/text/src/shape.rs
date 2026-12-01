@@ -15,6 +15,7 @@ use harfrust::{Buffer, Direction, Feature, ShapeOptions, ShapePlan, ShapePlanKey
 use icu_segmenter::LineSegmenter;
 use icu_segmenter::LineSegmenterBorrowed;
 use icu_segmenter::options::LineBreakOptions;
+use orchestra_invariant::SomeOr;
 
 use crate::wrap::{Break, Hyphen, ShapedGlyph, wrap};
 use crate::{FaceId, Faces, GlyphId, TextError, TextLayout, TextStyle};
@@ -276,7 +277,7 @@ impl Shaper {
             if position == 0 {
                 continue;
             }
-            let before = text.get(..position).unwrap_or_default();
+            let before = text.get(..position).some_or_default();
             self.breaks.push(Break {
                 position,
                 // `icu_segmenter` does not say which breaks are mandatory in its stable API

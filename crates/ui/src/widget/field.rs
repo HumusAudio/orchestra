@@ -106,6 +106,7 @@
 //! scripts the bundled faces do not cover (ADR-0044 TX4): Japanese or Chinese, composed or
 //! committed, shows boxes for now.
 
+use orchestra_invariant::SomeOr;
 use orchestra_invariant::convert_or;
 use std::ops::Range;
 use std::time::{Duration, Instant};
@@ -477,10 +478,10 @@ impl<M> TextField<M> {
         // The selection's ends are always grapheme boundaries of the text (the editor's
         // invariant), so both `get`s succeed; an empty piece would only show less text.
         self.composed
-            .push_str(text.get(..selection.start).unwrap_or_default());
+            .push_str(text.get(..selection.start).some_or_default());
         self.composed.push_str(&self.preedit);
         self.composed
-            .push_str(text.get(selection.end..).unwrap_or_default());
+            .push_str(text.get(selection.end..).some_or_default());
     }
 
     /// Shows the input method's composition `text` with its cursor (TF6): the shown text is

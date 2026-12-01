@@ -390,6 +390,22 @@ blends and the field's character lengths now stop debug builds at the line that 
 drawing or measuring something plausible and wrong. Where a fallback is a legitimate outcome (a
 value that saturates on purpose, a capacity hint), the plain `unwrap_or` stays, with a comment.
 
+**The method form, `SomeOr` (seventh codebase review, R1.3).** The ban on panicking indexes turned
+many `v[a..b]` into `v.get(a..b).unwrap_or(&[])`; where the range is an invariant of ours, a broken
+one became an empty slice without a word. The trait `SomeOr` gives `some_or` and
+`some_or_default` as methods of `Option`, so the end of a chain changes and nothing else:
+
+```rust
+let stops = self.carets.get(line.carets.clone()).some_or_default();
+```
+
+29 such slices now use it: the text layout's line and caret ranges, the wrapping's glyph runs, the
+elision's cut, the display list's element and glyph ranges, the glyph cache's inked row, the
+damage list, the accessibility runs, the text field's selection and undo arena, the volta groups
+of the form, the meter's groups, a rewrite's bars and a played bar range. About 25 others stay
+plain: their bounds come from `partition_point` or a check made just before (they cannot fail
+even with a bug), or the absence is legitimate (a key not in a map, a missing template value).
+
 ### orchestra-core-time
 
 Exact musical time: positions and durations as fractions of a whole note, the single tempo map,

@@ -3,6 +3,7 @@
 //! The damage of a frame: which parts of the surface must be redrawn (ADR-0039 D5).
 
 use super::geometry::Rect;
+use orchestra_invariant::SomeOr;
 
 /// The most rectangles a [`Damage`] keeps before merging (ADR-0039 D5).
 ///
@@ -68,7 +69,7 @@ impl Damage {
         if self.all {
             &[]
         } else {
-            self.rects.get(..self.len).unwrap_or(&[])
+            self.rects.get(..self.len).some_or(&[])
         }
     }
 

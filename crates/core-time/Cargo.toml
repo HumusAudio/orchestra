@@ -12,6 +12,8 @@ publish.workspace = true
 
 # Allowed internal dependencies are listed in docs/ARCHITECTURE.md (only "downwards").
 [dependencies]
+# Fallbacks for what cannot fail, loud in debug builds (seventh codebase review, R1.3).
+orchestra-invariant.workspace = true
 
 # Test-only tools (ADR-0016): property tests and the allocation counter. Never shipped.
 [dev-dependencies]

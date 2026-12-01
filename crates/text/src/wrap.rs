@@ -29,6 +29,7 @@
 //! over-long word once per line it produces.
 
 use crate::{CaretStop, GlyphId, Line, LineMetrics, PositionedGlyph, TextLayout};
+use orchestra_invariant::SomeOr;
 use orchestra_invariant::convert_or;
 
 /// A glyph as the shaper produced it, in logical pixels.
@@ -246,7 +247,7 @@ impl Walk<'_> {
     fn spaces_before(&self, from: usize, end: usize) -> (usize, f32) {
         self.shaped
             .get(from..end)
-            .unwrap_or_default()
+            .some_or_default()
             .iter()
             .rev()
             .take_while(|glyph| glyph.space)
@@ -261,7 +262,7 @@ impl Walk<'_> {
         let (spaces, _) = self.spaces_before(self.start_glyph, end);
         self.shaped
             .get(self.start_glyph..end.saturating_sub(spaces).max(self.start_glyph))
-            .unwrap_or_default()
+            .some_or_default()
     }
 
     /// `true` if the content of the current line, ending before glyph `end`, holds at most
@@ -290,7 +291,7 @@ impl Walk<'_> {
                 .iter()
                 .take_while(|glyph| glyph.cluster == first.cluster)
                 .count();
-            let cluster = glyphs.get(position..position + length).unwrap_or_default();
+            let cluster = glyphs.get(position..position + length).some_or_default();
             let cluster_width: f32 = cluster.iter().map(|glyph| glyph.advance).sum();
             // A cluster of white space (a no-break space inside the word) always fits: at the
             // end of the piece it hangs, like any space (found by the property test).
@@ -355,7 +356,7 @@ impl Walk<'_> {
         // The last cluster a caret stop was recorded for: the glyphs of one cluster (a letter and
         // its mark) share one stop, at the pen before the first of them.
         let mut last_cluster = None;
-        for glyph in self.shaped.get(self.start_glyph..end).unwrap_or_default() {
+        for glyph in self.shaped.get(self.start_glyph..end).some_or_default() {
             if last_cluster != Some(glyph.cluster) {
                 last_cluster = Some(glyph.cluster);
                 self.layout.carets.push(CaretStop {

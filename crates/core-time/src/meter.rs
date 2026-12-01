@@ -28,6 +28,7 @@
 //! `3/10` are valid meters. How to engrave them is F2B's problem, how to export them to MIDI
 //! files (whose time signature message only encodes powers of two) is F1.18's.
 
+use orchestra_invariant::SomeOr;
 use std::error::Error;
 use std::fmt;
 
@@ -180,7 +181,7 @@ fn checked_groups<const N: usize>(
 /// `get` instead of slicing because the crate denies `clippy::indexing_slicing`; `len` never
 /// exceeds the array's size (constructor invariant), so the fallback empty slice is never used.
 fn used(groups: &[u8], len: u8) -> &[u8] {
-    groups.get(..usize::from(len)).unwrap_or(&[])
+    groups.get(..usize::from(len)).some_or(&[])
 }
 
 /// The sum of the groups in use.
