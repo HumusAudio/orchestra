@@ -402,7 +402,7 @@ impl ScrollArea {
     fn bar_at(&self, point: Point) -> Option<Bar> {
         [Bar::Vertical, Bar::Horizontal]
             .into_iter()
-            .find(|&bar| self.track(bar).is_some_and(|track| inside(track, point)))
+            .find(|&bar| self.track(bar).is_some_and(|track| track.contains(point)))
     }
 
     /// A left press at `point`: on a thumb it starts a drag; elsewhere on a track it moves one
@@ -552,11 +552,6 @@ fn reveal_shift(target_start: f32, target_end: f32, start: f32, end: f32) -> f32
     }
 }
 
-/// `true` when `point` is inside `rect` (left and top edges in, right and bottom out).
-fn inside(rect: Rect, point: Point) -> bool {
-    point.x >= rect.x0 && point.x < rect.x1 && point.y >= rect.y0 && point.y < rect.y1
-}
-
 /// Shrinking or growing a rectangle along one direction only (the thumbs' insets).
 trait InflateAxis {
     /// Grown by `amount` at the left and the right (shrunk if negative).
@@ -696,9 +691,10 @@ impl<M: 'static> Widget<M> for ScrollArea {
                     self.drag_to(cx, drag, position);
                     return Handled::Yes;
                 }
-                let hover = self
-                    .bar_at(position)
-                    .filter(|&bar| self.thumb(bar).is_some_and(|thumb| inside(thumb, position)));
+                let hover = self.bar_at(position).filter(|&bar| {
+                    self.thumb(bar)
+                        .is_some_and(|thumb| thumb.contains(position))
+                });
                 self.set_hover(cx, hover);
                 if self.bar_at(position).is_some() {
                     Handled::Yes

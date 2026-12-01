@@ -18,14 +18,34 @@
 
 use crate::draw::geometry::RoundedRect;
 use crate::draw::list::Recorder;
-use crate::draw::paint::StrokeStyle;
 use crate::theme::token::ColorToken;
 
-use crate::window::input::{ButtonState, Key, NamedKey, PointerButton};
+use crate::window::input::{ButtonState, Key, NamedKey};
 
 use super::access::{AccessInfo, AccessRole};
+use super::click::{Click, Clickable, Looks};
 use super::layout::{Constraints, Size};
 use super::tree::{EventCx, Handled, LayoutCx, RecordCx, Widget, WidgetEvent};
+
+/// The size of a swatch, plain or a button: a square two thirds of a control's height
+/// (`control_height`, logical pixels), rounded to whole pixels so its border stays crisp, within
+/// `constraints`. Shared by [`Swatch`] and [`SwatchButton`] (fourth codebase review, A4).
+fn measure_square(control_height: f32, constraints: Constraints) -> Size {
+    let side = (control_height * 2.0 / 3.0).round();
+    constraints.constrain(Size::new(side, side))
+}
+
+/// Draws a swatch of `token` in the widget's rectangle: the rounded square filled with the token,
+/// its corner the theme's radius but at most a quarter of its height (a small square with a large
+/// radius would turn into a circle), and the `control-border` line inside its edge, so a colour
+/// equal to the background stays visible. Returns the radius used, for the button's focus ring.
+fn draw_square(cx: &RecordCx, recorder: &mut Recorder<'_>, token: ColorToken) -> f32 {
+    let radius = f32::from(cx.shape.corner_radius).min(cx.rect.height() / 4.0);
+    recorder.fill_rounded_rect(RoundedRect::new(cx.rect, radius), token);
+    let line = f32::from(cx.shape.line_width.max(1));
+    super::look::inner_border(recorder, cx.rect, radius, line, ColorToken::ControlBorder);
+    radius
+}
 
 /// A square showing one colour token (see the module documentation).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,19 +71,11 @@ impl Swatch {
 impl<M: 'static> Widget<M> for Swatch {
     /// A square of two thirds of a control's height.
     fn measure(&mut self, cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
-        let side = (cx.spacing().control_height * 2.0 / 3.0).round();
-        constraints.constrain(Size::new(side, side))
+        measure_square(cx.spacing().control_height, constraints)
     }
 
     fn record(&self, cx: &RecordCx, recorder: &mut Recorder<'_>) {
-        let radius = f32::from(cx.shape.corner_radius).min(cx.rect.height() / 4.0);
-        recorder.fill_rounded_rect(RoundedRect::new(cx.rect, radius), self.token);
-        let line = f32::from(cx.shape.line_width.max(1));
-        recorder.stroke_rounded_rect(
-            RoundedRect::new(cx.rect.inflate(-line / 2.0), (radius - line / 2.0).max(0.0)),
-            StrokeStyle::new(line),
-            ColorToken::ControlBorder,
-        );
+        draw_square(cx, recorder, self.token);
     }
 }
 
@@ -80,8 +92,9 @@ pub struct SwatchButton<M> {
     message: M,
     /// The name for assistive technologies.
     label: String,
-    /// Pressed by the pointer and not yet released.
-    pressed: bool,
+    /// Pressed by the pointer and not yet released ([`Clickable`], the rule of every button; its
+    /// hover is not drawn).
+    click: Clickable,
 }
 
 impl<M> SwatchButton<M> {
@@ -92,7 +105,7 @@ impl<M> SwatchButton<M> {
             token,
             message,
             label: label.into(),
-            pressed: false,
+            click: Clickable::new(),
         }
     }
 
@@ -106,51 +119,32 @@ impl<M> SwatchButton<M> {
 impl<M: Clone + std::fmt::Debug + 'static> Widget<M> for SwatchButton<M> {
     /// As [`Swatch`]: a square of two thirds of a control's height.
     fn measure(&mut self, cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
-        let side = (cx.spacing().control_height * 2.0 / 3.0).round();
-        constraints.constrain(Size::new(side, side))
+        measure_square(cx.spacing().control_height, constraints)
     }
 
     fn record(&self, cx: &RecordCx, recorder: &mut Recorder<'_>) {
-        let radius = f32::from(cx.shape.corner_radius).min(cx.rect.height() / 4.0);
-        recorder.fill_rounded_rect(RoundedRect::new(cx.rect, radius), self.token);
-        let line = f32::from(cx.shape.line_width.max(1));
-        recorder.stroke_rounded_rect(
-            RoundedRect::new(cx.rect.inflate(-line / 2.0), (radius - line / 2.0).max(0.0)),
-            StrokeStyle::new(line),
-            ColorToken::ControlBorder,
-        );
+        let radius = draw_square(cx, recorder, self.token);
         if cx.focused {
             super::look::focus_ring(recorder, cx.rect, radius, cx.shape);
         }
     }
 
     fn event(&mut self, cx: &mut EventCx<'_, M>, event: &WidgetEvent<'_>) -> Handled {
+        // A click is a press and a release on the swatch, as a button's (dragging out cancels).
+        // Neither the hover nor the press is drawn.
+        let looks = Looks {
+            hover: false,
+            press: false,
+        };
+        match self.click.pointer(cx, event, looks) {
+            Click::Clicked => {
+                cx.emit(self.message.clone());
+                return Handled::Yes;
+            }
+            Click::Handled => return Handled::Yes,
+            Click::NotMine => {}
+        }
         match *event {
-            WidgetEvent::PointerButton {
-                button: PointerButton::Left,
-                state: ButtonState::Pressed,
-                ..
-            } => {
-                self.pressed = true;
-                Handled::Yes
-            }
-            WidgetEvent::PointerButton {
-                button: PointerButton::Left,
-                state: ButtonState::Released,
-                position,
-                ..
-            } => {
-                // A click is a press and a release on the swatch, as a button's (dragging out
-                // cancels).
-                let rect = cx.rect();
-                let inside = (rect.x0..=rect.x1).contains(&position.x)
-                    && (rect.y0..=rect.y1).contains(&position.y);
-                if std::mem::take(&mut self.pressed) && inside {
-                    cx.emit(self.message.clone());
-                }
-                Handled::Yes
-            }
-            WidgetEvent::PointerMoved { .. } => Handled::Yes,
             WidgetEvent::Key {
                 key: Key::Named(NamedKey::Enter | NamedKey::Space),
                 state: ButtonState::Pressed,

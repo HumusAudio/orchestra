@@ -25,9 +25,10 @@ use crate::draw::list::Recorder;
 use crate::draw::paint::{LineCap, LineJoin, StrokeStyle};
 use crate::theme::text::{FamilyToken, SizeToken, Weight};
 use crate::theme::token::ColorToken;
-use crate::window::input::{ButtonState, Key, NamedKey, PointerButton};
+use crate::window::input::{ButtonState, Key, NamedKey};
 
 use super::access::{AccessInfo, AccessRole};
+use super::click::{Click, Clickable, Looks};
 use super::elide::ElidedText;
 use super::layout::{Constraints, Size};
 use super::tree::{EventCx, Handled, LayoutCx, RecordCx, Widget, WidgetEvent};
@@ -62,10 +63,8 @@ pub struct Toggle<M> {
     message: fn(bool) -> M,
     /// Whether it can be used.
     enabled: bool,
-    /// The pointer is over it.
-    hovered: bool,
-    /// A press inside is held.
-    pressed: bool,
+    /// The pointer over it and a press inside held ([`Clickable`], the rule of every button).
+    click: Clickable,
     /// The laid-out label: whole and, when the control is narrower than its indicator and
     /// label, shortened with an ellipsis (F2.09f, ADR-0045 WJ1).
     layout: ElidedText,
@@ -92,8 +91,7 @@ impl<M> Toggle<M> {
             on,
             message,
             enabled: true,
-            hovered: false,
-            pressed: false,
+            click: Clickable::new(),
             layout: ElidedText::new(),
         }
     }
@@ -127,7 +125,7 @@ impl<M> Toggle<M> {
     pub const fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
         if !enabled {
-            self.pressed = false;
+            self.click.cancel();
         }
     }
 
@@ -167,7 +165,11 @@ impl<M> Toggle<M> {
     /// Draws a check box's box and mark.
     fn record_box(&self, recorder: &mut Recorder<'_>, rect: Rect, radius: f32) {
         let shape = RoundedRect::new(rect, radius);
-        let fill = match (self.enabled, self.on, self.hovered || self.pressed) {
+        let fill = match (
+            self.enabled,
+            self.on,
+            self.click.hovered() || self.click.pressed(),
+        ) {
             (true, true, _) => ColorToken::Accent,
             (true, false, true) => ColorToken::ControlHover,
             _ => ColorToken::Control,
@@ -208,7 +210,7 @@ impl<M> Toggle<M> {
         let (fill, knob) = match (self.enabled, self.on) {
             (true, true) => (ColorToken::Accent, ColorToken::OnAccent),
             (true, false) => (
-                if self.hovered || self.pressed {
+                if self.click.hovered() || self.click.pressed() {
                     ColorToken::ControlHover
                 } else {
                     ColorToken::Control
@@ -286,38 +288,21 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for Toggle<M> {
         if !self.enabled {
             return Handled::No;
         }
+        // The pointer first: the hover is drawn (the indicator lights up); being pressed looks
+        // the same as being hovered, so the press asks for no new picture.
+        let looks = Looks {
+            hover: true,
+            press: false,
+        };
+        match self.click.pointer(cx, event, looks) {
+            Click::Clicked => {
+                self.toggle(cx);
+                return Handled::Yes;
+            }
+            Click::Handled => return Handled::Yes,
+            Click::NotMine => {}
+        }
         match *event {
-            WidgetEvent::PointerEntered | WidgetEvent::PointerLeft => {
-                self.hovered = matches!(event, WidgetEvent::PointerEntered);
-                cx.request_record();
-                Handled::Yes
-            }
-            WidgetEvent::PointerButton {
-                button: PointerButton::Left,
-                state: ButtonState::Pressed,
-                ..
-            } => {
-                self.pressed = true;
-                Handled::Yes
-            }
-            WidgetEvent::PointerButton {
-                button: PointerButton::Left,
-                state: ButtonState::Released,
-                position,
-                ..
-            } => {
-                let rect = cx.rect();
-                let inside = position.x >= rect.x0
-                    && position.x < rect.x1
-                    && position.y >= rect.y0
-                    && position.y < rect.y1;
-                if self.pressed && inside {
-                    self.toggle(cx);
-                }
-                self.pressed = false;
-                Handled::Yes
-            }
-            WidgetEvent::PointerMoved { .. } => Handled::Yes,
             WidgetEvent::Key {
                 key: Key::Named(NamedKey::Space),
                 state: ButtonState::Pressed,
