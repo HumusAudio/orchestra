@@ -25,8 +25,8 @@ use orchestra_ui::{
     AccessAction, AccessActionKind, Appearance, Axis, BuiltInTheme, ButtonState, ColorToken,
     Constraints, CpuRenderer, DisplayList, EventCx, Flex, Handled, InputEvent, Key, LayoutCx,
     LayoutProps, Length, Modifiers, NamedKey, Point, PointerButton, RecordCx, Recorder, Rect,
-    ScrollArea, ScrollDirection, Size, Slider, Space, Splitter, Theme, Ui, WheelDelta, Widget,
-    WidgetEvent, WidgetId,
+    ScrollArea, ScrollDirection, ShapeToken, Size, Slider, Space, Splitter, Theme, Ui, WheelDelta,
+    Widget, WidgetEvent, WidgetId,
 };
 
 /// The messages of these tests: a pad pressed, a slider's value, a splitter's share.
@@ -809,32 +809,34 @@ fn split(splitter: Splitter<Msg>) -> (Ui<Msg>, WidgetId, [WidgetId; 2], DisplayL
     (ui, id, [first, second], list)
 }
 
-/// The divider band's thickness in comfortable density (the small gap, 8 px).
-const BAND: f32 = 8.0;
+/// The divider band's thickness with the built-in themes: the room its focus ring needs inside
+/// it, `2 × (1 + 2 + 1) + 2 = 10` px (1 px of margin, the 2 px ring and 1 px of room on each side
+/// of the 2 px line), wider than the comfortable density's small gap (8 px).
+const BAND: f32 = 10.0;
 
 #[test]
 fn a_splitter_shares_the_space_and_keeps_the_minimums() {
     let (mut ui, _, [first, second], mut list) = split(Splitter::new(Axis::Horizontal, 0.25));
-    // 300 − 8 = 292 shared: the first pane 73, then the band, then the rest.
+    // 300 − 10 = 290 shared: a quarter is 72.5, rounded to 73, then the band, then the rest.
     assert_eq!(ui.rect(first).unwrap(), Rect::new(0.0, 0.0, 73.0, 200.0));
     assert_eq!(
         ui.rect(second).unwrap(),
         Rect::new(73.0 + BAND, 0.0, 300.0, 200.0)
     );
-    // Narrower window: 120 − 8 = 112, a quarter is 28, below the minimum of 48.
+    // Narrower window: 120 − 10 = 110, a quarter is 27.5, below the minimum of 48.
     ui.layout(Rect::new(0.0, 0.0, 120.0, 200.0), &mut list);
     assert_eq!(ui.rect(first).unwrap().width(), 48.0);
-    // Too narrow for both minimums (80 − 8 = 72 < 96): shared by the minimums' proportion.
+    // Too narrow for both minimums (80 − 10 = 70 < 96): shared by the minimums' proportion.
     ui.layout(Rect::new(0.0, 0.0, 80.0, 200.0), &mut list);
-    assert_eq!(ui.rect(first).unwrap().width(), 36.0);
-    assert_eq!(ui.rect(second).unwrap().width(), 36.0);
+    assert_eq!(ui.rect(first).unwrap().width(), 35.0);
+    assert_eq!(ui.rect(second).unwrap().width(), 35.0);
 }
 
 #[test]
 fn dragging_the_divider_moves_it_fine_with_the_modifier() {
     let (mut ui, id, [first, _], mut list) =
         split(Splitter::new(Axis::Horizontal, 0.5).on_change(Msg::Share));
-    // The band is at 146–154.
+    // The band is at 145–155.
     let y = 100.0;
     button(
         &mut ui,
@@ -844,18 +846,18 @@ fn dragging_the_divider_moves_it_fine_with_the_modifier() {
         1,
     );
     // A press does not move it.
-    assert_eq!(ui.rect(first).unwrap().x1, 146.0);
+    assert_eq!(ui.rect(first).unwrap().x1, 145.0);
     move_to(&mut ui, &mut list, Point::new(180.0, y));
-    assert_eq!(ui.rect(first).unwrap().x1, 176.0);
+    assert_eq!(ui.rect(first).unwrap().x1, 175.0);
     assert_eq!(messages(&mut ui).len(), 1);
     // Fine: 30 px of pointer move it 3.
     hold(&mut ui, &mut list, primary());
     move_to(&mut ui, &mut list, Point::new(210.0, y));
-    assert_eq!(ui.rect(first).unwrap().x1, 179.0);
+    assert_eq!(ui.rect(first).unwrap().x1, 178.0);
     hold(&mut ui, &mut list, Modifiers::default());
-    // Captured: past the window, it stops at the second pane's minimum (300 − 48 − 8 = 244).
+    // Captured: past the window, it stops at the second pane's minimum (300 − 48 − 10 = 242).
     move_to(&mut ui, &mut list, Point::new(900.0, y));
-    assert_eq!(ui.rect(first).unwrap().x1, 244.0);
+    assert_eq!(ui.rect(first).unwrap().x1, 242.0);
     button(
         &mut ui,
         &mut list,
@@ -864,7 +866,7 @@ fn dragging_the_divider_moves_it_fine_with_the_modifier() {
         1,
     );
     let share = ui.widget::<Splitter<Msg>>(id).unwrap().fraction();
-    assert!((share - 244.0 / 292.0).abs() < 1e-6, "{share}");
+    assert!((share - 242.0 / 290.0).abs() < 1e-6, "{share}");
 }
 
 #[test]
@@ -983,7 +985,7 @@ fn the_splitter_node_and_its_actions() {
     assert_eq!(n.numeric_value(), Some(50.0));
     assert_eq!(n.numeric_value_step(), Some(0.5));
     let low = n.min_numeric_value().unwrap();
-    assert!((low - 48.0 / 292.0 * 100.0).abs() < 1e-4, "{low}");
+    assert!((low - 48.0 / 290.0 * 100.0).abs() < 1e-4, "{low}");
     // Panes side by side: the divider is vertical.
     assert_eq!(n.orientation(), Some(accesskit::Orientation::Vertical));
     // One above the other: horizontal.
@@ -1018,7 +1020,7 @@ fn the_divider_is_quiet_under_the_pointer_and_accented_while_dragged() {
     let (mut ui, _, _, mut list) = split(Splitter::new(Axis::Horizontal, 0.5));
     // The two tokens must differ in this theme, or the hover would not be seen at all.
     assert_ne!(rgba(ColorToken::Border), rgba(ColorToken::ControlBorder));
-    // The line in the middle of the band (146–154): 1 px from round(149.5) = 150.
+    // The line in the middle of the band (145–155): 1 px from round(149.5) = 150.
     assert_eq!(pixel(&list, 150, 100), rgba(ColorToken::Border));
     assert_ne!(pixel(&list, 149, 100), rgba(ColorToken::Border));
     // Hovered (F2.09e, owner's choice): still 1 px, in the neutral control edge, no accent.
@@ -1026,7 +1028,8 @@ fn the_divider_is_quiet_under_the_pointer_and_accented_while_dragged() {
     assert_eq!(pixel(&list, 150, 100), rgba(ColorToken::ControlBorder));
     assert_ne!(pixel(&list, 149, 100), rgba(ColorToken::ControlBorder));
     assert_ne!(pixel(&list, 151, 100), rgba(ColorToken::ControlBorder));
-    // Dragged: 2 px of accent from round(149) = 149, so 149 and 150.
+    // Dragged: 2 px of accent from round(149) = 149, so 149 and 150 (the press also gave the
+    // splitter the focus: its ring, inside the band, is drawn at 146–147 and 152–153).
     button(
         &mut ui,
         &mut list,
@@ -1051,6 +1054,119 @@ fn the_divider_is_quiet_under_the_pointer_and_accented_while_dragged() {
     // Left (onto the first pane): back to the thin separator.
     move_to(&mut ui, &mut list, Point::new(50.0, 100.0));
     assert_eq!(pixel(&list, 150, 100), rgba(ColorToken::Border));
+}
+
+/// The colour of every pixel of row `y` from `x0` to `x1` (excluded), rendered once.
+fn row(list: &DisplayList, x0: u32, x1: u32, y: u32) -> Vec<[u8; 4]> {
+    let image = CpuRenderer::new(Faces::bundled().unwrap())
+        .render_to_image(list, &theme(), 300, 200, 1.0)
+        .unwrap();
+    let data = image.data();
+    (x0..x1)
+        .map(|x| {
+            let at = ((y * 300 + x) * 4) as usize;
+            [data[at], data[at + 1], data[at + 2], data[at + 3]]
+        })
+        .collect()
+}
+
+/// Checks the row across a focused horizontal splitter whose band is `band` (x0, x1) and whose
+/// focus ring is `width` px: the panes (accent pads) run right up to the band, the band's first
+/// and last pixel are free (the margin), the ring fills the next `width` pixels on each side, and
+/// nothing between the ring's inner edges is the focus colour.
+fn assert_ring_inside(list: &DisplayList, band: (u32, u32), width: u32) {
+    let (x0, x1) = band;
+    let pixels = row(list, x0 - 1, x1 + 1, 100);
+    let at = |x: u32| pixels[(x - (x0 - 1)) as usize];
+    let focus = rgba(ColorToken::Focus);
+    // The panes' last and first pixels: their own content, untouched by the ring (the bug of
+    // M2A: the ring fell two pixels into each pane).
+    assert_eq!(at(x0 - 1), rgba(ColorToken::Accent), "first pane's edge");
+    assert_eq!(at(x1), rgba(ColorToken::Accent), "second pane's edge");
+    // The margin: one pixel of the band on each side that is not the ring.
+    assert_ne!(at(x0), focus, "left margin");
+    assert_ne!(at(x1 - 1), focus, "right margin");
+    // The ring: `width` pixels on each side, just inside the margin.
+    for i in 0..width {
+        assert_eq!(at(x0 + 1 + i), focus, "left ring, x = {}", x0 + 1 + i);
+        assert_eq!(at(x1 - 2 - i), focus, "right ring, x = {}", x1 - 2 - i);
+    }
+    // Between the ring's inner edges: the room and the line, never the focus colour.
+    for x in (x0 + 1 + width)..(x1 - 1 - width) {
+        assert_ne!(at(x), focus, "inside the ring, x = {x}");
+    }
+}
+
+#[test]
+fn the_divider_ring_stays_inside_its_band() {
+    // Fix after F2.15 (found by the owner while checking M2A): the focus ring was drawn around
+    // the band, two pixels into each pane, touching their content.
+    let (mut ui, id, [first, second], mut list) = split(Splitter::new(Axis::Horizontal, 0.5));
+    ui.set_focus(Some(id), &mut list).unwrap();
+    // 290 shared, half each: the first pane 0–145, the band 145–155, the second 155–300.
+    assert_eq!(ui.rect(first).unwrap().x1, 145.0);
+    assert_eq!(ui.rect(second).unwrap().x0, 145.0 + BAND);
+    assert_ring_inside(&list, (145, 155), 2);
+    // The quiet line is still drawn, between the ring's inner edges (148–152), not touching it.
+    assert_eq!(pixel(&list, 150, 100), rgba(ColorToken::Border));
+    // Dragged (the press keeps the focus): the 2 px accent line has one pixel of room on each
+    // side, 148 and 151, so the drag's line and the ring are both seen, apart.
+    button(
+        &mut ui,
+        &mut list,
+        ButtonState::Pressed,
+        Point::new(150.0, 100.0),
+        1,
+    );
+    assert_eq!(ui.focused(), Some(id));
+    assert_ring_inside(&list, (145, 155), 2);
+    for x in 149..151 {
+        assert_eq!(pixel(&list, x, 100), rgba(ColorToken::Accent), "x = {x}");
+    }
+    // Losing the focus does not move the panes: the band is as wide with and without it.
+    ui.set_focus(Some(first), &mut list).unwrap();
+    assert_eq!(ui.rect(first).unwrap().x1, 145.0);
+    assert_eq!(ui.rect(second).unwrap().x0, 155.0);
+}
+
+#[test]
+fn a_wider_focus_ring_widens_the_band_at_once() {
+    // A custom theme may choose a focus ring up to 6 px (the Preferences' theme editor): the band
+    // becomes 2 × (1 + 6 + 1) + 2 = 18 px when the theme is applied, without any other change.
+    let (mut ui, id, [first, second], mut list) = split(Splitter::new(Axis::Horizontal, 0.5));
+    ui.set_focus(Some(id), &mut list).unwrap();
+    ui.set_theme(&theme().with_shape(ShapeToken::FocusWidth, 6));
+    ui.layout(BOUNDS, &mut list);
+    // 300 − 18 = 282 shared, half each: the band at 141–159.
+    assert_eq!(ui.rect(first).unwrap().x1, 141.0);
+    assert_eq!(ui.rect(second).unwrap().x0, 159.0);
+    assert_ring_inside(&list, (141, 159), 6);
+    // Back to the built-in width: the band shrinks to 10 px again.
+    ui.set_theme(&theme());
+    ui.layout(BOUNDS, &mut list);
+    assert_eq!(ui.rect(first).unwrap().x1, 145.0);
+    assert_ring_inside(&list, (145, 155), 2);
+}
+
+#[test]
+fn a_stacked_divider_keeps_its_ring_inside_too() {
+    // One pane above the other: the same rule along the other axis. 200 − 10 = 190 shared, the
+    // band at 95–105; the column at x = 150 is checked.
+    let (mut ui, id, [first, second], mut list) = split(Splitter::new(Axis::Vertical, 0.5));
+    ui.set_focus(Some(id), &mut list).unwrap();
+    assert_eq!(ui.rect(first).unwrap().y1, 95.0);
+    assert_eq!(ui.rect(second).unwrap().y0, 105.0);
+    let focus = rgba(ColorToken::Focus);
+    assert_eq!(pixel(&list, 150, 94), rgba(ColorToken::Accent));
+    assert_eq!(pixel(&list, 150, 105), rgba(ColorToken::Accent));
+    assert_ne!(pixel(&list, 150, 95), focus);
+    assert_ne!(pixel(&list, 150, 104), focus);
+    for y in [96, 97, 102, 103] {
+        assert_eq!(pixel(&list, 150, y), focus, "y = {y}");
+    }
+    for y in 98..102 {
+        assert_ne!(pixel(&list, 150, y), focus, "y = {y}");
+    }
 }
 
 #[test]

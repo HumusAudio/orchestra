@@ -823,6 +823,11 @@ pub(crate) struct WidgetTree<M> {
     next: u64,
     /// The spacing of the theme's density, for layout.
     pub(crate) spacing: Spacing,
+    /// The theme's shape tokens: read when recording (WC8), and at layout by the few widgets
+    /// whose size depends on them (the splitter's band holds its focus ring inside, so its
+    /// thickness follows the focus width). Kept here only, so layout and recording never see two
+    /// different copies.
+    pub(crate) shape: Shape,
     /// The bundled faces, for the widgets that lay text out (WC7).
     pub(crate) faces: Faces,
     /// The shaper those widgets share (its working memory is reused, ADR-0044 TX9).
@@ -838,6 +843,7 @@ impl<M: 'static> WidgetTree<M> {
     pub(crate) fn new(
         root: Box<dyn Widget<M>>,
         spacing: Spacing,
+        shape: Shape,
         faces: Faces,
         typography: Typography,
     ) -> Self {
@@ -847,6 +853,7 @@ impl<M: 'static> WidgetTree<M> {
             index: HashMap::default(),
             next: 1,
             spacing,
+            shape,
             faces,
             shaper: Shaper::new(),
             typography,
@@ -1105,6 +1112,18 @@ impl<M: 'static> LayoutCx<'_, M> {
     #[must_use]
     pub const fn spacing(&self) -> Spacing {
         self.tree.spacing
+    }
+
+    /// The theme's shape tokens (corner radius, line width, focus width), for a widget whose
+    /// size depends on them: the splitter's band is made wide enough to hold its focus ring
+    /// inside. A change of the focus width lays everything out again ([`Ui::set_theme`]); other
+    /// shape changes only record again, so a widget must not size itself on the other tokens
+    /// without widening that rule first.
+    ///
+    /// [`Ui::set_theme`]: super::ui::Ui::set_theme
+    #[must_use]
+    pub const fn shape(&self) -> Shape {
+        self.tree.shape
     }
 
     /// A number that changes whenever the theme's text tokens change: a widget keeps the number

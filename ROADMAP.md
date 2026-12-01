@@ -19,6 +19,11 @@ crash, and headless screenshots that illustrate both guides. Windows is checked 
 owner's PC from M2A on; macOS by CI only until the owner has a Mac (decision D18). The window is
 still a demonstration: the notation view starts with Phase 2B.
 
+**After M2A (2026-12-01).** The divider's focus ring found during the check of M2A is fixed
+(`fix/splitter-focus-ring`, see the log). **Next:** F2.16, the engraving architecture's ADR
+(SCALETTA). Open: a property test of the text field's accessibility description fails on `main`
+for a text ending with a zero-width joiner (see *Open decisions and open items*).
+
 **Phase 1 summary (2026-11-08, F1.17).** Phases 0 and 1 are done. The workspace has the musical engine,
 with no interface yet:
 - `orchestra-core-time`: exact rationals (ADR-0015), positions and durations, the meter map with
@@ -1585,6 +1590,8 @@ Step **F2.14b2b**, the automatic save's dialogs and the Saving section (`feature
 
 Step **F2.15**, closing Phase 2A (`feature/f2-15-phase-close`, 2026-11-30). The owner approved the analysis: A, the guides show every screenshot (until now all 19 pictures were grey placeholders, though the scenes existed): 18 replaced by `screenshot(...)` with a width below the page's for the 640-pixel scenes, the two unnamed ones (the File menu, the context menu) given the existing scenes `demo-menu-bar` and `demo-context-menu`, the picture of the notation and DAW views replaced by a sentence (it comes with those views), `screenshot-placeholder` removed from the template; B, the stale texts updated (the edition "Phase 0" → "Phase 2A", *Status of this guide*, the light and dark appearance and the shortcuts that "will" exist and now do) and a new section *Using Orchestra with the keyboard and a screen reader* (only Orca checked; Windows and macOS said not checked by hand); C, the owner's check of M2A; D, decision D18: the owner has a Windows PC (checks by hand there from M2A on) and will have a Mac later (CI only until then, a deadline before F6); E, the open items of Phase 2A registered in SCALETTA §8 with deadlines; F, the estimates of F2B and F3 recalculated from Phase 2A's real numbers (about 50 step pull requests, #55–#112, from 2026-11-09 to 2026-11-30, against 25–35 sessions estimated). The ROADMAP's summary now describes Phase 2A. PDFs checked page by page (21 pages in English, 22 in Italian). Checked by hand by the owner on Linux and on Windows on 2026-11-30: milestone M2A reached; SCALETTA v1.12 approved. **Found during the check:** the divider's focus ring touches the content beside it (on both systems, so not a platform matter); the fix is a small step of its own before F2.16.
 
+Fix **the divider's focus ring** (`fix/splitter-focus-ring`, 2026-12-01), found by the owner while checking M2A on Linux and Windows: the ring touched the panes' content. `look::focus_ring` strokes outside the rectangle it is given, so the ring around the band fell two pixels into each pane. The owner chose option A: the ring inside the band, the band widened to `max(small gap, 6, 2 × focus width + 6)` (1 px of margin, the ring and 1 px of room on each side of the 2 px drag line, since a press gives the splitter the focus): 10 px with the built-in themes, 18 with the largest custom focus width (6), the same with and without the focus. The shape tokens moved from `Ui` into the widget tree (one copy), `LayoutCx::shape()` gives them to layout, and `Ui::set_theme` lays everything out again when the focus width changes. Tests: three new in `tests/scrolling.rs` (ring inside the band at rest and while dragged, both axes, a 6 px focus width widening the band at once), the band's numbers updated there, in `tests/pointer.rs` and in `crates/app/tests/demo.rs`; the old placement and a `set_theme` not laying out again, injected, were caught. `User-visible: no` (owner's choice). Found while running `cargo xtask check`: an unrelated, pre-existing failure (below).
+
 Step **F2.13**, the language at runtime (`feature/f2-13-runtime-language`, 2026-11-27). The owner approved recommendations 1–8 of the analysis and **ADR-0053**: the views are built again from the model and the settings rather than every widget keeping its message keys (rejected: 3–4 sessions through all of `orchestra-ui`, and a second way to get a text), the rule that every future view can be rebuilt from the model, the settings and a small view state; `sys-locale` 0.3.2 (checked on crates.io the same day: the latest, of 2024-11, no dependency on the three systems, its source read before adoption: `LANGUAGE` first on Linux) behind `LanguageSource`; the matching rule in `orchestra-i18n`. Found while writing: our title bar owns a second root (the window's frame), so the menu bar is renamed in place instead of being removed and added; `close_dialog` gives the focus back to where it was, so the Preferences close before the content goes. Valgrind needs `GUNGRAUN_ENV_CLEAR=no` (or a run outside the sandbox) for a plain `cargo bench`. Not followed while running (LR4): a change of the system's language; on Linux the environment cannot change anyway.
 
 | Step | What | Status |
@@ -1646,6 +1653,15 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
 `check (macos-latest)` from the required checks of the `main` ruleset.
 
 ## Open decisions and open items
+
+- **Text field accessibility, a word start at the end (found 2026-12-01, on `main`, not fixed):**
+  the property test `any_text_and_selection_are_described_exactly` (`crates/ui/tests/field_access.rs`)
+  fails for a random text ending with a zero-width joiner after a grapheme: the test expects one
+  more word start, at the text's end (the grapheme count), that the description leaves out. Seed
+  (not committed, it would fail every run): `cc 98ee907f14d1aa88eb91fbee75bcb55d241cbcf3527b57e6cc237583b191d29c`,
+  shrunk text `"🇹e\u{301}👍🏽\u{200d}é-🇹\u{301}- \u{301}\u{200d},e\u{301}🇹👍🏽🇹BB🇹\u{301}🇹🇹\u{200d}"`,
+  anchor 128, focus 125. To decide with the owner which side is right (the widget or the test's
+  oracle), then a small fix step; the CI may meet it at random meanwhile.
 
 - **Clickable links (F2.12a3b, 2026-11-24): open, for a later step.** The About dialog writes the
   source repository's address as plain text (owner's choice 2). A clickable link needs a link

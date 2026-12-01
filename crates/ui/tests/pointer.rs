@@ -98,7 +98,8 @@ impl Widget<()> for Frame {
 /// The window: 300 × 200.
 const BOUNDS: Rect = Rect::new(0.0, 0.0, 300.0, 200.0);
 
-/// The theme of these tests (comfortable density: the divider's band is 8 px).
+/// The theme of these tests (the divider's band is 10 px: it holds its 2 px focus ring inside,
+/// wider than the comfortable density's 8 px small gap).
 fn theme() -> Theme {
     *BuiltInTheme::Studio.pair().instance(Appearance::Light)
 }
@@ -111,7 +112,7 @@ fn fill() -> LayoutProps {
 }
 
 /// A window filled by a splitter along `axis` at half, with two pads saying nothing as panes.
-/// Side by side the band is at x 146–154; one above the other at y 96–104.
+/// Side by side the band is at x 145–155; one above the other at y 95–105.
 fn split(axis: Axis) -> (Ui<()>, DisplayList) {
     let mut ui = Ui::new(
         Flex::column(Space::None, Space::None),
@@ -187,11 +188,11 @@ fn panes_side_by_side_resize_columns_over_the_band_only() {
     );
     // The band's edges: its left edge is in, its right edge belongs to the second pane.
     assert_eq!(
-        shape_at(&mut ui, &mut list, 146.0, 100.0),
+        shape_at(&mut ui, &mut list, 145.0, 100.0),
         PointerShape::ResizeColumn
     );
     assert_eq!(
-        shape_at(&mut ui, &mut list, 154.0, 100.0),
+        shape_at(&mut ui, &mut list, 155.0, 100.0),
         PointerShape::Default
     );
     assert_eq!(
@@ -229,7 +230,7 @@ fn a_drag_keeps_the_resize_shape_until_the_release() {
         shape_at(&mut ui, &mut list, 900.0, 100.0),
         PointerShape::ResizeColumn
     );
-    // Back over the first pane, past the first pane's minimum (the band stops at 48–56).
+    // Back over the first pane, past the first pane's minimum (the band stops at 48–58).
     assert_eq!(
         shape_at(&mut ui, &mut list, 20.0, 100.0),
         PointerShape::ResizeColumn

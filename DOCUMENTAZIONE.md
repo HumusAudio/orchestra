@@ -4400,6 +4400,44 @@ linea resta di un pixel sotto il puntatore e diventa soltanto `control-border` (
 po' più forte di `border`); l'accento, di due pixel, resta per il trascinamento, l'azione in corso.
 Il test dell'aspetto in `tests/scrolling.rs` controlla i tre stati pixel per pixel.
 
+**L'anello di focus dentro la fascia (correzione dopo F2.15).** Verificando la tappa M2A, il
+proprietario ha visto l'anello di focus del divisore toccare il contenuto accanto, su Linux e su
+Windows. La causa: `record` passava a `look::focus_ring` la fascia ristretta di un pixel, ma quella
+funzione traccia l'anello `1 + spessore / 2` pixel *fuori* dal rettangolo che riceve, quindi con
+lo spessore di 2 px di tutti i temi predefiniti l'anello cadeva tutto fuori dalla fascia, due pixel
+dentro ciascun pannello. La fascia era anche troppo sottile per contenerlo (lo spazio piccolo, 8 px
+nella densità comoda). Il proprietario ha scelto di tenere l'anello e allargare la fascia quanto
+basta (opzione A; scartate: un segno di focus diverso solo per il divisore, che sembrerebbe il
+trascinamento, e un margine dentro i pannelli):
+
+```rust
+fn handle_for(gap: f32, focus_width: u8) -> f32 {
+    let ring = f32::from(focus_width.max(1));
+    let room = 2.0 * (RING_MARGIN + ring + RING_GAP) + LINE_ROOM;
+    gap.max(MIN_HANDLE).max(room)
+}
+```
+
+Su ogni lato della linea: un pixel di margine dal pannello, l'anello, un pixel di respiro; lo
+spazio della linea è di due pixel, la larghezza del trascinamento, perché una pressione dà il focus
+al divisore e la linea del trascinamento e l'anello si vedono insieme. Con i temi predefiniti fa
+10 pixel logici (18 con lo spessore più grande che un tema personalizzato può scegliere, 6).
+`ring_rect` restringe la fascia di `1 + 1 + spessore`, così il bordo esterno dell'anello cade un
+pixel dentro la fascia, su pixel interi. La fascia è la stessa con e senza focus, quindi prendere
+il focus non sposta mai i pannelli.
+
+La larghezza della fascia ora dipende da un token di forma, che finora leggeva solo la
+registrazione. Per questo i token di forma sono passati da `Ui` all'albero dei widget (una sola
+copia, letta sia dal layout sia dalla registrazione), `LayoutCx::shape()` li dà a `measure` e
+`arrange` di un widget, e `Ui::set_theme` rifà tutto il layout quando cambia lo spessore del focus
+(ogni altro cambio di forma continua a chiedere solo una nuova registrazione). Test in
+`tests/scrolling.rs`: l'anello dentro la fascia pixel per pixel, a riposo e durante il
+trascinamento, con i bordi dei pannelli intatti e i pannelli che non si spostano quando il focus
+se ne va; uno spessore del focus di 6 px applicato con `set_theme` che allarga subito la fascia a
+18 px e ritorno; la stessa regola con i pannelli uno sopra l'altro. I test del divisore,
+`tests/pointer.rs` e `crates/app/tests/demo.rs` ora contano una fascia di 10 px. La vecchia posizione e un `set_theme`
+che non rifà il layout, iniettati, sono stati presi.
+
 **Test e costo.** `tests/pointer.rs` (sette casi: un'interfaccia nuova mostra la freccia; la
 fascia di pannelli affiancati, bordi compresi, e di pannelli uno sopra l'altro; fuori dalla
 finestra; un trascinamento che tiene la sua forma oltre i limiti e la perde al rilascio; una
@@ -4407,7 +4445,8 @@ cattura di un pannello sopra la fascia; la risposta più interna che vince su qu
 un livello modale come cima della risalita e come blocco per il resto), un test unitario della
 traduzione verso `winit`, la domanda fatta dopo ogni evento in `tests/widgets_no_alloc.rs`
 (nessuna allocazione), e `crates/app/tests/demo.rs` (percorrendo l'anteprima Riproduzione, danno la
-doppia freccia esattamente gli 8 pixel della fascia del divisore). Due difetti iniettati (tolta la regola del trascinamento, risalita che non
+doppia freccia esattamente gli 8 pixel della fascia del divisore; 10 dopo la correzione
+dell'anello di focus più sotto). Due difetti iniettati (tolta la regola del trascinamento, risalita che non
 si ferma al livello modale), entrambi presi. Il benchmark `pointer_shape_over_a_widget` chiede una
 volta con il puntatore sopra un widget del contenuto scorrevole, la risalita più lunga di quella
 finestra (sei widget, nessuno risponde): **621 istruzioni**, molto sotto gli 0,5 M di un evento.

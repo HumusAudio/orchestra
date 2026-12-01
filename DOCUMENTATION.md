@@ -4116,13 +4116,49 @@ pointer and only turns `control-border` (a neutral shade a little stronger than 
 accent, two pixels, is kept for the drag, the action in progress. The look test of
 `tests/scrolling.rs` checks the three states pixel by pixel.
 
+**The focus ring inside the band (fix after F2.15).** Checking milestone M2A, the owner saw the
+divider's focus ring touch the content beside it, on Linux and on Windows. The cause: `record`
+handed `look::focus_ring` the band pulled in by one pixel, but that helper strokes its ring
+`1 + width / 2` pixels *outside* the rectangle it is given, so with the 2 px focus width of every
+built-in theme the ring fell entirely outside the band, two pixels into each pane. The band was
+also too thin to hold it (the small gap, 8 px in comfortable density). The owner chose to keep the
+ring and widen the band just enough (option A; rejected: a different focus sign for the divider
+alone, which would look like the drag, and a margin inside the panes):
+
+```rust
+fn handle_for(gap: f32, focus_width: u8) -> f32 {
+    let ring = f32::from(focus_width.max(1));
+    let room = 2.0 * (RING_MARGIN + ring + RING_GAP) + LINE_ROOM;
+    gap.max(MIN_HANDLE).max(room)
+}
+```
+
+On each side of the line: one pixel of margin from the pane, the ring, one pixel of room; the
+line's room is two pixels, the drag's width, because a press gives the splitter the focus and the
+drag's line and the ring are seen together. With the built-in themes that is 10 logical pixels
+(18 with the largest focus width a custom theme may choose, 6). `ring_rect` pulls the band in by
+`1 + 1 + width`, so the ring's outer edge lands one pixel inside the band, on whole pixels. The
+band is the same with and without the focus, so taking the focus never moves the panes.
+
+The band's width now depends on a shape token, which until now only recording read. So the shape
+tokens moved from `Ui` into the widget tree (one copy, read by layout and recording alike),
+`LayoutCx::shape()` gives them to a widget's `measure` and `arrange`, and `Ui::set_theme` lays
+everything out again when the focus width changes (any other shape change still only records
+again). Tests in `tests/scrolling.rs`: the ring inside the band pixel by pixel, at rest and while
+dragged, with the panes' edges untouched and the panes not moving when the focus leaves; a
+6 px focus width applied with `set_theme` widening the band to 18 px at once and back; the same
+rule for panes one above the other. The splitter tests, `tests/pointer.rs` and
+`crates/app/tests/demo.rs` now count a 10 px band. The old placement and a `set_theme` that does not lay out again, injected, were
+caught.
+
 **Tests and cost.** `tests/pointer.rs` (seven cases: a new interface shows the arrow; the band of
 panes side by side, edges included, and of panes one above the other; out of the window; a drag
 that keeps its shape past the limits and loses it at the release; a capture by a pane over the
 band; the innermost answer winning over an ancestor's; a modal layer as the top of the walk and a
 block for the rest), a unit test of the translation to `winit`, the question asked after every
 event in `tests/widgets_no_alloc.rs` (no allocation), and `crates/app/tests/demo.rs` (sweeping
-the Playback preview, exactly the 8 pixels of the divider's band give the double arrow). Two injected bugs (the drag rule removed, the
+the Playback preview, exactly the 8 pixels of the divider's band give the double arrow; 10 since
+the fix of the focus ring below). Two injected bugs (the drag rule removed, the
 walk not stopping at the modal layer) were both caught. The benchmark
 `pointer_shape_over_a_widget` asks once with the pointer over a widget of the scrolled content,
 the longest walk of that window (six widgets, nobody answering): **621 instructions**, far below
