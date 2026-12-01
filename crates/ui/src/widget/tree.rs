@@ -290,6 +290,49 @@ pub enum ScrollDirection {
     Right,
 }
 
+/// What a change of a widget asks the interface to redo for it: record it again (its look), lay it
+/// out again (its size or place, which also records it), or rebuild its accessible node.
+///
+/// Named fields instead of three anonymous `bool`s (sixth codebase review, P2.1): a call such as
+/// `mark(slot, false, false, true)` said nothing at the call site. O(1), `Copy`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Refresh {
+    /// Record the widget again: its look changed.
+    pub(crate) record: bool,
+    /// Lay the widget out again: its size or place may have changed (implies `record`).
+    pub(crate) layout: bool,
+    /// Rebuild its accessible node: what assistive technologies read changed.
+    pub(crate) access: bool,
+}
+
+impl Refresh {
+    /// Nothing to redo.
+    pub(crate) const NOTHING: Self = Self {
+        record: false,
+        layout: false,
+        access: false,
+    };
+
+    /// Only its look: record it again.
+    pub(crate) const RECORD: Self = Self {
+        record: true,
+        ..Self::NOTHING
+    };
+
+    /// Only its accessible node.
+    pub(crate) const ACCESS: Self = Self {
+        access: true,
+        ..Self::NOTHING
+    };
+
+    /// Everything: look, layout and accessible node.
+    pub(crate) const EVERYTHING: Self = Self {
+        record: true,
+        layout: true,
+        access: true,
+    };
+}
+
 /// What a widget needs to record its segment: its rectangle, its focus, the theme's spacing.
 #[derive(Debug, Clone, Copy)]
 pub struct RecordCx {
@@ -314,6 +357,11 @@ pub const MAX_WIDGET_IMAGES: usize = 4;
 
 /// One widget of the interface (ADR-0045 WA1, WB3). `M` is the application's message type
 /// (WA7). Containers are widgets too.
+///
+/// The default methods that ignore their parameters write `let _ = (cx, rect);` rather than
+/// naming them `_cx`, `_rect`: the names are part of the trait's documentation and of what an
+/// editor proposes to whoever implements it, so they stay clean (sixth codebase review, P2.2,
+/// dropped by the owner for this reason).
 pub trait Widget<M>: AsAny + std::fmt::Debug {
     /// The size the widget wants within `constraints` (the answer is brought inside them by the
     /// caller anyway). A container measures its children through `cx`.

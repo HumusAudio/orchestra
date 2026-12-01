@@ -48,7 +48,7 @@ use crate::action::shortcut::Platform;
 use crate::draw::geometry::{Point, Rect};
 use crate::draw::list::DisplayList;
 use crate::widget::layout::LayoutProps;
-use crate::widget::menu::{BarTitle, MenuBar, MenuEntry, MenuItem, MenuModel};
+use crate::widget::menu::{BarTitle, MenuBar, MenuEntry, MenuItem, MenuModel, TitleState};
 use crate::widget::popup::{Popup, PopupSide};
 use crate::widget::tree::WidgetId;
 use crate::window::input::{ButtonState, Key, Modifiers, NamedKey};
@@ -583,7 +583,11 @@ impl<M: 'static> Ui<M> {
                     .and_then(|slot| slot.widget.as_deref_mut())
                     .and_then(|widget| widget.as_any_mut().downcast_mut::<BarTitle>())
                     .is_some_and(|title| {
-                        title.set_state(active == Some(place), open == Some(place), shown)
+                        title.set_state(TitleState {
+                            highlighted: active == Some(place),
+                            open: open == Some(place),
+                            mnemonic_shown: shown,
+                        })
                     });
                 if changed && let Some(slot) = self.tree.slot_mut(slot) {
                     slot.needs_record = true;

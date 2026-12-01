@@ -44,6 +44,11 @@ use crate::{DisplayList, DrawError, Rect, ThemeMode, ThemePair};
 
 /// What a window shows (ADR-0040 W1): the interface records itself through this trait and never
 /// sees `winit`.
+///
+/// The default methods that ignore their parameters write `let _ = (cx, rect);` rather than
+/// naming them `_cx`, `_rect`: the names are part of the trait's documentation and of what an
+/// editor proposes to whoever implements it, so they stay clean (sixth codebase review, P2.2,
+/// dropped by the owner for this reason).
 pub trait WindowApp {
     /// Records the whole interface for a surface of `bounds` (logical pixels, origin at the top
     /// left). Called when the window first has a size and after every resize or scale change; the

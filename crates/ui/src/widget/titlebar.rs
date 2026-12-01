@@ -52,13 +52,13 @@ use crate::draw::list::Recorder;
 use crate::draw::paint::StrokeStyle;
 use crate::theme::text::{FamilyToken, SizeToken, Weight};
 use crate::theme::token::ColorToken;
-use crate::window::input::{ButtonState, PointerButton};
+use crate::window::input::{ButtonState, PointerButton, WindowState};
 use orchestra_text::TextLayout;
 
 use super::access::{AccessInfo, AccessRole};
 use super::click::{Click, Clickable, Looks};
 use super::layout::{Constraints, Size};
-use super::tree::{EventCx, Handled, LayoutCx, RecordCx, Widget, WidgetEvent};
+use super::tree::{EventCx, Handled, LayoutCx, RecordCx, Refresh, Widget, WidgetEvent};
 
 /// The style of the title: the interface family, body size, regular weight (the menus' own).
 const STYLE: (FamilyToken, SizeToken, Weight) = (FamilyToken::Ui, SizeToken::Body, Weight::Regular);
@@ -202,7 +202,8 @@ impl TitleBar {
     /// Sets the window's focus and full screen. Answers `(record, layout)`: whether the bar must
     /// be recorded again (its title's colour) and laid out again (full screen changes the
     /// buttons' sizes).
-    pub(crate) const fn set_window(&mut self, focused: bool, fullscreen: bool) -> (bool, bool) {
+    pub(crate) const fn set_window(&mut self, window: WindowState, focused: bool) -> Refresh {
+        let fullscreen = window.fullscreen;
         let record = self.focused != focused || self.fullscreen != fullscreen;
         let layout = self.fullscreen != fullscreen;
         self.focused = focused;
@@ -210,7 +211,11 @@ impl TitleBar {
         if fullscreen {
             self.press = None;
         }
-        (record, layout)
+        Refresh {
+            record,
+            layout,
+            access: false,
+        }
     }
 
     /// Where the title goes in `rect` (the bar's): centred on the bar when it fits in the free
@@ -387,19 +392,19 @@ impl WindowButtonWidget {
     /// Sets the window's state. Answers `(record, layout, access)`: whether the button must be
     /// recorded again, laid out again (full screen changes its size) and its accessible node
     /// rebuilt (Maximise becomes Restore).
-    pub(crate) const fn set_window(
-        &mut self,
-        maximized: bool,
-        focused: bool,
-        fullscreen: bool,
-    ) -> (bool, bool, bool) {
+    pub(crate) const fn set_window(&mut self, window: WindowState, focused: bool) -> Refresh {
+        let (maximized, fullscreen) = (window.maximized, window.fullscreen);
         let access = self.maximized != maximized && matches!(self.kind, WindowButton::Maximize);
         let record = access || self.focused != focused || self.fullscreen != fullscreen;
         let layout = self.fullscreen != fullscreen;
         self.maximized = maximized;
         self.focused = focused;
         self.fullscreen = fullscreen;
-        (record, layout, access)
+        Refresh {
+            record,
+            layout,
+            access,
+        }
     }
 
     /// Gives it the names `names` (another language, ADR-0053 LR1): its accessible node and its

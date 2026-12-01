@@ -755,6 +755,18 @@ pub(crate) struct BarTitle {
     show_mnemonic: bool,
 }
 
+/// What the interface decides about a title of the menu bar: named fields instead of three
+/// anonymous `bool`s (sixth codebase review, P2.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TitleState {
+    /// The keyboard is on it (the bar is active and this title is chosen).
+    pub(crate) highlighted: bool,
+    /// Its menu is open.
+    pub(crate) open: bool,
+    /// Its mnemonic is underlined (Alt is held, or the bar was reached from the keyboard).
+    pub(crate) mnemonic_shown: bool,
+}
+
 impl BarTitle {
     /// A title named `name`, opened with `mnemonic`.
     pub(crate) const fn new(name: String, mnemonic: Option<char>) -> Self {
@@ -775,9 +787,14 @@ impl BarTitle {
         self.mnemonic
     }
 
-    /// Sets what the interface decides about it: the keyboard on it, its menu open, its mnemonic
-    /// shown. `true` when its look changed (the caller records it again).
-    pub(crate) const fn set_state(&mut self, highlighted: bool, open: bool, show: bool) -> bool {
+    /// Sets what the interface decides about it (see [`TitleState`]). `true` when its look
+    /// changed (the caller records it again).
+    pub(crate) const fn set_state(&mut self, state: TitleState) -> bool {
+        let TitleState {
+            highlighted,
+            open,
+            mnemonic_shown: show,
+        } = state;
         let show = show && self.mnemonic.is_some();
         let changed =
             self.highlighted != highlighted || self.open != open || self.show_mnemonic != show;
