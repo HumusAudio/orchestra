@@ -22,12 +22,14 @@
 use accesskit::{Action, NodeId, Role};
 use orchestra_text::Faces;
 use orchestra_ui::{
-    AccessAction, AccessActionKind, Appearance, Axis, BuiltInTheme, ButtonState, ColorToken,
-    Constraints, CpuRenderer, DisplayList, EventCx, Flex, Handled, InputEvent, Key, LayoutCx,
-    LayoutProps, Length, Modifiers, NamedKey, Point, PointerButton, RecordCx, Recorder, Rect,
-    ScrollArea, ScrollDirection, ShapeToken, Size, Slider, Space, Splitter, Theme, Ui, WheelDelta,
-    Widget, WidgetEvent, WidgetId,
+    AccessAction, AccessActionKind, Axis, ButtonState, ColorToken, Constraints, CpuRenderer,
+    DisplayList, EventCx, Flex, Handled, InputEvent, Key, LayoutCx, LayoutProps, Length, Modifiers,
+    NamedKey, Point, PointerButton, RecordCx, Recorder, Rect, ScrollArea, ScrollDirection,
+    ShapeToken, Size, Slider, Space, Splitter, Ui, WheelDelta, Widget, WidgetEvent, WidgetId,
 };
+
+mod common;
+use common::{rgba, theme};
 
 /// The messages of these tests: a pad pressed, a slider's value, a splitter's share.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -100,11 +102,6 @@ impl Widget<Msg> for Overflow {
             ColorToken::Accent,
         );
     }
-}
-
-/// Studio light.
-fn theme() -> Theme {
-    *BuiltInTheme::Studio.pair().instance(Appearance::Light)
 }
 
 /// The window: 300 × 200.
@@ -244,12 +241,6 @@ fn pixel(list: &DisplayList, x: u32, y: u32) -> [u8; 4] {
     let at = ((y * 300 + x) * 4) as usize;
     let data = image.data();
     [data[at], data[at + 1], data[at + 2], data[at + 3]]
-}
-
-/// The opaque pixel of a token.
-fn rgba(token: ColorToken) -> [u8; 4] {
-    let c = theme().color(token);
-    [c.r, c.g, c.b, 255]
 }
 
 /// The node of `id` in an accessibility update.

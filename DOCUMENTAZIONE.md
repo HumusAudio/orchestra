@@ -7939,6 +7939,33 @@ l'input al caso più semplice che fallisce ancora, e ne salva il seme in un file
 per sempre. Lo usiamo senza le sue funzionalità predefinite (`fork` e `timeout` porterebbero altri
 crate che non ci servono).
 
+#### Aiuti dei test condivisi di `orchestra-ui` e `orchestra-app`
+
+Quarta revisione del codice (2026-12-01, punti B1 e C3, approvati dal proprietario). I due crate
+dell'interfaccia non avevano un modulo `tests/common`, a differenza di `core-model`, `io`,
+`playback` e `test-scores`, e i loro file di test ripetevano gli stessi aiuti: `theme()` (Studio
+chiaro) in dieci file, `rgba()` in quattro, `ctrl()`, `NONE` e `middle()` in tre ciascuno;
+nell'applicazione, `demo()` in cinque file, `press()` e `PRIMARY` in tre. Ognuno ora sta una volta
+sola in `crates/ui/tests/common/mod.rs` o `crates/app/tests/common/mod.rs`, che un file di test
+include con
+
+```rust
+mod common;
+use common::{rgba, theme};
+```
+
+Si sono spostati solo gli aiuti con lo stesso corpo **e lo stesso significato** (la regola della
+terza revisione): gli aiuti con lo stesso nome che in ogni file significano altro (la dimensione di
+una finestra, un banco di prova, un `press` di un solo tasto con nome, `PRIMARY` con o senza altri
+tasti) restano dove sono. Come in `playback`, il modulo permette `dead_code`, perché ogni file di
+test è un crate a sé e usa solo alcuni aiuti.
+
+`ThemeTexts::file_templates` dell'editor dei temi esisteva perché un test controllasse nelle sei
+lingue i testi con valori dei file di tema, ma nessun test la chiamava: una traduzione che avesse
+perso `$file` o `$count` dal resoconto dell'importazione non sarebbe stata scoperta. Il test
+`the_texts_exist_in_the_six_languages` di `crates/app/tests/theme.rs` ora li controlla tutti (ogni
+variabile al suo posto esattamente una volta); con un conteggio sbagliato iniettato fallisce.
+
 ### Gli hook di Claude Code
 
 Il file `.claude/settings.json` del progetto configura tre hook (e il sandbox, vedi l'ultima

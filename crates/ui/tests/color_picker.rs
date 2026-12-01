@@ -20,21 +20,19 @@
 use accesskit::{NodeId, Role};
 use orchestra_text::Faces;
 use orchestra_ui::{
-    Appearance, BuiltInTheme, ButtonState, Color, ColorPicker, CpuRenderer, DisplayList,
-    FineModifier, Flex, Hsv, InputEvent, Key, LayoutProps, Length, Modifiers, NamedKey,
-    PhysicalKey, PickerPart, Point, PointerButton, Rect, Space, Theme, Ui, WidgetId,
+    ButtonState, Color, ColorPicker, CpuRenderer, DisplayList, FineModifier, Flex, Hsv, InputEvent,
+    Key, LayoutProps, Length, Modifiers, NamedKey, PhysicalKey, PickerPart, Point, PointerButton,
+    Rect, Space, Ui, WidgetId,
 };
+
+mod common;
+use common::theme;
 
 /// The messages: the picker's colour.
 #[derive(Debug, Clone, PartialEq)]
 enum Msg {
     /// A new colour.
     Color(Color),
-}
-
-/// Studio light.
-fn theme() -> Theme {
-    *BuiltInTheme::Studio.pair().instance(Appearance::Light)
 }
 
 /// The window, 400 × 400.

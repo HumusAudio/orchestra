@@ -23,6 +23,9 @@ use orchestra_ui::{
     ShortcutKey, Space, TextField, Ui, WidgetId,
 };
 
+mod common;
+use common::NONE;
+
 /// The messages of these tests.
 #[derive(Debug, Clone, PartialEq)]
 enum Msg {
@@ -31,14 +34,6 @@ enum Msg {
     /// The field committed its text.
     Committed(String),
 }
-
-/// No modifier.
-const NONE: Modifiers = Modifiers {
-    primary: false,
-    secondary: false,
-    shift: false,
-    alt: false,
-};
 
 /// Alt alone.
 const ALT: Modifiers = Modifiers { alt: true, ..NONE };

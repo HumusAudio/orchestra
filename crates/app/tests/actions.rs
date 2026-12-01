@@ -14,20 +14,15 @@
     reason = "test helpers: a failed unwrap fails the test"
 )]
 
-use orchestra_app::{ActionIds, Demo, SceneContext, action_texts, registry, system_texts};
+use orchestra_app::{ActionIds, SceneContext, action_texts, registry, system_texts};
 use orchestra_i18n::{Locale, Localizer};
 use orchestra_ui::{
-    ButtonState, Context, DisplayList, FileRequestKind, InputEvent, Key, Modifiers, NamedKey,
-    PhysicalKey, Platform, Rect, Shortcut, ShortcutKey, WindowApp, WindowRequest,
+    Context, FileRequestKind, Key, Modifiers, NamedKey, Platform, Shortcut, ShortcutKey, WindowApp,
+    WindowRequest,
 };
 
-/// *Primary*.
-const PRIMARY: Modifiers = Modifiers {
-    primary: true,
-    secondary: false,
-    shift: false,
-    alt: false,
-};
+mod common;
+use common::{PRIMARY, demo, press};
 
 /// The shortcut of a character key.
 fn ch(modifiers: Modifiers, character: char) -> Shortcut {
@@ -93,36 +88,6 @@ fn every_action_has_its_name_in_the_six_languages() {
             let name = localizer.format(key, None).unwrap();
             assert!(!name.is_empty(), "{key} in {locale:?}");
         }
-    }
-}
-
-/// The demonstration, laid out.
-fn demo() -> (Demo, DisplayList) {
-    let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
-        &context.faces,
-        &orchestra_app::theme(),
-        "Orchestra",
-        &context.demo,
-    );
-    let mut list = DisplayList::new();
-    demo.layout(Rect::from_origin_size(0.0, 0.0, 640.0, 370.0), &mut list);
-    (demo, list)
-}
-
-/// Presses and releases `key` with `modifiers`.
-fn press(demo: &mut Demo, list: &mut DisplayList, key: &Key, modifiers: Modifiers) {
-    for state in [ButtonState::Pressed, ButtonState::Released] {
-        demo.input(
-            &InputEvent::Key {
-                key: key.clone(),
-                physical: PhysicalKey::Other,
-                state,
-                repeat: false,
-                modifiers,
-            },
-            list,
-        );
     }
 }
 

@@ -7463,6 +7463,32 @@ to the simplest case that still fails, and saves its seed in a `proptest-regress
 to the test: those files are committed, so the case is re-run forever. It is used without its
 default features (`fork` and `timeout` would bring in more crates we do not need).
 
+#### Shared test helpers of `orchestra-ui` and `orchestra-app`
+
+Fourth codebase review (2026-12-01, points B1 and C3, approved by the owner). The two interface
+crates had no `tests/common` module, unlike `core-model`, `io`, `playback` and `test-scores`, and
+their test files repeated the same helpers: `theme()` (Studio light) in ten files, `rgba()` in
+four, `ctrl()`, `NONE` and `middle()` in three each; in the application, `demo()` in five files,
+`press()` and `PRIMARY` in three. Each now lives once in `crates/ui/tests/common/mod.rs` or
+`crates/app/tests/common/mod.rs`, which a test file includes with
+
+```rust
+mod common;
+use common::{rgba, theme};
+```
+
+Only helpers with the same body **and the same meaning** moved (the rule of the third review):
+same-named helpers that mean something else in each file (a window's size, a bench, a `press` of
+a named key alone, `PRIMARY` with or without other keys) stay where they are. As in `playback`,
+the module allows `dead_code`, because each test file is its own crate and uses only some
+helpers.
+
+The theme editor's `ThemeTexts::file_templates` existed so a test could check the theme files'
+texts with values in the six languages, but no test called it: a translation that dropped
+`$file` or `$count` from the import report would not have been caught. The test
+`the_texts_exist_in_the_six_languages` of `crates/app/tests/theme.rs` now checks each of them
+(every variable in place exactly once); with a wrong count injected it fails.
+
 ### Claude Code hooks
 
 The project's `.claude/settings.json` configures three hooks (and the sandbox, see the last section):

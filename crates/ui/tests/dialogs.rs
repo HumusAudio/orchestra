@@ -23,6 +23,9 @@ use orchestra_ui::{
     Shortcut, ShortcutKey, Space, TextField, Ui, WidgetId,
 };
 
+mod common;
+use common::middle;
+
 /// The messages of these tests.
 #[derive(Debug, Clone, PartialEq)]
 enum Msg {
@@ -182,14 +185,6 @@ impl Bench {
     fn messages(&mut self) -> Vec<Msg> {
         self.ui.take_messages().collect()
     }
-}
-
-/// The middle of `rect`.
-fn middle(rect: Rect) -> Point {
-    Point::new(
-        f32::midpoint(rect.x0, rect.x1),
-        f32::midpoint(rect.y0, rect.y1),
-    )
 }
 
 /// Each system's order, the default button in the accent and with the focus.

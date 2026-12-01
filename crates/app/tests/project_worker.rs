@@ -26,17 +26,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use orchestra_app::{
-    Demo, Job, JobAnswer, OpenProject, ProjectEffect, ProjectError, ProjectFlow, ProjectTexts,
-    ProjectWorker, SceneContext, Step, project_error_dialog,
+    Job, JobAnswer, OpenProject, ProjectEffect, ProjectError, ProjectFlow, ProjectTexts,
+    ProjectWorker, Step, project_error_dialog,
 };
 use orchestra_core_model::Command;
 use orchestra_core_time::BarIndex;
 use orchestra_i18n::{Locale, Localizer};
 use orchestra_io::{LoadError, SaveError};
-use orchestra_ui::{
-    ButtonState, DisplayList, FileChoice, InputEvent, Key, Modifiers, PhysicalKey, PointerShape,
-    Rect, WindowApp, WindowRequest,
-};
+use orchestra_ui::{FileChoice, Key, Modifiers, PointerShape, WindowApp, WindowRequest};
+
+mod common;
+use common::{demo, press};
 
 /// A fresh, empty folder for the test `name`, removed by [`Scratch`]'s `Drop`.
 struct Scratch(PathBuf);
@@ -392,20 +392,6 @@ fn dropping_the_worker_finishes_what_it_was_sent() {
     }
 }
 
-/// The demonstration, laid out, in en-US.
-fn demo() -> (Demo, DisplayList) {
-    let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
-        &context.faces,
-        &orchestra_app::theme(),
-        "Orchestra",
-        &context.demo,
-    );
-    let mut list = DisplayList::new();
-    demo.layout(Rect::from_origin_size(0.0, 0.0, 640.0, 370.0), &mut list);
-    (demo, list)
-}
-
 /// *Primary* alone.
 const PRIMARY: Modifiers = Modifiers {
     primary: true,
@@ -413,22 +399,6 @@ const PRIMARY: Modifiers = Modifiers {
     alt: false,
     secondary: false,
 };
-
-/// Presses and releases `key` with `modifiers`.
-fn press(demo: &mut Demo, list: &mut DisplayList, key: &Key, modifiers: Modifiers) {
-    for state in [ButtonState::Pressed, ButtonState::Released] {
-        demo.input(
-            &InputEvent::Key {
-                key: key.clone(),
-                physical: PhysicalKey::Other,
-                state,
-                repeat: false,
-                modifiers,
-            },
-            list,
-        );
-    }
-}
 
 #[test]
 fn the_interface_is_busy_while_a_project_is_opened_and_the_close_waits() {

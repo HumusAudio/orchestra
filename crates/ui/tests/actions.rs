@@ -22,6 +22,9 @@ use orchestra_ui::{
     ShortcutKey, Size, TextField, Ui, Widget, WidgetEvent, WidgetId,
 };
 
+mod common;
+use common::NONE;
+
 /// The messages of these tests.
 #[derive(Debug, Clone, PartialEq)]
 enum Msg {
@@ -93,14 +96,6 @@ impl Widget<Msg> for View {
         Some(self.context)
     }
 }
-
-/// No modifier.
-const NONE: Modifiers = Modifiers {
-    primary: false,
-    secondary: false,
-    shift: false,
-    alt: false,
-};
 
 /// The primary modifier.
 const PRIMARY: Modifiers = Modifiers {

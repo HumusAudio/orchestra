@@ -20,12 +20,14 @@ use accesskit::{Action, Node, NodeId, Role, TreeId, TreeUpdate};
 use accesskit_consumer::{NodeRef, Tree, TreeChangeHandler};
 use orchestra_text::{Faces, grapheme_boundaries, word_starts};
 use orchestra_ui::{
-    AccessAction, AccessActionKind, AccessInfo, Appearance, BuiltInTheme, Button, ButtonState,
-    Constraints, DisplayList, EditConvention, ImeEvent, InputEvent, Key, LayoutCx, LayoutProps,
-    Modifiers, NamedKey, RUN_CHARACTERS, RecordCx, Recorder, Rect, Size, TextField, TextInfo,
-    Theme, Ui, Widget, WidgetId,
+    AccessAction, AccessActionKind, AccessInfo, Button, ButtonState, Constraints, DisplayList,
+    EditConvention, ImeEvent, InputEvent, Key, LayoutCx, LayoutProps, Modifiers, NamedKey,
+    RUN_CHARACTERS, RecordCx, Recorder, Rect, Size, TextField, TextInfo, Ui, Widget, WidgetId,
 };
 use proptest::prelude::*;
+
+mod common;
+use common::{ctrl, theme};
 
 /// The messages of these tests.
 #[derive(Debug, Clone, PartialEq)]
@@ -59,11 +61,6 @@ impl Widget<Msg> for Root {
     }
 
     fn record(&self, _cx: &RecordCx, _recorder: &mut Recorder<'_>) {}
-}
-
-/// Studio light.
-fn theme() -> Theme {
-    *BuiltInTheme::Studio.pair().instance(Appearance::Light)
 }
 
 /// A window of 400 × 200.
@@ -233,14 +230,6 @@ impl Bench {
 /// the test does not share the library's formula.
 fn run_node(id: WidgetId, run: u64) -> NodeId {
     NodeId((1 << 63) | (run << 48) | id.get())
-}
-
-/// Ctrl (the primary modifier on Linux).
-fn ctrl() -> Modifiers {
-    Modifiers {
-        primary: true,
-        ..Modifiers::default()
-    }
 }
 
 #[test]
