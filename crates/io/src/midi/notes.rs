@@ -31,8 +31,8 @@
 //!    are deterministic.
 
 use orchestra_core_model::{Document, MidiNote};
-use orchestra_core_time::invariant::convert_or;
 use orchestra_core_time::{RationalError, Seconds};
+use orchestra_invariant::{convert_or, some_or};
 use orchestra_playback::{Performance, PlayedNote};
 
 use super::smf::{self, Event, Message};
@@ -270,7 +270,9 @@ fn set_up(
     let mut channel_of = Vec::new();
     let mut done = [false; 16];
     for (index, (instrument, _)) in performance.instruments().enumerate() {
-        let channel = CHANNELS[index % CHANNELS.len()];
+        // The modulo keeps the index inside the table: the channel is always there, loudly in
+        // debug builds if not (sixth codebase review, P1.3).
+        let channel = some_or(CHANNELS.get(index % CHANNELS.len()).copied(), 0);
         let mut events = Vec::new();
         let name = doc.instrument(instrument).map_or("", |i| i.name());
         if !name.is_empty() {
@@ -282,14 +284,18 @@ fn set_up(
                 smf::track_name(name),
             ));
         }
-        let slot = usize::from(channel);
-        if done[slot] {
+        // A channel is 0–15 and `done` has 16 entries: always present (no panicking index,
+        // sixth codebase review, P1.3).
+        let Some(already) = done.get_mut(usize::from(channel)) else {
+            continue;
+        };
+        if *already {
             warnings.push(MidiWarning::ChannelShared {
                 instrument,
                 channel,
             });
         } else {
-            done[slot] = true;
+            *already = true;
             // RPN 0 (pitch bend range) = 2 semitones, 0 cents; then the null RPN, so that a stray
             // data entry later cannot change it; CC 11 at full; bend at the centre.
             let setup = [(101, 0), (100, 0), (6, 2), (38, 0), (101, 127), (100, 127)]
@@ -455,12 +461,18 @@ impl<'n, 'a> Channel<'n, 'a> {
                 let Some(Some(key)) = self.played_key.get(i).copied() else {
                     return;
                 };
-                let count = &mut self.sounding[usize::from(key)];
+                // A played key is 0–127 and the arrays have 128 entries: always present.
+                let slot = usize::from(key);
+                let (Some(count), Some(&holder)) =
+                    (self.sounding.get_mut(slot), self.holder.get(slot))
+                else {
+                    return;
+                };
                 *count = count.saturating_sub(1);
+                let count = *count;
                 self.total = self.total.saturating_sub(1);
                 // Only the last note on the key ends it (E10), in the track that holds the key.
-                let holder = self.holder[usize::from(key)];
-                if let (0, Some(t)) = (*count, tracks.get_mut(holder)) {
+                if let (0, Some(t)) = (count, tracks.get_mut(holder)) {
                     t.push(Staged::new(
                         tick,
                         Group::Off,
@@ -538,11 +550,19 @@ impl<'n, 'a> Channel<'n, 'a> {
         }
         // max(v, s) >> 9 on the 7-bit scale, at least 1 (E8).
         let velocity = convert_or((p.note.velocity.max(p.note.settle_to) >> 9).max(1), 127_u8);
+        // A played key is 0–127 and the arrays have 128 entries: always present.
         let slot = usize::from(key);
-        let unison = self.sounding[slot] > 0;
-        self.sounding[slot] = self.sounding[slot].saturating_add(1);
+        let (Some(sounding), Some(&holder), Some(&holder_tick)) = (
+            self.sounding.get_mut(slot),
+            self.holder.get(slot),
+            self.holder_tick.get(slot),
+        ) else {
+            return;
+        };
+        let unison = *sounding > 0;
+        *sounding = sounding.saturating_add(1);
         self.total = self.total.saturating_add(1);
-        if unison && self.holder_tick[slot] == tick {
+        if unison && holder_tick == tick {
             // Two attacks of one key at the same instant (two voices in unison, two instruments
             // sharing the channel) are one attack: the note sounding already is it. Writing a
             // note-off here would be sorted before that note-on (E10) and leave it open.
@@ -551,7 +571,7 @@ impl<'n, 'a> Channel<'n, 'a> {
         if unison {
             // A unison: the attack is heard again (E10). The note-off closes the MIDI note of the
             // track holding the key; the final note-off, at the last end, belongs to this track.
-            if let Some(t) = tracks.get_mut(self.holder[slot]) {
+            if let Some(t) = tracks.get_mut(holder) {
                 t.push(Staged::new(
                     tick,
                     Group::Off,
@@ -561,8 +581,12 @@ impl<'n, 'a> Channel<'n, 'a> {
                 ));
             }
         }
-        self.holder[slot] = p.track;
-        self.holder_tick[slot] = tick;
+        if let (Some(holder), Some(holder_tick)) =
+            (self.holder.get_mut(slot), self.holder_tick.get_mut(slot))
+        {
+            *holder = p.track;
+            *holder_tick = tick;
+        }
         let Some(t) = tracks.get_mut(p.track) else {
             return;
         };

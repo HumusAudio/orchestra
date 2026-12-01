@@ -9,6 +9,8 @@
 //! memory and a conversion at every draw, useful only to the GPU path, which can convert once
 //! when a theme is loaded.
 
+use orchestra_invariant::convert_or;
+
 /// A colour in the sRGB encoding, 8 bits per channel, with **straight** (not premultiplied)
 /// alpha.
 ///
@@ -95,7 +97,7 @@ impl Color {
         let alpha = u32::from(self.a);
         let blend = |fg: u8, bg: u8| -> u8 {
             let mixed = (u32::from(fg) * alpha + u32::from(bg) * (255 - alpha) + 127) / 255;
-            u8::try_from(mixed).unwrap_or(u8::MAX)
+            convert_or(mixed, u8::MAX)
         };
         Self {
             r: blend(self.r, background.r),

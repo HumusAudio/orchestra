@@ -12,6 +12,7 @@ publish.workspace = true
 
 # Allowed internal dependencies are listed in docs/ARCHITECTURE.md (only "downwards").
 [dependencies]
+orchestra-invariant.workspace = true
 orchestra-core-time.workspace = true
 orchestra-core-model.workspace = true
 

@@ -79,10 +79,13 @@ pub enum TuningUnit {
     Milliseconds,
 }
 
+/// One row of [`TABLE`]: the value, its stable name, its unit, its range and its default.
+type Row = (TuningValue, &'static str, TuningUnit, i64, i64, i64);
+
 /// The table of the values: (value, stable name in the settings file, unit, minimum, maximum,
 /// default). The defaults are ADR-0027 §15 after round 2. The ranges (choice 3): steps 0–40 (the
 /// unstress −40–0), times 0–2000 ms.
-const TABLE: [(TuningValue, &str, TuningUnit, i64, i64, i64); 18] = {
+const TABLE: [Row; 18] = {
     use TuningUnit::{Milliseconds as Ms, Step};
     use TuningValue as V;
     [
@@ -120,7 +123,15 @@ impl TuningValue {
         let mut all = [Self::SoftAccentStep; 18];
         let mut i = 0;
         while i < 18 {
-            all[i] = TABLE[i].0;
+            // A constant: the compiler evaluates this loop, so an index out of range would be a
+            // compile error, never a panic at run time (sixth codebase review, P1.3).
+            #[expect(
+                clippy::indexing_slicing,
+                reason = "evaluated by the compiler: an out-of-range index is a compile error"
+            )]
+            {
+                all[i] = TABLE[i].0;
+            }
             i += 1;
         }
         all
@@ -131,28 +142,39 @@ impl TuningValue {
         self as usize
     }
 
+    /// Its row of the table. The enum has 18 values and the table 18 rows, so the row always
+    /// exists; the first row stands for the impossible case, so that no index can panic (sixth
+    /// codebase review, P1.3). O(1).
+    fn row(self) -> &'static Row {
+        let [first, ..] = &TABLE;
+        match TABLE.get(self.index()) {
+            Some(row) => row,
+            None => first,
+        }
+    }
+
     /// The stable name in the settings file (`"accent.step"`, `"fp.hold-ms"`): never renamed.
     #[must_use]
-    pub const fn name(self) -> &'static str {
-        TABLE[self.index()].1
+    pub fn name(self) -> &'static str {
+        self.row().1
     }
 
     /// Its unit.
     #[must_use]
-    pub const fn unit(self) -> TuningUnit {
-        TABLE[self.index()].2
+    pub fn unit(self) -> TuningUnit {
+        self.row().2
     }
 
     /// Its range, inclusive.
     #[must_use]
-    pub const fn range(self) -> (i64, i64) {
-        (TABLE[self.index()].3, TABLE[self.index()].4)
+    pub fn range(self) -> (i64, i64) {
+        (self.row().3, self.row().4)
     }
 
     /// Its default: the value tuned by ear (ADR-0027 §15).
     #[must_use]
-    pub const fn default_value(self) -> i64 {
-        TABLE[self.index()].5
+    pub fn default_value(self) -> i64 {
+        self.row().5
     }
 
     /// The value named `name` in the settings file, or `None`. O(18).
@@ -180,13 +202,17 @@ impl Default for Tuning {
 impl Tuning {
     /// The value of `value`.
     #[must_use]
-    pub const fn get(&self, value: TuningValue) -> i64 {
-        self.values[value.index()]
+    pub fn get(&self, value: TuningValue) -> i64 {
+        // Always present (18 values, 18 entries); the default stands for the impossible case.
+        match self.values.get(value.index()) {
+            Some(&current) => current,
+            None => value.default_value(),
+        }
     }
 
     /// Sets `value` to `to`, brought inside its range; answers `true` when `to` was outside it
     /// (the settings' reader reports it).
-    pub const fn set(&mut self, value: TuningValue, to: i64) -> bool {
+    pub fn set(&mut self, value: TuningValue, to: i64) -> bool {
         let (min, max) = value.range();
         let clamped = if to < min {
             min
@@ -195,7 +221,10 @@ impl Tuning {
         } else {
             to
         };
-        self.values[value.index()] = clamped;
+        // Always present (18 values, 18 entries).
+        if let Some(slot) = self.values.get_mut(value.index()) {
+            *slot = clamped;
+        }
         clamped != to
     }
 

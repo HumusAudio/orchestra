@@ -30,6 +30,7 @@ use tiny_skia::{
     PixmapPaint, PixmapRef, Rect as SkiaRect, Shader, Stroke, Transform as SkiaTransform,
 };
 
+use orchestra_invariant::convert_or;
 use orchestra_text::{FaceId, Faces, GlyphId, OutlineSink};
 
 use super::Renderer;
@@ -1351,7 +1352,7 @@ fn skia_color(theme: &Theme, paint: Paint) -> SkiaColor {
     let color = theme.color(paint.token);
     // (a · opacity + 127) / 255: the product of two 8-bit fractions, rounded to nearest.
     let alpha = (u16::from(color.a) * u16::from(paint.opacity) + 127) / 255;
-    let alpha = u8::try_from(alpha).unwrap_or(u8::MAX);
+    let alpha = convert_or(alpha, u8::MAX);
     SkiaColor::from_rgba8(color.r, color.g, color.b, alpha)
 }
 
@@ -1516,7 +1517,12 @@ fn fill_full_cover(
         let clip = clip.map_or(255, |clip| clip.get(index).copied().unwrap_or(0));
         if clip == 255 {
             for (channel, entries) in pixel.iter_mut().zip(table) {
-                *channel = entries[usize::from(*channel)];
+                // A byte indexes a table of 256 entries: always present, and the compiler sees
+                // it (no bounds check is left in the loop); `get` keeps the code free of
+                // panicking indexes (sixth codebase review, P1.3).
+                if let Some(&blended) = entries.get(usize::from(*channel)) {
+                    *channel = blended;
+                }
             }
         } else if clip > 0 {
             blend_over(pixel, source, f32::from(clip) / 255.0);
@@ -1792,9 +1798,9 @@ fn blit_glyph(
     for row in row0..row1 {
         // Offsets: the mask's row and the pixmap's, both as indices of whole pixels. Every value
         // is non-negative and inside its buffer by the clamping above.
-        let mask_row = usize::try_from((row - y) * mask_width + (col0 - x)).unwrap_or(0);
-        let pixel_row = usize::try_from(row * width + col0).unwrap_or(0);
-        let count = usize::try_from(col1 - col0).unwrap_or(0);
+        let mask_row = convert_or((row - y) * mask_width + (col0 - x), 0_usize);
+        let pixel_row = convert_or(row * width + col0, 0_usize);
+        let count = convert_or(col1 - col0, 0_usize);
         let Some(coverage) = mask.coverage.get(mask_row..mask_row + count) else {
             continue;
         };
@@ -1831,15 +1837,12 @@ fn blit_runs(
     let mask_width = i64::from(mask.width);
     let data = pixmap.data_mut();
     for row in row0..row1 {
-        let mask_index = usize::try_from(row - y).unwrap_or(0);
+        let mask_index = convert_or(row - y, 0_usize);
         let Some(&runs) = mask.rows.get(mask_index) else {
             continue;
         };
         // The row's part inside the pixmap, in mask columns, narrowed to its ink.
-        let visible = (
-            usize::try_from(col0 - x).unwrap_or(0),
-            usize::try_from(col1 - x).unwrap_or(0),
-        );
+        let visible = (convert_or(col0 - x, 0_usize), convert_or(col1 - x, 0_usize));
         let ink = (
             visible.0.max(usize::from(runs.start)),
             visible.1.min(usize::from(runs.end)),
@@ -1847,8 +1850,8 @@ fn blit_runs(
         if ink.0 >= ink.1 {
             continue;
         }
-        let row_start = mask_index * usize::try_from(mask_width).unwrap_or(0);
-        let pixel_row = usize::try_from(row * width + col0).unwrap_or(0);
+        let row_start = mask_index * convert_or(mask_width, 0_usize);
+        let pixel_row = convert_or(row * width + col0, 0_usize);
         // Mask column `c` is pixmap pixel `pixel_row + (c - visible.0)`.
         // Blends mask columns `from..to`, or, with `copy`, writes the solid source's bytes there
         // (only called so for a full run with a solid source and no clip).

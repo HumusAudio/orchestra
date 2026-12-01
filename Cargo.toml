@@ -18,6 +18,7 @@
 # `rust-version`).
 resolver = "3"
 members = [
+    "crates/invariant",
     "crates/core-time",
     "crates/core-model",
     "crates/text",
@@ -54,6 +55,7 @@ publish = false
 # Internal crates, referenced by members with `orchestra-xyz.workspace = true`. Keeping the paths
 # here means a crate can be moved by changing a single line.
 [workspace.dependencies]
+orchestra-invariant = { path = "crates/invariant" }
 orchestra-core-time = { path = "crates/core-time" }
 orchestra-core-model = { path = "crates/core-model" }
 orchestra-text = { path = "crates/text" }
@@ -286,8 +288,9 @@ exit = "warn"
 mem_forget = "warn"
 # Two further lints are enabled only where they pay off, with crate-level attributes, because
 # `[lints] workspace = true` cannot be combined with per-crate tables:
-#   - indexing_slicing (`v[i]` may panic) in core-time and core-model, the crates every other
-#     crate trusts; elsewhere it would be noise. Tests are exempt (clippy.toml).
+#   - indexing_slicing (`v[i]` may panic) in every library crate: core-time and core-model from
+#     F0.16, all the others since the sixth codebase review (P1.3, owner's decision), because
+#     "library code never panics" (CLAUDE.md §4) holds everywhere. Tests are exempt (clippy.toml).
 #   - arithmetic_side_effects (`+ - *` may overflow) in core-time only: there every operation on
 #     the rational type must follow the overflow policy of ADR-0005 §6 (designed in step F1.01).
 # Rejected: the `nursery` group (lints still in development, they change between Rust releases and

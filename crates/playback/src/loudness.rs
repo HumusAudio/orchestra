@@ -50,8 +50,8 @@ use orchestra_core_model::{
     ArticulationSet, Document, DocumentError, DynamicLevel, DynamicMark, DynamicScope, HairpinKind,
     Instrument, VoiceId,
 };
-use orchestra_core_time::invariant::convert_or;
 use orchestra_core_time::{BarIndex, Duration, Position, Rational, RationalError, Seconds};
+use orchestra_invariant::convert_or;
 
 use crate::perform::PerformError;
 use crate::tuning::{Tuning, TuningValue};

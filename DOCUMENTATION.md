@@ -166,14 +166,13 @@ mem_forget = "warn"                       # nor leak on purpose
   `missing_debug_implementations` (every public type implements `Debug`, for error messages and
   test failures).
 
-Two stricter lints apply only to the crates that everything else trusts. Because a crate that
-says `[lints] workspace = true` cannot add its own table, they are attributes at the top of the
-crate root:
+Two stricter lints are attributes at the top of crate roots, because a crate that says
+`[lints] workspace = true` cannot add its own table:
 
 ```rust
 // crates/core-time/src/lib.rs
 #![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
-// crates/core-model/src/lib.rs
+// every other library crate (core-model since F0.16, the rest since the sixth codebase review)
 #![deny(clippy::indexing_slicing)]
 ```
 
@@ -181,6 +180,13 @@ crate root:
 `arithmetic_side_effects` forbids plain `+ - *` on integers in `core-time`, so every operation on
 the rational type goes through checked arithmetic and the overflow policy of ADR-0005, designed in
 step F1.01. `clippy.toml` exempts tests from `indexing_slicing` and from the print lints.
+
+`indexing_slicing` covered only `core-time` and `core-model` until the sixth codebase review
+(P1.3, owner's decision): turned on everywhere, it found 24 indexes that could panic in library
+code (12 in the MIDI writer, 9 in the playback's tuning table, 2 in the MIDI byte writer, 1 in the
+renderer). They now use `get` and iterators; the one index left is in a constant's initializer,
+which the compiler evaluates (an index out of range there is a compile error, not a panic), with
+an `expect` saying so.
 
 Rejected, with reasons in `Cargo.toml`: the `nursery` group (lints still in development, which
 would break CI on toolchain updates) and `as_conversions` (the pedantic cast lints already flag
@@ -333,6 +339,28 @@ rational type, the position and duration types, the meter map and the units of r
 so far. The
 dependency rules are summarised in `docs/ARCHITECTURE.md`; here is what each crate is for.
 
+### orchestra-invariant
+
+The bottom crate of the workspace, with no dependency (sixth codebase review, P1.2, owner's
+choice (a)). It holds the three rules for what **cannot fail while the program is correct**:
+library code never panics (CLAUDE.md §4), so the impossible case still gets an answer, but never a
+silent one.
+
+- `convert_or(value, fallback)`: a `TryFrom` conversion; on failure, the fallback in release
+  builds and a failed `debug_assert!` in debug builds (and so in every test run), at the caller's
+  line (`#[track_caller]`).
+- `some_or(option, fallback)`: the same for an `Option` that is always `Some`.
+- `ok_or_bug(result)`: the same for a `Result` whose only errors are bugs of ours, giving
+  `Option`: `None` in release builds, a failed `debug_assert!` in debug builds.
+
+They lived in `orchestra-core-time` (`core-time::invariant`, second codebase review) and served
+only the crates that depend on it; the interface, the text crate and the application had the same
+"impossible" fallbacks written as plain `unwrap_or`. Moved here, every crate can use them: the
+renderer's pixel offsets, the glyph cache's stride, the text layout's byte offsets, the colour
+blends and the field's character lengths now stop debug builds at the line that broke instead of
+drawing or measuring something plausible and wrong. Where a fallback is a legitimate outcome (a
+value that saturates on purpose, a capacity hint), the plain `unwrap_or` stays, with a comment.
+
 ### orchestra-core-time
 
 Exact musical time: positions and durations as fractions of a whole note, the single tempo map,
@@ -350,10 +378,11 @@ correct. Library code never panics (CLAUDE.md §4), so the "impossible" case sti
 answer; the danger is answering it *silently*. A `u32::try_from(index).unwrap_or(0)` turns a
 broken invariant into a plausible wrong value (an octave 0, a tick 0) that flows on unnoticed.
 
-- `invariant::convert_or(value, fallback)` (`src/invariant.rs`) converts with `TryFrom`; on
+- `convert_or(value, fallback)` (in its own crate, `orchestra-invariant`, since the sixth
+  codebase review; see that crate's section) converts with `TryFrom`; on
   failure it returns the fallback in release builds and fails a `debug_assert!` in debug builds,
   so every test run stops at the broken conversion, with the caller's line (`#[track_caller]`).
-  `invariant::some_or(option, fallback)` is the same for an `Option`. Where a failure is a
+  `some_or(option, fallback)` is the same for an `Option`. Where a failure is a
   legitimate input (a capacity hint, a value that saturates on purpose, a lookup that fails with
   `None` on its own), the plain `unwrap_or` stays, with a comment saying why.
 - `rational!(n, d)` and `rational!(n)` (defined in `src/lib.rs`, exported) write a rational
@@ -364,7 +393,7 @@ broken invariant into a plausible wrong value (an octave 0, a tick 0) that flows
 ```rust
 // An index that always fits a `u32` while the program is correct: release builds fall back to
 // `u32::MAX`, debug builds (and every test) stop right here if it ever does not.
-let from = orchestra_core_time::invariant::convert_or(p, u32::MAX);
+let from = orchestra_invariant::convert_or(p, u32::MAX);
 
 // A constant checked by the compiler: `rational!(1, 0)` would not compile.
 const GRID: Rational = orchestra_core_time::rational!(1, 32);

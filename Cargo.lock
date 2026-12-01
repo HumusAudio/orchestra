@@ -1833,6 +1833,7 @@ version = "0.0.0"
 dependencies = [
  "gungraun",
  "orchestra-core-time",
+ "orchestra-invariant",
  "orchestra-test-scores",
  "orchestra-test-support",
  "proptest",
@@ -1858,6 +1859,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "orchestra-invariant"
+version = "0.0.0"
+
+[[package]]
 name = "orchestra-io"
 version = "0.0.0"
 dependencies = [
@@ -1865,6 +1870,7 @@ dependencies = [
  "midly",
  "orchestra-core-model",
  "orchestra-core-time",
+ "orchestra-invariant",
  "orchestra-playback",
  "orchestra-test-scores",
  "proptest",
@@ -1883,6 +1889,7 @@ dependencies = [
  "gungraun",
  "orchestra-core-model",
  "orchestra-core-time",
+ "orchestra-invariant",
  "orchestra-test-scores",
  "proptest",
 ]
@@ -1917,6 +1924,7 @@ dependencies = [
  "gungraun",
  "harfrust",
  "icu_segmenter",
+ "orchestra-invariant",
  "orchestra-test-support",
  "proptest",
  "skrifa",
@@ -1934,6 +1942,7 @@ dependencies = [
  "gungraun",
  "muda",
  "orchestra-i18n",
+ "orchestra-invariant",
  "orchestra-test-support",
  "orchestra-text",
  "proptest",

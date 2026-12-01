@@ -178,14 +178,13 @@ mem_forget = "warn"                       # nor leak on purpose
   `missing_debug_implementations` (ogni tipo pubblico implementa `Debug`, per i messaggi di
   errore e i test falliti).
 
-Due lint più severi valgono solo per i crate di cui si fidano tutti gli altri. Poiché un crate che
-dichiara `[lints] workspace = true` non può aggiungere una tabella sua, sono attributi in cima
-alla radice del crate:
+Due lint più severi sono attributi in cima alla radice dei crate, perché un crate che dichiara
+`[lints] workspace = true` non può aggiungere una tabella sua:
 
 ```rust
 // crates/core-time/src/lib.rs
 #![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
-// crates/core-model/src/lib.rs
+// every other library crate (core-model since F0.16, the rest since the sixth codebase review)
 #![deny(clippy::indexing_slicing)]
 ```
 
@@ -194,6 +193,13 @@ itera); `arithmetic_side_effects` vieta `+ - *` semplici sugli interi in `core-t
 operazione sul tipo razionale passa dall'aritmetica controllata e dalla politica di overflow di
 ADR-0005, progettata nel passo F1.01. `clippy.toml` esenta i test da `indexing_slicing` e dai lint
 di stampa.
+
+`indexing_slicing` copriva solo `core-time` e `core-model` fino alla sesta revisione del codice
+(P1.3, decisione del proprietario): attivato ovunque, ha trovato 24 indici che potevano andare in
+panic nel codice di libreria (12 nello scrittore MIDI, 9 nella tabella di taratura della
+riproduzione, 2 nello scrittore dei byte MIDI, 1 nel renderer). Ora usano `get` e gli iteratori;
+l'unico indice rimasto è nell'inizializzazione di una costante, che valuta il compilatore (lì un
+indice fuori dai limiti è un errore di compilazione, non un panic), con un `expect` che lo dice.
 
 Scartati, con i motivi in `Cargo.toml`: il gruppo `nursery` (lint ancora in sviluppo, che
 romperebbero la CI a ogni aggiornamento del compilatore) e `as_conversions` (i lint pedantic sulle
@@ -354,6 +360,29 @@ tipo razionale, i tipi posizione e durata, la mappa delle misure e le unità del
 regole sulle
 dipendenze sono riassunte in `docs/ARCHITECTURE.md`; qui c'è a cosa serve ciascun crate.
 
+### orchestra-invariant
+
+Il crate più in basso del workspace, senza dipendenze (sesta revisione del codice, P1.2, scelta
+(a) del proprietario). Contiene le tre regole per ciò che **non può fallire finché il programma è
+corretto**: il codice di libreria non va mai in panic (CLAUDE.md §4), quindi anche il caso
+impossibile riceve una risposta, ma mai in silenzio.
+
+- `convert_or(valore, ripiego)`: una conversione `TryFrom`; se fallisce, il ripiego nelle build
+  di release e un `debug_assert!` fallito nelle build di debug (e quindi in ogni esecuzione dei
+  test), alla riga del chiamante (`#[track_caller]`).
+- `some_or(opzione, ripiego)`: lo stesso per un `Option` che è sempre `Some`.
+- `ok_or_bug(risultato)`: lo stesso per un `Result` i cui soli errori sono nostri bug, e dà un
+  `Option`: `None` nelle build di release, un `debug_assert!` fallito in quelle di debug.
+
+Stavano in `orchestra-core-time` (`core-time::invariant`, seconda revisione del codice) e
+servivano solo ai crate che dipendono da lui; l'interfaccia, il crate del testo e l'applicazione
+avevano gli stessi ripieghi "impossibili" scritti con un semplice `unwrap_or`. Spostate qui, ogni
+crate può usarle: gli scostamenti in pixel del renderer, il passo della cache dei glifi, gli
+scostamenti in byte dell'impaginazione del testo, le miscele dei colori e le lunghezze dei
+caratteri del campo ora fermano le build di debug alla riga rotta invece di disegnare o misurare
+qualcosa di plausibile e sbagliato. Dove un ripiego è un esito legittimo (un valore che satura
+apposta, un suggerimento di capacità), resta il semplice `unwrap_or`, con un commento.
+
 ### orchestra-core-time
 
 Il tempo musicale esatto: posizioni e durate come frazioni di semibreve, l'unica mappa dei tempi,
@@ -373,10 +402,11 @@ anche il caso "impossibile" ha bisogno di una risposta; il pericolo è darla *in
 `u32::try_from(index).unwrap_or(0)` trasforma un invariante rotto in un valore plausibile ma
 sbagliato (un'ottava 0, un tick 0) che prosegue senza che nessuno se ne accorga.
 
-- `invariant::convert_or(valore, ripiego)` (`src/invariant.rs`) converte con `TryFrom`; se
+- `convert_or(valore, ripiego)` (nel suo crate, `orchestra-invariant`, dalla sesta revisione del
+  codice; vedi la sezione di quel crate) converte con `TryFrom`; se
   fallisce restituisce il ripiego nelle build di release e fa fallire un `debug_assert!` nelle
   build di debug, così ogni esecuzione dei test si ferma sulla conversione rotta, con la riga del
-  chiamante (`#[track_caller]`). `invariant::some_or(opzione, ripiego)` fa lo stesso per un
+  chiamante (`#[track_caller]`). `some_or(opzione, ripiego)` fa lo stesso per un
   `Option`. Dove un fallimento è un input legittimo (un suggerimento di capacità, un valore che
   satura apposta, una ricerca che fallisce da sola con `None`) resta il semplice `unwrap_or`, con
   un commento che spiega perché.
@@ -388,7 +418,7 @@ sbagliato (un'ottava 0, un tick 0) che prosegue senza che nessuno se ne accorga.
 ```rust
 // An index that always fits a `u32` while the program is correct: release builds fall back to
 // `u32::MAX`, debug builds (and every test) stop right here if it ever does not.
-let from = orchestra_core_time::invariant::convert_or(p, u32::MAX);
+let from = orchestra_invariant::convert_or(p, u32::MAX);
 
 // A constant checked by the compiler: `rational!(1, 0)` would not compile.
 const GRID: Rational = orchestra_core_time::rational!(1, 32);

@@ -125,10 +125,6 @@ macro_rules! rational {
 }
 
 mod clock;
-// The one public module (ADR-0034 D1): `invariant::convert_or` and `invariant::some_or` read as
-// what they are only with their namespace; at the root, `convert_or` would say nothing about the
-// rule it enforces. Every other module is private and its API is re-exported below.
-pub mod invariant;
 mod meter;
 mod meter_map;
 mod position;

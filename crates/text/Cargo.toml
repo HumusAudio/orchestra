@@ -13,6 +13,8 @@ publish.workspace = true
 # Allowed internal dependencies are listed in docs/ARCHITECTURE.md (only "downwards"): none for
 # this crate, which sits at the bottom next to `orchestra-core-time` (ADR-0044 TX2).
 [dependencies]
+# Fallbacks for what cannot fail, loud in debug builds (sixth codebase review, P1.2).
+orchestra-invariant.workspace = true
 # Font reading and outlines (ADR-0036 B3).
 skrifa.workspace = true
 # Text shaping, a port of HarfBuzz (ADR-0036 B1).

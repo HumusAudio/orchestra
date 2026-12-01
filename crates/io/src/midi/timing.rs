@@ -39,8 +39,8 @@
 //! **output**: nothing flows back into the model (ADR-0015 §8).
 
 use orchestra_core_model::Document;
-use orchestra_core_time::invariant::convert_or;
 use orchestra_core_time::{Duration, Position, Rational, RationalError, TempoChange, TimeAt};
+use orchestra_invariant::convert_or;
 use orchestra_playback::{PlayedNote, UnrollError, Unrolled};
 
 use super::MidiError;
