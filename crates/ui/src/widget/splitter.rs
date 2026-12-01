@@ -40,7 +40,22 @@
 //! The divider is a band as wide as the density's small gap (at least 6 logical pixels, so it can
 //! be grabbed) with a one-pixel `border` line along its middle. Under the pointer the line turns
 //! `control-border`, a neutral shade a little stronger, and stays one pixel; while dragged it
-//! becomes two pixels of `accent`. The focus ring surrounds the band.
+//! becomes two pixels of `accent`. The focus ring is drawn **inside** the band.
+//!
+//! # The focus ring stays inside the band (fix after F2.15)
+//! Until the fix the ring was drawn around the band and fell entirely outside it, two pixels into
+//! each pane, touching their content (seen by the owner while checking M2A, on Linux and on
+//! Windows). Now the band is also at least wide enough to hold, on each side of the line: one
+//! pixel of margin from the pane, the ring (the theme's focus width), and one pixel of room
+//! between the ring and the line; the line's room is two pixels, the drag's width, because a
+//! press gives the splitter the focus, so the drag's line and the ring are seen together. That is
+//! `2 × focus width + 6`: 10 logical pixels with the built-in themes' 2, 18 with the largest
+//! focus width a custom theme may choose (6). The band is the same with and without the focus,
+//! so taking the focus never moves the panes.
+//!
+//! Alternatives rejected by the owner: a different focus sign for the divider alone (a thicker
+//! coloured line: every other widget shows a ring, and it would look like the drag), and a margin
+//! inside the panes (the panes' content would pay for the divider's drawing).
 //!
 //! Why so quiet under the pointer (owner's choice, F2.09e): the double-arrow pointer already says
 //! "this can be dragged", and three pixels of accent on a mere hover were too loud; the accent is
@@ -79,6 +94,17 @@ const DEFAULT_MIN: f32 = 48.0;
 
 /// The narrowest the divider's band gets, logical pixels: thinner is hard to grab.
 const MIN_HANDLE: f32 = 6.0;
+
+/// The room between the band's edge and the focus ring, logical pixels: the ring never touches
+/// the panes' content.
+const RING_MARGIN: f32 = 1.0;
+
+/// The room between the focus ring and the line's widest room, logical pixels: the ring never
+/// touches the line.
+const RING_GAP: f32 = 1.0;
+
+/// The widest the line along the band gets, logical pixels (the drag's accent line).
+const LINE_ROOM: f32 = 2.0;
 
 /// A drag of the divider in progress: the share follows the pointer relatively to an anchor, set
 /// at the press and again whenever the fine modifier changes (as the slider's, ADR-0046 V3).
@@ -290,9 +316,29 @@ impl<M> Splitter<M> {
         self.change(cx, target);
     }
 
-    /// The thickness of the divider's band for the theme's small gap.
-    fn handle_for(gap: f32) -> f32 {
-        gap.max(MIN_HANDLE)
+    /// The thickness of the divider's band, logical pixels, for the theme's small gap and focus
+    /// width (pixels, as [`Shape::focus_width`]; 0 is drawn as 1, as every focus ring is).
+    ///
+    /// The largest of: the small gap (the band is a gap between the panes), [`MIN_HANDLE`] (so it
+    /// can be grabbed), and the room the focus ring needs inside the band (see the module's
+    /// documentation): `2 × (RING_MARGIN + focus width + RING_GAP) + LINE_ROOM`.
+    ///
+    /// [`Shape::focus_width`]: crate::Shape
+    fn handle_for(gap: f32, focus_width: u8) -> f32 {
+        let ring = f32::from(focus_width.max(1));
+        let room = 2.0 * (RING_MARGIN + ring + RING_GAP) + LINE_ROOM;
+        gap.max(MIN_HANDLE).max(room)
+    }
+
+    /// The focus ring's rectangle, the one [`super::look::focus_ring`] is given, for `band` and a
+    /// focus width of `width` pixels: that helper strokes `width` pixels centred `1 + width / 2`
+    /// outside the rectangle it is given, so the ring's outer edge is `1 + width` outside it.
+    /// Pulling the band in by `RING_MARGIN + 1 + width` puts that outer edge `RING_MARGIN` inside
+    /// the band. The result's edges stay on whole pixels when the band's do (the width is a whole
+    /// number of pixels), so the ring is crisp.
+    fn ring_rect(band: Rect, width: u8) -> Rect {
+        let width = f32::from(width.max(1));
+        band.inflate(-(RING_MARGIN + 1.0 + width))
     }
 
     /// Splits `rect` into the first pane, the band and the second pane for the current share.
@@ -338,7 +384,7 @@ fn inside(rect: Rect, point: Point) -> bool {
 
 impl<M: std::fmt::Debug + 'static> Widget<M> for Splitter<M> {
     fn measure(&mut self, cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
-        let band = Self::handle_for(cx.spacing().gap_s);
+        let band = Self::handle_for(cx.spacing().gap_s, cx.shape().focus_width);
         let max = constraints.max;
         if max.width.is_finite() && max.height.is_finite() {
             // A splitter takes all the space it is given: the panes share it (they are measured
@@ -364,7 +410,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for Splitter<M> {
     }
 
     fn arrange(&mut self, cx: &mut LayoutCx<'_, M>, rect: Rect) {
-        let band = Self::handle_for(cx.spacing().gap_s);
+        let band = Self::handle_for(cx.spacing().gap_s, cx.shape().focus_width);
         let (first, handle, second, space) = self.split(rect, band);
         self.handle = handle;
         self.space = space;
@@ -406,9 +452,11 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for Splitter<M> {
         };
         recorder.fill_rect(line, token);
         if cx.focused {
-            // Just inside the splitter, around the band (outside it would be cut by a parent
-            // that the splitter fills).
-            super::look::focus_ring(recorder, band.inflate(-1.0), 0.0, cx.shape);
+            // Inside the band, one pixel from its edges: drawn around the band, the ring fell on
+            // the panes and touched their content (fix after F2.15). The band is sized for it
+            // (`handle_for`), so the ring never touches the line either.
+            let ring = Self::ring_rect(band, cx.shape.focus_width);
+            super::look::focus_ring(recorder, ring, 0.0, cx.shape);
         }
     }
 

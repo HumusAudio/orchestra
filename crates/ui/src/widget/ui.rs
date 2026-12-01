@@ -121,7 +121,7 @@ use crate::draw::list::{DisplayList, Recorder, SegmentId};
 use crate::platform::clipboard::{ClipboardSource, MemoryClipboard};
 use orchestra_text::Faces;
 
-use crate::theme::token::{Shape, Theme};
+use crate::theme::token::Theme;
 use crate::window::input::{
     ButtonState, InputEvent, Key, Modifiers, NamedKey, PhysicalKey, PointerButton,
 };
@@ -212,8 +212,6 @@ pub struct Ui<M> {
     rearrange: Vec<usize>,
     /// IDs removed by the last removal, to drop their segments (reused).
     removed: Vec<WidgetId>,
-    /// The theme's shape tokens, for recording (WC8).
-    shape: Shape,
     /// The window's title, the name of the accessibility tree's window node (WC4).
     title: String,
     /// The half of the theme the window draws with, as last told ([`InputEvent::Appearance`],
@@ -391,8 +389,13 @@ impl<M: 'static> Ui<M> {
     /// and text tokens, its texts laid out with `faces` (the application's copy, ADR-0044 TB2).
     pub fn new(root: impl Widget<M>, theme: &Theme, faces: Faces) -> Self {
         Self {
-            tree: WidgetTree::new(Box::new(root), theme.spacing(), faces, theme.typography()),
-            shape: theme.shape(),
+            tree: WidgetTree::new(
+                Box::new(root),
+                theme.spacing(),
+                theme.shape(),
+                faces,
+                theme.typography(),
+            ),
             title: String::new(),
             appearance: crate::Appearance::Light,
             access_sent: false,
@@ -754,8 +757,9 @@ impl<M: 'static> Ui<M> {
     /// Uses `theme`'s density from now on: everything is laid out again (WB10).
     ///
     /// A change of density or of text tokens lays everything out again; a change of shape tokens
-    /// records everything again; colours need nothing here (the renderer resolves them, ADR-0039
-    /// D3).
+    /// records everything again, and a change of the focus width lays everything out again too
+    /// (the splitter's band is sized to hold its focus ring inside, F2.15 fix); colours need
+    /// nothing here (the renderer resolves them, ADR-0039 D3).
     pub fn set_theme(&mut self, theme: &Theme) {
         let spacing = theme.spacing();
         let typography = theme.typography();
@@ -767,10 +771,19 @@ impl<M: 'static> Ui<M> {
             self.tree.typography = typography;
             self.invalidate_all();
         }
-        if theme.shape() != self.shape {
-            self.shape = theme.shape();
-            for slot in self.tree.slots.iter_mut().flatten() {
-                slot.needs_record = true;
+        let shape = theme.shape();
+        if shape != self.tree.shape {
+            // The focus width is the one shape token a layout reads (`LayoutCx::shape`, the
+            // splitter's band): when it changes, everything is laid out again, which also records
+            // everything. Any other shape token only changes how widgets are drawn.
+            let relayout = shape.focus_width != self.tree.shape.focus_width;
+            self.tree.shape = shape;
+            if relayout {
+                self.invalidate_all();
+            } else {
+                for slot in self.tree.slots.iter_mut().flatten() {
+                    slot.needs_record = true;
+                }
             }
         }
     }
@@ -963,7 +976,7 @@ impl<M: 'static> Ui<M> {
     fn record_from(&mut self, root: usize, layer: u32, list: &mut DisplayList) {
         list.set_layer(layer);
         let spacing = self.tree.spacing;
-        let shape = self.shape;
+        let shape = self.tree.shape;
         let focused = self.focused;
         self.walk.clear();
         self.walk.push((root, None));

@@ -152,8 +152,10 @@ fn the_divider_shows_the_column_resize_shape() {
         .map(f32::from)
         .filter(|&x| at(&mut demo, x) == PointerShape::ResizeColumn)
         .count();
-    // The band is as wide as the small gap in comfortable density: 8 logical pixels.
-    assert_eq!(hits, 8, "the divider's band should give the resize shape");
+    // The band holds its focus ring inside (fix after F2.15): 1 px of margin, the 2 px ring and
+    // 1 px of room on each side of the 2 px line, 2 × (1 + 2 + 1) + 2 = 10 logical pixels, wider
+    // than the comfortable density's small gap (8).
+    assert_eq!(hits, 10, "the divider's band should give the resize shape");
 }
 
 /// Presses `key` alone.
