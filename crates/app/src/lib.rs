@@ -37,6 +37,7 @@ mod about;
 mod actions;
 mod autosave_dialogs;
 mod demo;
+mod file_failure;
 mod files;
 mod preferences;
 mod project;
@@ -55,6 +56,7 @@ pub use autosave_dialogs::{
     autosave_unavailable_dialog, failure_key, unavailable_reason,
 };
 pub use demo::{Demo, DemoMessage, DemoTexts, StaffPreview};
+pub use file_failure::FileFailureTexts;
 pub use files::{
     FileTexts, NameTemplate, ProjectTexts, open_request, project_error_dialog, replace_dialog,
     save_changes_dialog, save_request, unavailable_dialog, window_title,

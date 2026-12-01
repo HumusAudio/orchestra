@@ -58,6 +58,7 @@ use orchestra_ui::{
 };
 
 use crate::demo::DemoMessage;
+use crate::preferences::set_label;
 use crate::settings::convert::theme_from_settings;
 use crate::template::{ISOLATION_MARKS, Template};
 
@@ -1612,21 +1613,6 @@ fn half_note(texts: &ThemeTexts, half: Appearance) -> &str {
     match half {
         Appearance::Light => &texts.editing_light,
         Appearance::Dark => &texts.editing_dark,
-    }
-}
-
-/// Gives the label `id` the text `text`, laying it out again only when it changed.
-fn set_label(ui: &mut Ui<DemoMessage>, id: WidgetId, text: &str) {
-    let changed = ui.widget_mut::<Label>(id).is_some_and(|label| {
-        if label.text() == text {
-            false
-        } else {
-            label.set_text(text);
-            true
-        }
-    });
-    if changed {
-        ui.request_layout(id);
     }
 }
 

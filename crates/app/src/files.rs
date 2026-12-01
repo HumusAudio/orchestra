@@ -37,13 +37,13 @@
 //! portal, no `zenity`): the error dialog says so and names the packages to install, with one
 //! *OK* button.
 
-use std::io::ErrorKind;
 use std::path::Path;
 
 use orchestra_i18n::{I18nError, Localizer};
 use orchestra_io::{LoadError, PROJECT_EXTENSION, SaveError};
 use orchestra_ui::{ButtonRole, DialogKind, DialogSpec, FileRequest};
 
+use crate::file_failure::{IoReason, io_reason};
 use crate::project::{ProjectError, file_name};
 use crate::template::{ISOLATION_MARKS, Template};
 
@@ -355,9 +355,9 @@ pub fn project_error_dialog<M>(texts: &ProjectTexts, error: &ProjectError, ok: M
 /// The message of a failed open: one per reason the user can act on (module documentation).
 fn open_message(texts: &ProjectTexts, error: &LoadError) -> String {
     match error {
-        LoadError::Io(failure) => match failure.kind() {
-            ErrorKind::NotFound => texts.open_not_found.clone(),
-            ErrorKind::PermissionDenied => texts.open_permission.clone(),
+        LoadError::Io(failure) => match io_reason(failure.kind(), false) {
+            IoReason::NotFound => texts.open_not_found.clone(),
+            IoReason::ReadPermission => texts.open_permission.clone(),
             _ => texts.open_read.clone(),
         },
         LoadError::TooLarge { .. } => texts.open_too_large.clone(),
@@ -374,11 +374,9 @@ fn open_message(texts: &ProjectTexts, error: &LoadError) -> String {
 /// The message of a failed save (module documentation).
 fn save_message(texts: &ProjectTexts, error: &SaveError) -> String {
     match error {
-        SaveError::Io(failure) => match failure.kind() {
-            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
-                texts.save_permission.clone()
-            }
-            ErrorKind::StorageFull | ErrorKind::QuotaExceeded => texts.save_full.clone(),
+        SaveError::Io(failure) => match io_reason(failure.kind(), true) {
+            IoReason::WritePermission => texts.save_permission.clone(),
+            IoReason::DiskFull => texts.save_full.clone(),
             _ => texts.save_write.clone(),
         },
         SaveError::Encode(_) => texts.save_internal.clone(),

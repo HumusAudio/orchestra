@@ -18,7 +18,6 @@
 //! # Exporting (TF2)
 //! The chosen custom theme as the settings hold it; the editor proposes its name as the file's.
 
-use std::io::ErrorKind;
 use std::path::Path;
 
 use orchestra_i18n::{I18nError, Localizer};
@@ -28,6 +27,7 @@ use orchestra_ui::{BuiltInTheme, ButtonRole, DialogKind, DialogSpec};
 
 use super::{ThemeMessage, unique_name};
 use crate::demo::DemoMessage;
+use crate::file_failure::FileFailureTexts;
 use crate::settings::convert::custom_theme_from_settings;
 use crate::template::{ISOLATION_MARKS, Template};
 
@@ -59,28 +59,9 @@ pub(crate) struct FileTexts {
     pub(crate) newer: String,
     /// `prefs-theme-import-error-damaged`.
     pub(crate) damaged: String,
-    /// `project-open-error-not-found`.
-    pub(crate) not_found: String,
-    /// `project-open-error-permission`.
-    pub(crate) read_permission: String,
-    /// `project-open-error-read`.
-    pub(crate) unreadable: String,
-    /// `project-open-error-too-large`.
-    pub(crate) too_large: String,
-    /// `project-save-error-permission`.
-    pub(crate) write_permission: String,
-    /// `project-save-error-full`.
-    pub(crate) disk_full: String,
-    /// `project-save-error-write`.
-    pub(crate) unwritable: String,
-    /// `project-save-error-internal`.
-    pub(crate) internal: String,
-    /// `project-save-error-kept`.
-    pub(crate) kept: String,
-    /// `project-replace-title`, with `$file`.
-    pub(crate) replace_title: Template,
-    /// `project-replace-message`.
-    pub(crate) replace_message: String,
+    /// The texts every imported or exported file shares (the shortcut files' too): the
+    /// project's sentences for the system's reasons, and the question before replacing a file.
+    pub(crate) files: FileFailureTexts,
     /// `dialog-replace`.
     pub(crate) replace: String,
     /// `dialog-ok`.
@@ -110,17 +91,7 @@ impl FileTexts {
             not_theme: text("prefs-theme-import-error-not-theme")?,
             newer: text("prefs-theme-import-error-newer")?,
             damaged: text("prefs-theme-import-error-damaged")?,
-            not_found: text("project-open-error-not-found")?,
-            read_permission: text("project-open-error-permission")?,
-            unreadable: text("project-open-error-read")?,
-            too_large: text("project-open-error-too-large")?,
-            write_permission: text("project-save-error-permission")?,
-            disk_full: text("project-save-error-full")?,
-            unwritable: text("project-save-error-write")?,
-            internal: text("project-save-error-internal")?,
-            kept: text("project-save-error-kept")?,
-            replace_title: template("project-replace-title", &["file"])?,
-            replace_message: text("project-replace-message")?,
+            files: FileFailureTexts::new(localizer)?,
             replace: text("dialog-replace")?,
             ok: text("dialog-ok")?,
         })
@@ -132,7 +103,7 @@ impl FileTexts {
             (&self.unused, 2),
             (&self.import_error, 1),
             (&self.export_error, 1),
-            (&self.replace_title, 1),
+            self.files.templates()[0],
         ]
     }
 }
@@ -219,9 +190,10 @@ pub(crate) fn replace_question(
     DialogSpec::new(
         DialogKind::Question,
         texts
+            .files
             .replace_title
             .fill(&[&crate::project::file_name(target)]),
-        texts.replace_message.clone(),
+        texts.files.replace_message.clone(),
     )
     .detail(target.display().to_string())
     .button(
@@ -246,26 +218,17 @@ pub(crate) fn error_dialog(
     writing: bool,
 ) -> DialogSpec<DemoMessage> {
     let message = match error {
-        ThemeFileError::Io(failure) => match (failure.kind(), writing) {
-            (ErrorKind::NotFound, false) => &texts.not_found,
-            (ErrorKind::PermissionDenied, false) => &texts.read_permission,
-            (_, false) => &texts.unreadable,
-            (ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem, true) => {
-                &texts.write_permission
-            }
-            (ErrorKind::StorageFull | ErrorKind::QuotaExceeded, true) => &texts.disk_full,
-            (_, true) => &texts.unwritable,
-        },
-        ThemeFileError::TooLarge { .. } => &texts.too_large,
+        ThemeFileError::Io(failure) => texts.files.io_message(failure.kind(), writing),
+        ThemeFileError::TooLarge { .. } => &texts.files.too_large,
         ThemeFileError::NotTheme => &texts.not_theme,
         ThemeFileError::NewerFormat { .. } => &texts.newer,
         ThemeFileError::Syntax { .. } | ThemeFileError::Migration { .. } => &texts.damaged,
-        ThemeFileError::Encode(_) => &texts.internal,
+        ThemeFileError::Encode(_) => &texts.files.internal,
     };
     let mut spec = DialogSpec::new(DialogKind::Error, title, message.clone())
         .detail(path.display().to_string());
     if writing {
-        spec = spec.detail(texts.kept.clone());
+        spec = spec.detail(texts.files.kept.clone());
     }
     spec.button(
         texts.ok.clone(),
