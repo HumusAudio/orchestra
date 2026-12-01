@@ -343,6 +343,28 @@ fn accents_and_flags_are_one_character_each() {
 }
 
 #[test]
+fn a_word_starting_inside_the_last_character_is_not_listed() {
+    // F2.15c, found by the property test below (the end of its shrunk text). A regional
+    // indicator with a combining accent, then two regional indicators and a zero-width joiner:
+    // two graphemes, two characters (6 and 11 bytes). The word segmenter pairs regional
+    // indicators across the accent, the first with the second, so the third starts a word of its
+    // own at byte 10, inside the last grapheme (the first pair is not a word for it: the only
+    // start is that one). No character starts at or after it: the description lists no word
+    // start at all, never an index equal to the number of characters (2), which would name no
+    // character.
+    let text = "\u{1F1F9}\u{301}\u{1F1F9}\u{1F1F9}\u{200D}";
+    let mut bench = Bench::new(text);
+    // The premise: a word start strictly inside the last grapheme (bytes 6..17).
+    let starts: Vec<usize> = word_starts(text).collect();
+    assert_eq!(starts, vec![10]);
+    let info = bench.info();
+    assert_eq!(info.character_lengths, vec![6, 11]);
+    assert_eq!(info.word_starts, Vec::<usize>::new());
+    bench.sync();
+    assert_eq!(bench.raw_runs()[0].word_starts(), &[] as &[u8]);
+}
+
+#[test]
 fn a_long_text_is_several_runs_of_one_line() {
     // 600 characters: runs of 255, 255 and 90.
     let text = "ab cd ".repeat(100);
@@ -686,9 +708,14 @@ proptest! {
         prop_assert_eq!(info.focus, focus.min(graphemes));
         // The word starts are the editing keys' ones, as characters: each is the first character
         // at or after it (a word may start inside a grapheme, after a joiner: two starts can
-        // then be the same character, listed once).
+        // then be the same character, listed once). A start inside the **last** grapheme has no
+        // character at or after it: it would map to the text's end (the number of characters),
+        // which names no character, so it is not listed (F2.15c: the oracle listed it, the
+        // widget rightly did not, seen with a text ending with two regional indicators and a
+        // zero-width joiner).
         let mut words: Vec<usize> = word_starts(&text)
             .map(|start| boundaries.iter().position(|&boundary| boundary >= start).unwrap())
+            .filter(|&character| character < graphemes)
             .collect();
         words.dedup();
         prop_assert_eq!(&info.word_starts, &words);
