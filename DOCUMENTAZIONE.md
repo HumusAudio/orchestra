@@ -3444,10 +3444,21 @@ const FORMAT: Format = Format {
 
 e `versioned::parse(bytes, &FORMAT)` restituisce l'albero JSON della versione corrente, oppure un
 `ParseFailure` che nomina il passo che ha rifiutato i byte; ogni file lo converte con
-un'implementazione di `From` nel proprio errore (`NotShortcuts`, `NotTheme`, `NotDescription` per
-un file di un altro formato). Il file di progetto tiene la sua lettura tipizzata veloce (ADR-0029)
+un'implementazione di `From` nel proprio errore (`WrongKind` di `ExchangeFileError` per i file di
+scorciatoie e di tema, `NotDescription` per la descrizione, quando il file è di un altro formato). Il file di progetto tiene la sua lettura tipizzata veloce (ADR-0029)
 e il file delle impostazioni la sua lettura tollerante (ADR-0050 DG6): dopo la versione leggono in
 modo diverso, quindi con loro si condivide solo la lettura con limite.
+
+**Un solo errore per i file importati ed esportati, uno per il salvataggio (quinta revisione del
+codice, A1–A2).** I file di scorciatoie e di tema avevano ciascuno il proprio tipo d'errore con le
+stesse sette varianti e gli stessi `Display`, `source` e `From<ParseFailure>`; ora condividono il
+pubblico `orchestra_io::ExchangeFileError` (`src/exchange.rs`), il cui `WrongKind` sostituisce
+`NotShortcuts` e `NotTheme`: l'applicazione sa già quale tipo di file ha chiesto e sceglie la
+frase. Allo stesso modo le impostazioni avevano un loro `SaveError`, identico a quello del
+progetto: l'unico `orchestra_io::SaveError` ora serve il progetto, le impostazioni e le copie di
+recupero (il suo `Display` parla del "contenuto" invece che del "documento"). Entrambi i tipi
+restano esaustivi (ADR-0034), così il `match` dell'interfaccia su di essi è controllato dal
+compilatore.
 
 **Le due tabelle delle cartelle.** La cartella delle impostazioni (`config_dir`) e quella delle
 copie di recupero (`state_dir`) tengono ciascuna la propria tabella, una riga per sistema, così
@@ -6304,7 +6315,7 @@ prima e le stesse voci del file delle impostazioni, con i modificatori astratti:
 
 `from_bytes` e `load` lo leggono in modo tollerante voce per voce (il lettore delle voci del file
 delle impostazioni, `settings::read_shortcut_entries`, in comune) e contano ciò che scartano
-(`ShortcutFile::dropped`); il file intero fallisce con uno `ShortcutFileError` quando è
+(`ShortcutFile::dropped`); il file intero fallisce con un `ExchangeFileError` quando è
 illeggibile, più grande di 1 MiB, non è JSON, non ha `orchestra_shortcuts` o è più recente della
 versione 1. `to_bytes` e `save` scrivono in modo sicuro (un file temporaneo rinominato sopra il
 bersaglio). La catena delle migrazioni è vuota (la versione 1 è la prima) e usa il motore in
@@ -6602,7 +6613,7 @@ prima e un tema personalizzato, esattamente come lo tiene il file delle impostaz
 Il lettore e lo scrittore di un tema personalizzato del file delle impostazioni sono condivisi
 (`read_custom_theme`, `written_custom_theme`), così un tema vuol dire la stessa cosa nei due file.
 `from_bytes` e `load` lo leggono in modo tollerante una sostituzione alla volta e contano ciò che
-scartano o ignorano (`ThemeFile::dropped`); il file intero fallisce con un `ThemeFileError` quando è
+scartano o ignorano (`ThemeFile::dropped`); il file intero fallisce con un `ExchangeFileError` quando è
 illeggibile, più grande di 1 MiB, non è JSON, non ha `orchestra_theme` o un oggetto `theme`, o è più
 recente della versione 1. `to_bytes` e `save` scrivono in modo sicuro. La catena delle migrazioni è
 vuota e usa il motore condiviso; il file golden `tests/golden/theme-v1/Night.orchestra-theme` (colori
@@ -6717,6 +6728,11 @@ scrittura fallita, e la domanda prima di sostituire un file). Ora tengono ciascu
 `FileFailureTexts`, in un campo chiamato `files`, il cui `io_message(kind, writing)` sceglie la
 frase; il modello con un valore è ancora controllato nelle sei lingue attraverso i `templates()` di
 ogni sezione.
+
+La quinta revisione (A1) ha fatto un passo in più: con un solo tipo d'errore per i due tipi di
+file, le due finestre d'errore delle sezioni sono diventate una, `file_failure::exchange_error_dialog`,
+che ogni sezione chiama con le sue tre frasi (`ExchangeTexts`: un file di un altro tipo, un formato
+più recente, un file danneggiato) e il messaggio che la chiude.
 
 **Un solo `set_label` (A8).** Dare a un'etichetta un testo nuovo e rifarne il layout solo quando
 cambia era scritto due volte (le sezioni Tastiera e Tema); la sezione Salvataggio e i valori della

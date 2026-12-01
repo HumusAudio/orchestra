@@ -40,7 +40,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use orchestra_io::settings::{self, SaveError, Settings, Warning};
+use orchestra_io::SaveError;
+use orchestra_io::settings::{self, Settings, Warning};
 
 /// How long after the last change the settings are written (DG6).
 pub const WRITE_DELAY: Duration = Duration::from_millis(500);

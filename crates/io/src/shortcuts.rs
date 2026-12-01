@@ -25,7 +25,7 @@
 //! # Reading (SF4)
 //! Leniently entry by entry, as the settings file (ADR-0050 DG6): an entry of the wrong shape is
 //! dropped alone and counted ([`ShortcutFile::dropped`]), unknown fields are ignored. The whole
-//! file fails, with a [`ShortcutFileError`], when it cannot be read, is larger than
+//! file fails, with a [`ExchangeFileError`], when it cannot be read, is larger than
 //! [`MAX_FILE_BYTES`], is not JSON, does not start with `"orchestra_shortcuts"`, or was written by
 //! a newer Orchestra (version above [`FORMAT_VERSION`]). An older version goes through the
 //! migration chain (empty today: version 1 is the first; the engine is the one shared with the
@@ -35,16 +35,16 @@
 //! Safely (ADR-0029 S13, `crate::safe_write`): a temporary file renamed over the target, so a
 //! failed export never leaves a half-written file where a good one was.
 
-use std::fmt;
 use std::path::Path;
 
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::migration::{Migration, MigrationError};
+use crate::exchange::ExchangeFileError;
+use crate::migration::Migration;
 use crate::safe_write::IoFailure;
 use crate::settings::ShortcutEntry;
-use crate::versioned::{Format, ParseFailure, ReadFailure};
+use crate::versioned::{Format, ReadFailure};
 
 /// The extension of a shortcut file, without the dot (SF5): `Shortcuts.orchestra-shortcuts`.
 pub const EXTENSION: &str = "orchestra-shortcuts";
@@ -83,96 +83,12 @@ pub struct ShortcutFile {
     pub dropped: usize,
 }
 
-/// Why a shortcut file could not be read or written (SF4). The `Display` texts are English and
-/// for developers; the interface maps each variant to its own translated text.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ShortcutFileError {
-    /// The file could not be read or written.
-    Io(IoFailure),
-    /// Larger than [`MAX_FILE_BYTES`].
-    TooLarge {
-        /// Its size, or what was read of it.
-        bytes: u64,
-    },
-    /// It does not start with `{ "orchestra_shortcuts": <version>`.
-    NotShortcuts,
-    /// It is not valid JSON at this place (1-based).
-    Syntax {
-        /// The line.
-        line: usize,
-        /// The column.
-        column: usize,
-    },
-    /// It was written by a newer Orchestra.
-    NewerFormat {
-        /// The version it declares.
-        found: u64,
-        /// The newest version this program reads.
-        supported: u32,
-    },
-    /// An older version whose migration failed.
-    Migration {
-        /// The version at which the migration stopped.
-        from: u64,
-        /// Why.
-        reason: MigrationError,
-    },
-    /// The entries could not be encoded (not expected: they are strings).
-    Encode(String),
-}
-
-impl fmt::Display for ShortcutFileError {
-    /// A short English description, for developers.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(failure) => write!(f, "cannot read or write {failure}"),
-            Self::TooLarge { bytes } => write!(f, "the file has {bytes} bytes, more than allowed"),
-            Self::NotShortcuts => f.write_str("not an Orchestra shortcut file"),
-            Self::Syntax { line, column } => {
-                write!(f, "invalid JSON at line {line}, column {column}")
-            }
-            Self::NewerFormat { found, supported } => write!(
-                f,
-                "made with a newer Orchestra (format {found}; this one reads up to {supported})"
-            ),
-            Self::Migration { from, reason } => {
-                write!(f, "cannot migrate from format {from}: {reason}")
-            }
-            Self::Encode(message) => write!(f, "cannot encode the shortcuts: {message}"),
-        }
-    }
-}
-
-impl std::error::Error for ShortcutFileError {
-    /// The I/O failure or the migration's error, when there is one.
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Io(failure) => Some(failure),
-            Self::Migration { reason, .. } => Some(reason),
-            _ => None,
-        }
-    }
-}
-
-impl From<ParseFailure> for ShortcutFileError {
-    /// The shared step that refused the bytes, as this file's error.
-    fn from(failure: ParseFailure) -> Self {
-        match failure {
-            ParseFailure::TooLarge(bytes) => Self::TooLarge { bytes },
-            ParseFailure::NotThisFormat => Self::NotShortcuts,
-            ParseFailure::Newer { found, supported } => Self::NewerFormat { found, supported },
-            ParseFailure::Syntax { line, column } => Self::Syntax { line, column },
-            ParseFailure::Migration { from, reason } => Self::Migration { from, reason },
-        }
-    }
-}
-
 /// Reads a shortcut file from its bytes (see the module documentation). O(size of the file).
 ///
 /// # Errors
-/// [`ShortcutFileError`] for a file that is not a shortcut file this version can read.
-pub fn from_bytes(bytes: &[u8]) -> Result<ShortcutFile, ShortcutFileError> {
-    let tree = crate::versioned::parse(bytes, &FORMAT).map_err(ShortcutFileError::from)?;
+/// [`ExchangeFileError`] for a file that is not a shortcut file this version can read.
+pub fn from_bytes(bytes: &[u8]) -> Result<ShortcutFile, ExchangeFileError> {
+    let tree = crate::versioned::parse(bytes, &FORMAT).map_err(ExchangeFileError::from)?;
     // A missing or misshapen list is an empty keyboard, counted as nothing dropped: there was no
     // entry to drop. The settings file's own entry reader does the rest (SF1: the same entries).
     let Some(list) = tree.get("shortcuts").and_then(Value::as_array) else {
@@ -190,12 +106,12 @@ pub fn from_bytes(bytes: &[u8]) -> Result<ShortcutFile, ShortcutFileError> {
 /// reading, the read itself capped (as the project file, `crate::project::load`). O(size).
 ///
 /// # Errors
-/// [`ShortcutFileError::Io`] if it cannot be read; otherwise as [`from_bytes`].
-pub fn load(path: &Path) -> Result<ShortcutFile, ShortcutFileError> {
+/// [`ExchangeFileError::Io`] if it cannot be read; otherwise as [`from_bytes`].
+pub fn load(path: &Path) -> Result<ShortcutFile, ExchangeFileError> {
     let bytes =
         crate::versioned::read_bounded(path, MAX_FILE_BYTES).map_err(|failure| match failure {
-            ReadFailure::Io(e) => ShortcutFileError::Io(IoFailure::new(&e, path)),
-            ReadFailure::TooLarge(bytes) => ShortcutFileError::TooLarge { bytes },
+            ReadFailure::Io(e) => ExchangeFileError::Io(IoFailure::new(&e, path)),
+            ReadFailure::TooLarge(bytes) => ExchangeFileError::TooLarge { bytes },
         })?;
     from_bytes(&bytes)
 }
@@ -221,8 +137,8 @@ struct Entry<'a> {
 /// Encodes `entries` (see the module documentation), with a final newline. O(their size).
 ///
 /// # Errors
-/// [`ShortcutFileError::Encode`] if `serde_json` fails (not expected for strings).
-pub fn to_bytes(entries: &[ShortcutEntry]) -> Result<Vec<u8>, ShortcutFileError> {
+/// [`ExchangeFileError::Encode`] if `serde_json` fails (not expected for strings).
+pub fn to_bytes(entries: &[ShortcutEntry]) -> Result<Vec<u8>, ExchangeFileError> {
     let file = File {
         orchestra_shortcuts: FORMAT_VERSION,
         shortcuts: entries
@@ -234,7 +150,7 @@ pub fn to_bytes(entries: &[ShortcutEntry]) -> Result<Vec<u8>, ShortcutFileError>
             .collect(),
     };
     let mut bytes =
-        serde_json::to_vec_pretty(&file).map_err(|e| ShortcutFileError::Encode(e.to_string()))?;
+        serde_json::to_vec_pretty(&file).map_err(|e| ExchangeFileError::Encode(e.to_string()))?;
     bytes.push(b'\n');
     Ok(bytes)
 }
@@ -242,11 +158,11 @@ pub fn to_bytes(entries: &[ShortcutEntry]) -> Result<Vec<u8>, ShortcutFileError>
 /// Writes `entries` to `path` safely (see the module documentation).
 ///
 /// # Errors
-/// [`ShortcutFileError::Io`] with the failing path (the file there, if any, is intact), or
-/// [`ShortcutFileError::Encode`].
-pub fn save(entries: &[ShortcutEntry], path: &Path) -> Result<(), ShortcutFileError> {
+/// [`ExchangeFileError::Io`] with the failing path (the file there, if any, is intact), or
+/// [`ExchangeFileError::Encode`].
+pub fn save(entries: &[ShortcutEntry], path: &Path) -> Result<(), ExchangeFileError> {
     let bytes = to_bytes(entries)?;
-    crate::safe_write::write(path, &bytes).map_err(ShortcutFileError::Io)
+    crate::safe_write::write(path, &bytes).map_err(ExchangeFileError::Io)
 }
 
 #[cfg(test)]

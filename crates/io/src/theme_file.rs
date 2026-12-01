@@ -28,7 +28,7 @@
 //! shape is dropped alone and counted ([`ThemeFile::dropped`]), unknown fields are ignored (and
 //! counted too: they are entries the file holds and this Orchestra does not use). A missing name
 //! or base is left empty, for the application to fill (the file's name; Studio). The whole file
-//! fails, with a [`ThemeFileError`], when it cannot be read, is larger than [`MAX_FILE_BYTES`], is
+//! fails, with a [`ExchangeFileError`], when it cannot be read, is larger than [`MAX_FILE_BYTES`], is
 //! not JSON, does not start with `"orchestra_theme"`, holds no `theme` object, or was written by a
 //! newer Orchestra (version above [`FORMAT_VERSION`]). An older version goes through the migration
 //! chain (empty today: version 1 is the first; the engine is the one shared with the project,
@@ -38,16 +38,16 @@
 //! Safely (ADR-0029 S13, `crate::safe_write`): a temporary file renamed over the target, so a
 //! failed export never leaves a half-written file where a good one was.
 
-use std::fmt;
 use std::path::Path;
 
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::migration::{Migration, MigrationError};
+use crate::exchange::ExchangeFileError;
+use crate::migration::Migration;
 use crate::safe_write::IoFailure;
 use crate::settings::CustomTheme;
-use crate::versioned::{Format, ParseFailure, ReadFailure};
+use crate::versioned::{Format, ReadFailure};
 
 /// The extension of a theme file, without the dot (TF1): `Night.orchestra-theme`.
 pub const EXTENSION: &str = "orchestra-theme";
@@ -87,101 +87,17 @@ pub struct ThemeFile {
     pub dropped: usize,
 }
 
-/// Why a theme file could not be read or written (TF5). The `Display` texts are English and for
-/// developers; the interface maps each variant to its own translated text.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ThemeFileError {
-    /// The file could not be read or written.
-    Io(IoFailure),
-    /// Larger than [`MAX_FILE_BYTES`].
-    TooLarge {
-        /// Its size, or what was read of it.
-        bytes: u64,
-    },
-    /// It does not start with `{ "orchestra_theme": <version>`, or holds no `theme` object.
-    NotTheme,
-    /// It is not valid JSON at this place (1-based).
-    Syntax {
-        /// The line.
-        line: usize,
-        /// The column.
-        column: usize,
-    },
-    /// It was written by a newer Orchestra.
-    NewerFormat {
-        /// The version it declares.
-        found: u64,
-        /// The newest version this program reads.
-        supported: u32,
-    },
-    /// An older version whose migration failed.
-    Migration {
-        /// The version at which the migration stopped.
-        from: u64,
-        /// Why.
-        reason: MigrationError,
-    },
-    /// The theme could not be encoded (not expected: strings and small numbers).
-    Encode(String),
-}
-
-impl fmt::Display for ThemeFileError {
-    /// A short English description, for developers.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(failure) => write!(f, "cannot read or write {failure}"),
-            Self::TooLarge { bytes } => write!(f, "the file has {bytes} bytes, more than allowed"),
-            Self::NotTheme => f.write_str("not an Orchestra theme file"),
-            Self::Syntax { line, column } => {
-                write!(f, "invalid JSON at line {line}, column {column}")
-            }
-            Self::NewerFormat { found, supported } => write!(
-                f,
-                "made with a newer Orchestra (format {found}; this one reads up to {supported})"
-            ),
-            Self::Migration { from, reason } => {
-                write!(f, "cannot migrate from format {from}: {reason}")
-            }
-            Self::Encode(message) => write!(f, "cannot encode the theme: {message}"),
-        }
-    }
-}
-
-impl std::error::Error for ThemeFileError {
-    /// The I/O failure or the migration's error, when there is one.
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Io(failure) => Some(failure),
-            Self::Migration { reason, .. } => Some(reason),
-            _ => None,
-        }
-    }
-}
-
-impl From<ParseFailure> for ThemeFileError {
-    /// The shared step that refused the bytes, as this file's error.
-    fn from(failure: ParseFailure) -> Self {
-        match failure {
-            ParseFailure::TooLarge(bytes) => Self::TooLarge { bytes },
-            ParseFailure::NotThisFormat => Self::NotTheme,
-            ParseFailure::Newer { found, supported } => Self::NewerFormat { found, supported },
-            ParseFailure::Syntax { line, column } => Self::Syntax { line, column },
-            ParseFailure::Migration { from, reason } => Self::Migration { from, reason },
-        }
-    }
-}
-
 /// Reads a theme file from its bytes (see the module documentation). O(size of the file).
 ///
 /// # Errors
-/// [`ThemeFileError`] for a file that is not a theme file this version can read.
-pub fn from_bytes(bytes: &[u8]) -> Result<ThemeFile, ThemeFileError> {
-    let tree = crate::versioned::parse(bytes, &FORMAT).map_err(ThemeFileError::from)?;
+/// [`ExchangeFileError`] for a file that is not a theme file this version can read.
+pub fn from_bytes(bytes: &[u8]) -> Result<ThemeFile, ExchangeFileError> {
+    let tree = crate::versioned::parse(bytes, &FORMAT).map_err(ExchangeFileError::from)?;
     // Without a theme object there is nothing to import: not a theme file (TF5).
     let map = tree
         .get("theme")
         .and_then(Value::as_object)
-        .ok_or(ThemeFileError::NotTheme)?;
+        .ok_or(ExchangeFileError::WrongKind)?;
     let mut warnings = Vec::new();
     let (name, base, light, dark) = crate::settings::read_custom_theme(map, "theme", &mut warnings);
     Ok(ThemeFile {
@@ -199,12 +115,12 @@ pub fn from_bytes(bytes: &[u8]) -> Result<ThemeFile, ThemeFileError> {
 /// reading, the read itself capped (as the shortcut file). O(size).
 ///
 /// # Errors
-/// [`ThemeFileError::Io`] if it cannot be read; otherwise as [`from_bytes`].
-pub fn load(path: &Path) -> Result<ThemeFile, ThemeFileError> {
+/// [`ExchangeFileError::Io`] if it cannot be read; otherwise as [`from_bytes`].
+pub fn load(path: &Path) -> Result<ThemeFile, ExchangeFileError> {
     let bytes =
         crate::versioned::read_bounded(path, MAX_FILE_BYTES).map_err(|failure| match failure {
-            ReadFailure::Io(e) => ThemeFileError::Io(IoFailure::new(&e, path)),
-            ReadFailure::TooLarge(bytes) => ThemeFileError::TooLarge { bytes },
+            ReadFailure::Io(e) => ExchangeFileError::Io(IoFailure::new(&e, path)),
+            ReadFailure::TooLarge(bytes) => ExchangeFileError::TooLarge { bytes },
         })?;
     from_bytes(&bytes)
 }
@@ -221,14 +137,14 @@ struct File<T: Serialize> {
 /// Encodes `theme` (see the module documentation), with a final newline. O(its size).
 ///
 /// # Errors
-/// [`ThemeFileError::Encode`] if `serde_json` fails (not expected for these values).
-pub fn to_bytes(theme: &CustomTheme) -> Result<Vec<u8>, ThemeFileError> {
+/// [`ExchangeFileError::Encode`] if `serde_json` fails (not expected for these values).
+pub fn to_bytes(theme: &CustomTheme) -> Result<Vec<u8>, ExchangeFileError> {
     let file = File {
         orchestra_theme: FORMAT_VERSION,
         theme: crate::settings::written_custom_theme(theme),
     };
     let mut bytes =
-        serde_json::to_vec_pretty(&file).map_err(|e| ThemeFileError::Encode(e.to_string()))?;
+        serde_json::to_vec_pretty(&file).map_err(|e| ExchangeFileError::Encode(e.to_string()))?;
     bytes.push(b'\n');
     Ok(bytes)
 }
@@ -236,11 +152,11 @@ pub fn to_bytes(theme: &CustomTheme) -> Result<Vec<u8>, ThemeFileError> {
 /// Writes `theme` to `path` safely (see the module documentation).
 ///
 /// # Errors
-/// [`ThemeFileError::Io`] with the failing path (the file there, if any, is intact), or
-/// [`ThemeFileError::Encode`].
-pub fn save(theme: &CustomTheme, path: &Path) -> Result<(), ThemeFileError> {
+/// [`ExchangeFileError::Io`] with the failing path (the file there, if any, is intact), or
+/// [`ExchangeFileError::Encode`].
+pub fn save(theme: &CustomTheme, path: &Path) -> Result<(), ExchangeFileError> {
     let bytes = to_bytes(theme)?;
-    crate::safe_write::write(path, &bytes).map_err(ThemeFileError::Io)
+    crate::safe_write::write(path, &bytes).map_err(ExchangeFileError::Io)
 }
 
 #[cfg(test)]

@@ -15,10 +15,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use orchestra_io::ExchangeFileError;
 use orchestra_io::settings::ShortcutEntry;
-use orchestra_io::shortcuts::{
-    self, EXTENSION, FORMAT_VERSION, MAX_FILE_BYTES, ShortcutFile, ShortcutFileError,
-};
+use orchestra_io::shortcuts::{self, EXTENSION, FORMAT_VERSION, MAX_FILE_BYTES, ShortcutFile};
 
 /// The golden file of version 1.
 fn golden() -> PathBuf {
@@ -94,19 +93,19 @@ fn misshapen_entries_are_dropped_alone_and_counted() {
 fn files_that_are_not_shortcut_files_are_refused() {
     assert_eq!(
         shortcuts::from_bytes(br#"{ "orchestra_settings": 1 }"#),
-        Err(ShortcutFileError::NotShortcuts)
+        Err(ExchangeFileError::WrongKind)
     );
     assert_eq!(
         shortcuts::from_bytes(b"plain text"),
-        Err(ShortcutFileError::NotShortcuts)
+        Err(ExchangeFileError::WrongKind)
     );
     assert!(matches!(
         shortcuts::from_bytes(br#"{ "orchestra_shortcuts": 1, "shortcuts": [ "#),
-        Err(ShortcutFileError::Syntax { .. })
+        Err(ExchangeFileError::Syntax { .. })
     ));
     assert_eq!(
         shortcuts::from_bytes(br#"{ "orchestra_shortcuts": 2, "shortcuts": [] }"#),
-        Err(ShortcutFileError::NewerFormat {
+        Err(ExchangeFileError::NewerFormat {
             found: 2,
             supported: 1
         })
@@ -114,7 +113,7 @@ fn files_that_are_not_shortcut_files_are_refused() {
     let large = vec![b' '; usize::try_from(MAX_FILE_BYTES).unwrap() + 1];
     assert!(matches!(
         shortcuts::from_bytes(&large),
-        Err(ShortcutFileError::TooLarge { .. })
+        Err(ExchangeFileError::TooLarge { .. })
     ));
 }
 
@@ -127,7 +126,7 @@ fn saved_files_load_back_and_failures_name_the_path() {
     // Missing: the operating system's error, with the path.
     let missing = dir.join("missing");
     match shortcuts::load(&missing) {
-        Err(ShortcutFileError::Io(failure)) => {
+        Err(ExchangeFileError::Io(failure)) => {
             assert_eq!(failure.kind(), std::io::ErrorKind::NotFound);
             assert_eq!(failure.path(), missing);
         }
@@ -137,7 +136,7 @@ fn saved_files_load_back_and_failures_name_the_path() {
     let nowhere = dir.join("no folder").join("Mine.orchestra-shortcuts");
     assert!(matches!(
         shortcuts::save(&keyboard(), &nowhere),
-        Err(ShortcutFileError::Io(_))
+        Err(ExchangeFileError::Io(_))
     ));
     assert!(!nowhere.exists());
     let _ = fs::remove_dir_all(&dir);

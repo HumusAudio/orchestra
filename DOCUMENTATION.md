@@ -3223,10 +3223,20 @@ const FORMAT: Format = Format {
 
 and `versioned::parse(bytes, &FORMAT)` returns the JSON tree of the current version, or a
 `ParseFailure` naming the step that refused the bytes; each file converts it with a `From`
-implementation into its own error (`NotShortcuts`, `NotTheme`, `NotDescription` for a file of
-another format). The project file keeps its typed fast path (ADR-0029) and the settings file its
+implementation into its own error (`WrongKind` of `ExchangeFileError` for the shortcut and theme
+files, `NotDescription` for the description, when the file is of another format). The project file keeps its typed fast path (ADR-0029) and the settings file its
 lenient reading (ADR-0050 DG6): after the version they read differently, so only the bounded read
 is shared with them.
+
+**One error for the imported and exported files, one for saving (fifth codebase review, A1–A2).**
+The shortcut and theme files each had their own error type with the same seven variants and the
+same `Display`, `source` and `From<ParseFailure>`; they now share the public
+`orchestra_io::ExchangeFileError` (`src/exchange.rs`), whose `WrongKind` replaces `NotShortcuts`
+and `NotTheme`: the application already knows which kind of file it asked for and picks the
+sentence. Likewise the settings had a `SaveError` of their own, identical to the project's: the
+one `orchestra_io::SaveError` now serves the project, the settings and the recovery copies (its
+`Display` speaks of "the content" rather than "the document"). Both types stay exhaustive
+(ADR-0034), so the interface's `match` on them is checked by the compiler.
 
 **The two directory tables.** The settings' directory (`config_dir`) and the recovery copies'
 (`state_dir`) each keep their table, one line per system, so which variable each system reads
@@ -5915,7 +5925,7 @@ first and the settings file's own entries, with the abstract modifiers:
 
 `from_bytes` and `load` read it leniently entry by entry (the settings file's entry reader,
 `settings::read_shortcut_entries`, shared) and count what they drop (`ShortcutFile::dropped`);
-the whole file fails with a `ShortcutFileError` when it is unreadable, larger than 1 MiB, not
+the whole file fails with an `ExchangeFileError` when it is unreadable, larger than 1 MiB, not
 JSON, without `orchestra_shortcuts`, or newer than version 1. `to_bytes` and `save` write safely
 (a temporary file renamed over the target). The migration chain is empty (version 1 is the
 first) and uses the engine shared with the project and settings files; a golden file of version
@@ -6191,7 +6201,7 @@ first and one custom theme, exactly as the settings file holds it:
 The settings file's own reader and writer of a custom theme are shared (`read_custom_theme`,
 `written_custom_theme`), so a theme means the same in both files. `from_bytes` and `load` read it
 leniently override by override and count what they drop or ignore (`ThemeFile::dropped`); the
-whole file fails with a `ThemeFileError` when it is unreadable, larger than 1 MiB, not JSON,
+whole file fails with an `ExchangeFileError` when it is unreadable, larger than 1 MiB, not JSON,
 without `orchestra_theme` or without a `theme` object, or newer than version 1. `to_bytes` and
 `save` write safely. The migration chain is empty and uses the shared engine; the golden file
 `tests/golden/theme-v1/Night.orchestra-theme` (colours in both halves, one translucent, text,
@@ -6298,6 +6308,11 @@ texts (the project's sentences for those reasons, the "kept" note after a failed
 question before replacing a file). They now keep one `FileFailureTexts` each, in a field named
 `files`, whose `io_message(kind, writing)` picks the sentence; the template with a value is still
 checked in the six languages through each section's `templates()`.
+
+The fifth review (A1) went one step further: with one error type for both kinds of file, the two
+sections' error dialogs became one, `file_failure::exchange_error_dialog`, which each section
+calls with its own three sentences (`ExchangeTexts`: a file of another kind, a newer format, a
+damaged file) and the message that closes it.
 
 **One `set_label` (A8).** Giving a label a new text and laying it out again only when it changed
 was written twice (the keyboard and theme sections); the Saving section and the Playback values
