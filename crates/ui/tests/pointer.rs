@@ -15,10 +15,13 @@
 
 use orchestra_text::Faces;
 use orchestra_ui::{
-    Appearance, Axis, BuiltInTheme, ButtonState, ColorToken, Constraints, DisplayList, EventCx,
-    Flex, Handled, InputEvent, LayoutCx, LayoutProps, Length, Point, PointerButton, PointerShape,
-    RecordCx, Recorder, Rect, Size, Space, Splitter, Theme, Ui, Widget, WidgetEvent, WidgetId,
+    Axis, ButtonState, ColorToken, Constraints, DisplayList, EventCx, Flex, Handled, InputEvent,
+    LayoutCx, LayoutProps, Length, Point, PointerButton, PointerShape, RecordCx, Recorder, Rect,
+    Size, Space, Splitter, Ui, Widget, WidgetEvent, WidgetId,
 };
+
+mod common;
+use common::theme;
 
 /// A leaf that fills what it is given, asks for `shape` everywhere over itself (`None`: lets the
 /// parent decide), and captures the pointer on a press, as any clickable widget does.
@@ -97,12 +100,6 @@ impl Widget<()> for Frame {
 
 /// The window: 300 × 200.
 const BOUNDS: Rect = Rect::new(0.0, 0.0, 300.0, 200.0);
-
-/// The theme of these tests (the divider's band is 10 px: it holds its 2 px focus ring inside,
-/// wider than the comfortable density's 8 px small gap).
-fn theme() -> Theme {
-    *BuiltInTheme::Studio.pair().instance(Appearance::Light)
-}
 
 /// Both directions filled.
 fn fill() -> LayoutProps {

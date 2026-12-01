@@ -23,18 +23,20 @@
 use std::path::{Path, PathBuf};
 
 use orchestra_app::{
-    Demo, NameTemplate, OpenProject, ProjectEffect, ProjectError, ProjectFlow, ProjectTexts,
-    SaveAnswer, SceneContext, Step, Then, new_document, project_error_dialog, project_name,
-    window_title, with_project_extension,
+    NameTemplate, OpenProject, ProjectEffect, ProjectError, ProjectFlow, ProjectTexts, SaveAnswer,
+    Step, Then, new_document, project_error_dialog, project_name, window_title,
+    with_project_extension,
 };
 use orchestra_core_model::Command;
 use orchestra_core_time::BarIndex;
 use orchestra_i18n::{Locale, Localizer};
 use orchestra_io::{LoadError, SaveError};
 use orchestra_ui::{
-    ButtonState, DisplayList, FileChoice, FileRequestKind, InputEvent, Key, Modifiers, NamedKey,
-    PhysicalKey, Rect, WindowApp, WindowRequest,
+    FileChoice, FileRequestKind, Key, Modifiers, NamedKey, WindowApp, WindowRequest,
 };
+
+mod common;
+use common::{demo, press};
 
 /// A fresh, empty folder for the test `name`, removed by [`Scratch`]'s `Drop`.
 struct Scratch(PathBuf);
@@ -439,36 +441,6 @@ fn the_texts_exist_in_six_languages_with_one_name_each() {
     assert_eq!(window_title(&en, None, false), "Untitled — Orchestra");
     let it = texts(Locale::It);
     assert_eq!(window_title(&it, None, true), "• Senza titolo — Orchestra");
-}
-
-/// The demonstration, laid out, in en-US.
-fn demo() -> (Demo, DisplayList) {
-    let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
-        &context.faces,
-        &orchestra_app::theme(),
-        "Orchestra",
-        &context.demo,
-    );
-    let mut list = DisplayList::new();
-    demo.layout(Rect::from_origin_size(0.0, 0.0, 640.0, 370.0), &mut list);
-    (demo, list)
-}
-
-/// Presses and releases `key` with `modifiers`.
-fn press(demo: &mut Demo, list: &mut DisplayList, key: &Key, modifiers: Modifiers) {
-    for state in [ButtonState::Pressed, ButtonState::Released] {
-        demo.input(
-            &InputEvent::Key {
-                key: key.clone(),
-                physical: PhysicalKey::Other,
-                state,
-                repeat: false,
-                modifiers,
-            },
-            list,
-        );
-    }
 }
 
 /// *Primary* alone.

@@ -14,11 +14,14 @@
 use std::time::Duration;
 
 use orchestra_ui::{
-    Appearance, BuiltInTheme, Button, ButtonState, ColorToken, Constraints, DisplayList, EventCx,
-    Flex, Handled, InputEvent, Key, LayoutCx, LayoutProps, Length, Modifiers, NamedKey, Point,
-    PointerButton, Popup, PopupSide, RecordCx, Recorder, Rect, Size, Space, Stack, Theme, Ui,
-    WheelDelta, Widget, WidgetEvent, WidgetId,
+    Button, ButtonState, ColorToken, Constraints, DisplayList, EventCx, Flex, Handled, InputEvent,
+    Key, LayoutCx, LayoutProps, Length, Modifiers, NamedKey, Point, PointerButton, Popup,
+    PopupSide, RecordCx, Recorder, Rect, Size, Space, Stack, Ui, WheelDelta, Widget, WidgetEvent,
+    WidgetId,
 };
+
+mod common;
+use common::theme;
 
 /// The application's messages in these tests.
 #[derive(Debug, Clone, PartialEq)]
@@ -109,11 +112,6 @@ impl Widget<Msg> for Probe {
     fn accepts_text(&self) -> bool {
         self.takes_text
     }
-}
-
-/// Studio light.
-fn theme() -> Theme {
-    *BuiltInTheme::Studio.pair().instance(Appearance::Light)
 }
 
 /// A window of 400 × 300.

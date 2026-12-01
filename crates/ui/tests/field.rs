@@ -23,11 +23,14 @@ use std::time::{Duration, Instant};
 
 use orchestra_text::Faces;
 use orchestra_ui::{
-    Appearance, BuiltInTheme, Button, ButtonState, ClipboardError, ClipboardSource, ColorToken,
-    Constraints, CpuRenderer, DisplayList, EditConvention, EventCx, Handled, Image, InputEvent,
-    Key, LayoutCx, LayoutProps, Length, Modifiers, NamedKey, Point, PointerButton, PointerShape,
-    RecordCx, Recorder, Rect, Size, TextField, Theme, Ui, Widget, WidgetEvent, WidgetId,
+    Button, ButtonState, ClipboardError, ClipboardSource, ColorToken, Constraints, CpuRenderer,
+    DisplayList, EditConvention, EventCx, Handled, Image, InputEvent, Key, LayoutCx, LayoutProps,
+    Length, Modifiers, NamedKey, Point, PointerButton, PointerShape, RecordCx, Recorder, Rect,
+    Size, TextField, Ui, Widget, WidgetEvent, WidgetId,
 };
+
+mod common;
+use common::{ctrl, rgba, theme};
 
 /// The messages of these tests.
 #[derive(Debug, Clone, PartialEq)]
@@ -89,11 +92,6 @@ impl Widget<Msg> for Root {
 
 /// The field's width: 200 logical pixels.
 const FIELD_WIDTH: f32 = 200.0;
-
-/// Studio light.
-fn theme() -> Theme {
-    *BuiltInTheme::Studio.pair().instance(Appearance::Light)
-}
 
 /// A window of 400 × 200.
 const BOUNDS: Rect = Rect::new(0.0, 0.0, 400.0, 200.0);
@@ -239,26 +237,12 @@ impl Bench {
     }
 }
 
-/// The modifiers with the primary one (Ctrl on Linux) held.
-fn ctrl() -> Modifiers {
-    Modifiers {
-        primary: true,
-        ..Modifiers::default()
-    }
-}
-
 /// The modifiers with Shift held.
 fn shift() -> Modifiers {
     Modifiers {
         shift: true,
         ..Modifiers::default()
     }
-}
-
-/// The pixel of a token.
-fn rgba(token: ColorToken) -> [u8; 4] {
-    let c = theme().color(token);
-    [c.r, c.g, c.b, 255]
 }
 
 /// How many pixels of `image` inside `rect` have exactly `token`'s colour.

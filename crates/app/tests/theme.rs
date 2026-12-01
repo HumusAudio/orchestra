@@ -29,13 +29,8 @@ use orchestra_ui::{
     Label, Modifiers, NamedKey, PhysicalKey, Rect, TextField, WidgetId, WindowApp, WindowRequest,
 };
 
-/// *Primary* alone (Ctrl on Linux and Windows, ⌘ on macOS: the tests hold on the three).
-const PRIMARY: Modifiers = Modifiers {
-    primary: true,
-    secondary: false,
-    shift: false,
-    alt: false,
-};
+mod common;
+use common::PRIMARY;
 
 /// The demonstration in en-US, in a window as large as the program's, with the Preferences open
 /// on their first section, Appearance, which holds the theme editor. The window requests made so
@@ -446,6 +441,17 @@ fn the_texts_exist_in_the_six_languages() {
         {
             assert_eq!(template.slots(0), 1, "{locale:?}: {template:?}");
             assert_eq!(template.slots(1), 0, "{locale:?}: {template:?}");
+        }
+        // The theme files' texts with values (import and export errors, the unused report, the
+        // question before replacing a file): each variable in place exactly once (fourth codebase
+        // review, C3: `file_templates` existed for this check, which no test made until then).
+        for (template, variables) in texts.file_templates() {
+            for index in 0..variables {
+                assert_eq!(template.slots(index), 1, "{locale:?}: {template:?}");
+            }
+            assert_eq!(template.slots(variables), 0, "{locale:?}: {template:?}");
+            let filled = template.fill(&["A", "B"]);
+            assert!(!filled.contains(['{', '}']), "{locale:?}: {filled}");
         }
         // The readability sentences: each colour's name where it belongs, nothing else left to
         // fill, no Fluent syntax left over.

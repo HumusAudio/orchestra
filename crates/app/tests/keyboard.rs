@@ -23,13 +23,8 @@ use orchestra_ui::{
     PhysicalKey, Point, PointerButton, Rect, Shortcut, ShortcutKey, WidgetId, WindowApp,
 };
 
-/// *Primary* alone.
-const PRIMARY: Modifiers = Modifiers {
-    primary: true,
-    secondary: false,
-    shift: false,
-    alt: false,
-};
+mod common;
+use common::PRIMARY;
 
 /// The demonstration in en-US, in a window as large as the program's, with the Preferences open
 /// on their Keyboard section (the last one: End in the list of sections, which has the focus).

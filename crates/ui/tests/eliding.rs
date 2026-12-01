@@ -26,9 +26,12 @@
 use accesskit::NodeId;
 use orchestra_text::{FaceId, Faces, Shaper, TextLayout, TextStyle};
 use orchestra_ui::{
-    Appearance, BuiltInTheme, Button, ColorToken, CpuRenderer, DisplayList, Flex, Label,
-    LayoutProps, Length, Rect, Space, Theme, Toggle, Ui,
+    Button, ColorToken, CpuRenderer, DisplayList, Flex, Label, LayoutProps, Length, Rect, Space,
+    Toggle, Ui,
 };
+
+mod common;
+use common::{rgba, theme};
 
 /// These tests emit one message kind, never read.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,11 +40,6 @@ enum Msg {
     Pressed,
     /// A toggle changed.
     Changed(bool),
-}
-
-/// Studio light.
-fn theme() -> Theme {
-    *BuiltInTheme::Studio.pair().instance(Appearance::Light)
 }
 
 /// The window: 300 × 100.
@@ -81,12 +79,6 @@ fn frame(list: &DisplayList) -> Vec<u8> {
 fn pixel(frame: &[u8], x: u32, y: u32) -> [u8; 4] {
     let at = ((y * WIDTH + x) * 4) as usize;
     [frame[at], frame[at + 1], frame[at + 2], frame[at + 3]]
-}
-
-/// The opaque pixel of a token.
-fn rgba(token: ColorToken) -> [u8; 4] {
-    let c = theme().color(token);
-    [c.r, c.g, c.b, 255]
 }
 
 /// The columns (x) of the band `y0..y1` holding at least one pixel that is not `background`,

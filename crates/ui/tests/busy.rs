@@ -21,6 +21,9 @@ use orchestra_ui::{
     ShortcutKey, Space, TextField, Ui, WidgetId,
 };
 
+mod common;
+use common::middle;
+
 /// The messages of these tests.
 #[derive(Debug, Clone, PartialEq)]
 enum Msg {
@@ -164,14 +167,6 @@ impl Bench {
             .find(|(_, node)| node.role() == Role::Window)
             .map(|(_, node)| node)
     }
-}
-
-/// The middle of `rect`.
-fn middle(rect: Rect) -> Point {
-    Point::new(
-        f32::midpoint(rect.x0, rect.x1),
-        f32::midpoint(rect.y0, rect.y1),
-    )
 }
 
 /// One busy layer at a time; ending it twice changes nothing.
