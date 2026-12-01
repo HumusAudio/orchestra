@@ -304,6 +304,14 @@ pub(crate) fn rewrite(
     // 4. New bars at the end of the region, if the grid needs more.
     if new_count > old_count {
         let extra = new_count.saturating_sub(old_count);
+        // Refused before any memory is reserved (`MAX_BARS`, seventh codebase review, R1.1).
+        let within = usize::try_from(extra)
+            .ok()
+            .and_then(|extra| tx.document().bars().len().checked_add(extra))
+            .is_some_and(|n| n <= crate::MAX_BARS);
+        if !within {
+            return Err(DocumentError::TooManyBars.into());
+        }
         let mut ids = Vec::with_capacity(usize::try_from(extra).unwrap_or(0));
         for _ in 0..extra {
             ids.push(BarId::from_counter(tx.new_id()?));

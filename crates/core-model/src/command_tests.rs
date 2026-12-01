@@ -922,6 +922,45 @@ fn inserting_bars() {
     }
 }
 
+/// Inserting bars past `MAX_BARS` is refused before any memory is reserved (seventh codebase
+/// review, R1.1): a count of four billion used to end the program for lack of memory. Up to the
+/// limit, insertion works as before.
+#[test]
+fn inserting_past_the_bar_limit_is_refused_at_once() {
+    let mut editor = Editor::new(rich());
+    let before = editor.document().bars().len();
+    assert_eq!(
+        refused(
+            &mut editor,
+            &Command::InsertBars {
+                at: BarIndex::new(0),
+                count: u32::MAX,
+            }
+        ),
+        CommandError::Document(DocumentError::TooManyBars)
+    );
+    let room = u32::try_from(crate::MAX_BARS - before).unwrap();
+    assert_eq!(
+        refused(
+            &mut editor,
+            &Command::InsertBars {
+                at: BarIndex::new(0),
+                count: room + 1,
+            }
+        ),
+        CommandError::Document(DocumentError::TooManyBars)
+    );
+    assert_eq!(editor.document().bars().len(), before, "nothing changed");
+    execute_checked(
+        &mut editor,
+        &Command::InsertBars {
+            at: BarIndex::new(0),
+            count: 3,
+        },
+    );
+    assert_eq!(editor.document().bars().len(), before + 3);
+}
+
 /// Deleting bar 2: its whole-bar rest goes, its clef change moves to bar 3, its end repeat goes,
 /// and in cascade the pass rule that needed the repeated section (ADR-0026 W5).
 #[test]

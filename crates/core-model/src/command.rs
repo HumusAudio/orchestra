@@ -1384,7 +1384,13 @@ fn insert_bars(tx: &mut Transaction<'_>, at: BarIndex, count: u32) -> Result<(),
     }
     let doc = tx.document();
     let total = u32::try_from(doc.bars().len()).map_err(|_| DocumentError::TooManyBars)?;
-    if at.get() > total {
+    // Refused before any memory is reserved for the new bars (`MAX_BARS`, seventh codebase review,
+    // R1.1): a count of billions used to end the program for lack of memory.
+    let within = usize::try_from(count)
+        .ok()
+        .and_then(|count| doc.bars().len().checked_add(count))
+        .is_some_and(|n| n <= crate::MAX_BARS);
+    if at.get() > total || !within {
         return Err(DocumentError::TooManyBars.into());
     }
     for repeat in doc

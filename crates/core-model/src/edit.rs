@@ -1741,7 +1741,7 @@ impl Document {
             return Err(DocumentError::BarSpanMismatch);
         }
         let total = self.bars.len().checked_add(ids.len());
-        if position > self.bars.len() || total.is_none_or(|n| u32::try_from(n).is_err()) {
+        if position > self.bars.len() || total.is_none_or(|n| n > crate::MAX_BARS) {
             return Err(DocumentError::TooManyBars);
         }
         // New, issued and distinct IDs.

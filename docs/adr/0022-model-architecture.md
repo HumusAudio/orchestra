@@ -5,6 +5,8 @@
   draft as it is.
 - **Amended by:** [ADR-0024](0024-voice-content.md) (§6 for tuplets: membership recorded on the
   events; §5: tempo changes become tempo marks at (bar, offset) and the tempo map is derived)
+- **Precision:** the limit on bars, `MAX_BARS` (seventh codebase review, 2026-12-01, approved
+  by the owner), at the end.
 - **Date:** 2026-11-01
 - **Clarifies:** ADR-0004 ("position in its measure" is taken literally, §4). Does not change any
   Accepted decision.
@@ -202,3 +204,14 @@ the tempo map alone.
   Property tests there must check that after any sequence of commands every tempo change keeps its
   written place relative to the bars.
 - The prototype in `spikes/model/` stays as the evidence for this ADR; it is not product code.
+
+## Precision of the seventh codebase review (approved by the owner on 2026-12-01)
+
+- **The number of bars is limited to `MAX_BARS` = 100 000.** The model already limited tracks
+  (1024), voices per instrument (256), staves per instrument (16) and tuplet depth (4), but not
+  bars: `Command::InsertBars { count }` reserved memory for `count` bars before inserting them, so
+  a count of billions ended the program for lack of memory instead of being refused. The bar list
+  now refuses an insertion past the limit (`DocumentError::TooManyBars`, unchanged), whether it
+  comes from a command, a meter rewrite or a file, and the commands check the limit before
+  reserving any memory. The limit is technical, not musical: a long symphony has a few thousand
+  bars.

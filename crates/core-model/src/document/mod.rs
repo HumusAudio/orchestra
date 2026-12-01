@@ -73,6 +73,13 @@ pub const MAX_STAVES_PER_INSTRUMENT: usize = 16;
 /// can be created that a file could not hold.
 pub const MAX_TRACKS: usize = 1024;
 
+/// The most bars one document can have (owner's decision of the seventh codebase review,
+/// 2026-12-01, a precision of ADR-0022): a technical limit against a corrupt file or a command
+/// asking for billions of bars, which would end the program for lack of memory instead of being
+/// refused; not a musical one (a long symphony has a few thousand bars). The bar list enforces it
+/// on every insertion, and the commands check it before reserving any memory.
+pub const MAX_BARS: usize = 100_000;
+
 /// The most voices one instrument can have (owner's decision, 2026-11-02). Notation programs
 /// commonly offer four voices per staff; 256 per instrument is far beyond any real score.
 pub const MAX_VOICES_PER_INSTRUMENT: usize = 256;
