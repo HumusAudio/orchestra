@@ -6653,6 +6653,61 @@ cambio; cinque errori inseriti apposta sono stati tutti scoperti. `crates/app/be
 misura tutto il cambio con il fotogramma disegnato: 17,2 M istruzioni, circa 10 ms sul portatile
 di riferimento (budget: 50 ms dall'input al fotogramma).
 
+#### Cosa condividono file, sezioni e azioni dell'applicazione
+
+Quarta revisione del codice (2026-12-01, punti A7–A9, approvati dal proprietario), in
+`orchestra-app`: `src/file_failure.rs` (nuovo), `src/actions.rs`, `src/preferences.rs` e i punti
+che ne avevano copie proprie. Sullo schermo e nei cataloghi non cambia nulla.
+
+**Una sola regola per i motivi del sistema (A7).** Quando un file non si può leggere o scrivere,
+l'utente può intervenire su pochi motivi (il file non c'è, un permesso è negato, il disco è
+pieno); ogni altro è "non si è potuto leggere" o "non si è potuto scrivere". *Apri* e *Salva*, il
+recupero di una copia, e l'importazione e l'esportazione dei file di scorciatoie e di tema
+sceglievano ciascuno con il proprio `match` sul tipo di errore. Ora chiedono
+
+```rust
+pub(crate) const fn io_reason(kind: ErrorKind, writing: bool) -> IoReason
+```
+
+e scelgono solo le proprie parole; `IoReason::key` dà la chiave di catalogo del progetto, che la
+finestra del recupero formatta da sé. Il salvataggio automatico tiene il suo breve elenco
+(`autosave_dialogs`): nomina solo i motivi che lo fanno fermare.
+
+I file di scorciatoie (`KeyboardTexts`) e i file di tema (`FileTexts`) caricavano ciascuno gli
+stessi 11 testi (le frasi del progetto per quei motivi, la nota "lasciato com'era" dopo una
+scrittura fallita, e la domanda prima di sostituire un file). Ora tengono ciascuno un
+`FileFailureTexts`, in un campo chiamato `files`, il cui `io_message(kind, writing)` sceglie la
+frase; il modello con un valore è ancora controllato nelle sei lingue attraverso i `templates()` di
+ogni sezione.
+
+**Un solo `set_label` (A8).** Dare a un'etichetta un testo nuovo e rifarne il layout solo quando
+cambia era scritto due volte (le sezioni Tastiera e Tema); la sezione Salvataggio e i valori della
+Riproduzione rifacevano sempre il layout dell'etichetta. `preferences::set_label` è ora l'unico
+aiuto, usato da tutti e quattro, così un aggiornamento che dà a un'etichetta il testo che ha già
+non costa nessun layout.
+
+**Una sola tabella delle azioni (A9).** Le quindici azioni erano nominate in cinque punti (la
+struttura `ActionIds`, `all()`, le tabelle delle specifiche, la registrazione, la costruzione degli
+indici). Una macro locale, `action_table!`, ora prende ogni azione una volta sola, con la sua
+documentazione e la sua specifica:
+
+```rust
+action_table! {
+    /// `file.new`.
+    new => global("file.new", "menu-file-new", everywhere(ch(PRIMARY, 'n')?), None),
+    // …
+}
+```
+
+e scrive `ActionIds` con i suoi campi con nome (così `ids.preferences` si legge come prima),
+`all()`, `from_registered`, il numero delle azioni e `specs()`, tutti nello stesso ordine per
+costruzione. I passi della Fase 2B aggiungeranno molte azioni (solo l'inserimento delle note); ognuna
+sarà una voce.
+
+Test: un test unitario di `io_reason` (motivi di lettura e di scrittura, un file mancante mentre si
+scrive è un fallimento di scrittura); tutti i test esistenti dell'applicazione (finestre dei file di
+scorciatoie e di tema, *Apri* e *Salva*, recupero, il registro sulle tre piattaforme) invariati.
+
 #### Le finestre di scelta dei file
 
 **Che cosa vede l'utente** (ADR-0050 DG4, SCALETTA F2.12a5a). *File → Apri…* (Ctrl+O, ⌘O) e *File

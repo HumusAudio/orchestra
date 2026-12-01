@@ -6238,6 +6238,57 @@ on purpose were all caught. `crates/app/benches/language.rs` measures the whole 
 frame drawn: 17.2 M instructions, about 10 ms on the reference laptop (budget: 50 ms from input
 to frame).
 
+#### What the application's files, sections and actions share
+
+Fourth codebase review (2026-12-01, points A7–A9, approved by the owner), in `orchestra-app`:
+`src/file_failure.rs` (new), `src/actions.rs`, `src/preferences.rs` and the places that used
+their own copies. Nothing changes on screen or in the catalogues.
+
+**One rule for the system's reasons (A7).** When a file cannot be read or written, the user can
+act on a few reasons (the file is not there, a permission is refused, the disk is full); every
+other one is "could not be read" or "could not be written". *Open* and *Save*, the recovery of a
+copy, and the shortcut and theme files' import and export each chose with their own `match` on
+the error kind. They now ask
+
+```rust
+pub(crate) const fn io_reason(kind: ErrorKind, writing: bool) -> IoReason
+```
+
+and only pick their own words; `IoReason::key` gives the project's catalogue key, which the
+recovery dialog formats itself. The automatic save keeps its own short list
+(`autosave_dialogs`): it names only the reasons that make it stop.
+
+The shortcut files (`KeyboardTexts`) and the theme files (`FileTexts`) each loaded the same 11
+texts (the project's sentences for those reasons, the "kept" note after a failed write, and the
+question before replacing a file). They now keep one `FileFailureTexts` each, in a field named
+`files`, whose `io_message(kind, writing)` picks the sentence; the template with a value is still
+checked in the six languages through each section's `templates()`.
+
+**One `set_label` (A8).** Giving a label a new text and laying it out again only when it changed
+was written twice (the keyboard and theme sections); the Saving section and the Playback values
+always laid the label out again. `preferences::set_label` is now the one helper, used by all
+four, so a refresh that gives a label the text it already has costs no layout.
+
+**One table of actions (A9).** The fifteen actions were named in five places (the `ActionIds`
+struct, `all()`, the specs' tables, the registration, the building of the indices). A local macro,
+`action_table!`, now takes each action once, with its documentation and its specification:
+
+```rust
+action_table! {
+    /// `file.new`.
+    new => global("file.new", "menu-file-new", everywhere(ch(PRIMARY, 'n')?), None),
+    // …
+}
+```
+
+and writes `ActionIds` with its named fields (so `ids.preferences` reads as before), `all()`,
+`from_registered`, the number of actions and `specs()`, all in the same order by construction.
+The steps of Phase 2B will add many actions (note input alone); each will be one entry.
+
+Tests: a unit test of `io_reason` (reading and writing reasons, a missing file while writing is a
+write failure); every existing test of the app (dialogs of the shortcut and theme files, *Open*
+and *Save*, recovery, the registry on the three platforms) unchanged.
+
 #### The file choosers
 
 **What the user sees** (ADR-0050 DG4, SCALETTA F2.12a5a). *File → Open…* (Ctrl+O, ⌘O) and *File →

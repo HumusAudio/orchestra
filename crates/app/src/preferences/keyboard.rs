@@ -61,13 +61,14 @@ use orchestra_ui::{
     ShortcutCapture, SizeToken, Space, TextField, Ui, UiError, Weight, WidgetId,
 };
 
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use orchestra_io::shortcuts::{self as file, ShortcutFile, ShortcutFileError};
 use orchestra_ui::FileRequest;
 
 use crate::demo::DemoMessage;
+use crate::file_failure::FileFailureTexts;
+use crate::preferences::set_label;
 use crate::project::{file_name, with_extension_added};
 use crate::settings::convert::{SettingsProblem, apply_settings_shortcuts, layout_to_entries};
 use crate::template::{ISOLATION_MARKS, Template};
@@ -184,28 +185,9 @@ pub struct KeyboardTexts {
     pub newer: String,
     /// `prefs-shortcuts-import-error-damaged`.
     pub damaged: String,
-    /// `project-open-error-not-found` (the project's texts serve every file).
-    pub not_found: String,
-    /// `project-open-error-permission`.
-    pub read_permission: String,
-    /// `project-open-error-read`.
-    pub unreadable: String,
-    /// `project-open-error-too-large`.
-    pub too_large: String,
-    /// `project-save-error-permission`.
-    pub write_permission: String,
-    /// `project-save-error-full`.
-    pub disk_full: String,
-    /// `project-save-error-write`.
-    pub unwritable: String,
-    /// `project-save-error-internal`.
-    pub internal: String,
-    /// `project-save-error-kept`.
-    pub kept: String,
-    /// `project-replace-title`, with `$file`.
-    pub replace_title: Template,
-    /// `project-replace-message`.
-    pub replace_message: String,
+    /// The texts every imported or exported file shares: the project's sentences for the
+    /// system's reasons, and the question before replacing a file.
+    pub files: FileFailureTexts,
 }
 
 impl KeyboardTexts {
@@ -261,17 +243,7 @@ impl KeyboardTexts {
             not_shortcuts: text("prefs-shortcuts-import-error-not-shortcuts")?,
             newer: text("prefs-shortcuts-import-error-newer")?,
             damaged: text("prefs-shortcuts-import-error-damaged")?,
-            not_found: text("project-open-error-not-found")?,
-            read_permission: text("project-open-error-permission")?,
-            unreadable: text("project-open-error-read")?,
-            too_large: text("project-open-error-too-large")?,
-            write_permission: text("project-save-error-permission")?,
-            disk_full: text("project-save-error-full")?,
-            unwritable: text("project-save-error-write")?,
-            internal: text("project-save-error-internal")?,
-            kept: text("project-save-error-kept")?,
-            replace_title: template("project-replace-title", &["file"])?,
-            replace_message: text("project-replace-message")?,
+            files: FileFailureTexts::new(localizer)?,
         })
     }
 
@@ -279,12 +251,13 @@ impl KeyboardTexts {
     /// variable must appear exactly once in every language).
     #[must_use]
     pub fn templates(&self) -> [(&Template, usize); 13] {
+        let [replace_title] = self.files.templates();
         [
             (&self.import_question, 1),
             (&self.unused, 2),
             (&self.import_error, 1),
             (&self.export_error, 1),
-            (&self.replace_title, 1),
+            replace_title,
             (&self.no_match, 1),
             (&self.shortcuts_of, 1),
             (&self.capture_name, 1),
@@ -757,8 +730,8 @@ impl ShortcutEditor {
                 if target != path && target.try_exists().unwrap_or(false) {
                     let spec = DialogSpec::new(
                         DialogKind::Question,
-                        texts.replace_title.fill(&[&file_name(&target)]),
-                        texts.replace_message.clone(),
+                        texts.files.replace_title.fill(&[&file_name(&target)]),
+                        texts.files.replace_message.clone(),
                     )
                     .detail(target.display().to_string())
                     .button(
@@ -1186,26 +1159,17 @@ fn error_dialog(
     writing: bool,
 ) -> DialogSpec<DemoMessage> {
     let message = match error {
-        ShortcutFileError::Io(failure) => match (failure.kind(), writing) {
-            (ErrorKind::NotFound, false) => &texts.not_found,
-            (ErrorKind::PermissionDenied, false) => &texts.read_permission,
-            (_, false) => &texts.unreadable,
-            (ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem, true) => {
-                &texts.write_permission
-            }
-            (ErrorKind::StorageFull | ErrorKind::QuotaExceeded, true) => &texts.disk_full,
-            (_, true) => &texts.unwritable,
-        },
-        ShortcutFileError::TooLarge { .. } => &texts.too_large,
+        ShortcutFileError::Io(failure) => texts.files.io_message(failure.kind(), writing),
+        ShortcutFileError::TooLarge { .. } => &texts.files.too_large,
         ShortcutFileError::NotShortcuts => &texts.not_shortcuts,
         ShortcutFileError::NewerFormat { .. } => &texts.newer,
         ShortcutFileError::Syntax { .. } | ShortcutFileError::Migration { .. } => &texts.damaged,
-        ShortcutFileError::Encode(_) => &texts.internal,
+        ShortcutFileError::Encode(_) => &texts.files.internal,
     };
     let mut spec = DialogSpec::new(DialogKind::Error, title, message.clone())
         .detail(path.display().to_string());
     if writing {
-        spec = spec.detail(texts.kept.clone());
+        spec = spec.detail(texts.files.kept.clone());
     }
     spec.button(
         texts.ok.clone(),
@@ -1227,19 +1191,4 @@ fn question(texts: &KeyboardTexts, title: String, message: String) -> DialogSpec
             ButtonRole::Cancel,
             DemoMessage::Keyboard(KeyboardMessage::Conflict(false)),
         )
-}
-
-/// Gives the label `id` the text `text`, laying it out again only when it changed.
-fn set_label(ui: &mut Ui<DemoMessage>, id: WidgetId, text: &str) {
-    let changed = ui.widget_mut::<Label>(id).is_some_and(|label| {
-        if label.text() == text {
-            false
-        } else {
-            label.set_text(text);
-            true
-        }
-    });
-    if changed {
-        ui.request_layout(id);
-    }
 }
