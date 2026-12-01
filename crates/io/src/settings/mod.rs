@@ -94,6 +94,7 @@ use std::path::{Path, PathBuf};
 
 pub use crate::migration::MigrationError;
 use crate::safe_write::IoFailure;
+use crate::versioned::ReadFailure;
 
 /// The version of the settings file this program writes, and the newest it fully understands.
 pub const FORMAT_VERSION: u32 = 2;
@@ -587,19 +588,19 @@ pub fn load(path: &Path) -> Loaded {
         warnings,
         writable,
     };
-    let bytes = match read_bounded(path) {
+    let bytes = match crate::versioned::read_bounded(path, MAX_FILE_BYTES) {
         Ok(bytes) => bytes,
         // No file yet: the first start, nothing to warn about, and the first save creates it.
-        Err(Read::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
+        Err(ReadFailure::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
             return defaults(Vec::new(), true);
         }
-        Err(Read::Io(error)) => {
+        Err(ReadFailure::Io(error)) => {
             return defaults(
                 vec![Warning::Unreadable(IoFailure::new(&error, path))],
                 false,
             );
         }
-        Err(Read::TooLarge(bytes)) => return set_aside(path, Broken::TooLarge { bytes }),
+        Err(ReadFailure::TooLarge(bytes)) => return set_aside(path, Broken::TooLarge { bytes }),
     };
     match from_bytes(&bytes) {
         Ok(parsed) => Loaded {
@@ -624,31 +625,6 @@ pub fn save(path: &Path, settings: &Settings) -> Result<(), SaveError> {
         fs::create_dir_all(parent).map_err(|e| SaveError::Io(IoFailure::new(&e, parent)))?;
     }
     crate::safe_write::write(path, &bytes).map_err(SaveError::Io)
-}
-
-/// Why [`read_bounded`] gave no bytes.
-enum Read {
-    /// The operating system's error.
-    Io(io::Error),
-    /// The file is larger than [`MAX_FILE_BYTES`] (its size, or what was read of it).
-    TooLarge(u64),
-}
-
-/// The bytes of the file at `path`, reading at most one byte more than [`MAX_FILE_BYTES`], so a
-/// huge file costs no more than the limit. O(size of the file, bounded).
-fn read_bounded(path: &Path) -> Result<Vec<u8>, Read> {
-    use std::io::Read as _;
-    let file = fs::File::open(path).map_err(Read::Io)?;
-    let size = file.metadata().map_err(Read::Io)?.len();
-    if size > MAX_FILE_BYTES {
-        return Err(Read::TooLarge(size));
-    }
-    // The size sizes the buffer; it fits `usize` because it is at most 1 MiB.
-    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
-    file.take(MAX_FILE_BYTES.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(Read::Io)?;
-    Ok(bytes)
 }
 
 /// Moves a broken file aside to [`BROKEN_FILE_NAME`] (replacing an earlier one, S6) and gives the
