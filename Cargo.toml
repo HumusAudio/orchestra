@@ -45,7 +45,7 @@ version = "0.0.0"
 # `rustc --edition 2027`, which is rejected). Also mirrored in rustfmt.toml.
 edition = "2024"
 # Minimum supported Rust version = the toolchain we develop and test with. We bump it deliberately
-# (together with the toolchain pinned in CI) instead of letting it drift.
+# (together with rust-toolchain.toml and the toolchain pinned in CI) instead of letting it drift.
 rust-version = "1.99"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/HumusAudio/orchestra"

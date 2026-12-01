@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.16, approvata dal proprietario il 2026-12-01.**
+> **Stato di questo documento: v1.17, approvata dal proprietario il 2026-12-01.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1323,6 +1323,10 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   abbellimenti e note lunghe, per decidere se le scansioni lineari di `playback` sugli abbellimenti
   (`previous_end`, `shorten_previous`) e sulle note che coprono più battute (`Summary::new`)
   vanno ottimizzate (punti D5 e D6 della revisione).
+- **F2.21** Dalla sesta revisione del codice (P4, 2026-12-01): `crates/app/src/demo.rs` (oltre 2400
+  righe) concentra tutta l'applicazione in un solo oggetto, `Demo`. Con le viste vere va diviso
+  per vista (notazione, DAW, Preferenze, file e recupero), ognuna con il suo stato e i suoi
+  messaggi; `Demo` resta solo il collegamento fra di esse.
 - **F2.22** Da ADR-0026 §11 (X4, X6, X7), comandi composti rimandati qui: svuotare le battute e
   mettere la ripetizione di battuta; ritrascrivere le note dopo un cambio di armatura; trasformare
   le note di un gruppo irregolare in valori normali.
@@ -1639,3 +1643,4 @@ raccomandato.
 | 2026-12-01 | 1.14 | F2.15c fatto (PR #115: aveva ragione il widget, corretto l'oracolo del test di proprietà del campo di testo, seme salvato e caso fisso; `User-visible: no`); prossimo passo F2.16 | proprietario |
 | 2026-12-01 | 1.15 | Quarta revisione del codice (fuori dai passi): duplicati in `ui`, `io`, `app` e nei test, codice obsoleto, dipendenze interne non usate, spike GUI rimossi, aggiornamenti compatibili, bug di `bench --compare` corretto (PR #116–#121, tutto approvato dal proprietario); `muda` 0.22 e `zbus` 6 da valutare in un passo a sé; prossimo passo F2.16 | proprietario |
 | 2026-12-01 | 1.16 | Quinta revisione del codice (fuori dai passi): 128 `allow` inutili rimossi e `#[expect]` come regola (ADR-0055), un solo errore per i file di scorciatoie e di tema e un solo `SaveError`, piccoli aggiustamenti, una voce superata di `deny.toml` (PR #122–#125, tutto approvato dal proprietario); prossimo passo F2.16 | proprietario |
+| 2026-12-01 | 1.17 | Sesta revisione del codice (fuori dai passi), sulle pratiche: crate `orchestra-invariant` e indici senza panic in tutte le librerie, errori impossibili dell'app resi visibili, un solo orologio, risposte del thread di lavoro al passo successivo (ADR-0054 AT1, causa dei test intermittenti), indicatori con un nome invece di booleani, `TempDir` per i test, `rust-toolchain.toml` (PR #126–#129, tutto approvato dal proprietario; P2.2 tolto dal proprietario); nota per F2.21 sulla divisione di `Demo`; prossimo passo F2.16 | proprietario |

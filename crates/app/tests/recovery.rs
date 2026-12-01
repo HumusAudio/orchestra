@@ -29,22 +29,19 @@ use orchestra_io::LoadError;
 use orchestra_io::recovery::{
     self, COPY_FILE, DESCRIPTION_FILE, Description, DescriptionError, Session,
 };
+use orchestra_test_support::TempDir;
 use orchestra_ui::{
     AccessAction, AccessActionKind, Button, ButtonState, DisplayList, InputEvent, Key, Label,
     Modifiers, NamedKey, PhysicalKey, Rect, WidgetId, WindowApp,
 };
 
 /// A fresh, empty folder for the test `name`, removed when dropped.
-struct Scratch(PathBuf);
+struct Scratch(TempDir);
 
 impl Scratch {
     /// The folder of the test `name`.
     fn new(name: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("orchestra-recovery-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
+        Self(TempDir::new(&format!("recovery-{name}")).unwrap())
     }
 
     /// The scratch recovery directory.
@@ -55,12 +52,6 @@ impl Scratch {
     /// The path of `file` in the folder (a user's file).
     fn join(&self, file: &str) -> PathBuf {
         self.0.join(file)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 

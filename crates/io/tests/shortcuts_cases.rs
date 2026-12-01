@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use orchestra_io::ExchangeFileError;
 use orchestra_io::settings::ShortcutEntry;
 use orchestra_io::shortcuts::{self, EXTENSION, FORMAT_VERSION, MAX_FILE_BYTES, ShortcutFile};
+use orchestra_test_support::TempDir;
 
 /// The golden file of version 1.
 fn golden() -> PathBuf {
@@ -47,12 +48,8 @@ fn keyboard() -> Vec<ShortcutEntry> {
 }
 
 /// A fresh folder for the test `name`.
-fn scratch(name: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("orchestra-shortcuts-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> TempDir {
+    TempDir::new(&format!("shortcuts-{name}")).unwrap()
 }
 
 #[test]

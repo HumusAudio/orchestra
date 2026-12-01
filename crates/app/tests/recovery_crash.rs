@@ -27,6 +27,7 @@ use orchestra_app::{Demo, SceneContext};
 use orchestra_core_model::Command as ModelCommand;
 use orchestra_core_time::BarIndex;
 use orchestra_io::recovery::{self, COPY_FILE, Session};
+use orchestra_test_support::TempDir;
 // `WindowApp` for `advance`, which the window calls at the start of every batch.
 use orchestra_ui::{DisplayList, Rect, WindowApp as _};
 
@@ -82,13 +83,7 @@ fn child() {
 }
 
 /// A fresh, empty folder, removed when dropped.
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+struct Scratch(TempDir);
 
 /// Starts the child on `root`, waits for its copy, and returns it running.
 fn start_child(root: &Path) -> std::process::Child {
@@ -117,10 +112,7 @@ fn a_killed_process_leaves_its_copy_to_recover() {
         // hand without it.
         return;
     }
-    let scratch =
-        Scratch(std::env::temp_dir().join(format!("orchestra-crash-{}", std::process::id())));
-    let _ = std::fs::remove_dir_all(&scratch.0);
-    std::fs::create_dir_all(&scratch.0).unwrap();
+    let scratch = Scratch(TempDir::new("crash").unwrap());
     let mut child = start_child(&scratch.0);
     // Alive: its lock is held, its session is not offered.
     assert!(recovery::scan(&scratch.0, None, SystemTime::now()).is_empty());

@@ -25,6 +25,7 @@ use orchestra_io::settings::{
     self, AutosaveSettings, BROKEN_FILE_NAME, Broken, CustomTheme, FILE_NAME, FineModifier,
     Language, Mode, Settings, ShortcutEntry, ThemeChoice, ThemeOverride, ThemeSettings, Warning,
 };
+use orchestra_test_support::TempDir;
 use proptest::prelude::*;
 
 /// A golden file of `version` (`"settings-v1"`, `"settings-v2"`).
@@ -111,12 +112,8 @@ fn everything() -> Settings {
 }
 
 /// A fresh, empty directory for one test (removed first if a previous run left it).
-fn scratch(name: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("orchestra-settings-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> TempDir {
+    TempDir::new(&format!("settings-{name}")).unwrap()
 }
 
 /// The golden files of version 1 read, through the migration, to their settings and the
@@ -409,7 +406,6 @@ fn a_missing_file_gives_the_defaults() {
     assert_eq!(loaded.settings, Settings::default());
     assert_eq!(loaded.warnings, Vec::<Warning>::new());
     assert!(loaded.writable);
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 /// A broken file is moved aside, replacing an earlier broken one, and the defaults are used.
@@ -432,7 +428,6 @@ fn a_broken_file_is_moved_aside() {
         fs::read(&kept).unwrap(),
         b"{\"orchestra_settings\": 1, oops"
     );
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 /// The automatic save's fields fall back to their defaults one by one: an interval out of range
@@ -492,7 +487,6 @@ fn a_newer_file_is_never_written_over() {
     assert!(!loaded.writable);
     assert!(!loaded.settings.caret_blink);
     assert_eq!(fs::read(&path).unwrap(), text);
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Saving creates the missing directories, and loading gives the settings back.
@@ -505,7 +499,6 @@ fn saving_creates_the_directory() {
     assert_eq!(loaded.settings, everything());
     assert_eq!(loaded.warnings, Vec::<Warning>::new());
     assert!(loaded.writable);
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 /// The directory on this system ends with Orchestra's own folder (the rules of each system are

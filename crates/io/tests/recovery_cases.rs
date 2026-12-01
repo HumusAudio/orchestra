@@ -26,6 +26,7 @@ use orchestra_io::recovery::{
     description,
 };
 use orchestra_test_scores::{Instruments, Size};
+use orchestra_test_support::TempDir;
 
 /// A golden file of version 1.
 fn golden(name: &str) -> PathBuf {
@@ -37,12 +38,8 @@ fn golden(name: &str) -> PathBuf {
 }
 
 /// An empty scratch directory for one test.
-fn scratch(name: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("orchestra-recovery-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> TempDir {
+    TempDir::new(&format!("recovery-{name}")).unwrap()
 }
 
 /// A small valid document for the copies.

@@ -470,12 +470,10 @@ fn save_writes_the_bytes() {
     let v = s.voice();
     s.chord(v, 0, d(0, 1), BaseValue::Quarter, &[p4(Step::C)]);
     let (_, out) = s.export();
-    let dir = std::env::temp_dir().join(format!("orchestra-midi-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = orchestra_test_support::TempDir::new("midi").unwrap();
     let file = dir.join("one.mid");
     orchestra_io::midi::save(&out, &file).unwrap();
     assert_eq!(std::fs::read(&file).unwrap(), out.bytes);
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// The full preset (normal size), the reference score: the reader accepts it, every note-on has

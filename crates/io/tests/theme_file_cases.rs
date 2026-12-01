@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use orchestra_io::ExchangeFileError;
 use orchestra_io::settings::{CustomTheme, ThemeOverride};
 use orchestra_io::theme_file::{self, EXTENSION, FORMAT_VERSION, MAX_FILE_BYTES, ThemeFile};
+use orchestra_test_support::TempDir;
 
 /// The golden file of version 1.
 fn golden() -> PathBuf {
@@ -73,11 +74,8 @@ fn night() -> CustomTheme {
 }
 
 /// A fresh folder for the test `name`.
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("orchestra-theme-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> TempDir {
+    TempDir::new(&format!("theme-{name}")).unwrap()
 }
 
 #[test]

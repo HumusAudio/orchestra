@@ -284,14 +284,8 @@ mod tests {
     use super::*;
 
     /// A fresh, empty directory for one test, under the system's temporary directory.
-    fn test_dir(test: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "orchestra-safe-write-{test}-{}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn test_dir(test: &str) -> orchestra_test_support::TempDir {
+        orchestra_test_support::TempDir::new(&format!("safe-write-{test}")).unwrap()
     }
 
     /// The names of the files in `dir`, sorted.
@@ -324,7 +318,6 @@ mod tests {
             "not ours to delete"
         );
         assert_eq!(names(&dir).len(), 2, "{:?}", names(&dir));
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// When every name tried is taken, the error is `AlreadyExists` and the target is untouched.
@@ -340,7 +333,6 @@ mod tests {
             IoFailure::of_kind(io::ErrorKind::AlreadyExists, &leftover)
         );
         assert!(!dir.join("a.mid").exists());
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// The permission bits of the replaced file survive the save (Unix: the only platform with
@@ -359,7 +351,6 @@ mod tests {
             fs::metadata(&path).unwrap().permissions().mode() & 0o7777,
             0o600
         );
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Saving through a symbolic link replaces the file it points to and keeps the link.
@@ -391,7 +382,6 @@ mod tests {
                 .is_symlink()
         );
         assert_eq!(fs::read(dir.join("missing.orchestra")).unwrap(), b"made");
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Eight threads saving the same file 25 times each: no two saves share a temporary file, the
@@ -430,6 +420,5 @@ mod tests {
             names(&dir),
             vec![std::ffi::OsString::from("song.orchestra")]
         );
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -32,34 +32,24 @@ use orchestra_core_model::Command;
 use orchestra_core_time::BarIndex;
 use orchestra_i18n::{Locale, Localizer};
 use orchestra_io::{LoadError, SaveError};
+use orchestra_test_support::TempDir;
 use orchestra_ui::{FileChoice, Key, Modifiers, PointerShape, WindowApp, WindowRequest};
 
 mod common;
 use common::{demo, press};
 
-/// A fresh, empty folder for the test `name`, removed by [`Scratch`]'s `Drop`.
-struct Scratch(PathBuf);
+/// A fresh, empty folder for the test `name`, removed when dropped ([`TempDir`]).
+struct Scratch(TempDir);
 
 impl Scratch {
     /// The folder of the test `name`.
     fn new(name: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("orchestra-worker-{name}-{}", std::process::id()));
-        // Left over from an earlier run that crashed: start empty.
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
+        Self(TempDir::new(&format!("worker-{name}")).unwrap())
     }
 
     /// The path of `file` in the folder.
     fn join(&self, file: &str) -> PathBuf {
         self.0.join(file)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 

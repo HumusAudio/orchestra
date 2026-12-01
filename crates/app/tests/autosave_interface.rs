@@ -33,30 +33,19 @@ use orchestra_core_time::BarIndex;
 use orchestra_i18n::{Locale, Localizer};
 use orchestra_io::recovery::{COPY_FILE, Session};
 use orchestra_io::settings::{AutosaveSettings, Settings};
+use orchestra_test_support::TempDir;
 use orchestra_ui::{
     ButtonState, DialogKind, DisplayList, InputEvent, Key, Label, Modifiers, NamedKey, PhysicalKey,
     Point, PointerButton, Rect, Slider, Toggle, WidgetId, WindowApp,
 };
 
 /// A fresh, empty folder for the test `name`, removed when dropped.
-struct Scratch(PathBuf);
+struct Scratch(TempDir);
 
 impl Scratch {
     /// The folder of the test `name`.
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "orchestra-autosave-ui-{name}-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        Self(TempDir::new(&format!("autosave-ui-{name}")).unwrap())
     }
 }
 

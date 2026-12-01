@@ -47,6 +47,10 @@
 //! `unsafe` by definition. The only unsafe operations are the forwarding calls to the system
 //! allocator; each carries a `// SAFETY:` comment.
 
+mod temp_dir;
+
+pub use temp_dir::TempDir;
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::error::Error;

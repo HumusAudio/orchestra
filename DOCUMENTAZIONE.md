@@ -234,6 +234,14 @@ PipeWire, CoreAudio…).
 xtask = "run --quiet --package xtask --"
 ```
 
+**La toolchain, fissata (sesta revisione del codice, P3.2).** `rust-toolchain.toml` nella radice
+dice a rustup di usare esattamente Rust 1.99.1 (con clippy e rustfmt) per ogni comando `cargo`
+nel repository, lo stesso compilatore della CI. Fino ad allora la versione era scritta nella CI
+(`RUST_TOOLCHAIN`) e in `rust-version`, e coincideva sulla macchina di uno sviluppatore solo per
+caso. Le tre si aggiornano insieme. Su una macchina che ha solo `stable`, rustup chiede di
+installare una volta la versione fissata: `rustup toolchain install 1.99.1 --profile minimal -c
+clippy,rustfmt`.
+
 ### cargo-deny: licenze, fonti, duplicati, vulnerabilità
 
 `deny.toml` (schema di cargo-deny 0.20) è la politica sulle dipendenze dell'ADR-0002:
@@ -7811,6 +7819,24 @@ assert!(per_note <= CEILING_BYTES_PER_NOTE);
 È il quarto crate in cui è ammesso `unsafe`, perché il trait `GlobalAlloc` è `unsafe` per
 definizione; le uniche operazioni unsafe sono le chiamate inoltrate all'allocatore di sistema,
 ognuna con il suo commento `// SAFETY:`.
+
+**Una cartella per test: `TempDir` (sesta revisione del codice, P3.1).** Una ventina di file di
+test di `io` e `app` si facevano la loro cartella temporanea da `std::env::temp_dir()`, il nome del
+test e l'id del processo: metà non la cancellava, quindi un test fallito la lasciava lì, e due
+test dello stesso processo con lo stesso nome l'avrebbero condivisa. `TempDir::new(name)`
+(`src/temp_dir.rs`) crea `orchestra-<name>-<pid>-<n>` con un contatore, così ogni cartella è
+nuova, e la cancella in `Drop`, anche quando il test fallisce. Si comporta come il suo `Path`, quindi
+va dovunque va un `&Path`:
+
+```rust
+let dir = orchestra_test_support::TempDir::new("settings").unwrap();
+let path = dir.join("settings.json");
+// … the test; the folder is removed when `dir` goes out of scope.
+```
+
+Il crate `tempfile` farebbe lo stesso, ma questo crate esiste già per gli aiuti dei test e l'aiuto
+è di trenta righe (CLAUDE.md §10). I pochi test che cancellano una cartella apposta (quelli del
+salvataggio automatico, la cui cartella di sessione sparisce) lo fanno ancora da soli.
 
 ### orchestra-test-scores: le partiture di riferimento
 

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The Rust toolchain of the project (sixth codebase review, P3.2): rustup reads this file and uses
+# exactly this version for every `cargo` command run in the repository, so a developer's machine
+# builds, lints and tests with the same compiler as the CI. Until this file the version was
+# written in the CI (`RUST_TOOLCHAIN` in .github/workflows/ci.yml) and in `rust-version` of
+# Cargo.toml, and matched on the developer's machine only because it happened to be installed.
+#
+# Bump the three together, deliberately: this `channel`, `RUST_TOOLCHAIN` in the CI, and
+# `rust-version` in Cargo.toml (its minor version).
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
