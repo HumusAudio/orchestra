@@ -5510,6 +5510,11 @@ in `widgets_no_alloc.rs`, and in `crates/app/tests/demo.rs` the demonstration wi
 resizing under an open menu) were caught. The probe itself needs a compositor: it is
 checked by hand.
 
+**One walk over the window buttons (fifth codebase review, A3).** Renaming the window buttons
+(a change of language) and giving them the window's state (maximised, focused, full screen) each
+walked the title bar's buttons with the same chain of lookups; `Ui::window_button_mut(place)` now
+answers the button and its slot for both.
+
 #### Dialogs
 
 **What a dialog is** (ADR-0050 DG1–DG3, SCALETTA F2.12a3a). A question the program asks
@@ -6339,6 +6344,13 @@ Tests: a unit test of `io_reason` (reading and writing reasons, a missing file w
 write failure); every existing test of the app (dialogs of the shortcut and theme files, *Open*
 and *Save*, recovery, the registry on the three platforms) unchanged.
 
+**The texts handed to the registry in order (fifth codebase review, D1).** `ActionTexts::apply`
+gave the registry every action's name and mnemonic by searching its list for each one:
+O(actions²) in all, harmless with fifteen actions, less so with the dozens of Phase 2B. The
+registry asks in registration order, which is the order of the list (both come from `specs`), so
+`entry_in_order` answers each question with the next entry and falls back to a search only for a
+question out of order: O(actions).
+
 #### The file choosers
 
 **What the user sees** (ADR-0050 DG4, SCALETTA F2.12a5a). *File → Open…* (Ctrl+O, ⌘O) and *File →
@@ -7163,6 +7175,12 @@ F2.11d2a `demo-context-menu`: the Track name field holding "Violin I", selected,
 menu opened by a secondary click and the pointer resting on Copy.
 Since F2.11d2b also `demo-menu-bar`: File's menu opened from the keyboard (F10, Enter), its letters
 underlined.
+
+**Named sizes, an up-to-date catalogue (fifth codebase review, A4 and C2).** The scenes' sizes
+are named (`NARROW_WIDTH` and `DEMO_HEIGHT` for the demonstration window and the small dialogs,
+`PREFERENCES_WIDTH` and `PREFERENCES_HEIGHT` for the Preferences) instead of twenty repeated
+literals, and the documentation of `SCENES` no longer says that the guides include none of them:
+since F2.15 they show them all.
 
 ### orchestra-test-support: counting allocations in tests
 

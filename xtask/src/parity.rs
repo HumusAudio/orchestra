@@ -94,8 +94,8 @@ fn markdown_signature(text: &str) -> Vec<String> {
 }
 
 /// Structural signature of a Typst file: heading levels (`=` × n + space), `#include` targets and
-/// screenshots (`screenshot(` / `screenshot-placeholder(` calls, with the image path when it is on
-/// the same line), ignoring raw blocks. Comments are ignored, so each language can annotate its
+/// screenshots (`screenshot(` calls and any other `#screenshot…` function, with the image path
+/// when it is on the same line), ignoring raw blocks. Comments are ignored, so each language can annotate its
 /// file freely.
 fn typst_signature(text: &str) -> Vec<String> {
     let mut tokens = Vec::new();
@@ -118,8 +118,9 @@ fn typst_signature(text: &str) -> Vec<String> {
             .strip_prefix('#')
             .filter(|c| c.starts_with("screenshot"))
         {
-            // Only a call at the start of a line counts (`#screenshot(…)`,
-            // `#screenshot-placeholder(…)`), never the word "screenshot" in the prose. Keep the
+            // Only a call at the start of a line counts (`#screenshot(…)`; the grey
+            // `#screenshot-placeholder(…)` was removed in F2.15, but any `#screenshot…` function
+            // still counts), never the word "screenshot" in the prose. Keep the
             // call name and, for real screenshots, the quoted path: both guides must show the
             // same images in the same places (only captions are translated).
             let name: String = call

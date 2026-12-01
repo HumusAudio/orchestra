@@ -360,19 +360,40 @@ impl ActionTexts {
     /// Hands the texts to `registry` ([`Registry::set_texts`], [`Registry::set_mnemonics`]):
     /// every action's name, its shortcut written in the registry's platform's style, and its
     /// menu item's mnemonic.
+    ///
+    /// # Complexity
+    /// O(actions): the registry asks in registration order, which is the order of `names` (both
+    /// come from `specs`), so each question is answered by the next entry. A question out of
+    /// that order (a registry built from another table) falls back to a search, O(actions) for
+    /// that one (fifth codebase review, D1: every question used to search, O(actions²) in all,
+    /// which the dozens of actions of Phase 2B would have made noticeable).
     pub fn apply(&self, registry: &mut Registry) {
+        let mut cursor = 0;
         registry.set_texts(self.keys.clone(), |key| {
-            self.names
-                .iter()
-                .find(|(name, _, _)| *name == key)
+            self.entry_in_order(&mut cursor, key)
                 .map_or_else(String::new, |(_, text, _)| text.clone())
         });
+        let mut cursor = 0;
         registry.set_mnemonics(|key| {
-            self.names
-                .iter()
-                .find(|(name, _, _)| *name == key)
+            self.entry_in_order(&mut cursor, key)
                 .and_then(|(_, _, mnemonic)| *mnemonic)
         });
+    }
+
+    /// The entry of `names` for the Fluent `key`, expected at `cursor` (questions come in
+    /// registration order): `cursor` moves past it. Anywhere else, a search finds it and the
+    /// cursor follows. O(1) in order, O(actions) otherwise.
+    fn entry_in_order(
+        &self,
+        cursor: &mut usize,
+        key: &str,
+    ) -> Option<&(&'static str, String, Option<char>)> {
+        let at = match self.names.get(*cursor) {
+            Some((name, _, _)) if *name == key => *cursor,
+            _ => self.names.iter().position(|(name, _, _)| *name == key)?,
+        };
+        *cursor = at.saturating_add(1);
+        self.names.get(at)
     }
 
     /// The keys' names, for writing modifiers as the platform does (the Preferences' Keyboard
