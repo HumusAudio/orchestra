@@ -5907,6 +5907,19 @@ pulsanti della finestra (un cambio di lingua) e dar loro lo stato della finestra
 a schermo intero) percorrevano ciascuno i pulsanti della barra del titolo con la stessa catena di
 ricerche; `Ui::window_button_mut(place)` ora restituisce il pulsante e il suo slot a entrambi.
 
+**Indicatori con un nome invece di booleani anonimi (sesta revisione del codice, P2.1).** La barra
+del titolo diceva all'interfaccia che cosa rifare con tuple di `bool` (`(record, layout, access)`),
+e l'interfaccia segnava un widget con chiamate come `mark(slot, false, false, true)`, che nel punto
+della chiamata non dicevano nulla. `Refresh` (in `widget/tree.rs`) dà un nome alle tre esigenze,
+con le costanti `NOTHING`, `RECORD`, `ACCESS` e `EVERYTHING`; i pulsanti della finestra e la barra
+ricevono lo stato della finestra come il `WindowState` che già è, invece di due `bool` sciolti; e
+un titolo della barra dei menu riceve un `TitleState { highlighted, open, mnemonic_shown }`.
+`ScrollArea::new(bool, bool)` resta privato dietro i suoi costruttori con un nome (`vertical`,
+`horizontal`, `both`), che dicono già cosa significano. I metodi predefiniti dei trait `Widget` e
+`WindowApp` tengono `let _ = (cx, rect);` per i parametri che ignorano: chiamarli `_cx` metterebbe i
+trattini bassi nella documentazione dei trait e in ciò che un editor propone a chi li implementa
+(P2.2, tolto dal proprietario per questo motivo).
+
 #### Le finestre di dialogo
 
 **Che cos'è una finestra di dialogo** (ADR-0050 DG1–DG3, SCALETTA F2.12a3a). Una domanda che il

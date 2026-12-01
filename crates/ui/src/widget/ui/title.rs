@@ -20,7 +20,7 @@ use crate::widget::menu::MenuModel;
 use crate::widget::titlebar::{
     BAND, TitleBar, TitleBarSpec, WindowButtonNames, WindowButtonWidget, WindowFrame, band_edge,
 };
-use crate::widget::tree::WidgetId;
+use crate::widget::tree::{Refresh, WidgetId};
 use crate::window::input::WindowState;
 use crate::{ResizeEdge, WindowRequest};
 
@@ -154,7 +154,7 @@ impl<M: 'static> Ui<M> {
                 continue;
             };
             button.set_names(names.clone());
-            self.mark(slot, false, false, true);
+            self.mark(slot, Refresh::ACCESS);
         }
     }
 
@@ -241,24 +241,23 @@ impl<M: 'static> Ui<M> {
             .is_some_and(|widget| std::mem::replace(&mut widget.shown, shown) != shown);
         if toggled {
             self.tree.invalidate_layout(super::ROOT);
-            self.mark(frame, true, false, false);
+            self.mark(frame, Refresh::RECORD);
         }
         let changed = self
             .tree
             .slot_mut(root)
             .and_then(|slot| slot.widget.as_deref_mut())
             .and_then(|widget| widget.as_any_mut().downcast_mut::<TitleBar>())
-            .map(|bar| bar.set_window(focused, window.fullscreen));
-        if let Some((record, layout)) = changed {
-            self.mark(root, record, layout, false);
+            .map(|bar| bar.set_window(window, focused));
+        if let Some(refresh) = changed {
+            self.mark(root, refresh);
         }
         for place in 0..self.window_button_count() {
             let Some((slot, button)) = self.window_button_mut(place) else {
                 continue;
             };
-            let (record, layout, access) =
-                button.set_window(window.maximized, focused, window.fullscreen);
-            self.mark(slot, record, layout, access);
+            let refresh = button.set_window(window, focused);
+            self.mark(slot, refresh);
         }
     }
 
@@ -278,18 +277,19 @@ impl<M: 'static> Ui<M> {
             .and_then(|widget| widget.as_any_mut().downcast_mut::<TitleBar>())
             .is_some_and(|bar| bar.set_title(title));
         if changed {
-            self.mark(root, true, true, true);
+            self.mark(root, Refresh::EVERYTHING);
         }
     }
 
-    /// Asks the tree to record `slot` again, lay it out again, or rebuild its accessible node.
-    fn mark(&mut self, slot: usize, record: bool, layout: bool, access: bool) {
-        if layout {
+    /// Asks the tree to redo for `slot` what `refresh` says: record it again, lay it out again,
+    /// rebuild its accessible node.
+    fn mark(&mut self, slot: usize, refresh: Refresh) {
+        if refresh.layout {
             self.tree.invalidate_layout(slot);
         }
         if let Some(entry) = self.tree.slot_mut(slot) {
-            entry.needs_record |= record || layout;
-            entry.needs_access |= access;
+            entry.needs_record |= refresh.record || refresh.layout;
+            entry.needs_access |= refresh.access;
         }
     }
 }

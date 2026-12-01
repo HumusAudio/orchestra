@@ -5544,6 +5544,19 @@ checked by hand.
 walked the title bar's buttons with the same chain of lookups; `Ui::window_button_mut(place)` now
 answers the button and its slot for both.
 
+**Named flags instead of anonymous booleans (sixth codebase review, P2.1).** The title bar told the
+interface what to redo with tuples of `bool` (`(record, layout, access)`), and the interface
+marked a widget with calls such as `mark(slot, false, false, true)`, which said nothing at the
+call site. `Refresh` (in `widget/tree.rs`) names the three needs, with the constants `NOTHING`,
+`RECORD`, `ACCESS` and `EVERYTHING`; the window buttons and the bar take the window's state as the
+`WindowState` it already is, instead of two loose `bool`s; and a title of the menu bar receives a
+`TitleState { highlighted, open, mnemonic_shown }`. `ScrollArea::new(bool, bool)` stays private
+behind its named constructors (`vertical`, `horizontal`, `both`), which already say what they
+mean. The default methods of the `Widget` and `WindowApp` traits keep `let _ = (cx, rect);` for
+the parameters they ignore: renaming them `_cx` would put the underscores into the traits'
+documentation and into what an editor proposes to an implementer (P2.2, dropped by the owner for
+that reason).
+
 #### Dialogs
 
 **What a dialog is** (ADR-0050 DG1–DG3, SCALETTA F2.12a3a). A question the program asks
