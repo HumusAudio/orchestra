@@ -4,7 +4,8 @@
   briefing, the owner approved every one; then this text, with the details added while writing
   it, approved as it stands). Precisions AP1–AP7 of F2.14a approved by the owner on
   2026-11-27; precisions AQ1–AQ7 of F2.14b1 approved by the owner on
-  2026-11-29; precisions AS1–AS5 of F2.14b2a–b approved by the owner on 2026-11-30.
+  2026-11-29; precisions AS1–AS5 of F2.14b2a–b approved by the owner on 2026-11-30; precision
+  AT1 of the sixth codebase review approved by the owner on 2026-12-01.
 - **Date:** 2026-11-27
 - **Implements:** SCALETTA F2.14 and decision D13 (automatic saving already in Phase 2A, closed
   2026-11-08); ADR-0050 DG5 (opening and saving "move to a worker thread in that step"; choice 5
@@ -396,3 +397,14 @@ The precisions below are how the two steps wrote them.
   formatted once per language for the sixty values) above its slider (disabled with the switch
   off), and the folder of the copies; no *Restore defaults*. `orchestra-ui` gains
   `Ui::pointer_captured`, `Toggle::is_enabled` and `Slider::is_enabled`.
+
+## Precision of the sixth codebase review (approved by the owner on 2026-12-01)
+
+- **AT1, when an answer of the worker thread is taken** (AR1). Right after a job is sent, the
+  interface takes only the answers of jobs run on its own thread (no worker thread, or one that
+  is gone): `ProjectWorker::take_ran_here`. The worker thread's answer is always taken in a
+  later batch, which its waker starts at once. Until then it was taken too if it had already
+  arrived, so on a fast machine the busy state (the layer, the wait pointer) could last no batch
+  at all: nothing the user could notice, but the tests that look at that state, and those that
+  wait for the job, failed now and then (about once in thirty runs, on macOS in CI and locally).
+  For the user nothing changes: the wake-up that follows the answer is immediate.

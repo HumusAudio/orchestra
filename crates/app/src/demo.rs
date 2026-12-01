@@ -1214,12 +1214,20 @@ impl Demo {
             ProjectEffect::Close => self.requests.push_back(WindowRequest::Close),
             // A file to read or write (ADR-0054 AR1): the interface is blocked, with the wait
             // pointer, until the worker answers. A job the worker ran here at once (no thread)
-            // answers at once too.
+            // answers at once too; the thread's answer is always taken in a later batch, which
+            // its waker starts at once (ADR-0054, precision of the sixth codebase review): the
+            // busy state then always lasts at least one batch, whatever the machine's speed.
             ProjectEffect::Run(job) => {
                 // `false` only while already busy: a job is out, the layer stays, nothing to do.
                 let _ = self.ui.begin_busy(list);
                 self.worker.submit(job);
-                self.take_project_answers(list);
+                while let Some(answer) = self.worker.take_ran_here() {
+                    if answer.is_recovery() {
+                        self.recovery_answered(answer);
+                    } else {
+                        self.project_answered(answer, list);
+                    }
+                }
             }
         }
     }
@@ -1227,7 +1235,8 @@ impl Demo {
     /// Hands every answer the worker has ready to the flow (ADR-0054 AR1): the busy layer goes
     /// first, so a question or an error the answer brings opens over the interface, not under the
     /// layer. Called in every [`WindowApp::advance`] (the worker wakes the window when it
-    /// answers) and right after a job is sent. O(answers ready); nothing when none is.
+    /// answers). Right after a job is sent only the answers of jobs run here are taken (see
+    /// `ProjectEffect::Run`). O(answers ready); nothing when none is.
     fn take_project_answers(&mut self, list: &mut DisplayList) {
         while let Some(answer) = self.worker.try_take() {
             if answer.is_recovery() {

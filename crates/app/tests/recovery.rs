@@ -252,11 +252,7 @@ fn recover_opens_the_copy_modified_for_the_original_and_moves_it_here() {
     press(&mut demo, &mut list, NamedKey::Enter);
     // The copy is read on the worker (whether it has already answered depends on the thread's
     // speed, so it is not asserted); the answer is waited for.
-    // Waits for the job if it is still out. Not asserted: a fast worker may already have
-    // answered within the batch that sent it, which is just as right (sixth codebase review,
-    // P1.4: the assertion made the test depend on the machine's speed). The effects below
-    // are what the test checks.
-    demo.wait_for_project(&mut list);
+    assert!(demo.wait_for_project(&mut list));
     assert_eq!(demo.ui().dialogs().count(), 0);
     let project = demo.project_mut().unwrap().project();
     assert_eq!(project.path(), Some(original.as_path()));
@@ -283,11 +279,7 @@ fn a_recovered_project_is_saved_over_the_original_and_its_copy_goes() {
     crashed(&scratch.root(), 7, Some(&original), 3);
     let (mut demo, mut list) = demo(&scratch.root());
     press(&mut demo, &mut list, NamedKey::Enter);
-    // Waits for the job if it is still out. Not asserted: a fast worker may already have
-    // answered within the batch that sent it, which is just as right (sixth codebase review,
-    // P1.4: the assertion made the test depend on the machine's speed). The effects below
-    // are what the test checks.
-    demo.wait_for_project(&mut list);
+    assert!(demo.wait_for_project(&mut list));
     // Ctrl+S (Cmd+S): the project has a file, so it is written there without a chooser.
     let primary = Modifiers {
         primary: true,
@@ -306,11 +298,7 @@ fn a_recovered_project_is_saved_over_the_original_and_its_copy_goes() {
         );
     }
     assert!(demo.take_file_request().is_none());
-    // Waits for the job if it is still out. Not asserted: a fast worker may already have
-    // answered within the batch that sent it, which is just as right (sixth codebase review,
-    // P1.4: the assertion made the test depend on the machine's speed). The effects below
-    // are what the test checks.
-    demo.wait_for_jobs(&mut list);
+    assert!(demo.wait_for_jobs(&mut list));
     let saved = orchestra_io::load(&original).unwrap();
     assert_eq!(saved.bars().len(), 1 + INSERTED as usize);
     assert_eq!(demo.window_title(), "Sonata — Orchestra");
@@ -329,11 +317,7 @@ fn a_project_never_saved_comes_back_untitled() {
         dialog_texts(&demo)
     );
     press(&mut demo, &mut list, NamedKey::Enter);
-    // Waits for the job if it is still out. Not asserted: a fast worker may already have
-    // answered within the batch that sent it, which is just as right (sixth codebase review,
-    // P1.4: the assertion made the test depend on the machine's speed). The effects below
-    // are what the test checks.
-    demo.wait_for_project(&mut list);
+    assert!(demo.wait_for_project(&mut list));
     let project = demo.project_mut().unwrap().project();
     assert_eq!(project.path(), None);
     assert!(project.is_modified());
@@ -432,11 +416,7 @@ fn an_unreadable_copy_is_not_moved_into_this_session() {
     let (mut demo, mut list) = demo(&scratch.root());
     // The description is fine: the question is asked, and Recover tries to read the copy.
     press(&mut demo, &mut list, NamedKey::Enter);
-    // Waits for the job if it is still out. Not asserted: a fast worker may already have
-    // answered within the batch that sent it, which is just as right (sixth codebase review,
-    // P1.4: the assertion made the test depend on the machine's speed). The effects below
-    // are what the test checks.
-    demo.wait_for_project(&mut list);
+    assert!(demo.wait_for_project(&mut list));
     assert_eq!(demo.ui().dialogs().count(), 1);
     let texts = dialog_texts(&demo);
     assert!(

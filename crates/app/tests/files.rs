@@ -80,11 +80,7 @@ fn a_cancelled_or_failed_open_keeps_the_project() {
     let path = PathBuf::from("no such folder").join("first.orchestra");
     demo.file_chosen(FileChoice::Chosen(path), &mut list);
     // The reading is the worker's (ADR-0054 AR1): its answer brings the error.
-    // Waits for the job if it is still out. Not asserted: a fast worker may already have
-    // answered within the batch that sent it, which is just as right (sixth codebase review,
-    // P1.4: the assertion made the test depend on the machine's speed). The effects below
-    // are what the test checks.
-    demo.wait_for_project(&mut list);
+    assert!(demo.wait_for_project(&mut list));
     assert_eq!(demo.ui().dialogs().count(), 1, "the error");
     assert_eq!(demo.project().unwrap().project().path(), None::<&Path>);
 }

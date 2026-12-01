@@ -206,11 +206,7 @@ fn a_manual_save_removes_the_copy() {
     }
     assert!(demo.take_file_request().is_some());
     demo.file_chosen(FileChoice::Chosen(scratch.0.join("Song")), &mut list);
-    // Waits for the job if it is still out. Not asserted: a fast worker may already have
-    // answered within the batch that sent it, which is just as right (sixth codebase review,
-    // P1.4: the assertion made the test depend on the machine's speed). The effects below
-    // are what the test checks.
-    demo.wait_for_jobs(&mut list);
+    assert!(demo.wait_for_jobs(&mut list));
     assert!(scratch.0.join("Song.orchestra").exists());
     assert!(!dir.join(COPY_FILE).exists());
     assert!(!dir.join(DESCRIPTION_FILE).exists());

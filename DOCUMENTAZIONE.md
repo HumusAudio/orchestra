@@ -6822,6 +6822,17 @@ guidano), e la data da `Demo::wall_clock`, quella del sistema nel programma e im
 `Demo::set_wall_clock` per i test e gli screenshot. Un test non può più dipendere, per quelle
 strade, dalla velocità della macchina che lo esegue.
 
+**La risposta del thread di lavoro, sempre in un passaggio successivo (ADR-0054 AT1).** Il
+fallimento intermittente dei test di recupero (circa una volta su trenta, su macOS nella CI e in
+locale) aveva un'altra causa, trovata facendo quanto sopra: subito dopo aver mandato un lavoro, la
+dimostrazione prendeva tutte le risposte già arrivate, quindi su una macchina veloce la risposta
+del thread veniva gestita nello stesso passaggio, lo stato occupato non durava nessun passaggio, e
+un test che poi aspettava il lavoro (`wait_for_project`) o guardava lo stato occupato falliva. Ora
+si prendono subito solo le risposte dei lavori eseguiti sul thread dell'interfaccia
+(`ProjectWorker::take_ran_here`); quella del thread arriva nel passaggio successivo, che il suo
+risveglio fa partire subito. Per l'utente non cambia nulla, e i test sono deterministici: 60
+esecuzioni di fila delle sei suite interessate, senza un fallimento.
+
 #### Le finestre di scelta dei file
 
 **Che cosa vede l'utente** (ADR-0050 DG4, SCALETTA F2.12a5a). *File → Apri…* (Ctrl+O, ⌘O) e *File

@@ -6397,6 +6397,16 @@ and the date from `Demo::wall_clock`, the system's in the program and settable w
 `Demo::set_wall_clock` for tests and screenshots. A test can no longer depend on how fast the
 machine running it is through those paths.
 
+**The worker's answer, always in a later batch (ADR-0054 AT1).** The intermittent failure of the
+recovery tests (about once in thirty runs, on macOS in CI and locally) had another cause, found
+while doing the above: right after sending a job, the demonstration took every answer already
+there, so on a fast machine the worker thread's answer was handled in the same batch, the busy
+state lasted no batch at all, and a test that then waited for the job (`wait_for_project`) or
+looked at the busy state failed. Now only the answers of jobs run on the interface's own thread
+are taken at once (`ProjectWorker::take_ran_here`); the thread's comes in the next batch, which
+its waker starts immediately. Nothing changes for the user, and the tests are deterministic: 60
+runs in a row of the six suites concerned, without a failure.
+
 #### The file choosers
 
 **What the user sees** (ADR-0050 DG4, SCALETTA F2.12a5a). *File → Open…* (Ctrl+O, ⌘O) and *File →
