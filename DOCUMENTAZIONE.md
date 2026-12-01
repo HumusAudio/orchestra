@@ -5872,6 +5872,11 @@ in `crates/app/tests/demo.rs` la finestra di prova con `Decorations::Own`. Tre e
 (nessuna soglia di trascinamento, Chiudi che chiede di ridurre a icona, la fascia che ridimensiona
 sotto un menu aperto) sono stati colti. La sonda vera ha bisogno di un compositore: si prova a mano.
 
+**Un solo giro sui pulsanti della finestra (quinta revisione del codice, A3).** Rinominare i
+pulsanti della finestra (un cambio di lingua) e dar loro lo stato della finestra (ingrandita, attiva,
+a schermo intero) percorrevano ciascuno i pulsanti della barra del titolo con la stessa catena di
+ricerche; `Ui::window_button_mut(place)` ora restituisce il pulsante e il suo slot a entrambi.
+
 #### Le finestre di dialogo
 
 **Che cos'è una finestra di dialogo** (ADR-0050 DG1–DG3, SCALETTA F2.12a3a). Una domanda che il
@@ -6762,6 +6767,13 @@ Test: un test unitario di `io_reason` (motivi di lettura e di scrittura, un file
 scrive è un fallimento di scrittura); tutti i test esistenti dell'applicazione (finestre dei file di
 scorciatoie e di tema, *Apri* e *Salva*, recupero, il registro sulle tre piattaforme) invariati.
 
+**I testi dati al registro in ordine (quinta revisione del codice, D1).** `ActionTexts::apply`
+dava al registro il nome e il mnemonico di ogni azione cercandoli ogni volta nel suo elenco: O(azioni²)
+in tutto, innocuo con quindici azioni, meno con le decine della Fase 2B. Il registro chiede
+nell'ordine di registrazione, che è l'ordine dell'elenco (entrambi vengono da `specs`), quindi
+`entry_in_order` risponde a ogni domanda con la voce successiva e ricorre a una ricerca solo per una
+domanda fuori ordine: O(azioni).
+
 #### Le finestre di scelta dei file
 
 **Che cosa vede l'utente** (ADR-0050 DG4, SCALETTA F2.12a5a). *File → Apri…* (Ctrl+O, ⌘O) e *File
@@ -7641,6 +7653,12 @@ F2.11d2a `demo-context-menu`: il campo Nome traccia con "Violin I", selezionato,
 contestuale aperto da un clic secondario e il puntatore fermo su Copia.
 Da F2.11d2b anche `demo-menu-bar`: il menu File aperto dalla tastiera (F10, Invio), con le lettere
 sottolineate.
+
+**Dimensioni con un nome, un catalogo aggiornato (quinta revisione del codice, A4 e C2).** Le
+dimensioni delle scene hanno un nome (`NARROW_WIDTH` e `DEMO_HEIGHT` per la finestra della
+dimostrazione e i dialoghi piccoli, `PREFERENCES_WIDTH` e `PREFERENCES_HEIGHT` per le Preferenze)
+invece di venti letterali ripetuti, e la documentazione di `SCENES` non dice più che le guide non ne
+includono nessuna: da F2.15 le mostrano tutte.
 
 ### orchestra-test-support: contare le allocazioni nei test
 

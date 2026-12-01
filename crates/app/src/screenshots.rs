@@ -152,130 +152,143 @@ impl Scene {
     }
 }
 
-/// Every screenshot of the guides, in the order they are written.
-///
-/// Today only the demonstration window exists (ADR-0040 W8): it is here to prove the pipeline end
-/// to end, and the guides do **not** include it, because it is a throw-away view that the reader
-/// will never see (ADR-0041 S7). The first pictures the guides show arrive with the real views.
+/// The width of the scenes of the demonstration window and of the small dialogs, logical pixels:
+/// the demonstration's own window (ADR-0040 W8), narrow enough to sit in the guides' column.
+const NARROW_WIDTH: f32 = 640.0;
+
+/// The height of the demonstration window's scenes, logical pixels.
+const DEMO_HEIGHT: f32 = 370.0;
+
+/// The size of the Preferences' scenes, logical pixels: large enough for a section and its list of
+/// sections side by side, as in the program's default window.
+const PREFERENCES_WIDTH: f32 = 960.0;
+
+/// See [`PREFERENCES_WIDTH`].
+const PREFERENCES_HEIGHT: f32 = 600.0;
+
+/// Every screenshot of the guides, in the order they are written. Since F2.15 (the closing of
+/// Phase 2A) the guides show every one of them, through `screenshot(…)` in their Typst sources
+/// (ADR-0041 S2): the demonstration window's menus and tooltip, the title bar, the dialogs, the
+/// Preferences' sections and the theme editor. The views of the score and the DAW will add theirs.
 pub const SCENES: &[Scene] = &[
     Scene {
         name: "demo-window",
-        width: 640.0,
-        height: 370.0,
+        width: NARROW_WIDTH,
+        height: DEMO_HEIGHT,
         record: Record::Plain(record_demo_window),
     },
     Scene {
         name: "demo-tooltip",
         width: TOOLTIP_SCENE_WIDTH,
-        height: 370.0,
+        height: DEMO_HEIGHT,
         record: Record::Plain(record_demo_tooltip),
     },
     Scene {
         name: "demo-context-menu",
-        width: 640.0,
-        height: 370.0,
+        width: NARROW_WIDTH,
+        height: DEMO_HEIGHT,
         record: Record::Plain(record_demo_context_menu),
     },
     Scene {
         name: "demo-menu-bar",
-        width: 640.0,
-        height: 370.0,
+        width: NARROW_WIDTH,
+        height: DEMO_HEIGHT,
         record: Record::Plain(record_demo_menu_bar),
     },
     Scene {
         name: "title-bar",
-        width: 640.0,
+        width: NARROW_WIDTH,
         height: TITLE_BAR_HEIGHT,
         record: Record::Plain(record_title_bar),
     },
     Scene {
         name: "about-dialog",
-        width: 640.0,
+        width: NARROW_WIDTH,
         height: ABOUT_SCENE_HEIGHT,
         record: Record::Plain(record_about_dialog),
     },
     Scene {
         name: "save-changes-dialog",
-        width: 640.0,
+        width: NARROW_WIDTH,
         height: ABOUT_SCENE_HEIGHT,
         record: Record::Plain(record_save_changes_dialog),
     },
     Scene {
         name: "recovery-question",
-        width: 640.0,
+        width: NARROW_WIDTH,
         height: ABOUT_SCENE_HEIGHT,
         record: Record::Plain(record_recovery_question),
     },
     Scene {
         name: "preferences-dialog",
-        width: 960.0,
-        height: 600.0,
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
         record: Record::Plain(record_preferences_dialog),
     },
     Scene {
         name: "preferences-language",
-        width: 960.0,
-        height: 600.0,
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
         record: Record::Plain(record_preferences_language),
     },
     Scene {
         name: "preferences-saving",
-        width: 960.0,
-        height: 600.0,
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
         record: Record::Plain(record_preferences_saving),
     },
     Scene {
         name: "autosave-error",
-        width: 640.0,
+        width: NARROW_WIDTH,
         height: ABOUT_SCENE_HEIGHT,
         record: Record::Plain(record_autosave_error),
     },
     Scene {
         name: "autosave-unavailable",
-        width: 640.0,
+        width: NARROW_WIDTH,
         height: ABOUT_SCENE_HEIGHT,
         record: Record::Plain(record_autosave_unavailable),
     },
     Scene {
         name: "preferences-playback",
-        width: 960.0,
-        height: 600.0,
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
         record: Record::Plain(record_preferences_playback),
     },
     Scene {
         name: "preferences-keyboard",
-        width: 960.0,
-        height: 600.0,
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
         record: Record::Plain(record_preferences_keyboard),
     },
     Scene {
         name: "shortcut-conflict",
-        width: 960.0,
-        height: 600.0,
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
         record: Record::Plain(record_shortcut_conflict),
     },
     Scene {
         name: "theme-editor",
-        width: 960.0,
-        height: 600.0,
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
         record: Record::Themed(record_theme_editor),
     },
     Scene {
         name: "theme-text-lines",
-        width: 960.0,
-        height: 600.0,
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
         record: Record::Themed(record_theme_text_lines),
     },
     Scene {
         name: "theme-picker",
-        width: 960.0,
-        height: 600.0,
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
         record: Record::Themed(record_theme_picker),
     },
     Scene {
         name: "theme-contrast",
-        width: 960.0,
-        height: 600.0,
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
         record: Record::Themed(record_theme_contrast),
     },
 ];

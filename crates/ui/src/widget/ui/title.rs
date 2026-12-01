@@ -119,6 +119,29 @@ impl<M: 'static> Ui<M> {
             .filter_map(|&slot| self.id_of(slot))
     }
 
+    /// How many window buttons our title bar has (none without it). O(1).
+    fn window_button_count(&self) -> usize {
+        self.title_bar
+            .as_ref()
+            .map_or(0, |state| state.buttons.len())
+    }
+
+    /// The window button number `place` of our title bar, with its slot: `None` past the last,
+    /// without our title bar, or if the slot holds something else (never expected). Shared by
+    /// the renaming and the window's state (fifth codebase review, A3: two copies of this walk).
+    /// O(1).
+    fn window_button_mut(&mut self, place: usize) -> Option<(usize, &mut WindowButtonWidget)> {
+        let slot = *self.title_bar.as_ref()?.buttons.get(place)?;
+        let button = self
+            .tree
+            .slot_mut(slot)?
+            .widget
+            .as_deref_mut()?
+            .as_any_mut()
+            .downcast_mut::<WindowButtonWidget>()?;
+        Some((slot, button))
+    }
+
     /// Gives the window buttons of our title bar the names `names` (ADR-0053 LR1, F2.13: the
     /// language changed while the program runs). Their accessible nodes are rebuilt; nothing
     /// happens without our title bar. The bar's title follows [`Ui::set_title`] already.
@@ -126,27 +149,12 @@ impl<M: 'static> Ui<M> {
     /// # Cost
     /// O(buttons) (three at most), one clone of `names` per button.
     pub fn set_window_button_names(&mut self, names: &WindowButtonNames) {
-        let count = self
-            .title_bar
-            .as_ref()
-            .map_or(0, |state| state.buttons.len());
-        for place in 0..count {
-            let Some(slot) = self
-                .title_bar
-                .as_ref()
-                .and_then(|state| state.buttons.get(place).copied())
-            else {
+        for place in 0..self.window_button_count() {
+            let Some((slot, button)) = self.window_button_mut(place) else {
                 continue;
             };
-            let renamed = self
-                .tree
-                .slot_mut(slot)
-                .and_then(|slot| slot.widget.as_deref_mut())
-                .and_then(|widget| widget.as_any_mut().downcast_mut::<WindowButtonWidget>())
-                .map(|button| button.set_names(names.clone()));
-            if renamed.is_some() {
-                self.mark(slot, false, false, true);
-            }
+            button.set_names(names.clone());
+            self.mark(slot, false, false, true);
         }
     }
 
@@ -244,27 +252,13 @@ impl<M: 'static> Ui<M> {
         if let Some((record, layout)) = changed {
             self.mark(root, record, layout, false);
         }
-        let count = self
-            .title_bar
-            .as_ref()
-            .map_or(0, |state| state.buttons.len());
-        for place in 0..count {
-            let Some(slot) = self
-                .title_bar
-                .as_ref()
-                .and_then(|state| state.buttons.get(place).copied())
-            else {
+        for place in 0..self.window_button_count() {
+            let Some((slot, button)) = self.window_button_mut(place) else {
                 continue;
             };
-            let changed = self
-                .tree
-                .slot_mut(slot)
-                .and_then(|slot| slot.widget.as_deref_mut())
-                .and_then(|widget| widget.as_any_mut().downcast_mut::<WindowButtonWidget>())
-                .map(|button| button.set_window(window.maximized, focused, window.fullscreen));
-            if let Some((record, layout, access)) = changed {
-                self.mark(slot, record, layout, access);
-            }
+            let (record, layout, access) =
+                button.set_window(window.maximized, focused, window.fullscreen);
+            self.mark(slot, record, layout, access);
         }
     }
 
