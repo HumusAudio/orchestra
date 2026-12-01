@@ -37,7 +37,17 @@
 //! modification times) can then take the base commit's benchmark binaries for up to date and run
 //! them for the current tree. That happened in CI during F1.03b: the "current" run reported the
 //! benchmark names of the base commit. The separate directory costs one more build of the
-//! dependencies and is kept between local runs, so later comparisons are incremental.
+//! dependencies.
+//!
+//! # One target directory per base commit
+//! The export keeps the **commit's** file times (`git archive` writes them), so cargo's freshness
+//! check cannot tell two base commits apart by their sources: after a comparison with a newer
+//! base, a comparison with an older one found the newer one's build "up to date" and measured
+//! the wrong code, or failed to build (found 2026-11-02, fixed in the fourth codebase review,
+//! D3). The base is therefore built in `target/bench-base-target/<first 12 digits of its
+//! hash>/`: comparing again with the same base (the common case, a branch against `main` while
+//! `main` does not move) stays incremental, and another base gets a fresh directory. The
+//! directories of other bases are removed at each comparison, so at most one is kept.
 //!
 //! # Accepting a deliberate regression
 //! Sometimes a slower result is the right one (a necessary check, a more general algorithm). If
@@ -175,8 +185,11 @@ fn compare(rev: &str) -> TaskResult {
     let target = root.join("target");
     let base_dir = target.join("bench-base");
     // Deliberately NOT `target/` itself: see "How the base commit is built" in the module docs.
-    // Not removed between runs, so that rebuilding the base is incremental.
-    let base_target = target.join("bench-base-target");
+    // One directory per base commit ("One target directory per base commit"): kept between runs
+    // against the same base, so rebuilding it is incremental; those of other bases are removed.
+    let base_targets = target.join("bench-base-target");
+    let base_target = base_targets.join(short);
+    remove_other_bases(&base_targets, short)?;
     let home = target.join("gungraun-compare");
     for dir in [&base_dir, &home] {
         if dir.exists() {
@@ -241,6 +254,36 @@ fn compare(rev: &str) -> TaskResult {
             ))
         }
     })
+}
+
+/// Removes every entry of `dir` (the per-base target directories) except `keep`, so only the
+/// build of the base being compared stays on disk. A missing `dir` is fine (the first
+/// comparison). O(entries).
+///
+/// # Errors
+/// Fails if `dir` exists but cannot be read, or an entry cannot be removed.
+fn remove_other_bases(dir: &Path, keep: &str) -> TaskResult {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(TaskError(format!("cannot read {}: {e}", dir.display()))),
+    };
+    for entry in entries {
+        let entry = entry.map_err(|e| TaskError(format!("cannot read {}: {e}", dir.display())))?;
+        if entry.file_name() == OsStr::new(keep) {
+            continue;
+        }
+        let path = entry.path();
+        // Before this layout the base was built directly in `dir`: its `release/`, `debug/` and
+        // cargo's own files are removed here too, once.
+        let removed = if path.is_dir() {
+            fs::remove_dir_all(&path)
+        } else {
+            fs::remove_file(&path)
+        };
+        removed.map_err(|e| TaskError(format!("cannot remove {}: {e}", path.display())))?;
+    }
+    Ok(())
 }
 
 /// Exports the files of `commit` into the existing, empty directory `dest`, with

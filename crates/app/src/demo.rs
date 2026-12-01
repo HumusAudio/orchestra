@@ -34,6 +34,7 @@
 //! Nothing here is business logic (the crate's rule): it is a throw-away view.
 
 use std::collections::VecDeque;
+use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
 use orchestra_i18n::{I18nError, Locale, Localizer};
@@ -245,6 +246,13 @@ pub struct Demo {
     content: Content,
     /// The language the interface is shown in now (F2.13).
     locale: Locale,
+    /// The catalogues of [`Demo::locale`], loaded once and again at each change of language, for
+    /// the dialogs formatted when shown (recovery, the automatic save's notices). Building them
+    /// costs about 0.23 ms (Italian, release build, measured 2026-12-01); until the fourth
+    /// codebase review (D1) every such dialog built them again. Shared through an `Rc` so a
+    /// caller can hold them while it changes the demonstration. `None` only if the catalogues
+    /// cannot be loaded, which the program checked at start-up already.
+    localizer: Option<Rc<Localizer>>,
     /// Where the user's languages come from (ADR-0053 LR2): the system's in the program
     /// ([`Demo::set_language_source`]), none in the tests and the screenshots (then en-US).
     languages: Box<dyn LanguageSource>,
@@ -388,6 +396,7 @@ impl Demo {
             content_root,
             content,
             locale: texts.locale,
+            localizer: Localizer::new(texts.locale).ok().map(Rc::new),
             languages: Box::new(FixedLanguages::default()),
             system_locale: Locale::EnUs,
             actions,
@@ -595,6 +604,8 @@ impl Demo {
         let texts = DemoTexts::new(&localizer)?;
         self.retranslate(&texts, list);
         self.locale = locale;
+        // The catalogues just built serve the dialogs formatted later (D1 of the fourth review).
+        self.localizer = Some(Rc::new(localizer));
         Ok(true)
     }
 
@@ -971,11 +982,12 @@ impl Demo {
         std::mem::take(&mut self.recovery_problems)
     }
 
-    /// A localizer in the interface's language, for the recovery dialogs, which are formatted
-    /// when shown (see `crate::recovery`). `None` only if the catalogues cannot be loaded, which
-    /// the program checked at start-up already.
-    fn localizer(&self) -> Option<Localizer> {
-        Localizer::new(self.locale).ok()
+    /// The localizer of the interface's language, for the recovery dialogs, which are formatted
+    /// when shown (see `crate::recovery`): the one kept in [`Demo::localizer`], shared (an `Rc`
+    /// clone, O(1)). `None` only if the catalogues cannot be loaded, which the program checked at
+    /// start-up already.
+    fn localizer(&self) -> Option<Rc<Localizer>> {
+        self.localizer.clone()
     }
 
     /// Opens the question about the offered copy if it waits (ADR-0054 AR6): the question

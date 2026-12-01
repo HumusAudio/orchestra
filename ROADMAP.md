@@ -753,6 +753,34 @@ per group. Progress:
 - **Review 3 complete** (#50–#52 merged). Not done, with the reason: P4.3 (measured, the
   clone is cheap and keeps a failed undo's step whole).
 
+**Fourth codebase review (2026-12-01, not a SCALETTA step):** at the owner's request Claude
+analysed the whole workspace for duplicated, obsolete, redundant and unoptimised code (points
+A1–A9, B1, C1–C7, D1–D3; the engine's crates were clean, the duplication was in the code written
+during Phase 2A); the owner approved all of it as proposed, one pull request per group, with the
+snapshot tag `pre-refactor-2026-12-01` before them. Nothing changes for the user (`User-visible:
+no` everywhere):
+- **#116 (`ui`, A1–A4):** `Rect::contains` (7 copies + 1 inline), `look::inner_border` (9),
+  `click::Clickable` with `Looks` (the click rule of 4 widgets; the swatch buttons now follow the
+  half-open hit test of every button), the swatches' size and picture shared.
+- **#117 (`io`, A5–A6):** `versioned::read_bounded` (5 readers) and `versioned::parse` with
+  `Format` (3 small JSON formats), public errors unchanged with a `From<ParseFailure>` each;
+  `config_dir::absolute_var` shared by the two directory tables.
+- **#118 (`app`, A7–A9):** `file_failure::io_reason` (Open/Save, recovery, shortcut and theme
+  files) and `FileFailureTexts`; one `preferences::set_label`; `action_table!` declares each
+  action once.
+- **#119 (tests, B1, C3):** `tests/common` in `ui` and `app` for the identical helpers;
+  `ThemeTexts::file_templates` is now tested in the six languages (it was dead).
+- **#120 (cleanup, C1–C4, C6):** stale comments rewritten, the splitter's unkept promise recorded
+  as an open item, `Damage::add_damage` and the `menu-view-score/tracks/mixer` keys removed,
+  internal dependencies declared only when used (an edit of `core-model` no longer rebuilds
+  `orchestra-ui`; `docs/ARCHITECTURE.md` lists the permitted ones).
+- **This PR (maintenance, C5, C7, D1, D3):** the four GUI spikes removed (in history at the tag);
+  28 semver-compatible dependency updates (`cargo update`; `muda` 0.22 and `zbus` 6 are new major
+  versions, to evaluate in their own step against ADR-0036); the demonstration keeps its
+  localizer (building one costs about 0.23 ms, measured); `cargo xtask bench --compare` builds
+  each base commit in its own `target/bench-base-target/<hash>/`, which fixes the bug of
+  2026-11-02.
+
 **Phase 2A started (2026-11-09).** Step **F2.01** (`docs/f2-01-ui-building-blocks`): the
 building blocks of ADR-0012 checked on crates.io and measured together in `spikes/gui-blocks`
 (`RESULTS.md`). Choices approved by the owner before starting: a new ADR rather than an edit of
@@ -1657,6 +1685,12 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
 
 ## Open decisions and open items
 
+- **A recovery test that failed once on macOS (2026-12-01, not reproduced):** in the CI of PR #116,
+  which does not touch the application, `an_unreadable_copy_is_not_moved_into_this_session`
+  (`crates/app/tests/recovery.rs`) failed on macOS at `assert!(demo.wait_for_project(&mut list))`:
+  no project job was out after Enter on the recovery question. The rerun passed, as did Linux,
+  Windows and every other run. To watch: if it comes back, look at what can keep Enter from
+  reaching *Recover* on macOS (the button order, the dialog's default) or the job from starting.
 - **The window's layout is not saved (found by the fourth codebase review, 2026-12-01):** the
   splitter's documentation promised its share would be saved with the settings in F2.12; it is
   not, and `Splitter::set_fraction` has no caller. To decide with the real views of F2.21 what
@@ -1790,13 +1824,8 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
   cross-staff arpeggio line is an engraving question for F2B, or a spanner if it must be one
   object); performance offsets are stored unclamped, so the playback rules of F1.13 must clamp the
   results (start ≥ 0, a minimum length, the velocity scale).
-- **`cargo xtask bench --compare` bug (found 2026-11-02, not fixed):** the base commit is exported
-  with the commit's file times and built in the reused `target/bench-base-target/`, so after a
-  comparison with a *newer* base (e.g. `main`), comparing with an *older* one (e.g. `HEAD` of a
-  branch) makes cargo think the exported sources are up to date and reuse the other base's
-  library: the base build fails or measures the wrong code. Workaround: `rm -rf
-  target/bench-base-target` before switching base. Fix: touch the exported files, or key the
-  target directory by the base commit. CI is not affected (one comparison per fresh runner).
+- **`cargo xtask bench --compare` bug (found 2026-11-02): fixed by the fourth codebase review**
+  (D3): each base commit is built in its own `target/bench-base-target/<hash>/`.
 - **For F1.11/F1.15 (from F1.08):** whether the model rejects meter map entries and tempo changes
   beyond the last bar (today nothing checks it: the meter map covers infinitely many bars), and a
   cap on the number of tracks when a file is loaded (staves and voices already have one).
