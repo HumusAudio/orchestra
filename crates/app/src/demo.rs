@@ -1147,6 +1147,7 @@ impl Demo {
     /// At exit (AR5): waits for every job the worker still holds (a copy being written is
     /// finished, never cut), then gives the recovery session back for the program to close, which
     /// removes it. The demonstration keeps a fresh worker, idle.
+    #[must_use = "the session must be closed (or kept, when a job could not finish)"]
     pub fn finish_recovery(&mut self) -> Option<Session> {
         // Dropping the old worker joins its thread after the jobs already sent.
         drop(std::mem::take(&mut self.worker));

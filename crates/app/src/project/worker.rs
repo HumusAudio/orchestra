@@ -148,11 +148,13 @@ impl ProjectWorker {
     /// thread's answer always comes in a later batch, whatever the machine's speed (ADR-0054,
     /// precision of the sixth codebase review: taking it at once made the busy state last no
     /// batch at all on a fast machine, and tests that look at it fail now and then). O(1).
+    #[must_use = "a worker answer taken and dropped is lost: the flow would wait for it forever"]
     pub fn take_ran_here(&mut self) -> Option<JobAnswer> {
         self.ready.pop_front()
     }
 
     /// The next answer, if one is ready, in the order the jobs were sent. Never blocks. O(1).
+    #[must_use = "a worker answer taken and dropped is lost: the flow would wait for it forever"]
     pub fn try_take(&mut self) -> Option<JobAnswer> {
         if let Some(answer) = self.ready.pop_front() {
             return Some(answer);
@@ -170,6 +172,7 @@ impl ProjectWorker {
 
     /// The next answer, **waiting** for it when a job is out; `None` when no job is out. For the
     /// tests and for whatever has no event loop to wake: the interface never calls it.
+    #[must_use = "a worker answer taken and dropped is lost: the flow would wait for it forever"]
     pub fn wait(&mut self) -> Option<JobAnswer> {
         if let Some(answer) = self.ready.pop_front() {
             return Some(answer);

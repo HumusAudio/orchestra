@@ -159,7 +159,9 @@ impl<A: WindowApp> Shell<A> {
                 let _closed = proxy.send_event(ShellEvent::SystemAppearance(value));
             }),
         );
-        self.theme.set_system(watch.current());
+        // At start-up, before the first frame: that frame draws everything anyway, so whether
+        // the half changed does not matter here.
+        let _ = self.theme.set_system(watch.current());
         self.appearance = Some(watch);
         self.appearance_feed = feed;
     }

@@ -330,6 +330,29 @@ lì, O(log n + d) invece di O(n) ricerche, e `add_dynamic` è più veloce del 12
 della divisione. `BarList::key` e `index_of` sono `#[inline]`, perché `structure.rs` è un'unità di
 compilazione a sé (tra unità diverse LLVM inlinea una funzione non generica solo se è marcata).
 
+### Risultati che non si devono buttare (`#[must_use]`)
+
+Il lint pedantic `must_use_candidate` è spento (chiederebbe `#[must_use]` su ogni metodo di
+lettura), quindi `#[must_use]` si scrive a mano dove ignorare un risultato è un bug. La settima
+revisione del codice (R1.2, approvata dal proprietario) ha trovato 48 metodi che cambiano lo stato
+e restituiscono qualcosa su cui agire senza averlo, e ha marcato i 28 in cui buttare il risultato è
+un bug, ciascuno con il suo motivo:
+
+- le azioni del flusso del progetto (`new_project`, `open`, `close`, `recover`, `finished`, `save`,
+  `save_as`, `save_answer`, `chosen`, `replace_answer`) restituiscono il `ProjectEffect` da
+  eseguire: un chiamante che lo dimenticasse semplicemente non salverebbe;
+- le risposte del thread di lavoro (`take_ran_here`, `try_take`, `wait`) e le richieste che si
+  prendono una volta sola (`take_window_request`, `take_file_request`, `take_put_away`,
+  `take_recovered`): buttate, si perdono;
+- le risposte "è cambiato, registralo di nuovo" dei widget (`set_title`, i metodi dei titoli e
+  delle voci dei menu, `set_choice` e `set_system` del tema) e il tipo `Refresh` stesso;
+- l'annulla e il ripeti locali del campo di testo (la selezione da ripristinare) e
+  `IdRefs::remove` (una voce vuota deve lasciare l'indice).
+
+I metodi di accesso come `project_mut` o `slot_mut` non sono marcati. Accendere gli attributi ha
+trovato un solo punto che ignorava un risultato, la prima risposta del tema all'avvio, dove è
+giusto (il primo fotogramma disegna tutto): ora lo dice con `let _ =` e un commento.
+
 ### Pulizia della quarta revisione del codice
 
 La quarta revisione del codice (2026-12-01, approvata dal proprietario) ha tolto ciò che era
