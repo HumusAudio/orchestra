@@ -5,6 +5,9 @@
 //! name but mean something else in each file (a window's size, a bench, a primary modifier with
 //! or without other keys) stay in their files, as the third review decided for `core-model`.
 
+// A module shared by several test crates: each uses only some of its helpers, so `dead_code` fires
+// in some of them and not in others. `expect` would fail wherever every helper happens to be used;
+// this is the one place where `allow` is the right tool (ADR-0055).
 #![allow(dead_code, reason = "each test crate uses its own part of the helpers")]
 
 use orchestra_ui::{Appearance, BuiltInTheme, ColorToken, Modifiers, Point, Rect, Theme};

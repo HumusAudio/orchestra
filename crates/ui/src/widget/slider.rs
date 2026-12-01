@@ -317,7 +317,7 @@ impl<M> Slider<M> {
 
     /// Where the value's position is along the slider in `rect`: the thumb's centre, between
     /// half a thumb from each end.
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "a fraction in 0..=1 of a width in pixels: f32 is plenty"
     )]

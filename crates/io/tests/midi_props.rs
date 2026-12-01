@@ -9,7 +9,7 @@
 //!   path's time (it is a breakpoint, E4); every other one within the bound of its stretch;
 //! - exporting twice gives the same bytes.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     clippy::panic,
@@ -187,7 +187,7 @@ proptest! {
                     continue;
                 }
                 let tick = u64::try_from(ticks.numerator()).unwrap();
-                #[allow(clippy::cast_precision_loss, reason = "test tolerance on f64 seconds")]
+                #[expect(clippy::cast_precision_loss, reason = "test tolerance on f64 seconds")]
                 let error = (decoded.units_at(tick) as f64 - units(note.start)).abs();
                 // Inside the gradual change a note start is a breakpoint: within 1 µs (plus the
                 // f64 rounding of the path's time). Elsewhere the bound of a constant stretch:

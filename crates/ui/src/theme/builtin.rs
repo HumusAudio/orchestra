@@ -11,7 +11,7 @@
 //! Every instance fills `Colors` with a struct literal, so a missing token is a compile error.
 //! Colours are written as `0xRRGGBB` literals, the notation of the comparison page and of CSS.
 
-#![allow(
+#![expect(
     clippy::unreadable_literal,
     reason = "colours are written 0xRRGGBB so that they read exactly like the CSS `#rrggbb` of \
               the comparison page and of the theme editor; digit separators would break that"

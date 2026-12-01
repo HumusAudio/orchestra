@@ -397,7 +397,7 @@ impl<A: WindowApp> Shell<A> {
             return Ok(());
         };
         let damage = self.list.take_damage();
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             reason = "scale factors are small numbers like 1, 1.25 or 2; f64 is only winit's type"
         )]

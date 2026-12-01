@@ -5,7 +5,7 @@
 //! hand on a desktop (`cargo run -p orchestra-ui --example decorations_probe`). With
 //! `ORCHESTRA_DECORATIONS=own` or `=system` the answer is forced and nothing is asked.
 
-#![allow(
+#![expect(
     clippy::print_stdout,
     reason = "an example run by hand: printing the answer is its whole job"
 )]

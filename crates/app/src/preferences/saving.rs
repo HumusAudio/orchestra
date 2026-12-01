@@ -124,7 +124,7 @@ pub struct SavingWidgets {
 
 /// The slider's value as whole minutes: its step is 1, so rounding only removes floating-point
 /// noise; NaN (never sent: the slider clamps) gives the shortest interval.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "clamped to 1–60 first, exact in u8"

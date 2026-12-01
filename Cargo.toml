@@ -268,6 +268,13 @@ unreachable = "deny"
 # Every `#[allow(...)]` must say why (`#[allow(lint, reason = "...")]`): consistent with the rule
 # "comment every choice" (CLAUDE.md §4). A silenced lint without a reason is an unexplained choice.
 allow_attributes_without_reason = "warn"
+# ADR-0055 (2026-12-01): a lint is silenced with `#[expect(lint, reason = "...")]`, never
+# `#[allow]`. `expect` fails the build when the lint no longer fires, so a silencing that has
+# become useless is found by the compiler instead of piling up (the fifth codebase review found
+# 128). Code compiled differently per platform uses `#[cfg_attr(..., expect(...))]`; the shared
+# `tests/common` helpers, whose `dead_code` fires only in some of the test crates that include
+# them, keep `allow` under an explicit `#[expect(clippy::allow_attributes)]`.
+allow_attributes = "deny"
 # Libraries never print: output belongs to the caller (the `app` binary, a log, the UI). This also
 # matters for plugin bridges, whose stdout must stay free of stray text (ADR-0011 §7). The `app`
 # crate lifts these two lints explicitly in its root; `xtask` does not inherit this table.

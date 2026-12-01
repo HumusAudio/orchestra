@@ -582,7 +582,7 @@ fn write_cadenza(b: &mut DocumentBuilder, voice: VoiceId, bar: BarId, harmony: H
 }
 
 /// Writes one bar of `elements` (a rhythm cell) for a voice that is playing.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the bar's context, passed explicitly rather than bundled into a one-use struct"
 )]
@@ -651,7 +651,7 @@ fn write_bar(
 /// A tuplet of eighths at `ticks`: `(actual, normal, ticks per member)` is (3, 2, 8) for a triplet
 /// in the time of a quarter, (2, 3, 18) for a duplet in the time of a dotted quarter. Its members
 /// walk by step from the voice's last note. Returns the last member's event.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the bar's context, passed explicitly rather than bundled into a one-use struct"
 )]
@@ -703,7 +703,7 @@ struct Note {
 
 /// Writes one note (or chord) of a voice with everything that may decorate it, and returns its
 /// event.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the bar's context, passed explicitly rather than bundled into a one-use struct"
 )]
@@ -856,7 +856,7 @@ fn choose_pitches(
 /// The markings of a note just written: the accent of a section start, staccato in the inner
 /// parts, ornaments and the cadence trill (with its after-grace) in the melody, tremolos, arpeggios
 /// and offsets on the piano, the let-ring of the final chord.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the note's context, passed explicitly rather than bundled into a one-use struct"
 )]
@@ -909,7 +909,7 @@ fn decorate(
 /// The melody's ornaments: a trill on the first note of each cadence, ended by an appoggiatura
 /// after it every second cadence; elsewhere every 40th note takes the next ornament of the
 /// rotation (turn, inverted turn, mordent, upper mordent, trill with a sharpened auxiliary).
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the note's context, passed explicitly rather than bundled into a one-use struct"
 )]

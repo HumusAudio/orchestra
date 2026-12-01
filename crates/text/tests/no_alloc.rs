@@ -9,11 +9,6 @@
 //!
 //! This file is its own test binary with the counting allocator installed (ADR-0016 §5).
 
-#![allow(
-    clippy::unwrap_used,
-    reason = "test helpers: a failed unwrap fails the test"
-)]
-
 use std::hint::black_box;
 
 use orchestra_test_support::assert_no_allocations;

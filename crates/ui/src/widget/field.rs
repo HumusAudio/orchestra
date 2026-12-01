@@ -188,7 +188,7 @@ enum Drag {
 /// assert_eq!(field.text(), "Violin");
 /// ```
 #[derive(Debug)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "independent states (stale layout, enabled, focused, just focused, caret shown) that \
               change at different events; folding them into an enum of states would multiply it"

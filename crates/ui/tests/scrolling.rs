@@ -6,14 +6,13 @@
 //! and of the pointer, the accessibility node and its actions; the splitter's shares, minimums,
 //! drag (plain and fine), double click, wheel, keyboard and accessibility.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
-    clippy::float_cmp,
     reason = "test helpers: a failed unwrap or index fails the test; offsets compared are sums \
               of whole pixels, exact in f32"
 )]
-#![allow(
+#![expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "pixel coordinates of small, positive test rectangles"

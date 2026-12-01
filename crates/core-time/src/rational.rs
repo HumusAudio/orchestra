@@ -213,7 +213,7 @@ pub(crate) const fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
     // Fast path: both operands fit in a machine word. The casts are exact because of the check,
     // and `u128::from`/`u64::try_from` are not callable in a `const fn`.
     if a <= u64::MAX as u128 && b <= u64::MAX as u128 {
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             reason = "both values were just checked to fit in u64"
         )]
@@ -226,9 +226,8 @@ pub(crate) const fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
 ///
 /// This is the single place where the `i128`/`u128` world narrows back to `i64`. It exists
 /// because `i64::try_from` is not callable in a `const fn`.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap,
     reason = "the value was just checked to be at most i64::MAX, so the cast is exact"
 )]
 const fn narrow(magnitude: u128) -> Option<i64> {
@@ -243,10 +242,6 @@ const fn narrow(magnitude: u128) -> Option<i64> {
 ///
 /// A `const fn` stand-in for `i128::from`, which is not callable in a `const fn`. Clippy's
 /// `cast_lossless` would rather see `From`, hence the local exception.
-#[allow(
-    clippy::cast_lossless,
-    reason = "i128::from is not const; the widening is exact"
-)]
 const fn wide(value: i64) -> i128 {
     value as i128
 }
@@ -616,7 +611,7 @@ impl Rational {
     /// nearest `f64` in practice. Nothing converted with this method may ever flow back into the
     /// model: conversions to seconds, samples and frames have their own exact functions (F1.05).
     #[must_use]
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "approximation for display only, documented above; never fed back into the model"
     )]
@@ -872,10 +867,6 @@ impl std::str::FromStr for Rational {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::arithmetic_side_effects,
-    reason = "test inputs are small hand-written constants; an overflow would fail the test loudly"
-)]
 mod tests {
     //! Unit tests of the private helpers. The public behaviour is tested in `tests/`, against an
     //! independent oracle.

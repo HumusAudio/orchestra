@@ -8,7 +8,7 @@
 //! items; the underlined letters while Alt is held or the bar is used from the keyboard, never on
 //! macOS; the accessibility tree.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"

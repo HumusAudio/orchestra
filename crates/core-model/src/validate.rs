@@ -150,7 +150,7 @@ pub enum Violation {
 
 impl fmt::Display for Violation {
     /// Writes a short English description of the violation, for developers.
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one short arm per violation: splitting the match would only scatter it"
     )]

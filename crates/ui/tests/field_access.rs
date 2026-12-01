@@ -8,9 +8,8 @@
 //! the three requests an assistive technology can make (set the text, replace the selection,
 //! select), with and without the focus, and a property test on random texts and selections.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

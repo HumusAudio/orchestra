@@ -11,10 +11,9 @@
 //!   offsets and the ties of notes) keep the file's round trip exact after every command: same
 //!   bytes after a second save, same content, same IDs and counter.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
-    clippy::panic,
     reason = "test helpers: a failed unwrap, index or panic fails the test"
 )]
 

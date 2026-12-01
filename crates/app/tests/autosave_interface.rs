@@ -16,9 +16,8 @@
 //! The engine itself (the timer, the copies, a killed process) is tested in `tests/autosave.rs`
 //! and `tests/recovery_crash.rs`.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

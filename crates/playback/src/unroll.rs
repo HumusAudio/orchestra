@@ -251,10 +251,6 @@ impl FormIndex {
     ///
     /// # Errors
     /// [`UnrollError::Document`] for a marking on an unknown bar (a bug of the model).
-    #[allow(
-        clippy::too_many_lines,
-        reason = "the three readings (sections, voltas, jumps) in order, each short"
-    )]
     fn read(doc: &Document) -> Result<Self, UnrollError> {
         let bars = doc.bars();
         let total = bars.len();

@@ -8,12 +8,11 @@
 //! strongest invariant is "drawing only the damage gives the same picture as drawing everything":
 //! it is checked on a scene with every kind of command.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
-#![allow(
+#![expect(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,

@@ -315,7 +315,7 @@ impl<M: 'static> Widget<M> for Flex {
         let (max_main, max_cross) = split(self.axis, constraints.max);
         let inner_cross = (max_cross - 2.0 * padding).max(0.0);
         // Gaps between `count` children: `count - 1` of them.
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "a child count is far below 2^24, where f32 is exact"
         )]
@@ -551,7 +551,7 @@ impl Grid {
             used += size;
             out.push(size);
         }
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "a track count is far below 2^24, where f32 is exact"
         )]
@@ -613,7 +613,7 @@ impl<M: 'static> Widget<M> for Grid {
         let mut heights = std::mem::take(&mut self.heights);
         Self::resolve(&self.rows, &content, inner_h, gap, &mut heights);
         self.content = content;
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "a track count is far below 2^24, where f32 is exact"
         )]

@@ -8,12 +8,12 @@
 // Helper functions (not `#[test]` functions) are outside the scope of clippy.toml's
 // `allow-unwrap-in-tests`, so the exemption is stated here, for this test file only: a helper that
 // unwraps fails the calling test with a clear message, which is exactly what a test wants.
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]
 // Same reasoning for the two helpers that fail the test when a time has the wrong kind.
-#![allow(clippy::panic, reason = "test helpers: a panic fails the test")]
+#![expect(clippy::panic, reason = "test helpers: a panic fails the test")]
 
 use orchestra_core_time::{
     Duration, FrameRate, GradualChange, IndexAt, Position, Rational, SampleRate, Seconds,
@@ -388,7 +388,7 @@ fn indices_inside_a_ritardando() {
     // h = −3/256, x = 2, i.e. τ ≈ 4.467 9 s, plus the 2 s before the change.
     let (s0, h, x) = (0.5_f64, -3.0 / 256.0, 2.0);
     let time = 2.0 + ((s0 * s0 + 4.0 * h * x).sqrt() - s0) / (2.0 * h);
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "a small positive sample index"
     )]
@@ -399,7 +399,7 @@ fn indices_inside_a_ritardando() {
     );
     // The frame at 30000/1001 fps.
     let ntsc = FrameRate::new(q(30_000, 1001)).unwrap();
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "a small positive frame index"
     )]

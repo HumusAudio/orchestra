@@ -258,7 +258,7 @@ pub enum NamedKey {
 /// Shortcuts are written with [`primary`](Self::primary), never with Ctrl or Cmd, so one shortcut
 /// table works on every platform (CLAUDE.md §6): Ctrl+S on Linux and Windows is ⌘S on macOS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "four independent keys; a bit set would only hide them behind accessors"
 )]
@@ -318,7 +318,7 @@ impl Modifiers {
     /// Ctrl otherwise. Separate from [`from_winit`](Self::from_winit) so the tests check both
     /// platforms' mapping on any platform.
     #[must_use]
-    #[allow(
+    #[expect(
         clippy::fn_params_excessive_bools,
         reason = "the four modifier keys and the platform, each a yes/no; only the tests call it \
                   with literals, the real code goes through from_winit"
@@ -376,7 +376,7 @@ pub(crate) fn wheel_delta(delta: MouseScrollDelta, scale: f64) -> WheelDelta {
 }
 
 /// A physical coordinate (`f64`, as `winit` gives it) in logical pixels (`f32`).
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     reason = "screen coordinates fit f32 with room to spare; f64 is only winit's API type"
 )]

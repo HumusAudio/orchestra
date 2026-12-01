@@ -731,7 +731,7 @@ impl<M: 'static> Widget<M> for MenuBar {
 /// shown; a rounded `control-hover` background while the pointer is over it, the keyboard is on
 /// it, or its menu is open.
 #[derive(Debug)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "four independent looks (hovered, highlighted, open, mnemonic shown) set by different \
               events; an enum would have to list their combinations"

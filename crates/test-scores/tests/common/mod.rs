@@ -13,7 +13,7 @@
 
 // Helper functions (not `#[test]` functions) are outside the scope of clippy.toml's
 // `allow-unwrap-in-tests`, so the exemption is stated here, for this module only.
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]

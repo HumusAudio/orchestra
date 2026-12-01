@@ -255,7 +255,7 @@ pub fn from_bytes(bytes: &[u8]) -> Result<Document, LoadError> {
 
 /// The error of the JSON reader: a syntax error, or a schema error with its line and column.
 /// O(1).
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "used as `map_err`'s function, which hands the error over by value"
 )]

@@ -351,7 +351,7 @@ fn view_box(tag: &str) -> Result<f64, LogoError> {
     match numbers.as_slice() {
         // Exact comparisons on purpose: the origin is written as the integer 0, and a square
         // canvas has two identical numbers in the file (not two numbers that are merely close).
-        #[allow(
+        #[expect(
             clippy::float_cmp,
             reason = "the file writes these numbers exactly, see above"
         )]
@@ -562,7 +562,7 @@ pub(crate) fn to_rust(logo: &Logo) -> String {
 }
 
 /// A coordinate as the display list's `f32` (see [`to_rust`] for why the rounding is invisible).
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     reason = "the logo's coordinates are within ±10 000 user units, far inside f32's range; the \
               rounding to f32's precision is intended (see `to_rust`)"

@@ -7,9 +7,8 @@
 //! dialog (the editing ones still on a dialog's field), the panel's size and place in a large and a
 //! small window, the frame's width, and the accessibility tree.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

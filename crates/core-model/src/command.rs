@@ -1943,10 +1943,6 @@ fn carry_marks<I: Copy, T: Clone>(
 ///
 /// # Complexity
 /// O(t) for the t tempo marks.
-#[allow(
-    clippy::too_many_lines,
-    reason = "one rule per case of W4, each short; splitting them would scatter the rule"
-)]
 fn carry_tempo(tx: &mut Transaction<'_>, cut: &Cut) -> Result<(), CommandError> {
     let doc = tx.document();
     let bars = doc.bars();

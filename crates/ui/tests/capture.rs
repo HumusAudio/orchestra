@@ -7,9 +7,8 @@
 //! at most; the list shows a detail column, is named "item, detail" for assistive technologies,
 //! takes new items, and may be empty.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

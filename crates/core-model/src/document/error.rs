@@ -227,7 +227,7 @@ impl DocumentError {
 
 impl fmt::Display for DocumentError {
     /// Writes a short English description of the error, for developers (see the type's docs).
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one short arm per error: splitting the match would only scatter it"
     )]

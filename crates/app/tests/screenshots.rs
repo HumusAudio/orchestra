@@ -8,11 +8,6 @@
 //! window (ADR-0041 S5), and `tiny-skia` may round anti-aliased edges differently on x86 and ARM.
 //! What is checked is what every screenshot must satisfy whatever it shows.
 
-#![allow(
-    clippy::unwrap_used,
-    reason = "test code: a failed unwrap fails the test with its message"
-)]
-
 use std::collections::HashSet;
 
 use orchestra_app::{SCALE, SCENES, Scene, ScreenshotError, render, theme};
@@ -136,7 +131,7 @@ fn bad_sizes_are_rejected() {
 /// The demonstration window shows its title (F2.07c; since F2.09c a label of the Playback
 /// panel): in the screenshot, the title's rectangle holds light text pixels (the theme is dark).
 #[test]
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "pixel coordinates of a small, positive rectangle"

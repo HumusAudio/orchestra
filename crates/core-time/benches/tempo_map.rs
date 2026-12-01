@@ -27,7 +27,7 @@
 //! functions, so they have plain `//` comments, and the crate-level `allow` covers the generated
 //! items.
 
-#![allow(
+#![expect(
     missing_docs,
     clippy::missing_docs_in_private_items,
     unused_qualifications,
@@ -36,7 +36,7 @@
 )]
 // The setup functions build the reference map from constants known to be valid: a failure there
 // is a broken benchmark, which must stop loudly; it is never measured code.
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "setup code with known-valid constants; never part of the measured code"
 )]

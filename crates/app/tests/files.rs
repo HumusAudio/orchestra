@@ -5,12 +5,6 @@
 //! a second request waits for the first answer, a missing file chosen shows an error, *Cancelled* changes
 //! nothing, *Unavailable* opens the error dialog, and the texts exist in the six languages.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    reason = "test helpers: a failed unwrap or index fails the test"
-)]
-
 use std::path::{Path, PathBuf};
 
 use orchestra_app::{Demo, FileTexts};

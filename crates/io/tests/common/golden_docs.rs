@@ -11,15 +11,10 @@
 //! The documents are kept small and readable, so that a reviewer can check each file by eye
 //! against the code that builds it.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
-    clippy::too_many_lines,
     reason = "test fixtures: lists of small, independent parts; a failed unwrap fails the test"
-)]
-#![allow(
-    dead_code,
-    reason = "shared by several test files, each using its part"
 )]
 
 use std::num::NonZeroU64;

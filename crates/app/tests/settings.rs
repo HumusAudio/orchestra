@@ -4,9 +4,8 @@
 //! the golden file's values are all known to the interface, the defaults agree, what the
 //! interface refuses becomes a problem, and each conversion has its inverse.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test code: a failed unwrap or index fails the test"
 )]
 

@@ -115,13 +115,13 @@ fn units_of(time: TimeAt) -> Result<i64, RationalError> {
         TimeAt::Approximate(seconds) => {
             // Inside a gradual change (see the module documentation). An `f64` has 53 bits of
             // mantissa, so an hour (3.5 × 10¹² units) keeps a resolution far below one unit.
-            #[allow(
+            #[expect(
                 clippy::cast_precision_loss,
                 reason = "UNITS_PER_SECOND is below 2^53: exact in an f64"
             )]
             let units = (seconds * UNITS_PER_SECOND as f64).round();
             // The bound is checked in `f64` before converting: `as` saturates silently.
-            #[allow(
+            #[expect(
                 clippy::cast_precision_loss,
                 reason = "the bound only needs to be approximately i64::MAX"
             )]
@@ -129,7 +129,7 @@ fn units_of(time: TimeAt) -> Result<i64, RationalError> {
             if !units.is_finite() || units.abs() >= bound {
                 return Err(RationalError::Overflow);
             }
-            #[allow(
+            #[expect(
                 clippy::cast_possible_truncation,
                 reason = "finite, integral and within the i64 range, checked above"
             )]

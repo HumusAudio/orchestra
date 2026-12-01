@@ -454,10 +454,6 @@ impl Timeline {
     ///
     /// # Errors
     /// The document's and the maps' errors (a bug of the model), the arithmetic errors.
-    #[allow(
-        clippy::too_many_lines,
-        reason = "one walk along the path, with the three kinds of marks handled in reading order"
-    )]
     fn new(
         doc: &Document,
         path: &Unrolled,

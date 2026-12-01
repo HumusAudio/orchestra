@@ -11,15 +11,14 @@
 //! what exactly is drawn (the longest start that fits, the ellipsis glyph) is checked glyph for
 //! glyph in `orchestra-text`'s own tests of `Shaper::elide`.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
-#![allow(
+#![expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
     reason = "pixel coordinates of small, positive test rectangles"
 )]
 

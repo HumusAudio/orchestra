@@ -12,10 +12,8 @@
 //! The crash of a real process, killed, is tested in `orchestra-app` (`tests/recovery_crash.rs`),
 //! where the whole program's path runs.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::panic,
     reason = "test code: a failed unwrap, index or panic fails the test"
 )]
 

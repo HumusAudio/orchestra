@@ -6,12 +6,11 @@
 //! (made, replaced in place, freed with the widget), the colours really drawn, and what
 //! assistive technologies are told.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
-#![allow(
+#![expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "pixel coordinates of small, positive test rectangles"

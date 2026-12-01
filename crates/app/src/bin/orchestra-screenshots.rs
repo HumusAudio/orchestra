@@ -11,7 +11,7 @@
 //! The messages are English, for developers, like `xtask`'s.
 
 #![forbid(unsafe_code)]
-#![allow(
+#![expect(
     clippy::print_stdout,
     clippy::print_stderr,
     reason = "a command-line tool: reporting to the terminal is its job"

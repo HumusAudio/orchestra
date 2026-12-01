@@ -8,7 +8,7 @@
 //! The shape is what [`Ui::pointer_shape`] answers: the window passes it to the system, which no
 //! test can see (no display, CLAUDE.md §3). The translation to `winit` has its own unit test.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]

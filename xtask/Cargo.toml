@@ -27,4 +27,6 @@ unused_qualifications = "warn"
 missing_docs_in_private_items = "deny"
 pedantic = { level = "warn", priority = -1 }
 dbg_macro = "warn"
+# As the workspace (ADR-0055): silence a lint with `#[expect]`, never `#[allow]`.
+allow_attributes = "deny"
 todo = "warn"

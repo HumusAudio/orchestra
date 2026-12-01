@@ -4,7 +4,7 @@
 //! kerning, tabular figures, Fluent's isolation marks, missing characters, control characters,
 //! clusters, and the refusal of bad inputs.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]

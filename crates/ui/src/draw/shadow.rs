@@ -95,7 +95,7 @@ fn row(x: f32, y: f32, sigma: f32, radius: f32, half_width: f32, half_height: f3
 /// `radius`, blurred with standard deviation `sigma`, at the point `(px, py)` (normally a pixel
 /// centre). All in device pixels; `sigma` must be positive (a sharp shape is drawn as a fill).
 #[must_use]
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the point, the shape's four edges, its radius and the blur: the formula's inputs"
 )]
@@ -150,7 +150,7 @@ pub(crate) fn coverage(
 }
 
 #[cfg(test)]
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,

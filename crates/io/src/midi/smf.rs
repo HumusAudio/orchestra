@@ -75,10 +75,6 @@ pub(crate) const fn control(channel: u8, controller: u8, value: u8) -> Message {
 /// Pitch bend (`En ll mm`): 14 bits, centre 8 192, least significant seven bits first.
 pub(crate) const fn pitch_bend(channel: u8, value: u16) -> Message {
     // `as u8` keeps the low byte, after masking to the seven bits each data byte may carry.
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "masked to seven bits first: the value always fits"
-    )]
     let (lsb, msb) = ((value & 0x7F) as u8, ((value >> 7) & 0x7F) as u8);
     Message::Three([0xE0 | (channel & 0x0F), lsb, msb])
 }
@@ -135,10 +131,6 @@ pub(crate) fn push_vlq(out: &mut Vec<u8>, value: u64) -> Result<(), TooLong> {
     let mut count = 0;
     let mut rest = value;
     loop {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "masked to seven bits: the value always fits"
-        )]
         let group = (rest & 0x7F) as u8;
         groups[count] = group;
         count += 1;

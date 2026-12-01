@@ -12,10 +12,8 @@
 //! - **Files**: a missing file, a broken file moved aside (replacing an earlier one), a newer file
 //!   marked read-only, saving into a directory that does not exist yet.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::panic,
     reason = "test code: a failed unwrap, index or panic fails the test"
 )]
 

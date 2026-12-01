@@ -360,7 +360,7 @@ pub fn count_allocations<R>(
 /// - if `f` touched the heap, with the counted statistics in the message.
 ///
 /// Panicking is the intended behaviour: this is an assertion for test code, like `assert!`.
-#[allow(
+#[expect(
     clippy::panic,
     reason = "a test assertion helper: failing the calling test is its whole purpose"
 )]

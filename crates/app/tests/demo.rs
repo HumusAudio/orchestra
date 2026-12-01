@@ -5,9 +5,8 @@
 //! the system draws no frame, the menus go into our title bar, whose Close reaches the window
 //! (F2.11b2, ADR-0049).
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

@@ -150,10 +150,6 @@ pub(crate) fn parse(bytes: &[u8], format: &Format) -> Result<Value, ParseFailure
 
 #[cfg(test)]
 mod tests {
-    #![allow(
-        clippy::unwrap_used,
-        reason = "test code: a failed unwrap fails the test"
-    )]
 
     use super::*;
 
@@ -167,7 +163,7 @@ mod tests {
     };
 
     /// The migration of [`FORMAT`] from version 1 to 2: adds `"added": true`.
-    #[allow(
+    #[expect(
         clippy::unnecessary_wraps,
         reason = "the signature of every migration step"
     )]

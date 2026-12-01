@@ -4,7 +4,7 @@
 //! cluster boundaries, inside a grapheme and inside a ligature, trailing spaces, wrapped lines,
 //! and `hit_test` as its inverse, with a property test over random texts.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::float_cmp,
     reason = "test helpers: a failed unwrap fails the test; caret positions compared are the same \

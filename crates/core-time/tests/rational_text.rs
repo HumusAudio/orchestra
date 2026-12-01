@@ -12,7 +12,7 @@
 //!   agree on the value or on the error.
 
 // Helper functions are outside the scope of clippy.toml's `allow-unwrap-in-tests`.
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]

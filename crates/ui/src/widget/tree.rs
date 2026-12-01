@@ -539,7 +539,7 @@ pub(crate) enum WakeRequest {
 /// What a widget can do while handling an event (WB6): send messages to the application and ask
 /// the tree for work. Collected by the router, which applies it after the call.
 #[derive(Debug)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "five independent requests a widget may make in any combination (lay out, record, \
               focus, arrange, overlay); a bit set would only hide them"
@@ -770,7 +770,7 @@ impl<M> EventCx<'_, M> {
 
 /// One slot of the arena.
 #[derive(Debug)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "four independent marks of what a slot must redo (layout, record, overlay, \
               accessibility), each cleared by a different pass; a bit set would only hide them"

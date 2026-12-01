@@ -7,9 +7,8 @@
 //! size, its content area, *Close*, Escape and the shortcut that opened it; the caret that stops
 //! asking wake-ups when its blink is turned off.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

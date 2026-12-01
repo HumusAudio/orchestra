@@ -24,11 +24,6 @@
 //! A logo the converter cannot read, or whose shapes leave its canvas, fails the build with an
 //! English message for the developer (never a user: a release is built from a working tree).
 
-#![allow(
-    clippy::print_stdout,
-    reason = "a build script talks to Cargo through its standard output (`cargo::` lines)"
-)]
-
 use std::path::{Path, PathBuf};
 
 /// The converter, shared with the library's tests.

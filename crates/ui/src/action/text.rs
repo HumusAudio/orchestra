@@ -219,7 +219,6 @@ fn function_number(text: &str) -> Option<u8> {
 mod tests {
     //! The settings text: the examples of ADR-0048 AM7, every named key's round trip, the edge
     //! cases of the grammar and a property test of the round trip.
-    #![allow(clippy::unwrap_used, reason = "a failed unwrap fails the test")]
 
     use proptest::prelude::*;
 

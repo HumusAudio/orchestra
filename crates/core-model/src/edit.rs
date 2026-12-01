@@ -1252,7 +1252,7 @@ impl Document {
 
     /// Takes an object out and returns it, ready to be inserted back exactly where it was (see
     /// [`Edit::Remove`]). On error nothing changed.
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one short arm per kind of object: splitting the match would only scatter it"
     )]
@@ -1986,10 +1986,6 @@ impl Document {
 
     /// Applies a meter map edit and returns the edit that restores the previous value. On error
     /// nothing changed. O(m log m) for the rebuild (none for the numbering entries).
-    #[allow(
-        clippy::too_many_lines,
-        reason = "one short arm per kind of meter edit: splitting the match would only scatter it"
-    )]
     fn edit_meter(
         &mut self,
         edit: MeterEdit,

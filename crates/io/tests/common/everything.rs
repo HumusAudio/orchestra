@@ -15,15 +15,11 @@
 //! with two voltas, a pass rule, a segno, a Fine and a D.S. al Fine, a bar repeat; a pass-specific
 //! offset, a per-track tolerance and a non-default numbering style.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     clippy::too_many_lines,
     reason = "test fixture: a long list of small, independent parts; a failed unwrap fails the test"
-)]
-#![allow(
-    dead_code,
-    reason = "shared by several test files, each using its part"
 )]
 
 use orchestra_core_model::{

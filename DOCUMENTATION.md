@@ -140,7 +140,8 @@ enabled as a whole: its lints contradict each other by design) and from rustc:
 string_slice = "deny"                     # slicing a str off a char boundary panics
 get_unwrap = "deny"                       # v.get(i).unwrap() is an unwrap in disguise
 unreachable = "deny"                      # unreachable!() is a panic with another name
-allow_attributes_without_reason = "warn"  # every #[allow] says why
+allow_attributes_without_reason = "warn"  # every silenced lint says why
+allow_attributes = "deny"                 # silence with #[expect], never #[allow] (ADR-0055)
 print_stdout = "warn"                     # libraries never print
 print_stderr = "warn"
 exit = "warn"                             # libraries never end the process
@@ -149,7 +150,14 @@ mem_forget = "warn"                       # nor leak on purpose
 
 - The first three complete the "no panics in library code" rule, so they are `deny` like it.
 - `allow_attributes_without_reason` means a silenced lint must carry its explanation:
-  `#[allow(clippy::panic, reason = "...")]`. It is our "comment every choice" rule, checked.
+  `#[expect(clippy::panic, reason = "...")]`. It is our "comment every choice" rule, checked.
+- `allow_attributes` (ADR-0055, 2026-12-01) forbids `#[allow]`: a lint is silenced with
+  `#[expect]`, which fails the build when the lint no longer fires, so a silencing that has
+  become useless is removed in the commit that made it useless. The fifth codebase review found
+  128 of the 352 `allow` of the time silencing nothing. Code compiled differently per platform or
+  for tests writes `#[cfg_attr(<where the lint fires>, expect(...))]`; the shared `tests/common`
+  modules alone keep `#![allow(dead_code)]`, because each test file that includes them uses only
+  some helpers (clippy does not report inner attributes).
 - Libraries do not print: output belongs to whoever calls them. The `app` crate lifts the two
   print lints in its root (with a reason), because the executable is where terminal output
   belongs. This will matter for plugin bridges too, whose stdout must stay clean (ADR-0011).
@@ -183,7 +191,7 @@ the dangerous conversions).
 talk to C APIs. A workspace-level `forbid` could not be relaxed for just those three, and the
 attribute makes the exception visible right at the top of the crate. Those three start with
 `#![deny(unsafe_code)]` instead: `unsafe` is still an error there until the item that needs it says
-`#[allow(unsafe_code, reason = "...")]` next to its `// SAFETY:` comment, so it cannot slip in
+`#[expect(unsafe_code, reason = "...")]` next to its `// SAFETY:` comment, so it cannot slip in
 unnoticed and a search for that `allow` lists every place that uses it.
 
 `xtask` does not inherit this table: it is a developer tool that prints and exits with error codes,
@@ -277,7 +285,7 @@ Long functions are split into their natural steps, each with a name and a doc co
 `Document::place_object` dispatches to one `place_<kind>` per kind of object, `change_event` to
 `move_event`, `change_value`, `add_note` and `remove_note`, `enter_event` uses `entry_kind` and
 `barline_parts`, the unrolling walks with `Walk` (`skipped_volta`, `play`, `next_after`, the rules
-of ADR-0025 §5 in order). A `#[allow(clippy::too_many_lines)]` remains only where the length is a
+of ADR-0025 §5 in order). A `#[expect(clippy::too_many_lines)]` remains only where the length is a
 flat list that splitting would scatter: a `Display` with one line per error, the field-by-field
 mappings of the file schema, the constructors of `mark_command::object_of`, and test tables.
 

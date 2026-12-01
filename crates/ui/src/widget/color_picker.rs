@@ -166,7 +166,7 @@ impl Hsv {
 }
 
 /// `value` (`0.0..=1.0`) as a byte, rounded to the nearest.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "clamped to 0..=255 and rounded just before"
@@ -727,7 +727,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ColorPicker<M> {
             recorder.image(id, square);
         }
         outline(recorder, square);
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             reason = "fractions in 0..=1 of sizes in pixels: f32 is plenty"
         )]
@@ -748,7 +748,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ColorPicker<M> {
         );
         // A strip with its marker: a bar 4 px wide, light inside a dark line.
         let marker = |recorder: &mut Recorder<'_>, area: Rect, fraction: f64| {
-            #[allow(
+            #[expect(
                 clippy::cast_possible_truncation,
                 reason = "a fraction in 0..=1 of a width in pixels"
             )]

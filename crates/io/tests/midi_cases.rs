@@ -4,7 +4,7 @@
 //! the real builder, the file read back with `midly` (the independent oracle of E2), and one case
 //! checked byte by byte against bytes written out by hand.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     clippy::panic,
@@ -53,7 +53,7 @@ fn assert_timing(doc: &Document, decoded: &Decoded, lead: u64, tolerance: f64) -
                 continue;
             }
             let tick = u64::try_from(ticks.numerator() + i64::try_from(lead).unwrap()).unwrap();
-            #[allow(clippy::cast_precision_loss, reason = "test tolerance on f64 seconds")]
+            #[expect(clippy::cast_precision_loss, reason = "test tolerance on f64 seconds")]
             let reader = decoded.units_at(tick) as f64;
             let expected = units(note.start) - zero;
             assert!(

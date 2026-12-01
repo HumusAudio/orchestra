@@ -342,7 +342,7 @@ impl Walk<'_> {
     /// layout, with its content width and, if `hyphen`, the visible hyphen at its end.
     fn emit(&mut self, end: usize, end_byte: usize, content: f32, hyphen: bool) {
         // The baseline of line k is the ascent plus k line heights below the top.
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "a line count is far below 2^24, where f32 is exact"
         )]

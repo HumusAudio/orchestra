@@ -129,10 +129,6 @@ pub type NameTemplate = Template;
 
 /// The open project's texts in one language (see the module documentation), already formatted.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(
-    clippy::struct_field_names,
-    reason = "the fields are named after their Fluent keys, which share their prefixes"
-)]
 pub struct ProjectTexts {
     /// `file-untitled`: the name of a project never saved.
     pub untitled: String,

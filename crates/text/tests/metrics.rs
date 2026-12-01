@@ -3,11 +3,6 @@
 //! Measuring and outlines (ADR-0044 TX2, TX6, TX11): known metrics of the bundled faces, the
 //! face bounds, and outlines in the interface's y-down coordinates.
 
-#![allow(
-    clippy::unwrap_used,
-    reason = "test helpers: a failed unwrap fails the test"
-)]
-
 use orchestra_text::{FaceId, Faces, GlyphId, OutlineSink, TextError};
 
 /// Records an outline's calls and its extent.

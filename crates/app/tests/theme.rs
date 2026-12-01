@@ -15,9 +15,8 @@
 //! presses a button, *Primary*+A then a text replace a field's content, Enter commits it. These
 //! are the same paths a keyboard user takes.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

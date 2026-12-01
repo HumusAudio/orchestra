@@ -5,7 +5,7 @@
 //! out by hand on the 0–127 scale (*pppp* 10, *ppp* 23, *pp* 36, *p* 49, *mp* 62, *mf* 75, *f* 88,
 //! *ff* 101, *fff* 114, *ffff* 127).
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap fails the test"
@@ -78,7 +78,7 @@ fn up(v: u16) -> u16 {
 /// plain floating point as an independent check: between the two neighbouring integers' values,
 /// rounded to the nearest. The levels of these tests are quarters and halves, exact in `f64`.
 fn upf(num: i64, den: i64) -> u16 {
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,

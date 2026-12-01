@@ -11,10 +11,18 @@
 //! `main` answers the listing with its one test (none for `--ignored`, and none off macOS), and
 //! otherwise runs it: on the process's main thread, which is exactly what `AppKit` needs.
 
-#![allow(
-    clippy::unwrap_used,
+#![expect(
     clippy::print_stdout,
-    reason = "a test binary: a failed unwrap fails it, and it reports what it built"
+    reason = "a test binary: it reports what it built"
+)]
+// The unwraps are in the macOS-only part (`AppKit`'s menu built for real): on Linux and Windows
+// that part is not compiled, so the expectation holds on macOS only (ADR-0055 E3).
+#![cfg_attr(
+    target_os = "macos",
+    expect(
+        clippy::unwrap_used,
+        reason = "a test binary: a failed unwrap fails it"
+    )
 )]
 
 /// The one test's name, as `nextest` lists and runs it.

@@ -7,10 +7,8 @@
 //! - **whole-file failures**: not a shortcut file, not JSON, a newer version, too large;
 //! - **files**: saved and loaded back, a missing file, saving into a missing folder.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::panic,
     reason = "test code: a failed unwrap, index or panic fails the test"
 )]
 

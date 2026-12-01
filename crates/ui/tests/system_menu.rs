@@ -7,7 +7,7 @@
 //! each (the registry's marks and the focused field's editing actions), and an action chosen in
 //! the system's menu run on the shortcuts' path.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"

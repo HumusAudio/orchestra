@@ -18,12 +18,7 @@
 //!   everything gives back the original (b); a redo after an undo gives back the state after the
 //!   command (c).
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    reason = "test helpers: a failed unwrap or index fails the test"
-)]
-#![allow(
+#![expect(
     clippy::too_many_lines,
     reason = "the random command is a long list of small, independent cases"
 )]
@@ -1258,7 +1253,7 @@ fn random_meter_command(doc: &Document, op: u8, a: usize, b: usize) -> Option<Co
 }
 
 /// One random command of part 2b (`op` from 9 to 20), built from the document as it is.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one short arm per kind of command, as in `random_command`"
 )]

@@ -5,11 +5,6 @@
 //! around them, the *Window* menu, the menus they left tidied, and shortcuts turned into macOS's
 //! modifiers and logical keys.
 
-#![allow(
-    clippy::unwrap_used,
-    reason = "test helpers: a failed unwrap fails the test"
-)]
-
 use super::{SystemCommand, SystemItem, SystemKey, SystemMenu, SystemShortcut, SystemTexts};
 use crate::action::registry::{ActionId, ActionState, Context, Defaults, Registry};
 use crate::action::shortcut::{Platform, Shortcut, ShortcutKey};

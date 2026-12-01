@@ -8,12 +8,12 @@
 //! ends it and asks the window for a reset (D3), and the focus, the input method or the
 //! application that drop it (D4). The drawing of its lines is checked on pixels.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
-#![allow(
+#![expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "pixel coordinates of small, positive test rectangles"

@@ -133,7 +133,7 @@ impl Scene {
             // `as` would saturate silently; check the range first so a bad entry is an error. NaN
             // fails both comparisons, so it is rejected too.
             if (1.0..=MAX_SIDE).contains(&device) {
-                #[allow(
+                #[expect(
                     clippy::cast_possible_truncation,
                     clippy::cast_sign_loss,
                     reason = "checked just above: between 1 and 16 384, and already rounded to a \

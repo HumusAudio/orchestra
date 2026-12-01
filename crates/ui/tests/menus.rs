@@ -9,7 +9,7 @@
 //! nothing, press-drag-release, submenus after 250 ms with made-up times); the items acting on the
 //! focused field (AM13); states changed while a menu is open; the accessibility tree.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"

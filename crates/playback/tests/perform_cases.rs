@@ -3,7 +3,7 @@
 //! The played notes, rule by rule (ADR-0027 §2–§8; SCALETTA F1.13b, N1–N10): small scores built
 //! with the real builder, each checked against the notes a musician would play.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap fails the test"

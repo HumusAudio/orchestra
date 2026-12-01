@@ -13,7 +13,7 @@
 //! - a section's play is between 1 and `MAX_PLAYS`;
 //! - without any form marking the path is the score, bar by bar.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers over their own small tables: a failure fails the test"
@@ -29,7 +29,7 @@ use orchestra_playback::Unrolled;
 use proptest::prelude::*;
 
 /// A random score: `n` bars and random form markings, or `None` if `validate` refuses them.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one short arm per kind of random marking"
 )]

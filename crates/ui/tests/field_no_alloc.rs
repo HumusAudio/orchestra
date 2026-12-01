@@ -9,11 +9,6 @@
 //!
 //! This file is its own test binary with the counting allocator installed (ADR-0016 §5).
 
-#![allow(
-    clippy::unwrap_used,
-    reason = "test setup: a failed unwrap fails the test"
-)]
-
 use std::time::{Duration, Instant};
 
 use orchestra_test_support::assert_no_allocations;

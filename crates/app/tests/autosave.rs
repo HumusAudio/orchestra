@@ -13,12 +13,10 @@
 //!
 //! The crash of a real process is in `tests/recovery_crash.rs`.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
-#![allow(clippy::panic, reason = "test helpers: a panic fails the test")]
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};

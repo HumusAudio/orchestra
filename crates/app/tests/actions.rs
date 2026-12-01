@@ -9,7 +9,7 @@
 //! catalogues, with the program's name and without Fluent's isolation marks; ⌘H, ⌥⌘H and ⌘M given
 //! to no action on macOS.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]

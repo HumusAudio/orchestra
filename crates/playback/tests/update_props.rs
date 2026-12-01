@@ -10,7 +10,7 @@
 //! from scratch on the new document: the same notes in the same order, the same extras, the same
 //! timelines.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers over their own small tables: a failure fails the test"
@@ -55,7 +55,7 @@ fn events(doc: &Document) -> Vec<(BarId, EventId, Option<NoteId>)> {
 /// signalled separately by the caller). The commands may be refused by the editor (an overlap, a
 /// tie between different pitches…): refused ones are skipped, which is also what an interface
 /// would do.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one random choice per kind of command"
 )]

@@ -218,7 +218,6 @@ impl Writer {
 #[cfg(test)]
 mod tests {
     //! The store's timing and writing, on real files in a scratch directory.
-    #![allow(clippy::unwrap_used, reason = "a failed unwrap fails the test")]
 
     use std::fs;
 
