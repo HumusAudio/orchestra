@@ -800,7 +800,27 @@ same structure under other names. The owner approved every point as proposed (sn
   exceptions (`RUSTSEC-2026-0370/0371/0372`) **stay**: the CI's fresh database still reports them
   (only the local one was stale).
 Found while working: a full local test run failed once and passed on the next two runs, without
-the failing test's name recorded (watch with the macOS recovery test below).
+the failing test's name recorded (watch with the macOS recovery test below). Explained by the sixth
+review (ADR-0054 AT1).
+
+**Sixth codebase review (2026-12-01, not a SCALETTA step):** at the owner's request Claude
+analysed the workspace for practices that high-quality code avoids. The owner approved every
+point as proposed (snapshot tag `pre-refactor-2026-12-01-review6`), chose the fix of the
+intermittent tests, and dropped P2.2 when Claude found its own assessment wrong:
+- **#126 (P1.2, P1.3):** the new bottom crate `orchestra-invariant` (`convert_or`, `some_or` from
+  `core-time`, and `ok_or_bug`); the "impossible" fallbacks of `ui` and `text` made loud in
+  debug builds; `indexing_slicing` denied in every library crate, 24 panicking indexes fixed.
+- **#127 (P1.1, P1.4, ADR-0054 AT1):** ~30 discarded `UiError` and the demonstration's silent
+  fallbacks to the root made loud; one clock in the demonstration (`Ui::now`, `Demo::wall_clock`);
+  the **cause of the intermittent recovery tests** found (a fast worker's answer taken in the same
+  batch): the thread's answer is now always taken in a later batch; 60 runs in a row pass.
+- **#128 (P2.1):** `Refresh` and `TitleState` instead of anonymous booleans. P2.2 (renaming the
+  unused parameters of trait defaults to `_cx`) dropped: in public traits the names belong to the
+  documentation.
+- **This PR (P3.1, P3.2, P4):** `TempDir` in `orchestra-test-support` for the ~20 hand-made test
+  folders (unique names, removed even when a test fails); `rust-toolchain.toml` pins 1.99.1
+  (**the owner installs it once**: `rustup toolchain install 1.99.1 --profile minimal -c clippy,rustfmt`);
+  a SCALETTA note for F2.21: split `Demo` per view.
 
 **Phase 2A started (2026-11-09).** Step **F2.01** (`docs/f2-01-ui-building-blocks`): the
 building blocks of ADR-0012 checked on crates.io and measured together in `spikes/gui-blocks`
@@ -1706,12 +1726,9 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
 
 ## Open decisions and open items
 
-- **A recovery test that failed once on macOS (2026-12-01, not reproduced):** in the CI of PR #116,
-  which does not touch the application, `an_unreadable_copy_is_not_moved_into_this_session`
-  (`crates/app/tests/recovery.rs`) failed on macOS at `assert!(demo.wait_for_project(&mut list))`:
-  no project job was out after Enter on the recovery question. The rerun passed, as did Linux,
-  Windows and every other run. To watch: if it comes back, look at what can keep Enter from
-  reaching *Recover* on macOS (the button order, the dialog's default) or the job from starting.
+- **The intermittent recovery tests (macOS CI and local, 2026-12-01): explained and fixed** by the
+  sixth codebase review (ADR-0054 AT1): a fast worker's answer was taken in the batch that sent
+  the job.
 - **The window's layout is not saved (found by the fourth codebase review, 2026-12-01):** the
   splitter's documentation promised its share would be saved with the settings in F2.12; it is
   not, and `Splitter::set_fraction` has no caller. To decide with the real views of F2.21 what

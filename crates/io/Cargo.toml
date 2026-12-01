@@ -24,6 +24,9 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# `TempDir`: a fresh folder per test, removed even when the test fails (sixth codebase review,
+# P3.1).
+orchestra-test-support.workspace = true
 # The reference scores of the tests and benchmarks (ADR-0031), test-only.
 orchestra-test-scores.workspace = true
 # Property tests (ADR-0016): random documents saved and loaded back.

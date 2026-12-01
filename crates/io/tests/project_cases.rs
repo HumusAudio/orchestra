@@ -242,8 +242,7 @@ fn an_invalid_document_is_refused() {
 /// Saving over an existing file replaces it, leaves no temporary file, and loads back.
 #[test]
 fn saving_replaces_the_file_safely() {
-    let dir = std::env::temp_dir().join(format!("orchestra-io-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = orchestra_test_support::TempDir::new("io-test").unwrap();
     let path = dir.join("Song with spaces è.orchestra");
     std::fs::write(&path, b"old content").unwrap();
     let doc = everything::everything();
@@ -270,5 +269,4 @@ fn saving_replaces_the_file_safely() {
     // The I/O failure is the source of the load error.
     assert!(std::error::Error::source(&error).is_some());
     assert!(error.to_string().contains("missing.orchestra"), "{error}");
-    std::fs::remove_dir_all(&dir).unwrap();
 }

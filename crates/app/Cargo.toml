@@ -30,6 +30,9 @@ orchestra-ui.workspace = true
 orchestra-text.workspace = true
 
 [dev-dependencies]
+# `TempDir`: a fresh folder per test, removed even when the test fails (sixth codebase review,
+# P3.1).
+orchestra-test-support.workspace = true
 # The demonstration's tests read the roles and names of its accessibility tree (F2.09c).
 accesskit.workspace = true
 # Instruction-count benchmark of changing the language while the program runs (ADR-0016,

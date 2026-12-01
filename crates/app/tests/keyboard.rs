@@ -17,6 +17,7 @@
 
 use orchestra_app::{Demo, KeyboardTexts, SceneContext, shortcut_matches};
 use orchestra_i18n::{Locale, Localizer};
+use orchestra_test_support::TempDir;
 use orchestra_ui::{
     ActionId, ButtonState, DisplayList, InputEvent, Key, Label, ListBox, Modifiers, NamedKey,
     PhysicalKey, Point, PointerButton, Rect, Shortcut, ShortcutKey, WidgetId, WindowApp,
@@ -356,11 +357,8 @@ fn a_new_shortcut_runs_its_command() {
 }
 
 /// A fresh folder for the test `name`, in the system's temporary directory.
-fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("orchestra-keys-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> TempDir {
+    TempDir::new(&format!("keys-{name}")).unwrap()
 }
 
 /// Presses Tab then Enter: in a question whose focus starts on *Cancel* (no default button,

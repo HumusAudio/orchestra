@@ -199,9 +199,8 @@ mod tests {
     /// provoked, a session started where a file stands instead of the recovery directory. Its
     /// kind differs between systems; the kinds themselves are checked through [`actionable`].
     fn real_failure() -> IoFailure {
-        let root =
-            std::env::temp_dir().join(format!("orchestra-autosave-dialogs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = orchestra_test_support::TempDir::new("autosave-dialogs").unwrap();
+        let root = scratch.join("recovery");
         std::fs::write(&root, b"a file where the directory should be").unwrap();
         let failure =
             orchestra_io::recovery::Session::start(&root, std::time::SystemTime::now(), 1)

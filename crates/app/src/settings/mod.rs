@@ -227,14 +227,8 @@ mod tests {
     use super::*;
 
     /// A fresh directory for one test.
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "orchestra-app-settings-{name}-{}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> orchestra_test_support::TempDir {
+        orchestra_test_support::TempDir::new(&format!("app-settings-{name}")).unwrap()
     }
 
     /// A change is due after the delay, restarted by a second change; nothing is written before.
@@ -265,7 +259,6 @@ mod tests {
             loaded.settings.language,
             settings::Language::Tag("it".to_owned())
         );
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A change that changes nothing schedules nothing.
@@ -285,7 +278,6 @@ mod tests {
         store.update(Instant::now(), |s| s.caret_blink = false);
         assert_eq!(store.close(), Vec::new());
         assert!(!settings::load(&path).settings.caret_blink);
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A newer file is never written over: changes apply, the file stays.
@@ -302,7 +294,6 @@ mod tests {
         assert_eq!(store.next_wakeup(), None);
         assert_eq!(store.close(), Vec::new());
         assert_eq!(fs::read(&path).unwrap(), text);
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A write that fails is reported, not lost in the thread.
@@ -316,6 +307,5 @@ mod tests {
         store.update(Instant::now(), |s| s.caret_blink = false);
         let failures = store.close();
         assert_eq!(failures.len(), 1, "{failures:?}");
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -47,7 +47,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # Same toolchain as `rust-version` in Cargo.toml: bump both together, deliberately.
+  # Same toolchain as rust-toolchain.toml and `rust-version` in Cargo.toml: bump the three
+  # together, deliberately (rust-toolchain.toml says how).
   RUST_TOOLCHAIN: 1.99.1
   TYPST_VERSION: 0.15.1
   # Must be EXACTLY the `gungraun` version pinned in Cargo.toml (`=0.20.0`): the runner refuses to

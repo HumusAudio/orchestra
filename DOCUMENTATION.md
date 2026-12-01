@@ -219,6 +219,13 @@ on single files, outside of cargo, and without that line rustfmt would assume ed
 xtask = "run --quiet --package xtask --"
 ```
 
+**The toolchain, pinned (sixth codebase review, P3.2).** `rust-toolchain.toml` at the root tells
+rustup to use exactly Rust 1.99.1 (with clippy and rustfmt) for every `cargo` command in the
+repository, the same compiler as the CI. Until then the version was written in the CI
+(`RUST_TOOLCHAIN`) and in `rust-version`, and matched on a developer's machine only by chance.
+The three are bumped together. On a machine that has only `stable`, rustup asks to install the
+pinned version once: `rustup toolchain install 1.99.1 --profile minimal -c clippy,rustfmt`.
+
 ### cargo-deny: licenses, sources, duplicates, vulnerabilities
 
 `deny.toml` (schema of cargo-deny 0.20) is the dependency policy of ADR-0002:
@@ -7328,6 +7335,23 @@ assert!(per_note <= CEILING_BYTES_PER_NOTE);
 It is the fourth crate allowed to contain `unsafe`, because the `GlobalAlloc` trait is `unsafe`
 by definition; the only unsafe operations are the forwarding calls to the system allocator, each
 with its `// SAFETY:` comment.
+
+**A folder per test: `TempDir` (sixth codebase review, P3.1).** About twenty test files of `io`
+and `app` made their own temporary folder from `std::env::temp_dir()`, the test's name and the
+process id: half never removed it, so a failing test left it behind, and two tests of one process
+with the same name would have shared it. `TempDir::new(name)` (`src/temp_dir.rs`) makes
+`orchestra-<name>-<pid>-<n>` with a counter, so every folder is new, and removes it in `Drop`,
+also when the test fails. It dereferences to its `Path`, so it goes wherever a `&Path` does:
+
+```rust
+let dir = orchestra_test_support::TempDir::new("settings").unwrap();
+let path = dir.join("settings.json");
+// … the test; the folder is removed when `dir` goes out of scope.
+```
+
+The `tempfile` crate would do the same, but this crate already exists for test helpers and the
+helper is thirty lines (CLAUDE.md §10). The few tests that delete a folder on purpose (the
+automatic save's, whose session folder disappears) still do it themselves.
 
 ### orchestra-test-scores: the reference scores
 

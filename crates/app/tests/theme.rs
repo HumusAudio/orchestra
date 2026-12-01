@@ -23,6 +23,7 @@
 use orchestra_app::{Demo, DemoMessage, SceneContext, ThemeTexts};
 use orchestra_i18n::{Locale, Localizer};
 use orchestra_io::settings::{ThemeChoice, ThemeOverride};
+use orchestra_test_support::TempDir;
 use orchestra_ui::{
     Appearance, BuiltInTheme, Button, ButtonState, Color, ColorToken, DisplayList, InputEvent, Key,
     Label, Modifiers, NamedKey, PhysicalKey, Rect, TextField, WidgetId, WindowApp, WindowRequest,
@@ -854,11 +855,8 @@ fn all_controls(demo: &Demo, id: WidgetId, out: &mut Vec<Rect>) {
 }
 
 /// A fresh folder for the test `name`, in the system's temporary directory.
-fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("orchestra-themes-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> TempDir {
+    TempDir::new(&format!("themes-{name}")).unwrap()
 }
 
 /// Presses *Import…* and answers the chooser with `path`.

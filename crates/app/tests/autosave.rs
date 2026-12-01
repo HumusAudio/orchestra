@@ -26,26 +26,17 @@ use orchestra_core_model::Command;
 use orchestra_core_time::BarIndex;
 use orchestra_io::recovery::{self, COPY_FILE, DESCRIPTION_FILE, Session, description};
 use orchestra_io::settings::{AutosaveSettings, Settings};
+use orchestra_test_support::TempDir;
 use orchestra_ui::{ButtonState, DisplayList, FileChoice, InputEvent, Key, Modifiers, Rect};
 use orchestra_ui::{PhysicalKey, WindowApp};
 
 /// A fresh, empty folder for the test `name`, removed when dropped.
-struct Scratch(PathBuf);
+struct Scratch(TempDir);
 
 impl Scratch {
     /// The folder of the test `name`.
     fn new(name: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("orchestra-autosave-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        Self(TempDir::new(&format!("autosave-{name}")).unwrap())
     }
 }
 

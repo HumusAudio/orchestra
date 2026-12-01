@@ -1820,6 +1820,7 @@ dependencies = [
  "orchestra-io",
  "orchestra-playback",
  "orchestra-test-scores",
+ "orchestra-test-support",
  "orchestra-text",
  "orchestra-ui",
 ]
@@ -1874,6 +1875,7 @@ dependencies = [
  "orchestra-invariant",
  "orchestra-playback",
  "orchestra-test-scores",
+ "orchestra-test-support",
  "proptest",
  "serde",
  "serde_json",

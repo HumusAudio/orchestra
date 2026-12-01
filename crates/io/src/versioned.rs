@@ -210,8 +210,7 @@ mod tests {
 
     #[test]
     fn a_bounded_read_stops_at_the_limit() {
-        let dir = std::env::temp_dir().join(format!("orchestra-versioned-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = orchestra_test_support::TempDir::new("versioned").unwrap();
         let path = dir.join("file.json");
         fs::write(&path, [b'x'; 10]).unwrap();
         assert_eq!(read_bounded(&path, 10).unwrap().len(), 10);
@@ -223,6 +222,5 @@ mod tests {
             read_bounded(&dir.join("missing"), 9),
             Err(ReadFailure::Io(e)) if e.kind() == io::ErrorKind::NotFound
         ));
-        fs::remove_dir_all(&dir).unwrap();
     }
 }
