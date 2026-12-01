@@ -1657,6 +1657,11 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
 
 ## Open decisions and open items
 
+- **The window's layout is not saved (found by the fourth codebase review, 2026-12-01):** the
+  splitter's documentation promised its share would be saved with the settings in F2.12; it is
+  not, and `Splitter::set_fraction` has no caller. To decide with the real views of F2.21 what
+  the window's layout keeps (which panes, their sizes) and where it is saved.
+
 - **Text field accessibility, a word start at the end (found 2026-12-01): fixed in F2.15c** (see
   the log): the property test's oracle listed a word start inside the last grapheme as the text's
   end; the widget rightly leaves it out.

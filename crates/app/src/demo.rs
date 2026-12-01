@@ -460,7 +460,7 @@ impl Demo {
         self.content.staff
     }
 
-    /// The menu bar (F2.11d2b): `None` on macOS, where the system's bar comes with F2.11e.
+    /// The menu bar (F2.11d2b): `None` on macOS, where the system's bar is used instead (F2.11e).
     #[must_use]
     pub const fn menu_bar(&self) -> Option<WidgetId> {
         self.menu_bar

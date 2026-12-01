@@ -282,7 +282,8 @@ pub enum ThemeOverride {
 /// `"en-GB"`, checked by the application).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Language {
-    /// The system's language (`"system"`); until F2.13 the program uses en-US for it.
+    /// The system's language (`"system"`): the application reads the system's preferred
+    /// languages and uses the first of the six it has (ADR-0053, F2.13).
     #[default]
     System,
     /// A language tag.

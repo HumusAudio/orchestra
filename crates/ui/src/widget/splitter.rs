@@ -33,8 +33,10 @@
 //! - **Assistive technologies**: a `Splitter` node with the share in percent, its limits and
 //!   step, the orientation of the divider; increase, decrease and set the value.
 //!
-//! Each change tells the application, if it asked ([`Splitter::on_change`]), with the new share:
-//! saving it with the settings comes with F2.12.
+//! Each change tells the application, if it asked ([`Splitter::on_change`]), with the new share.
+//! The share is not saved: the window's layout (which panes, their sizes) will be saved with the
+//! real views of F2.21, an open item of the ROADMAP; until then [`Splitter::set_fraction`] is the
+//! way back for an application that keeps a share.
 //!
 //! # Looks
 //! The divider is a band as wide as the density's small gap (at least 6 logical pixels, so it can

@@ -53,8 +53,11 @@ There is **one project document** (`orchestra-core-model`). Notation, DAW and vi
          and by `notation-layout` from phase F2B, which gains the permission below when it does)
 ```
 
-Allowed internal dependencies, exhaustively (enforced today by the `[dependencies]` sections; a
-future `cargo xtask check` step may verify this table automatically):
+Allowed internal dependencies, exhaustively. The table says what a crate **may** depend on; its
+`[dependencies]` section declares only what its code already uses (fourth codebase review, C6:
+a crate declared but unused only made the crate rebuild whenever that one changed), and gains the
+next one in the step that first uses it. A future `cargo xtask check` step may verify that every
+declared dependency is allowed here:
 
 | Crate | May depend on |
 |---|---|

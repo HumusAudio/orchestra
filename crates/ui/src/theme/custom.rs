@@ -3,8 +3,8 @@
 //! Custom themes: a built-in pair plus the user's overrides (ADR-0037 T7).
 //!
 //! # Why differences and not a full copy?
-//! Tokens will be added in later versions (text in F2.07, density in F2.09, notation and DAW
-//! tokens after that). A custom theme stored as a full copy would lack them and need a migration
+//! Tokens are added from version to version (text in F2.07, density in F2.09; notation and DAW
+//! tokens are still to come). A custom theme stored as a full copy would lack them and need a migration
 //! of every saved theme; stored as "base + overrides", it takes every new token from its base
 //! automatically. It is the same idea as the performance offsets of a note, stored as deltas
 //! from the written intent (ADR-0004).

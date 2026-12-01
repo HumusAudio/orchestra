@@ -19,7 +19,8 @@
 //! and End go to the first and last item; Enter or Space chooses (an action runs, a submenu opens
 //! with its first item highlighted); Right opens a submenu; Left and Escape close a submenu back
 //! to its parent; Escape closes the first menu of the chain. Every other key is consumed, so
-//! nothing reaches the window below; the mnemonics' letters come with F2.11d2b. A menu opened from
+//! nothing reaches the window below, and a letter first chooses the item with that mnemonic
+//! (F2.11d2b). A menu opened from
 //! the keyboard (the Menu key, Shift+F10, an assistive technology) starts with its first item
 //! highlighted, one opened by the pointer with none.
 //!
