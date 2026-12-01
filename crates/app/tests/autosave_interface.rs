@@ -261,7 +261,7 @@ fn the_error_waits_for_a_dialog_to_close() {
     ok(&mut demo, &mut list);
     assert_eq!(demo.ui().dialogs().count(), 0);
     // The batch after the close: the window wakes at once, and the error opens.
-    assert!(demo.next_wakeup().is_some_and(|at| at <= Instant::now()));
+    assert!(demo.next_wakeup().is_some_and(|at| at <= demo.ui().now()));
     demo.advance(start + EVERY, &mut list);
     assert_eq!(demo.ui().dialogs().count(), 1);
     assert!(!demo.autosave_failure_waiting());
@@ -336,7 +336,7 @@ fn the_notice_says_why_automatic_saving_is_not_available() {
     // No directory at all.
     let (mut demo, mut list) = demo(None);
     demo.autosave_unavailable(Unavailable::NoDirectory);
-    assert!(demo.next_wakeup().is_some_and(|at| at <= Instant::now()));
+    assert!(demo.next_wakeup().is_some_and(|at| at <= demo.ui().now()));
     demo.advance(Instant::now(), &mut list);
     assert_eq!(demo.ui().dialogs().count(), 1);
     let texts = dialog_texts(&demo);

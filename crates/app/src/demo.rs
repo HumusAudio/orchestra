@@ -38,6 +38,7 @@ use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
 use orchestra_i18n::{I18nError, Locale, Localizer};
+use orchestra_invariant::ok_or_bug;
 use orchestra_text::{FaceId, Faces, GlyphBox, GlyphId, TextLayout};
 use orchestra_ui::{
     AccessAction, AccessUpdate, Align, Axis, Button, ButtonKind, ClipboardSource, ColorToken,
@@ -256,6 +257,12 @@ pub struct Demo {
     /// Where the user's languages come from (ADR-0053 LR2): the system's in the program
     /// ([`Demo::set_language_source`]), none in the tests and the screenshots (then en-US).
     languages: Box<dyn LanguageSource>,
+    /// The date and time of day, for what is written with a date (the recovery copies' times, the
+    /// age of an offered copy): the system's in the program, a fixed one in the tests
+    /// ([`Demo::set_wall_clock`]). The demonstration reads no clock of its own: the monotonic
+    /// time is the interface's ([`Ui::now`], moved by `advance`), the date is this (sixth codebase
+    /// review, P1.4: five direct reads of the clocks made some tests depend on the real time).
+    wall_clock: fn() -> SystemTime,
     /// The interface language that *System language* means now: [`Demo::languages`] brought
     /// down to ours, read at start-up and again whenever *System language* is chosen
     /// (ADR-0053 LR4).
@@ -399,6 +406,7 @@ impl Demo {
             localizer: Localizer::new(texts.locale).ok().map(Rc::new),
             languages: Box::new(FixedLanguages::default()),
             system_locale: Locale::EnUs,
+            wall_clock: SystemTime::now,
             actions,
             requests: VecDeque::new(),
             about: texts.about.clone(),
@@ -491,7 +499,7 @@ impl Demo {
     pub fn attach_settings(&mut self, store: SettingsStore) -> Vec<SettingsProblem> {
         let settings = store.settings();
         // The automatic save's switch and interval (ADR-0054 AR4, settings version 2).
-        self.autosave.set(settings.autosave, Instant::now());
+        self.autosave.set(settings.autosave, self.ui.now());
         self.ui.set_caret_blink(settings.caret_blink);
         self.ui
             .set_fine_modifier(fine_modifier_from_settings(settings.fine_modifier));
@@ -616,7 +624,7 @@ impl Demo {
         let reopen = self.preferences.map(|view| view.section);
         if let Some(view) = self.preferences {
             // Fails only for a dialog that is not open: it is, `preferences` says so.
-            let _ = self.ui.close_dialog(view.panel, list);
+            ok_or_bug(self.ui.close_dialog(view.panel, list));
         }
         self.forget_preferences();
         // The registry renamed in place: names, mnemonics, the keys' names in shortcuts.
@@ -631,7 +639,7 @@ impl Demo {
         // The content, built again with what the user had changed in it.
         let state = self.content_state();
         // Fails only for an unknown widget: the column exists (it is replaced only here).
-        let _ = self.ui.remove(self.content_root, list);
+        ok_or_bug(self.ui.remove(self.content_root, list));
         self.content_root = content_column(&mut self.ui);
         self.content = build_content(
             &mut self.ui,
@@ -839,7 +847,7 @@ impl Demo {
         {
             let job = flow.project().copy_job(
                 session.directory().to_path_buf(),
-                unix_seconds(SystemTime::now()),
+                unix_seconds((self.wall_clock)()),
             );
             self.worker.submit(job);
         }
@@ -938,7 +946,7 @@ impl Demo {
                 _ => None,
             };
             if let Some(spec) = spec {
-                let _ = self.ui.open_dialog(spec, list);
+                ok_or_bug(self.ui.open_dialog(spec, list));
                 return;
             }
         }
@@ -954,7 +962,7 @@ impl Demo {
                 _ => None,
             };
             if let Some(spec) = spec {
-                let _ = self.ui.open_dialog(spec, list);
+                ok_or_bug(self.ui.open_dialog(spec, list));
             }
         }
     }
@@ -977,6 +985,13 @@ impl Demo {
     }
 
     /// Takes what went wrong while moving recovered copies (owner's choice C of F2.14b2a), for
+    /// Reads the date and time of day from `clock` from now on instead of the system's (see
+    /// [`Demo::wall_clock`]): for the tests and the screenshots, whose copies and questions must
+    /// not depend on when they run.
+    pub fn set_wall_clock(&mut self, clock: fn() -> SystemTime) {
+        self.wall_clock = clock;
+    }
+
     /// the program to write to the standard error.
     pub fn take_recovery_problems(&mut self) -> Vec<IoFailure> {
         std::mem::take(&mut self.recovery_problems)
@@ -1013,7 +1028,7 @@ impl Demo {
             Ok(description) => {
                 // The few facts the question needs, read now: the time, and when the user's file
                 // was last changed (one metadata read, see `crate::recovery`).
-                let now = crate::recovery::unix_seconds(SystemTime::now()).unwrap_or(0);
+                let now = crate::recovery::unix_seconds((self.wall_clock)()).unwrap_or(0);
                 let original_modified = description.original.as_deref().and_then(modified_seconds);
                 let facts = RecoveryOffer::new(description, now, original_modified);
                 offer.step = OfferStep::Asking;
@@ -1100,7 +1115,7 @@ impl Demo {
                             .ok()
                     });
                     if let Some(spec) = spec {
-                        let _ = self.ui.open_dialog(spec, list);
+                        ok_or_bug(self.ui.open_dialog(spec, list));
                     }
                 }
             }
@@ -1165,7 +1180,7 @@ impl Demo {
                     DemoMessage::SaveChanges(SaveAnswer::Discard),
                     DemoMessage::SaveChanges(SaveAnswer::Cancel),
                 );
-                let _ = self.ui.open_dialog(spec, list);
+                ok_or_bug(self.ui.open_dialog(spec, list));
             }
             ProjectEffect::ChooseOpen => {
                 self.choose(ChooserOwner::Project, open_request(&self.files), list);
@@ -1181,7 +1196,7 @@ impl Demo {
                     DemoMessage::Replace(true),
                     DemoMessage::Replace(false),
                 );
-                let _ = self.ui.open_dialog(spec, list);
+                ok_or_bug(self.ui.open_dialog(spec, list));
             }
             ProjectEffect::Failed(error) => {
                 let spec = project_error_dialog(
@@ -1189,7 +1204,7 @@ impl Demo {
                     &error,
                     DemoMessage::ProjectErrorClosed,
                 );
-                let _ = self.ui.open_dialog(spec, list);
+                ok_or_bug(self.ui.open_dialog(spec, list));
             }
             // The recovery copy could not be read (ADR-0054 AR6): *Discard* or *Later*.
             ProjectEffect::RecoveryFailed(failure) => {
@@ -1199,11 +1214,20 @@ impl Demo {
             ProjectEffect::Close => self.requests.push_back(WindowRequest::Close),
             // A file to read or write (ADR-0054 AR1): the interface is blocked, with the wait
             // pointer, until the worker answers. A job the worker ran here at once (no thread)
-            // answers at once too.
+            // answers at once too; the thread's answer is always taken in a later batch, which
+            // its waker starts at once (ADR-0054, precision of the sixth codebase review): the
+            // busy state then always lasts at least one batch, whatever the machine's speed.
             ProjectEffect::Run(job) => {
+                // `false` only while already busy: a job is out, the layer stays, nothing to do.
                 let _ = self.ui.begin_busy(list);
                 self.worker.submit(job);
-                self.take_project_answers(list);
+                while let Some(answer) = self.worker.take_ran_here() {
+                    if answer.is_recovery() {
+                        self.recovery_answered(answer);
+                    } else {
+                        self.project_answered(answer, list);
+                    }
+                }
             }
         }
     }
@@ -1211,7 +1235,8 @@ impl Demo {
     /// Hands every answer the worker has ready to the flow (ADR-0054 AR1): the busy layer goes
     /// first, so a question or an error the answer brings opens over the interface, not under the
     /// layer. Called in every [`WindowApp::advance`] (the worker wakes the window when it
-    /// answers) and right after a job is sent. O(answers ready); nothing when none is.
+    /// answers). Right after a job is sent only the answers of jobs run here are taken (see
+    /// `ProjectEffect::Run`). O(answers ready); nothing when none is.
     fn take_project_answers(&mut self, list: &mut DisplayList) {
         while let Some(answer) = self.worker.try_take() {
             if answer.is_recovery() {
@@ -1440,11 +1465,11 @@ impl Demo {
             // `open_dialog` fails only if the interface's own tree is inconsistent: the dialog is
             // then not shown, and nothing else happens.
             ThemeOutcome::Ask(spec) => {
-                let _ = self.ui.open_dialog(spec, list);
+                ok_or_bug(self.ui.open_dialog(spec, list));
             }
             ThemeOutcome::ThemeAndReport(spec) => {
                 apply(self, list);
-                let _ = self.ui.open_dialog(spec, list);
+                ok_or_bug(self.ui.open_dialog(spec, list));
             }
             ThemeOutcome::Choose(request) => self.choose(ChooserOwner::Theme, request, list),
         }
@@ -1482,13 +1507,13 @@ impl Demo {
                 }
                 // Fails only if the interface's own tree is inconsistent: then not shown.
                 if let Some(spec) = report {
-                    let _ = self.ui.open_dialog(spec, list);
+                    ok_or_bug(self.ui.open_dialog(spec, list));
                 }
             }
             // Fails only if the interface's own tree is inconsistent; the answer then never
             // comes, and the editor keeps its question pending, harmlessly.
             KeyboardOutcome::Ask(spec) => {
-                let _ = self.ui.open_dialog(spec, list);
+                ok_or_bug(self.ui.open_dialog(spec, list));
             }
             KeyboardOutcome::Choose(request) => {
                 self.choose(ChooserOwner::Shortcuts, request, list);
@@ -1578,9 +1603,10 @@ impl Demo {
         // cannot be asked twice; `open_dialog` fails only if the interface's own tree is
         // inconsistent, and then the dialog is simply not shown.
         if about {
-            let _ = self
-                .ui
-                .open_dialog(about_dialog(&self.about, DemoMessage::AboutClosed), list);
+            ok_or_bug(
+                self.ui
+                    .open_dialog(about_dialog(&self.about, DemoMessage::AboutClosed), list),
+            );
         }
         // The Preferences (F2.12a4a): open once at a time; their own shortcut closes them while
         // they are open (the interface turns it into their Escape), so it never comes here then.
@@ -1778,7 +1804,7 @@ fn build_content(
             ),
             content,
         )
-        .unwrap_or_else(|_| ui.root());
+        .unwrap_or_else(|error| root_after_bug(ui, error));
     let (splitter, options, staff_area) = panes(ui, root, state.split);
     let metronome = ui
         .add(
@@ -1790,26 +1816,26 @@ fn build_content(
             ),
             content,
         )
-        .unwrap_or_else(|_| ui.root());
+        .unwrap_or_else(|error| root_after_bug(ui, error));
     let count_in = ui
         .add(
             options,
             Toggle::switch(texts.count_in.clone(), state.count_in, DemoMessage::CountIn),
             content,
         )
-        .unwrap_or_else(|_| ui.root());
+        .unwrap_or_else(|error| root_after_bug(ui, error));
     let volume_row = ui
         .add(
             options,
             Flex::row(Space::M, Space::None),
             content.width(Length::Fill(1.0)),
         )
-        .unwrap_or_else(|_| ui.root());
-    let _ = ui.add(
+        .unwrap_or_else(|error| root_after_bug(ui, error));
+    ok_or_bug(ui.add(
         volume_row,
         Label::new(texts.volume.clone()),
         content.align(Align::Start, Align::Center),
-    );
+    ));
     let volume = ui
         .add(
             volume_row,
@@ -1817,7 +1843,7 @@ fn build_content(
                 .labelled(texts.volume.clone()),
             content.width(Length::Fill(1.0)),
         )
-        .unwrap_or_else(|_| ui.root());
+        .unwrap_or_else(|error| root_after_bug(ui, error));
     let track_name = track_name_row(ui, options, texts, actions, &state.track_name);
     let restore_defaults = buttons_row(ui, options, texts);
     let mut preview = StaffPreview::new(faces);
@@ -1830,7 +1856,7 @@ fn build_content(
                 .width(Length::Fixed(480.0))
                 .height(Length::Fixed(110.0)),
         )
-        .unwrap_or_else(|_| ui.root());
+        .unwrap_or_else(|error| root_after_bug(ui, error));
     Content {
         title,
         metronome,
@@ -1850,19 +1876,19 @@ fn buttons_row(ui: &mut Ui<DemoMessage>, options: WidgetId, texts: &DemoTexts) -
     let content = LayoutProps::default();
     let buttons = ui
         .add(options, Flex::row(Space::S, Space::None), content)
-        .unwrap_or_else(|_| ui.root());
+        .unwrap_or_else(|error| root_after_bug(ui, error));
     let restore_defaults = ui
         .add(
             buttons,
             Button::new(texts.restore_defaults.clone(), DemoMessage::RestoreDefaults),
             content,
         )
-        .unwrap_or_else(|_| ui.root());
-    let _ = ui.add(
+        .unwrap_or_else(|error| root_after_bug(ui, error));
+    ok_or_bug(ui.add(
         buttons,
         Button::new(texts.ok.clone(), DemoMessage::Ok).kind(ButtonKind::Primary),
         content,
-    );
+    ));
     restore_defaults
 }
 
@@ -1985,12 +2011,12 @@ fn track_name_row(
             Flex::row(Space::M, Space::None),
             content.width(Length::Fill(1.0)),
         )
-        .unwrap_or_else(|_| ui.root());
-    let _ = ui.add(
+        .unwrap_or_else(|error| root_after_bug(ui, error));
+    ok_or_bug(ui.add(
         name_row,
         Label::new(texts.track_name.clone()),
         content.align(Align::Start, Align::Center),
-    );
+    ));
     let mut field = TextField::new(text, |text| DemoMessage::TrackName(text.to_owned()))
         .placeholder(texts.track_name_placeholder.clone())
         .labelled(texts.track_name.clone());
@@ -1998,7 +2024,7 @@ fn track_name_row(
         field = field.with_context_menu(actions::field_menu(ids));
     }
     ui.add(name_row, field, content.width(Length::Fill(1.0)))
-        .unwrap_or_else(|_| ui.root())
+        .unwrap_or_else(|error| root_after_bug(ui, error))
 }
 
 /// The narrowest the options' pane gets, logical pixels (owner's choice after F2.10b2).
@@ -2032,13 +2058,13 @@ fn panes(ui: &mut Ui<DemoMessage>, root: WidgetId, split: f64) -> (WidgetId, Wid
             Splitter::new(Axis::Horizontal, split).minimum_sizes(OPTIONS_MIN_WIDTH, 48.0),
             fill,
         )
-        .unwrap_or_else(|_| ui.root());
+        .unwrap_or_else(|error| root_after_bug(ui, error));
     let options_area = ui
         .add(splitter, ScrollArea::vertical(), fill)
-        .unwrap_or_else(|_| ui.root());
+        .unwrap_or_else(|error| root_after_bug(ui, error));
     let staff_area = ui
         .add(splitter, ScrollArea::both(), fill)
-        .unwrap_or_else(|_| ui.root());
+        .unwrap_or_else(|error| root_after_bug(ui, error));
     // The options' column, as wide as its pane (the volume row stretches the slider), with a
     // small padding: the viewport clips its content, and a focus ring drawn outside a control at
     // the column's edge would be cut (the rule of `ScrollArea`'s documentation).
@@ -2048,7 +2074,7 @@ fn panes(ui: &mut Ui<DemoMessage>, root: WidgetId, split: f64) -> (WidgetId, Wid
             Flex::column(Space::M, Space::S),
             LayoutProps::default().width(Length::Fill(1.0)),
         )
-        .unwrap_or_else(|_| ui.root());
+        .unwrap_or_else(|error| root_after_bug(ui, error));
     (splitter, options, staff_area)
 }
 
@@ -2128,7 +2154,7 @@ impl WindowApp for Demo {
         // (ADR-0054 AR4). A change the timer has not seen yet (it came with an event, after this
         // batch's `advance`) wakes the window at once, so that the timer starts from it.
         let autosave = match (self.session.as_ref(), self.project_state()) {
-            (Some(_), Some(state)) if self.autosave.needs_tick(state) => Some(Instant::now()),
+            (Some(_), Some(state)) if self.autosave.needs_tick(state) => Some(self.ui.now()),
             (Some(_), _) => self.autosave.next_wakeup(),
             (None, _) => None,
         };
@@ -2137,10 +2163,10 @@ impl WindowApp for Demo {
             .offer
             .as_ref()
             .filter(|offer| offer.step == OfferStep::Waiting)
-            .map(|_| Instant::now());
+            .map(|_| self.ui.now());
         // A notice that may open now wakes the window at once; one that waits for a dialog, a
         // menu or a drag to end is looked at again in the batch that ends it (an input).
-        let notice = (self.notice_waiting() && self.calm()).then(Instant::now);
+        let notice = (self.notice_waiting() && self.calm()).then(|| self.ui.now());
         [
             self.ui.next_wakeup(),
             self.settings.next_wakeup(),
@@ -2194,10 +2220,10 @@ impl WindowApp for Demo {
             // Never silence (ADR-0036 B4): the error says what to install. `open_dialog` fails
             // only if the interface's own tree is inconsistent; then nothing is shown.
             FileChoice::Unavailable => {
-                let _ = self.ui.open_dialog(
+                ok_or_bug(self.ui.open_dialog(
                     unavailable_dialog(&self.files, DemoMessage::FileErrorClosed),
                     list,
-                );
+                ));
                 None
             }
         };
@@ -2412,4 +2438,14 @@ impl<M: 'static> Widget<M> for StaffPreview {
         }
         recorder.pop_clip();
     }
+}
+
+/// The root, after a widget could not be added while building the demonstration: the only errors
+/// of [`Ui::add`] are bugs of ours (an unknown parent), so debug builds stop at the caller's line
+/// (`orchestra_invariant::ok_or_bug`, sixth codebase review, P1.1) and release builds hang what
+/// follows on the root, where it is still shown, instead of losing it. O(1).
+#[track_caller]
+fn root_after_bug(ui: &Ui<DemoMessage>, error: orchestra_ui::UiError) -> WidgetId {
+    ok_or_bug::<(), _>(Err(error));
+    ui.root()
 }

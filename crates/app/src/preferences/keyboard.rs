@@ -55,6 +55,7 @@
 //! parts (the search, the texts of the rows) are functions the tests call directly.
 
 use orchestra_i18n::{I18nError, Localizer};
+use orchestra_invariant::ok_or_bug;
 use orchestra_ui::{
     ActionId, Button, ButtonRole, ColorToken, DialogKind, DialogSpec, DisplayList, FamilyToken,
     Flex, Label, LayoutProps, Length, ListBox, Platform, Registry, ScrollArea, Shortcut,
@@ -1011,7 +1012,7 @@ impl ShortcutEditor {
             self.capture = Some(id);
             ui.frame(list);
             // Fails only for an unknown widget: the box was just added.
-            let _ = ui.set_focus(Some(id), list);
+            ok_or_bug(ui.set_focus(Some(id), list));
         }
     }
 
@@ -1024,10 +1025,10 @@ impl ShortcutEditor {
         };
         let had_focus = ui.focused() == Some(capture);
         // Fails only if the interface's own tree is inconsistent: the box then stays, inert.
-        let _ = ui.remove(capture, list);
+        ok_or_bug(ui.remove(capture, list));
         if had_focus {
             // Fails only for an unknown widget: *Add…* lives as long as the editor.
-            let _ = ui.set_focus(Some(self.add), list);
+            ok_or_bug(ui.set_focus(Some(self.add), list));
         }
     }
 

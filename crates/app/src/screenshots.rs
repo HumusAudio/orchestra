@@ -25,6 +25,7 @@
 use std::fmt;
 
 use orchestra_i18n::{Locale, Localizer};
+use orchestra_invariant::ok_or_bug;
 use orchestra_text::Faces;
 use orchestra_ui::{
     Appearance, BuiltInTheme, ButtonState, CpuRenderer, DisplayList, DrawError, Image, InputEvent,
@@ -396,7 +397,7 @@ fn record_autosave_error(bounds: Rect, list: &mut DisplayList, context: &SceneCo
             .ok()
         });
     if let Some(spec) = spec {
-        let _ = demo.ui_mut().open_dialog(spec, list);
+        ok_or_bug(demo.ui_mut().open_dialog(spec, list));
     }
 }
 

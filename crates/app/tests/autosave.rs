@@ -107,7 +107,7 @@ fn a_change_is_copied_after_the_interval() {
     assert_eq!(WindowApp::next_wakeup(&demo), demo.ui().next_wakeup());
     modify(&mut demo);
     // The change came after the batch's `advance`: the window is asked to wake at once.
-    assert!(WindowApp::next_wakeup(&demo).is_some_and(|at| at <= Instant::now()));
+    assert!(WindowApp::next_wakeup(&demo).is_some_and(|at| at <= demo.ui().now()));
     batch(&mut demo, &mut list, start);
     assert_eq!(demo.autosave().next_wakeup(), Some(start + EVERY));
     assert!(!dir.join(COPY_FILE).exists());
@@ -260,7 +260,7 @@ fn a_failure_is_kept_once() {
     // answer, and a waiting notice asks to wake at once). It is closed as `OK` would.
     if demo.autosave_failure_waiting() {
         assert_eq!(
-            WindowApp::next_wakeup(&demo).map(|at| at <= Instant::now()),
+            WindowApp::next_wakeup(&demo).map(|at| at <= demo.ui().now()),
             Some(true)
         );
         demo.advance(start + EVERY, &mut list);

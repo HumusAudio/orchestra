@@ -143,6 +143,15 @@ impl ProjectWorker {
         self.ready.push_back(run_caught(job));
     }
 
+    /// The next answer of a job run **here**, on the calling thread (no worker thread, or one
+    /// that is gone), if any; never the thread's. Taken right after a job is sent, so that the
+    /// thread's answer always comes in a later batch, whatever the machine's speed (ADR-0054,
+    /// precision of the sixth codebase review: taking it at once made the busy state last no
+    /// batch at all on a fast machine, and tests that look at it fail now and then). O(1).
+    pub fn take_ran_here(&mut self) -> Option<JobAnswer> {
+        self.ready.pop_front()
+    }
+
     /// The next answer, if one is ready, in the order the jobs were sent. Never blocks. O(1).
     pub fn try_take(&mut self) -> Option<JobAnswer> {
         if let Some(answer) = self.ready.pop_front() {
