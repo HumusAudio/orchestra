@@ -3151,6 +3151,58 @@ settings_read  (100 ×)         314 763 376 instructions
 About 0.7 M instructions per write and 3.1 M per read: by the rule of F1.16c about 0.7 ms on the
 writer thread and 3 ms once at start-up (budget 3 s); ordinary files are a small fraction of that.
 
+#### What the versioned files share
+
+Fourth codebase review (2026-12-01, points A5 and A6, approved by the owner), in `orchestra-io`:
+`src/versioned.rs` (new), the readers of the five versioned files and `src/platform/`. Nothing
+changes for the user or in the files.
+
+**Reading with a limit.** The project file, the settings, the shortcut and theme files and the
+recovery description each opened the file once, checked its size on the open handle, and read at
+most one byte more than their limit, each with its own copy of the same lines. They now call
+
+```rust
+pub(crate) fn read_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>, ReadFailure>
+```
+
+and turn `ReadFailure::Io` or `ReadFailure::TooLarge` into their own public error, which stays
+exactly what it was (ADR-0034: the public errors are each file's, exhaustive). The function also
+checks what was actually read, so a file that grew between the check and the read ends as
+`TooLarge` in every reader. The recovery description used to read without checking the handle's
+size first; it now does, and reports a description that is too large as `TooLarge` straight away
+rather than after reading it.
+
+**The small JSON formats.** The shortcut file, the theme file and the recovery description shared
+every step before their own fields: the size, the version written first, a newer version, the
+byte order mark, the JSON syntax, the migration chain. A `Format` now names each file's constants
+
+```rust
+const FORMAT: Format = Format {
+    key: KEY,
+    key_quoted: b"\"orchestra_shortcuts\"",
+    version: FORMAT_VERSION,
+    max_bytes: MAX_FILE_BYTES,
+    migrations: &MIGRATIONS,
+};
+```
+
+and `versioned::parse(bytes, &FORMAT)` returns the JSON tree of the current version, or a
+`ParseFailure` naming the step that refused the bytes; each file converts it with a `From`
+implementation into its own error (`NotShortcuts`, `NotTheme`, `NotDescription` for a file of
+another format). The project file keeps its typed fast path (ADR-0029) and the settings file its
+lenient reading (ADR-0050 DG6): after the version they read differently, so only the bounded read
+is shared with them.
+
+**The two directory tables.** The settings' directory (`config_dir`) and the recovery copies'
+(`state_dir`) each keep their table, one line per system, so which variable each system reads
+stays in plain sight (the reason written in `state_dir` since F2.14b1). They now share the rule
+for one variable, `absolute_var` (unset, empty or relative values are ignored), and their tests
+share the made-up environments (`config_dir::test_env`).
+
+Tests: three new unit tests in `versioned.rs` (each step's refusal, the current version read as is
+and an older one migrated, the bounded read at its limit), and every existing test of the five
+files and their golden files, unchanged.
+
 #### The test command of milestone M1
 
 Milestone M1 of SCALETTA ("the musical engine without an interface", F1.17) is checked by hand with

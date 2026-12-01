@@ -28,12 +28,13 @@
 //! when nothing usable is set: the program then runs without automatic saving (AR2). The logic
 //! is the one of `config_dir`, with other variables and other names; it is kept separate rather
 //! than parameterised because the two tables are each one line per system, and a shared helper
-//! would hide which variable each system reads.
+//! would hide which variable each system reads; only the rule for one variable,
+//! `config_dir::absolute_var`, is shared.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use super::config_dir::System;
+use super::config_dir::{System, absolute_var};
 
 /// The directory of Orchestra's recovery copies on `system`, with the environment read through
 /// `var` (see the module documentation). O(1): at most two variables are read.
@@ -41,13 +42,8 @@ pub(crate) fn recovery_directory(
     system: System,
     var: impl Fn(&str) -> Option<OsString>,
 ) -> Option<PathBuf> {
-    // A variable's value as an absolute path, or nothing when it is unset, empty or relative (an
-    // empty `OsString` makes an empty path, which is not absolute either).
-    let absolute = |name: &str| {
-        var(name)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-    };
+    // A variable's value as an absolute path, or nothing when it is unset, empty or relative.
+    let absolute = |name: &str| absolute_var(&var, name);
     match system {
         System::Unix => absolute("XDG_STATE_HOME")
             .or_else(|| absolute("HOME").map(|home| home.join(".local").join("state")))
@@ -72,24 +68,7 @@ mod tests {
 
     use super::*;
 
-    /// An environment made of `pairs` (name, value).
-    fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> + use<> {
-        let pairs: Vec<(String, OsString)> = pairs
-            .iter()
-            .map(|&(name, value)| (name.to_owned(), OsString::from(value)))
-            .collect();
-        move |name| {
-            pairs
-                .iter()
-                .find(|(key, _)| key == name)
-                .map(|(_, value)| value.clone())
-        }
-    }
-
-    /// An absolute path on the system the test runs on (Windows needs a drive to be absolute).
-    fn abs(unix: &'static str, windows: &'static str) -> &'static str {
-        if cfg!(windows) { windows } else { unix }
-    }
+    use crate::platform::config_dir::test_env::{abs, env};
 
     /// Linux: `XDG_STATE_HOME` first, then `HOME/.local/state`, ignoring empty and relative
     /// values; nothing without either.

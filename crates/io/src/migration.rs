@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The engine of the migrations, shared by the two versioned files of the crate: the project file
-//! (ADR-0029 S11, `crate::project::migrate`) and the settings file (ADR-0050 DG6,
-//! `crate::settings`).
+//! The engine of the migrations, shared by every versioned file of the crate: the project file
+//! (ADR-0029 S11, `crate::project::migrate`), the settings file (ADR-0050 DG6,
+//! `crate::settings`), and the shortcut file, the theme file and the recovery description (the
+//! last three through `crate::versioned::parse`).
 //!
 //! # How a migration works
 //! Each file has one typed reader only, for its current version. A file of an older version is read
@@ -16,7 +17,7 @@
 //! and it checks that the chain covers every step between the file's version and the target.
 //!
 //! # Why shared
-//! The two files follow the same policy (CLAUDE.md §9); one engine means one place where "a step is
+//! Every file follows the same policy (CLAUDE.md §9); one engine means one place where "a step is
 //! missing" or "the version is not updated" can go wrong, tested once here and by each file's own
 //! test chain.
 

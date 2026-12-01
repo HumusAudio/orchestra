@@ -53,6 +53,7 @@ use std::time::{Duration, SystemTime};
 
 use super::description::{self, Description, DescriptionError, MAX_DESCRIPTION_BYTES};
 use crate::safe_write::IoFailure;
+use crate::versioned::ReadFailure;
 use crate::{SaveError, to_bytes};
 
 /// The lock file's name in a session directory.
@@ -328,17 +329,13 @@ fn remove_unless_young(
 /// The description at `path`: `Ok(None)` when there is none, the error when it cannot be read or
 /// is damaged. Reads at most one byte more than [`MAX_DESCRIPTION_BYTES`].
 fn read_description(path: &Path) -> Result<Option<Description>, DescriptionError> {
-    use std::io::Read as _;
-    let file = match File::open(path) {
-        Ok(file) => file,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+    let bytes = match crate::versioned::read_bounded(path, MAX_DESCRIPTION_BYTES) {
+        Ok(bytes) => bytes,
+        Err(ReadFailure::Io(e)) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         // Present but unreadable (permissions): offered as a copy that cannot be read.
-        Err(_) => return Err(DescriptionError::NotDescription),
+        Err(ReadFailure::Io(_)) => return Err(DescriptionError::NotDescription),
+        Err(ReadFailure::TooLarge(bytes)) => return Err(DescriptionError::TooLarge { bytes }),
     };
-    let mut bytes = Vec::new();
-    file.take(MAX_DESCRIPTION_BYTES.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(|_| DescriptionError::NotDescription)?;
     description::from_bytes(&bytes).map(Some)
 }
 

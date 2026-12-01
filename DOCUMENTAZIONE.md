@@ -3367,6 +3367,61 @@ Circa 0,7 M istruzioni per scrittura e 3,1 M per lettura: con la regola di F1.16
 thread di scrittura e 3 ms una volta all'avvio (budget 3 s); i file normali ne costano una piccola
 frazione.
 
+#### Cosa condividono i file versionati
+
+Quarta revisione del codice (2026-12-01, punti A5 e A6, approvati dal proprietario), in
+`orchestra-io`: `src/versioned.rs` (nuovo), i lettori dei cinque file versionati e
+`src/platform/`. Per l'utente e nei file non cambia nulla.
+
+**Leggere con un limite.** Il file di progetto, le impostazioni, i file di scorciatoie e di tema e
+la descrizione del recupero aprivano ciascuno il file una volta, ne controllavano la dimensione
+sull'handle aperto e leggevano al massimo un byte oltre il loro limite, ognuno con la propria copia
+delle stesse righe. Ora chiamano
+
+```rust
+pub(crate) fn read_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>, ReadFailure>
+```
+
+e trasformano `ReadFailure::Io` o `ReadFailure::TooLarge` nel proprio errore pubblico, che resta
+esattamente com'era (ADR-0034: gli errori pubblici sono quelli di ciascun file, esaustivi). La
+funzione controlla anche quanto è stato letto davvero, così un file cresciuto fra il controllo e la
+lettura finisce come `TooLarge` in ogni lettore. La descrizione del recupero leggeva senza
+controllare prima la dimensione dell'handle; ora lo fa, e segnala subito come `TooLarge` una
+descrizione troppo grande invece che dopo averla letta.
+
+**I piccoli formati JSON.** Il file di scorciatoie, il file di tema e la descrizione del recupero
+condividevano ogni passo prima dei propri campi: la dimensione, la versione scritta per prima, una
+versione più recente, il BOM, la sintassi JSON, la catena delle migrazioni. Ora un `Format` dà un
+nome alle costanti di ciascun file
+
+```rust
+const FORMAT: Format = Format {
+    key: KEY,
+    key_quoted: b"\"orchestra_shortcuts\"",
+    version: FORMAT_VERSION,
+    max_bytes: MAX_FILE_BYTES,
+    migrations: &MIGRATIONS,
+};
+```
+
+e `versioned::parse(bytes, &FORMAT)` restituisce l'albero JSON della versione corrente, oppure un
+`ParseFailure` che nomina il passo che ha rifiutato i byte; ogni file lo converte con
+un'implementazione di `From` nel proprio errore (`NotShortcuts`, `NotTheme`, `NotDescription` per
+un file di un altro formato). Il file di progetto tiene la sua lettura tipizzata veloce (ADR-0029)
+e il file delle impostazioni la sua lettura tollerante (ADR-0050 DG6): dopo la versione leggono in
+modo diverso, quindi con loro si condivide solo la lettura con limite.
+
+**Le due tabelle delle cartelle.** La cartella delle impostazioni (`config_dir`) e quella delle
+copie di recupero (`state_dir`) tengono ciascuna la propria tabella, una riga per sistema, così
+resta in vista quale variabile legge ogni sistema (il motivo scritto in `state_dir` da F2.14b1).
+Ora condividono la regola per una variabile, `absolute_var` (i valori non impostati, vuoti o
+relativi sono ignorati), e i loro test condividono gli ambienti inventati
+(`config_dir::test_env`).
+
+Test: tre test unitari nuovi in `versioned.rs` (il rifiuto di ogni passo, la versione corrente letta
+così com'è e una più vecchia migrata, la lettura con limite al suo limite), e tutti i test esistenti
+dei cinque file e dei loro file golden, invariati.
+
 #### Il comando di prova della tappa M1
 
 La tappa M1 della scaletta ("il motore musicale senza interfaccia", F1.17) si verifica a mano con

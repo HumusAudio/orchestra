@@ -55,15 +55,21 @@ impl System {
     };
 }
 
+/// The variable `name` of the environment read through `var`, as an absolute path; `None` when
+/// it is unset, empty or relative (an empty value makes an empty path, which is not absolute
+/// either). The rule of both directory tables, the settings' here and the recovery copies'
+/// (`super::state_dir`): each keeps its own table, so which variable each system reads stays in
+/// plain sight, and shares this rule (fourth codebase review, A6). O(1).
+pub(crate) fn absolute_var(var: &impl Fn(&str) -> Option<OsString>, name: &str) -> Option<PathBuf> {
+    var(name)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
 /// The directory of Orchestra's settings on `system`, with the environment read through `var`
 /// (see the module documentation). O(1): at most two variables are read.
 pub(crate) fn directory(system: System, var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    // A variable's value as an absolute path, or nothing when it is unset, empty or relative.
-    let absolute = |name: &str| {
-        var(name)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-    };
+    let absolute = |name: &str| absolute_var(&var, name);
     match system {
         System::Unix => absolute("XDG_CONFIG_HOME")
             .or_else(|| absolute("HOME").map(|home| home.join(".config")))
@@ -77,16 +83,13 @@ pub(crate) fn directory(system: System, var: impl Fn(&str) -> Option<OsString>) 
     }
 }
 
+/// Test helpers shared by the two directory tables' tests (this module's and `state_dir`'s).
 #[cfg(test)]
-mod tests {
-    //! The three systems' answers with made-up environments, and the variables that are ignored.
-
-    use std::path::Path;
-
-    use super::*;
+pub(crate) mod test_env {
+    use std::ffi::OsString;
 
     /// An environment made of `pairs` (name, value).
-    fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> + use<> {
+    pub(crate) fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> + use<> {
         let pairs: Vec<(String, OsString)> = pairs
             .iter()
             .map(|&(name, value)| (name.to_owned(), OsString::from(value)))
@@ -100,9 +103,20 @@ mod tests {
     }
 
     /// An absolute path on the system the test runs on (Windows needs a drive to be absolute).
-    fn abs(unix: &'static str, windows: &'static str) -> &'static str {
+    pub(crate) fn abs(unix: &'static str, windows: &'static str) -> &'static str {
         if cfg!(windows) { windows } else { unix }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The three systems' answers with made-up environments, and the variables that are ignored.
+
+    use std::path::Path;
+
+    use super::*;
+
+    use super::test_env::{abs, env};
 
     /// Linux: `XDG_CONFIG_HOME` first, then `HOME/.config`, ignoring empty and relative values.
     #[test]

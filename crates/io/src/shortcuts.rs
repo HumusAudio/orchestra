@@ -36,15 +36,15 @@
 //! failed export never leaves a half-written file where a good one was.
 
 use std::fmt;
-use std::fs;
 use std::path::Path;
 
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::migration::{BOM, Migration, MigrationError, leading_version};
+use crate::migration::{Migration, MigrationError};
 use crate::safe_write::IoFailure;
 use crate::settings::ShortcutEntry;
+use crate::versioned::{Format, ParseFailure, ReadFailure};
 
 /// The extension of a shortcut file, without the dot (SF5): `Shortcuts.orchestra-shortcuts`.
 pub const EXTENSION: &str = "orchestra-shortcuts";
@@ -59,8 +59,15 @@ pub const MAX_FILE_BYTES: u64 = 1 << 20;
 /// The key of the version.
 const KEY: &str = "orchestra_shortcuts";
 
-/// [`KEY`] in quotes, as the version scanner looks for it.
-const KEY_QUOTED: &str = "\"orchestra_shortcuts\"";
+/// The format's constants, for the steps every small versioned file shares
+/// (`crate::versioned::parse`).
+const FORMAT: Format = Format {
+    key: KEY,
+    key_quoted: b"\"orchestra_shortcuts\"",
+    version: FORMAT_VERSION,
+    max_bytes: MAX_FILE_BYTES,
+    migrations: &MIGRATIONS,
+};
 
 /// The migration chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Empty while version
 /// 1 is the only one; its length is always `FORMAT_VERSION - 1` (a unit test checks it).
@@ -147,35 +154,25 @@ impl std::error::Error for ShortcutFileError {
     }
 }
 
+impl From<ParseFailure> for ShortcutFileError {
+    /// The shared step that refused the bytes, as this file's error.
+    fn from(failure: ParseFailure) -> Self {
+        match failure {
+            ParseFailure::TooLarge(bytes) => Self::TooLarge { bytes },
+            ParseFailure::NotThisFormat => Self::NotShortcuts,
+            ParseFailure::Newer { found, supported } => Self::NewerFormat { found, supported },
+            ParseFailure::Syntax { line, column } => Self::Syntax { line, column },
+            ParseFailure::Migration { from, reason } => Self::Migration { from, reason },
+        }
+    }
+}
+
 /// Reads a shortcut file from its bytes (see the module documentation). O(size of the file).
 ///
 /// # Errors
 /// [`ShortcutFileError`] for a file that is not a shortcut file this version can read.
 pub fn from_bytes(bytes: &[u8]) -> Result<ShortcutFile, ShortcutFileError> {
-    let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    if size > MAX_FILE_BYTES {
-        return Err(ShortcutFileError::TooLarge { bytes: size });
-    }
-    let found =
-        leading_version(bytes, KEY_QUOTED.as_bytes()).ok_or(ShortcutFileError::NotShortcuts)?;
-    let current = u64::from(FORMAT_VERSION);
-    if found > current {
-        return Err(ShortcutFileError::NewerFormat {
-            found,
-            supported: FORMAT_VERSION,
-        });
-    }
-    let body = bytes.strip_prefix(BOM).unwrap_or(bytes);
-    let tree: Value = serde_json::from_slice(body).map_err(|e| ShortcutFileError::Syntax {
-        line: e.line(),
-        column: e.column(),
-    })?;
-    let tree = if found < current {
-        crate::migration::run(tree, found, current, &MIGRATIONS, KEY)
-            .map_err(|(from, reason)| ShortcutFileError::Migration { from, reason })?
-    } else {
-        tree
-    };
+    let tree = crate::versioned::parse(bytes, &FORMAT).map_err(ShortcutFileError::from)?;
     // A missing or misshapen list is an empty keyboard, counted as nothing dropped: there was no
     // entry to drop. The settings file's own entry reader does the rest (SF1: the same entries).
     let Some(list) = tree.get("shortcuts").and_then(Value::as_array) else {
@@ -195,18 +192,11 @@ pub fn from_bytes(bytes: &[u8]) -> Result<ShortcutFile, ShortcutFileError> {
 /// # Errors
 /// [`ShortcutFileError::Io`] if it cannot be read; otherwise as [`from_bytes`].
 pub fn load(path: &Path) -> Result<ShortcutFile, ShortcutFileError> {
-    use std::io::Read;
-    let io_error = |e: std::io::Error| ShortcutFileError::Io(IoFailure::new(&e, path));
-    let file = fs::File::open(path).map_err(io_error)?;
-    let size = file.metadata().map_err(io_error)?.len();
-    if size > MAX_FILE_BYTES {
-        return Err(ShortcutFileError::TooLarge { bytes: size });
-    }
-    // At most 1 MiB: it fits a `usize` everywhere, so the fallback (no reservation) is never taken.
-    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
-    file.take(MAX_FILE_BYTES.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(io_error)?;
+    let bytes =
+        crate::versioned::read_bounded(path, MAX_FILE_BYTES).map_err(|failure| match failure {
+            ReadFailure::Io(e) => ShortcutFileError::Io(IoFailure::new(&e, path)),
+            ReadFailure::TooLarge(bytes) => ShortcutFileError::TooLarge { bytes },
+        })?;
     from_bytes(&bytes)
 }
 
