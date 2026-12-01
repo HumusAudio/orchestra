@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.13, approvata dal proprietario il 2026-12-01.**
+> **Stato di questo documento: v1.14, approvata dal proprietario il 2026-12-01.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1280,7 +1280,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | ID | Passo | Stato | Stima |
 |---|---|---|---|
 | F2.15b | **Correzione: l'anello di focus del divisore dentro la sua fascia** (trovato nella prova di M2A) | ✅ PR #114 | 0,5 |
-| F2.15c | **Correzione: la descrizione per l'accessibilità del campo di testo**, un inizio di parola alla fine di un testo che termina con un carattere di unione (ZWJ); test di proprietà che fallisce anche su `main` | ⬜ | 0,5 |
+| F2.15c | **Correzione: la descrizione per l'accessibilità del campo di testo**, un inizio di parola alla fine di un testo che termina con un carattere di unione (ZWJ); test di proprietà che fallisce anche su `main` | ✅ PR #115 | 0,5 |
 | F2.16 | **ADR: architettura dell'incisione** — cache per battuta/sistema, invalidazione dalle notifiche del modello, cosa produce `notation-layout` (glifi posizionati, nessun disegno) | ⬜ | 2 |
 | F2.17 | **Metadati SMuFL di Bravura** e primitive (righi, chiavi, armature, indicazioni di metro) | ⬜ | 2 |
 | F2.18 | **Un rigo, una voce**: spaziatura orizzontale, gambi, travature, alterazioni, punti, pause | ⬜ | 4–5 |
@@ -1295,8 +1295,9 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 - **F2.15c** Trovato il 2026-12-01 eseguendo `cargo xtask check` per F2.15b: il test
   `any_text_and_selection_are_described_exactly` (`crates/ui/tests/field_access.rs`) si aspetta un
   inizio di parola in più, alla fine del testo, che la descrizione non riporta. Seme e testo ridotto
-  nella ROADMAP. ❓ Prima si decide con il proprietario chi ha ragione (il widget o l'oracolo del
-  test), poi si corregge; fino ad allora la CI può incontrarlo a caso.
+  nella ROADMAP. Decisione presa il 2026-12-01: aveva ragione il widget (un inizio di parola dentro
+  l'ultimo grafema non ha un carattere da indicare); corretto l'oracolo del test, seme salvato, un
+  caso fisso aggiunto; nessun codice di libreria cambiato.
 - ❓ **Decisione F2.18:** algoritmo di spaziatura (esistono approcci noti in letteratura, es.
   quelli basati sulle durate e sulle "molle"): Claude fa una ricerca e propone.
 - **F2.17** Da F2.07b (2026-11-12): i simboli SMuFL si cercano **solo** in Bravura
@@ -1635,3 +1636,4 @@ raccomandato.
 | 2026-11-30 | 1.11 | F2.14b2b fatto (PR #112: errore del primo fallimento del salvataggio automatico, avviso "non disponibile" all'avvio, sezione *Salvataggio* nelle Preferenze; precisioni AS1–AS5 di ADR-0054); con lui F2.14b e F2.14 fatti; la prova a mano del fallimento rimandata a F2.21 (opzione 2 del proprietario); prossimo passo F2.15 | proprietario |
 | 2026-11-30 | 1.12 | F2.15 fatto (PR #113: guide con tutti gli screenshot, edizione "Fase 2A"); F2A fatta, tappa M2A raggiunta (prova del proprietario su Linux e Windows); D18 chiusa; nuove D23–D27; stime ricalcolate con i dati di F2A (circa 50 PR di passo contro 25–35 sessioni stimate): F2B 35–50, F3 40–65, medio termine 125–165; prossimo un piccolo passo `fix/` per lo spazio attorno alla marcatura del divisore, poi F2.16 | proprietario |
 | 2026-12-01 | 1.13 | F2.15b fatto (PR #114: l'anello di focus del divisore dentro la fascia, larga `max(spazio piccolo, 6, 2 × spessore del focus + 6)`, 10 px con i temi predefiniti; opzione A del proprietario, `User-visible: no`); nuovo F2.15c (correzione della descrizione per l'accessibilità del campo di testo, trovata durante F2.15b), da fare prima di F2.16 per scelta del proprietario | proprietario |
+| 2026-12-01 | 1.14 | F2.15c fatto (PR #115: aveva ragione il widget, corretto l'oracolo del test di proprietà del campo di testo, seme salvato e caso fisso; `User-visible: no`); prossimo passo F2.16 | proprietario |
