@@ -4,9 +4,8 @@
 //! segments, hit testing, bubbling, capture, hover, focus and Tab order, modal layers, messages,
 //! removal and density. A probe widget logs what it receives.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

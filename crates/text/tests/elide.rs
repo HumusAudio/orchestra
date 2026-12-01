@@ -15,9 +15,8 @@
 //!
 //! The library's output layout must equal, glyph for glyph, the layout of that shortened string.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::float_cmp,
     clippy::string_slice,
     reason = "test helpers: a failed unwrap or a slice off a character boundary fails the test; \
               the widths compared are the same stored f32 values, produced by the same shaping \

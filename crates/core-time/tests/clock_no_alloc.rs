@@ -9,10 +9,6 @@
 // Helper functions (not `#[test]` functions) are outside the scope of clippy.toml's
 // `allow-unwrap-in-tests`, so the exemption is stated here, for this test file only: a helper that
 // unwraps fails the calling test with a clear message, which is exactly what a test wants.
-#![allow(
-    clippy::unwrap_used,
-    reason = "test helpers: a failed unwrap fails the test"
-)]
 
 use std::hint::black_box;
 

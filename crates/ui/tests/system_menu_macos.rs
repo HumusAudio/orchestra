@@ -11,8 +11,7 @@
 //! `main` answers the listing with its one test (none for `--ignored`, and none off macOS), and
 //! otherwise runs it: on the process's main thread, which is exactly what `AppKit` needs.
 
-#![allow(
-    clippy::unwrap_used,
+#![expect(
     clippy::print_stdout,
     reason = "a test binary: a failed unwrap fails it, and it reports what it built"
 )]

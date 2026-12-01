@@ -46,11 +46,6 @@ pub enum ButtonKind {
 
 /// A push button that emits a message when activated (WC8).
 #[derive(Debug)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "independent flags (enabled, closes its dialog), each set by a different event or \
-              builder"
-)]
 pub struct Button<M> {
     /// The text, already localised.
     text: String,

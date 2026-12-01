@@ -107,14 +107,7 @@ macro_rules! rational {
             match $crate::Rational::new($numerator, $denominator) {
                 Ok(value) => value,
                 Err(_) => {
-                    #[allow(
-                        clippy::panic,
-                        reason = "evaluated by the compiler: an invalid literal is a compile \
-                                  error, never a run-time panic"
-                    )]
-                    {
-                        panic!("an invalid rational literal")
-                    }
+                    panic!("an invalid rational literal")
                 }
             }
         }
@@ -124,14 +117,7 @@ macro_rules! rational {
             match $crate::Rational::from_integer($integer) {
                 Ok(value) => value,
                 Err(_) => {
-                    #[allow(
-                        clippy::panic,
-                        reason = "evaluated by the compiler: an invalid literal is a compile \
-                                  error, never a run-time panic"
-                    )]
-                    {
-                        panic!("an invalid rational literal")
-                    }
+                    panic!("an invalid rational literal")
                 }
             }
         }

@@ -25,7 +25,7 @@
 //! The program must not carry a "crash now" switch: an example is built only by developers
 //! (precision AQ7 of ADR-0054).
 
-#![allow(
+#![expect(
     clippy::print_stdout,
     clippy::print_stderr,
     reason = "a developer's tool: it says what it did on the terminal"

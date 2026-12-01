@@ -30,7 +30,7 @@
 //! `panic` for the compile-time construction helper (see [`q`]). Same approach as
 //! `crates/test-support/benches/counting.rs`.
 
-#![allow(
+#![expect(
     missing_docs,
     clippy::missing_docs_in_private_items,
     unused_qualifications,
@@ -40,7 +40,7 @@
 // The input tables are built in `const` blocks, where `i64::try_from` is not callable. Every cast
 // there converts a loop index below `BATCH` (64) or a value already reduced modulo 2³⁰, so none
 // of them can wrap or lose a sign; the casts only exist in compile-time code.
-#![allow(
+#![expect(
     clippy::cast_possible_wrap,
     clippy::cast_sign_loss,
     reason = "compile-time table construction with values far inside the i64 range (see above)"
@@ -57,7 +57,7 @@ const BATCH: usize = 64;
 
 // Builds `n/d` at compile time. Only ever called in `const` items: a panic there is a **compile
 // error** (the build stops), never a run-time panic, so the benchmark has no panic path.
-#[allow(
+#[expect(
     clippy::panic,
     reason = "evaluated only in const items: a failure is a compile error, not a run-time panic"
 )]

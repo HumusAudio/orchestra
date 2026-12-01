@@ -25,7 +25,7 @@
 //! Output in English (for developers, like every message of the examples); the warnings of the
 //! MIDI export go to standard error.
 
-#![allow(
+#![expect(
     clippy::print_stdout,
     clippy::print_stderr,
     reason = "a command-line developer tool: printing is its output"

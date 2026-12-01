@@ -17,7 +17,7 @@
 //! - choosing the language already shown rebuilds nothing; a change waits while another dialog
 //!   is open.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"

@@ -9,12 +9,7 @@
 //! one case per refusal of [`Document::from_parts`]: duplicate and unissued IDs, an unknown bar,
 //! lists out of order, an invalid document, a meter change past the last bar, too many tracks.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    reason = "test helpers: a failed unwrap or index fails the test"
-)]
-#![allow(
+#![expect(
     clippy::too_many_lines,
     reason = "the markings document is one long list of small, independent parts"
 )]

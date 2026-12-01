@@ -4,7 +4,7 @@
 //! of ADR-0025 §10 and every rule of the walk, each on a small score built with the real builder,
 //! checked against the path a musician reads.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]

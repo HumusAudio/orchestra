@@ -13,15 +13,9 @@
 //! [`CHILD`] naming the recovery directory; the test `child` does nothing without it, so a normal
 //! run of the tests passes it at once.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
-)]
-#![allow(clippy::panic, reason = "test helpers: a panic fails the test")]
-#![allow(
-    clippy::print_stdout,
-    reason = "the child tells the parent it is ready on its standard output"
 )]
 
 use std::io::{BufRead, BufReader};

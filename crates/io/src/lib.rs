@@ -42,7 +42,7 @@
 
 // `unsafe` is allowed in this crate (FFI or memory-mapped file access), but only where it is
 // written on purpose: `deny` makes every `unsafe` block an error until the item that needs it says
-// `#[allow(unsafe_code, reason = "...")]`, next to its `// SAFETY:` comment. So `unsafe` cannot
+// `#[expect(unsafe_code, reason = "...")]`, next to its `// SAFETY:` comment. So `unsafe` cannot
 // slip in unnoticed, and a search for that `allow` lists every place that uses it.
 #![deny(unsafe_code)]
 

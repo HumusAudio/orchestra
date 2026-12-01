@@ -261,7 +261,7 @@ pub(crate) fn check_text(text: Option<&str>) -> Result<(), DocumentError> {
 /// # Errors
 /// [`DocumentError::EmptyText`], [`DocumentError::UnknownMarker`],
 /// [`DocumentError::UnknownEvent`] or [`DocumentError::UnknownVoice`] for a slur's first event.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one short arm per kind of mark: splitting the match would only scatter it"
 )]

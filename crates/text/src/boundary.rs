@@ -185,10 +185,6 @@ pub fn word_at(text: &str, offset: usize) -> Range<usize> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(
-        clippy::unwrap_used,
-        reason = "test helpers: a failed unwrap fails the test"
-    )]
 
     use super::*;
 

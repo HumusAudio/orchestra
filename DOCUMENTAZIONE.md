@@ -148,7 +148,8 @@ attivato per intero: i suoi lint si contraddicono a vicenda per costruzione) e d
 string_slice = "deny"                     # slicing a str off a char boundary panics
 get_unwrap = "deny"                       # v.get(i).unwrap() is an unwrap in disguise
 unreachable = "deny"                      # unreachable!() is a panic with another name
-allow_attributes_without_reason = "warn"  # every #[allow] says why
+allow_attributes_without_reason = "warn"  # every silenced lint says why
+allow_attributes = "deny"                 # silence with #[expect], never #[allow] (ADR-0055)
 print_stdout = "warn"                     # libraries never print
 print_stderr = "warn"
 exit = "warn"                             # libraries never end the process
@@ -158,8 +159,16 @@ mem_forget = "warn"                       # nor leak on purpose
 - I primi tre completano la regola "niente panic nel codice di libreria", quindi sono `deny` come
   lei.
 - `allow_attributes_without_reason` vuol dire che un lint disattivato deve portare con sé la sua
-  spiegazione: `#[allow(clippy::panic, reason = "...")]`. È la nostra regola "commenta ogni
+  spiegazione: `#[expect(clippy::panic, reason = "...")]`. È la nostra regola "commenta ogni
   scelta", verificata dal compilatore.
+- `allow_attributes` (ADR-0055, 2026-12-01) vieta `#[allow]`: un lint si disattiva con
+  `#[expect]`, che fa fallire la compilazione quando il lint non scatta più, così una
+  disattivazione diventata inutile si toglie nel commit che l'ha resa inutile. La quinta
+  revisione del codice ha trovato 128 dei 352 `allow` di allora che non disattivavano nulla. Il
+  codice compilato in modo diverso per piattaforma o per i test scrive
+  `#[cfg_attr(<dove il lint scatta>, expect(...))]`; solo i moduli condivisi `tests/common`
+  tengono `#![allow(dead_code)]`, perché ogni file di test che li include usa solo alcuni aiuti
+  (clippy non segnala gli attributi interni).
 - Le librerie non stampano: l'output spetta a chi le chiama. Il crate `app` disattiva i due lint
   di stampa nella sua radice (con il motivo), perché l'eseguibile è il posto giusto per scrivere
   sul terminale. Servirà anche per i bridge dei plugin, il cui stdout deve restare pulito
@@ -195,7 +204,7 @@ conversioni segnalano già quelle pericolose).
 con API in C. Un `forbid` a livello di workspace non si potrebbe allentare solo per quei tre, e
 l'attributo rende l'eccezione visibile proprio in cima al crate. Quei tre cominciano invece con
 `#![deny(unsafe_code)]`: anche lì `unsafe` resta un errore finché l'elemento che ne ha bisogno non
-dice `#[allow(unsafe_code, reason = "...")]` accanto al suo commento `// SAFETY:`, così non può
+dice `#[expect(unsafe_code, reason = "...")]` accanto al suo commento `// SAFETY:`, così non può
 entrare senza che nessuno se ne accorga e una ricerca di quell'`allow` elenca tutti i punti che lo
 usano.
 
@@ -294,7 +303,7 @@ Le funzioni lunghe sono divise nei loro passi naturali, ciascuno con un nome e u
 documentazione: `Document::place_object` smista a un `place_<tipo>` per ogni tipo di oggetto,
 `change_event` a `move_event`, `change_value`, `add_note` e `remove_note`, `enter_event` usa
 `entry_kind` e `barline_parts`, lo srotolamento cammina con `Walk` (`skipped_volta`, `play`,
-`next_after`, le regole dell'ADR-0025 §5 nell'ordine). Un `#[allow(clippy::too_many_lines)]` resta
+`next_after`, le regole dell'ADR-0025 §5 nell'ordine). Un `#[expect(clippy::too_many_lines)]` resta
 solo dove la lunghezza è un elenco piatto che dividere sparpaglierebbe: un `Display` con una riga
 per errore, le mappature campo per campo dello schema del file, i costruttori di
 `mark_command::object_of`, e le tabelle dei test.

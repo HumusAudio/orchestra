@@ -9,7 +9,7 @@
 //! field's text and local undo, never on the document, even after the user moved Undo to another
 //! key.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]
@@ -50,7 +50,7 @@ impl Widget<Msg> for Root {
 
     fn arrange(&mut self, cx: &mut LayoutCx<'_, Msg>, rect: Rect) {
         for child in 0..cx.child_count() {
-            #[allow(clippy::cast_precision_loss, reason = "two children")]
+            #[expect(clippy::cast_precision_loss, reason = "two children")]
             let y = rect.y0 + 10.0 + 40.0 * child as f32;
             cx.place_child(
                 child,

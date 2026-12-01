@@ -100,7 +100,7 @@ pub(super) struct VoiceSpec {
 
 /// One instrument as the specification describes it.
 #[derive(Debug, Clone)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "independent yes/no properties of an instrument in the specification, not a state machine"
 )]
@@ -271,7 +271,7 @@ pub(super) fn chamber() -> Vec<InstrumentSpec> {
 /// The thirty staves of the heavy score: a small orchestra (piccolo, 2 flutes, 2 oboes, English
 /// horn, 2 clarinets, bass clarinet, 2 bassoons, 4 horns, 2 trumpets, 3 trombones, timpani, piano,
 /// harp, strings with double bass).
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "a table of 28 instruments, one line each: splitting it would only scatter it"
 )]

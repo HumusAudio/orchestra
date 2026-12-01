@@ -10,9 +10,8 @@
 //! project cannot be read (it must **not** move into this session, owner's choice B), saving a
 //! recovered project over the user's file, and the dialogs' texts in the six languages.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

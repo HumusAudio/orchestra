@@ -5,8 +5,7 @@
 //! (TF1), the selection, and the local undo with its groups (TF7); a property test of random
 //! edit sequences against a plain `String` model, with undo and redo round trips.
 
-#![allow(
-    clippy::unwrap_used,
+#![expect(
     clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
@@ -42,7 +41,7 @@ fn ch(text: &str) -> Key {
 }
 
 /// A movement.
-#[allow(
+#[expect(
     clippy::unnecessary_wraps,
     reason = "compared with `edit_action`'s answer, which is an `Option`"
 )]
@@ -55,7 +54,7 @@ const fn mv(direction: Direction, unit: Unit, extend: bool) -> Option<EditAction
 }
 
 /// A deletion.
-#[allow(
+#[expect(
     clippy::unnecessary_wraps,
     reason = "compared with `edit_action`'s answer, which is an `Option`"
 )]

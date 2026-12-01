@@ -673,7 +673,7 @@ pub(crate) fn refresh(
 /// `0..=u16::MAX` (the slider's own limits keep it in range; this only makes the conversion
 /// total).
 fn whole(value: f64) -> u16 {
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "clamped to 0..=65 535 and rounded just before"

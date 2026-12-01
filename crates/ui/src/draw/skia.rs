@@ -630,7 +630,7 @@ impl CpuRenderer {
             .get_or_rasterise(key, self.frame_number, || rasterise_rounded(builder, key));
         match raster {
             Some(Raster::Mask(mask)) => {
-                #[allow(
+                #[expect(
                     clippy::cast_possible_truncation,
                     reason = "device coordinates of a frame, far inside i64"
                 )]
@@ -923,7 +923,7 @@ impl CpuRenderer {
             // Not finite, not positive, or absurdly large (beyond f32's exact integers).
             return;
         }
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "a whole number in 1..2^24, checked just above"
@@ -942,7 +942,7 @@ impl CpuRenderer {
             if !(column.is_finite() && row.is_finite()) {
                 continue;
             }
-            #[allow(
+            #[expect(
                 clippy::cast_possible_truncation,
                 clippy::cast_sign_loss,
                 reason = "the remainder of a division by 4 of a whole number: 0, 1, 2 or 3"
@@ -964,7 +964,7 @@ impl CpuRenderer {
                 Some(Raster::Mask(mask)) => {
                     // The mask's top-left corner in the pixmap: the rounded origin, plus the
                     // mask's offset, minus the pixmap's corner in the frame.
-                    #[allow(
+                    #[expect(
                         clippy::cast_possible_truncation,
                         reason = "device coordinates of a frame, far inside i64"
                     )]
@@ -1237,7 +1237,7 @@ impl Renderer for CpuRenderer {
 fn needs_whole_shape(command: &Command, scale: f32, transformed: bool, faces: &Faces) -> bool {
     let fits = |side: f32, limit: u32| {
         // The limits are small whole numbers, exact in f32.
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "the two cache limits are small whole numbers, below 2^24"
         )]
@@ -1460,7 +1460,7 @@ fn full_rect(
     if !(x0 < x1 && y0 < y1) {
         return empty;
     }
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "whole, non-negative values clamped to the cached area, which fits in u32"
@@ -1486,7 +1486,7 @@ fn full_rect(
 
 /// For each channel, the result of [`blend_over`] at full coverage for every old value 0–255:
 /// `table[channel][old] = round(source[channel] + old · (1 − source_alpha / 255))`.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "each entry is clamped to 0..=255 before the conversion"
@@ -1558,7 +1558,7 @@ fn blend_span(pixels: &mut [u8], coverage: &[f32], clip: Option<&[u8]>, source: 
 /// the band. For the non-negative values here, adding 0.5 and truncating rounds the same way
 /// (halves away from zero); and a float-to-integer `as` cast saturates (negative values and NaN
 /// give 0, values above 255 give 255), so no separate clamp is needed.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "the float-to-integer cast saturates to 0..=255, which is the clamp we want"
@@ -1695,7 +1695,7 @@ fn rasterise(
     let raster = if width > limit || height > limit {
         Raster::Large
     } else {
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "whole numbers between 0 and MAX_CACHED_SIDE, and a glyph's offsets,                       small whole numbers"
@@ -1767,7 +1767,7 @@ fn blit_glyph(
     // times an alpha of exactly 1). The fully covered pixels are the insides of the strokes,
     // often a third of a glyph's pixels, so copying them skips most of the arithmetic, with the
     // same bytes (the pixel tests compare cached and fresh drawing byte for byte).
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "whole numbers in 0..=255 (a byte times an alpha of exactly 1)"
@@ -1811,7 +1811,7 @@ fn blit_glyph(
 /// source is opaque and nothing clips. Kept apart so the glyphs' loop stays as small as it was
 /// (measured: one function for both cost a frame of labels 10%). `origin` is the mask's top-left
 /// pixel in the pixmap, `visible` the pixmap columns and rows it covers (`col0, col1, row0, row1`).
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the inputs blit_glyph already computed, passed on rather than computed again"
 )]
@@ -2005,7 +2005,7 @@ fn rasterise_rounded(builder: &mut Option<SkiaPathBuilder>, key: ShapeKey) -> Ra
     let Some(filled) = filled else {
         return Raster::Empty;
     };
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "whole numbers below MAX_CACHED_SHAPE plus a small margin"
@@ -2053,7 +2053,7 @@ fn fill_rect_mask(mask: &mut Mask, rect: SkiaRect) {
     let (width, height) = (mask.width(), mask.height());
     // The rectangle's edges as whole pixels, clamped to the mask (the conversions saturate: a
     // rectangle left of or above the mask starts at 0).
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "snapped whole numbers, clamped to the mask's size"
@@ -2078,8 +2078,7 @@ mod tests {
     //! Tests that need the crate's private shadow formula and glyph blending; the pixel tests of
     //! the backend are in `tests/draw.rs` and `tests/text.rs`.
 
-    #![allow(
-        clippy::unwrap_used,
+    #![expect(
         clippy::cast_precision_loss,
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,

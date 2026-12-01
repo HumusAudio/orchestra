@@ -46,7 +46,7 @@
 // can only mean the generator itself is wrong; stopping loudly is the useful reaction, and a
 // `Result` would be unwrapped by every caller anyway. This exception to the library rule
 // (CLAUDE.md §4) is acceptable only because the crate never reaches the program (ADR-0031 §2).
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test-only generators of valid input: a failure is a bug in the generator (ADR-0031 §5)"
 )]

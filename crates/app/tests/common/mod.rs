@@ -5,10 +5,13 @@
 //! that differ (a `press` of a named key alone, another window size) stay in their files.
 
 // Helper functions are outside the scope of clippy.toml's `allow-unwrap-in-tests`.
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]
+// A module shared by several test crates: each uses only some of its helpers, so `dead_code` fires
+// in some of them and not in others. `expect` would fail wherever every helper happens to be used;
+// this is the one place where `allow` is the right tool (ADR-0055).
 #![allow(dead_code, reason = "each test crate uses its own part of the helpers")]
 
 use orchestra_app::{Demo, SceneContext};

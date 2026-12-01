@@ -12,10 +12,8 @@
 //!
 //! This file is its own test binary with the counting allocator installed (ADR-0016 §5).
 
-#![allow(
+#![expect(
     clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
     reason = "test loop counters and grid sizes, all small and non-negative, turned into \
               coordinates and back"
 )]

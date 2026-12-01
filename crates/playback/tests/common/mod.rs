@@ -6,11 +6,14 @@
 //! arpeggios, offsets, dynamic accents, hairpins) and dynamics with a level.
 
 // Helper functions are outside the scope of clippy.toml's `allow-unwrap-in-tests`.
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers over their own small tables: a failure fails the test"
 )]
+// A module shared by several test crates: each uses only some of its helpers, so `dead_code` fires
+// in some of them and not in others. `expect` would fail wherever every helper happens to be used;
+// this is the one place where `allow` is the right tool (ADR-0055).
 #![allow(
     dead_code,
     reason = "each test crate uses its own part of the generator"
@@ -44,7 +47,7 @@ pub(crate) const LEVELS: [(DynamicLevel, u16); 6] = [
     (DynamicLevel::Ffffff, 127),
 ];
 
-#[allow(
+#[expect(
     clippy::too_many_lines,
     clippy::many_single_char_names,
     reason = "one generator, its short names are the usual ones (n bars, b builder, r random)"

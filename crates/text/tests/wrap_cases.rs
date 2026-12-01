@@ -3,7 +3,7 @@
 //! Line breaking, case by case: every row of the table of ADR-0044 TX10, plus mandatory breaks
 //! and the hanging of spaces.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]

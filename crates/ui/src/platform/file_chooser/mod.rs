@@ -196,7 +196,7 @@ pub(crate) fn decide(
 /// O(folders in `path`), one `stat` per folder: once per chooser, on the worker thread.
 #[cfg_attr(
     not(target_os = "linux"),
-    allow(
+    expect(
         dead_code,
         reason = "only Linux looks for `zenity`; kept on every system so its tests run everywhere"
     )

@@ -20,7 +20,7 @@
 //! Every truncation of every golden file is refused; random JSON values put anywhere in the
 //! "everything" file never panic.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     clippy::panic,

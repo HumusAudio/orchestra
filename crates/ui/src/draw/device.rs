@@ -167,7 +167,7 @@ pub(crate) fn pixel_span(rect: &Rect, width: u32, height: u32) -> Option<(u32, u
 }
 
 /// A whole-pixel coordinate clamped to `0..=limit`.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "the value is clamped to 0..=limit (a u32) first, and is already a whole number"
@@ -177,7 +177,7 @@ fn clamp_to_pixels(value: f32, limit: u32) -> u32 {
 }
 
 /// A pixel count as `f32`. Exact up to 2²⁴ (16 million pixels a side), far beyond any surface.
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "pixel coordinates stay far below 2^24, where f32 is exact"
 )]

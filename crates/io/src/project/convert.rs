@@ -327,7 +327,7 @@ fn offsets_to_file(offsets: PerformanceOffsets) -> Option<OffsetsV1> {
 }
 
 /// One track. O(size of the track).
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one short mapping per field of the schema: splitting it would scatter the mapping"
 )]
@@ -636,7 +636,7 @@ impl Bars {
 /// # Errors
 /// [`LoadError::Schema`] (without a line) for what the text gets wrong; [`LoadError::Document`]
 /// for a zero ID or a value the model refuses.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one short mapping per field of the schema: splitting it would scatter the mapping"
 )]
@@ -947,7 +947,7 @@ fn scope_from_file(voice: Option<u64>) -> Result<DynamicScope, LoadError> {
 }
 
 /// One track. O(size of the track).
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one short mapping per field of the schema: splitting it would scatter the mapping"
 )]

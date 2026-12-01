@@ -344,7 +344,7 @@ impl fmt::Debug for WindowWaker {
 /// Something the app asks of its window ([`WindowApp::take_window_request`]). `PartialEq` only:
 /// the window menu's position is a point of `f32`s.
 #[derive(Debug, Clone, Copy, PartialEq)]
-#[allow(
+#[expect(
     clippy::large_enum_variant,
     reason = "`SetTheme` carries a whole pair (F2.12a4a): requests are a few per user action and \
               live in a short queue, so the size costs nothing, while boxing would end `Copy`"
@@ -513,10 +513,8 @@ impl std::error::Error for WindowError {}
 pub fn run<A: WindowApp>(app: &mut A, options: WindowOptions) -> Result<(), WindowError> {
     // An event loop that also carries our own event (W3), so other threads (the portal's) can wake
     // it through a proxy.
-    #[cfg_attr(
-        not(target_os = "macos"),
-        allow(unused_mut, reason = "changed only on macOS, below")
-    )]
+    // `mut` on every platform: `build` takes the builder by `&mut` (winit 0.30), not only the
+    // macOS setting below (the fifth codebase review found the old `allow(unused_mut)` useless).
     let mut builder = EventLoop::<appearance::ShellEvent>::with_user_event();
     // On macOS `winit` installs a menu bar of its own unless told not to; the program's comes
     // from the app through `muda` (F2.11e1, ADR-0048 AM9), and two would fight over the bar.

@@ -21,7 +21,7 @@
 //!
 //! The warnings of the export are printed (English, for developers).
 
-#![allow(
+#![expect(
     clippy::print_stdout,
     clippy::print_stderr,
     reason = "a command-line developer tool: printing is its output"

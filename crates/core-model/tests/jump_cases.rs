@@ -9,11 +9,11 @@
 
 // Helper functions (not `#[test]` functions) are outside the scope of clippy.toml's
 // `allow-unwrap-in-tests`, so the exemption is stated here, for this test file only.
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]
-#![allow(clippy::panic, reason = "test helpers: a panic fails the test")]
+#![expect(clippy::panic, reason = "test helpers: a panic fails the test")]
 
 use orchestra_core_model::{
     Alteration, BarId, BarRepeatSpan, BaseValue, Clef, DocumentBuilder, DocumentError,

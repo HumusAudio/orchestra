@@ -750,10 +750,6 @@ fn write_parts(
 /// Step 6 for the marks with a point (ADR-0026 R7): every mark with a point (or an end) in the
 /// region is removed, then inserted again at its moved points. O(k) edits for the k marks
 /// concerned, each O(list).
-#[allow(
-    clippy::too_many_lines,
-    reason = "one short loop per kind of mark: splitting them would only scatter the rule"
-)]
 fn move_marks(tx: &mut Transaction<'_>, region: &Region) -> Result<(), CommandError> {
     let doc = tx.document();
     let touches = |point: ScorePoint| region.old_index(doc, point.bar).is_some();

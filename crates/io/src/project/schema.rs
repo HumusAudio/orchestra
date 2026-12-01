@@ -35,7 +35,7 @@ fn is_empty<T>(v: &[T]) -> bool {
 }
 
 /// Whether a flag is false (serde helper for omitted flags).
-#[allow(
+#[expect(
     clippy::trivially_copy_pass_by_ref,
     reason = "serde's skip_serializing_if passes a reference"
 )]

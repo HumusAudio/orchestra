@@ -6,9 +6,8 @@
 //! dialog; ending it gives the focus and the shortcuts back, also above a dialog; a second begin is
 //! refused and a second end changes nothing.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

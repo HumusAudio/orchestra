@@ -15,7 +15,7 @@
 //!   the level of the last dynamic **played** at or before it along the path, by an oracle that
 //!   walks the path backwards from the note (*mf* if there is none).
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers over their own small tables: a failure fails the test"

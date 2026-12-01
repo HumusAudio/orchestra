@@ -5,12 +5,11 @@
 //! assistive technology, cancel by dragging out, disabled, looks, focus ring), and the AccessKit
 //! updates (whole tree, incremental, actions, title).
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
-#![allow(
+#![expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "pixel coordinates of small, positive test rectangles"

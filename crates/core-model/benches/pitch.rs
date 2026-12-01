@@ -14,7 +14,7 @@
 //! inputs are built by the argument expression, which Gungraun evaluates outside the measured
 //! region, and the results go through `black_box` so that nothing is optimised away.
 
-#![allow(
+#![expect(
     missing_docs,
     clippy::missing_docs_in_private_items,
     unused_qualifications,
@@ -23,13 +23,13 @@
 )]
 // The setup functions build inputs from constants known to be valid: a failure there is a bug of
 // the benchmark itself and should stop it loudly.
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "setup code with known-valid constants; never part of the measured code"
 )]
 // Gungraun moves each benchmark's input into the function (so that building it is not measured),
 // and the batches of `Copy` pitches are larger than clippy's 256-byte threshold for passing by value.
-#![allow(
+#![expect(
     clippy::large_types_passed_by_value,
     reason = "Gungraun passes the prepared batch by value, outside the measured region"
 )]

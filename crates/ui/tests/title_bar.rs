@@ -7,9 +7,8 @@
 //! title, buttons or drag in full screen, the menus still there), and its accessibility (a
 //! `TitleBar` node, buttons outside the Tab chain).
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

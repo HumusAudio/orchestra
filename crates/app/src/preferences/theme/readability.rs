@@ -200,7 +200,7 @@ fn all_pass(theme: &Theme, token: ColorToken, color: Color) -> bool {
 fn mix(from: Color, to: Color, t: f64) -> Color {
     let channel = |a: u8, b: u8| -> u8 {
         let value = f64::from(a) + (f64::from(b) - f64::from(a)) * t;
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "clamped to 0–255 and rounded just before"

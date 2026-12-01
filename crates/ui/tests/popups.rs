@@ -5,9 +5,8 @@
 //! keys go to the topmost menu, the focus stays, the input method is off), and the tooltip's
 //! timing, dismissal and placement, with made-up times (ADR-0045 WH2).
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

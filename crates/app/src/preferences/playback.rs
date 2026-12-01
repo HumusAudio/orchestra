@@ -39,7 +39,7 @@ use crate::demo::DemoMessage;
 
 /// A slider's value as the integer the tuning keeps: the slider's steps are whole numbers already
 /// (1 for steps, 10 ms for times), so rounding only removes floating-point noise.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     reason = "the sliders' ranges are within ±2000, far inside i64; NaN never comes from a slider \
               (it clamps), and would give 0"
@@ -379,7 +379,7 @@ fn add_cell(
         TuningUnit::Milliseconds => 10.0,
     };
     let n = tuning.get(value);
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "values within ±2000, exact in f64"
     )]

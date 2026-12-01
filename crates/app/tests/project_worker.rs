@@ -14,12 +14,11 @@
 //! The files are written in a folder of the system's temporary directory made for each test and
 //! removed at the end, as in `tests/project.rs`.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
-#![allow(clippy::panic, reason = "test helpers: a panic fails the test")]
+#![expect(clippy::panic, reason = "test helpers: a panic fails the test")]
 
 use std::path::PathBuf;
 use std::sync::Arc;

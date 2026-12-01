@@ -19,12 +19,6 @@
 //!   the move had to stay a performance offset. A refused move leaves the document as it was, and
 //!   undoing everything gives back the original.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    reason = "test helpers: a failed unwrap or index fails the test"
-)]
-
 use orchestra_core_time::{Duration, Meter, MeterChange, MeterMap, Position, Rational, Tempo};
 use proptest::prelude::*;
 
@@ -79,7 +73,7 @@ struct Small {
 }
 
 /// Builds [`Small`].
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one builder call per object of the document described above, in score order"
 )]

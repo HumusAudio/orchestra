@@ -46,14 +46,6 @@ pub(crate) enum LogoElement {
 
 /// The table the build script generated (see the module documentation).
 mod generated {
-    #![allow(
-        clippy::unreadable_literal,
-        clippy::excessive_precision,
-        clippy::approx_constant,
-        reason = "the coordinates are written by the build script in Rust's shortest exact form; \
-                  grouping digits or rounding them would only make the table harder to compare \
-                  with the SVG, and a value near a mathematical constant is a coincidence"
-    )]
     use super::LogoElement;
     include!(concat!(env!("OUT_DIR"), "/logo_paths.rs"));
 }
@@ -146,7 +138,7 @@ impl<M: 'static> Widget<M> for Logo {
 /// at this level, not inside `tests`, because a `#[path]` is resolved from this file's directory
 /// only here (inside an inline module it would start from `logo/tests/`, which does not exist).
 #[cfg(test)]
-#[allow(
+#[expect(
     dead_code,
     reason = "the build script uses every item; the tests use most of them"
 )]

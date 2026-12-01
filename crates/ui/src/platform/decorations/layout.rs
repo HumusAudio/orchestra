@@ -27,7 +27,7 @@ use crate::widget::titlebar::WindowButton;
 /// of the light/dark preference (ADR-0038 S5).
 #[cfg_attr(
     not(target_os = "linux"),
-    allow(dead_code, reason = "the portal exists on Linux only")
+    expect(dead_code, reason = "the portal exists on Linux only")
 )]
 pub(crate) const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
 

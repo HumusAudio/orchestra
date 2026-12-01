@@ -852,10 +852,6 @@ fn played_note(
 ///
 /// # Errors
 /// The arithmetic and pitch errors.
-#[allow(
-    clippy::too_many_lines,
-    reason = "the three kinds of grace runs (after, before the beat, on the beat), in reading order"
-)]
 fn place_graces(
     list: &[Item<'_>],
     v: usize,
@@ -1002,11 +998,6 @@ fn at_most_half_of(total: Duration, limit: Option<Duration>) -> Result<Duration,
 ///
 /// The same loop was written three times (`After` graces, acciaccaturas, appoggiaturas; review
 /// point B17).
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the run, its timing and the context of `push_grace`, all needed; a struct would only \
-              rename them"
-)]
 fn spread(
     list: &[Item<'_>],
     run: impl IntoIterator<Item = usize>,

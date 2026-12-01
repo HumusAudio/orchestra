@@ -55,7 +55,7 @@ pub enum Decorations {
 /// What the compositor answered to the probe (see the module documentation).
 #[cfg_attr(
     not(target_os = "linux"),
-    allow(
+    expect(
         dead_code,
         reason = "made by the Wayland probe, which exists on Linux only; tested"
     )
@@ -126,7 +126,7 @@ fn probe() -> ProbeAnswer {
 
 /// No probe off Linux: [`decorations`] answers [`Decorations::System`] before asking.
 #[cfg(not(target_os = "linux"))]
-#[allow(dead_code, reason = "never called off Linux, see `decorations`")]
+#[expect(dead_code, reason = "never called off Linux, see `decorations`")]
 const fn probe() -> ProbeAnswer {
     ProbeAnswer::NotWayland
 }

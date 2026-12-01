@@ -5,9 +5,8 @@
 //! the keys, typed text and the shortcuts, it is no dialog for the application or for assistive
 //! technologies, and the answer removes it and gives the focus back, also above a dialog.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

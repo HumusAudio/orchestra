@@ -5,7 +5,7 @@
 //! the path and the performance, and compares the result with a performance computed from scratch.
 //! The random property test (`update_props`) rarely builds these on its own.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap fails the test"

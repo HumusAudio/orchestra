@@ -795,10 +795,6 @@ impl PathBuilder<'_> {
     }
 
     /// A cubic Bézier with control points `(x1, y1)` and `(x2, y2)`, ending at `(x, y)`.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the six coordinates of a cubic, in the order every path API uses"
-    )]
     pub fn cubic_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
         self.include(x1, y1);
         self.include(x2, y2);

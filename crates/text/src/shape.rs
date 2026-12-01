@@ -327,7 +327,7 @@ const fn is_hard_break(c: char) -> bool {
 }
 
 /// A shaper value in font units as `f32`.
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "shaper values are font units, far below 2^24 where f32 is exact"
 )]

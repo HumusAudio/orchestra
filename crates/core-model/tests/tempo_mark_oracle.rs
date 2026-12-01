@@ -22,12 +22,12 @@
 
 // Helper functions (not `#[test]` functions) are outside the scope of clippy.toml's
 // `allow-unwrap-in-tests`, so the exemption is stated here, for this test file only.
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]
 // The oracle indexes its own small vectors with indices it generated itself.
-#![allow(clippy::indexing_slicing, reason = "test oracle over its own vectors")]
+#![expect(clippy::indexing_slicing, reason = "test oracle over its own vectors")]
 
 use orchestra_core_model::{
     BarId, Clef, DocumentBuilder, DocumentError, DynamicPlacement, GradualMark, HairpinKind,

@@ -15,7 +15,7 @@
 //! document and the inputs are built by the argument expression, which Gungraun evaluates outside
 //! the measured region, and they are returned so that dropping them is not measured either.
 
-#![allow(
+#![expect(
     missing_docs,
     clippy::missing_docs_in_private_items,
     unused_qualifications,
@@ -24,16 +24,11 @@
 )]
 // The setup functions build inputs from constants known to be valid: a failure there is a bug of
 // the benchmark itself and should stop it loudly.
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "setup code with known-valid constants; never part of the measured code"
 )]
 // Gungraun moves each benchmark's input into the function (so that building it is not measured).
-#![allow(
-    clippy::large_types_passed_by_value,
-    clippy::needless_pass_by_value,
-    reason = "Gungraun passes the prepared input by value, outside the measured region"
-)]
 
 use std::hint::black_box;
 

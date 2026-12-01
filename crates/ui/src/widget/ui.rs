@@ -174,7 +174,7 @@ impl std::error::Error for UiError {}
 
 /// The interface of one window: widgets, routing state, messages (WB11).
 #[derive(Debug)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "independent flags of the routing (the accessibility tree sent, its window node, a \
               release to swallow, Alt pressed alone), each set and cleared by different events"

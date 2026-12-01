@@ -128,7 +128,7 @@ impl Faces {
 ///
 /// Font units are integers below 2^15 in practice (an em is at most 16 384 units), so the
 /// narrowing loses nothing that matters.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     reason = "font measurements are far below f32's range and need no more than f32's precision"
 )]

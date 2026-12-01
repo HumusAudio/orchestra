@@ -436,7 +436,7 @@ impl<M> RadioGroup<M> {
         if count == 0 || rect.width() <= 0.0 {
             return None;
         }
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -464,7 +464,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for RadioGroup<M> {
     fn measure(&mut self, cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
         self.values.lay_out(cx);
         let spacing = cx.spacing();
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "a handful of segments, exact in f32"
         )]
@@ -485,13 +485,13 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for RadioGroup<M> {
             border(recorder, cx, rect, radius);
             return;
         }
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "a handful of segments, exact in f32"
         )]
         let width = rect.width() / count as f32;
         for (index, layout) in self.values.layouts.iter().enumerate() {
-            #[allow(
+            #[expect(
                 clippy::cast_precision_loss,
                 reason = "a handful of segments, exact in f32"
             )]
@@ -701,7 +701,7 @@ impl<M> ListBox<M> {
 
     /// The rectangle of row `index` inside `rect` (the list's).
     fn row_rect(rect: Rect, row: f32, index: usize) -> Rect {
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "a few hundred rows at most, exact in f32"
         )]
@@ -723,7 +723,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ListBox<M> {
         self.values.lay_out(cx);
         self.details.lay_out(cx);
         let spacing = cx.spacing();
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "a few hundred items at most, exact in f32"
         )]
@@ -783,13 +783,13 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ListBox<M> {
                 ..
             } => {
                 cx.request_focus();
-                #[allow(
+                #[expect(
                     clippy::cast_precision_loss,
                     reason = "a handful of items, exact in f32"
                 )]
                 let row = cx.rect().height() / self.values.len().max(1) as f32;
                 if row > 0.0 && cx.rect().contains(*position) {
-                    #[allow(
+                    #[expect(
                         clippy::cast_possible_truncation,
                         clippy::cast_sign_loss,
                         reason = "a non-negative row number inside the list (checked above), far \
@@ -814,7 +814,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ListBox<M> {
                     self.select(cx, index);
                     // The selected row in view, when the list scrolls (F2.12c1). The row's
                     // height from the last layout, as the click finds its row.
-                    #[allow(
+                    #[expect(
                         clippy::cast_precision_loss,
                         reason = "a few hundred items at most, exact in f32"
                     )]

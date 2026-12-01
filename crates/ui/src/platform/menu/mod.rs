@@ -353,14 +353,14 @@ fn tidy(items: &mut Vec<SystemItem>) {
 /// A shortcut as the system's menu takes it (see the module documentation): macOS's modifiers and
 /// the logical key.
 #[cfg_attr(
-    not(target_os = "macos"),
-    allow(
+    all(not(target_os = "macos"), not(test)),
+    expect(
         dead_code,
         reason = "read by the macOS host (`muda`) and by the tests; Linux and Windows draw their bar"
     )
 )]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "the four modifier keys of macOS, each held or not; a bit set would only hide them"
 )]
@@ -379,8 +379,8 @@ pub(crate) struct SystemShortcut {
 
 /// The key of a [`SystemShortcut`]: a character, or a named key.
 #[cfg_attr(
-    not(target_os = "macos"),
-    allow(
+    all(not(target_os = "macos"), not(test)),
+    expect(
         dead_code,
         reason = "read by the macOS host (`muda`) and by the tests; Linux and Windows draw their bar"
     )
@@ -395,8 +395,8 @@ pub(crate) enum SystemKey {
 }
 
 #[cfg_attr(
-    not(target_os = "macos"),
-    allow(
+    all(not(target_os = "macos"), not(test)),
+    expect(
         dead_code,
         reason = "read by the macOS host (`muda`) and by the tests; Linux and Windows draw their bar"
     )

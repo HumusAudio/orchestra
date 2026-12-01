@@ -355,11 +355,6 @@ impl<M: 'static> Widget<M> for TitleBar {
 
 /// One button of the window (see the module documentation).
 #[derive(Debug)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "three independent states (maximised, focused, full screen) set by different \
-              events; an enum would have to list their combinations"
-)]
 pub(crate) struct WindowButtonWidget {
     /// Which button.
     kind: WindowButton,

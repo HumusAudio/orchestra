@@ -5,15 +5,12 @@
 //! pixel baselines, partial redraws equal to full frames, clips, themes, glyphs too large for
 //! the cache, and the scale factor.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
-#![allow(
+#![expect(
     clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
     reason = "test loop counters and sizes, small and non-negative, turned into coordinates"
 )]
 

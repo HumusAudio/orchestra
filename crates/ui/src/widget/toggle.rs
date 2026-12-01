@@ -47,11 +47,6 @@ pub enum ToggleKind {
 
 /// A check box or a switch with its label (WD1, WD2).
 #[derive(Debug)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "four independent states (on, enabled, hovered, pressed), each a plain yes or no; an \
-              enum of their combinations would be harder to read"
-)]
 pub struct Toggle<M> {
     /// Box or switch.
     kind: ToggleKind,

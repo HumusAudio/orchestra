@@ -23,7 +23,7 @@
 //! The counts are what the program requests from the allocator, not the allocator's rounding:
 //! the same on every platform.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]

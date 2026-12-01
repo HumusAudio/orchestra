@@ -20,7 +20,7 @@
 //! across its ends, so the comparisons of 5 allow a tolerance of 1 logical pixel, well below
 //! the narrowest letter (an "i" is about 3 px at 13 px).
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]

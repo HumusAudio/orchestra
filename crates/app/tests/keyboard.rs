@@ -10,9 +10,8 @@
 //! The shortcuts are written with *Primary* and read back through the registry, so the tests
 //! hold on the three platforms (Ctrl on Linux and Windows, ⌘ on macOS).
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

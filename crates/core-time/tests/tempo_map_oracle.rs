@@ -39,13 +39,13 @@
 // Helper functions (not `#[test]` functions) are outside the scope of clippy.toml's
 // `allow-unwrap-in-tests`, so the exemption is stated here, for this test file only: a helper that
 // unwraps fails the calling test with a clear message, which is exactly what a test wants.
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]
 // The oracle writes the formulas of its module documentation with their one-letter names (s₀, τ,
 // x, d…), which is what makes it easy to check against them.
-#![allow(
+#![expect(
     clippy::many_single_char_names,
     reason = "the oracle uses the names of the formulas it implements"
 )]
@@ -155,7 +155,7 @@ impl Q {
     }
 
     /// An approximation.
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "an approximation is what is wanted"
     )]
@@ -658,7 +658,7 @@ proptest! {
         let mut sum = 0.0_f64;
         for (k, seg) in segs.iter().enumerate().skip(1) {
             sum += exact[k - 1].f();
-            #[allow(clippy::cast_precision_loss, reason = "k is small")]
+            #[expect(clippy::cast_precision_loss, reason = "k is small")]
             let bound = k as f64 * 0.5 / G as f64 + 1e-12;
             prop_assert!((seg.time.f() - sum).abs() <= bound, "boundary {k}");
             let position = Position::from_rational(

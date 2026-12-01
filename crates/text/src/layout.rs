@@ -259,7 +259,7 @@ impl TextLayout {
         let line_height = self.metrics.line_height();
         let last = self.lines.len().saturating_sub(1);
         let row = if line_height > 0.0 && y > 0.0 {
-            #[allow(
+            #[expect(
                 clippy::cast_possible_truncation,
                 clippy::cast_sign_loss,
                 reason = "a positive quotient, floored, then clamped to the line count"
@@ -336,7 +336,7 @@ impl TextLayout {
     #[must_use]
     pub fn height(&self) -> f32 {
         // The number of lines is small (a paragraph), far below f32's exact integer range.
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "a line count is far below 2^24, where f32 is exact"
         )]
@@ -368,7 +368,7 @@ fn interpolate(text: &str, stop: CaretStop, next: CaretStop, offset: usize) -> f
             before += 1;
         }
     }
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "grapheme counts of one cluster are tiny, exact in f32"
     )]

@@ -7,6 +7,9 @@
 //!   alone, in units of 1/960 µs (one tick at one µs per quarter note);
 //! - [`Score`]: small documents built with the real builder.
 
+// A module shared by several test crates: each uses only some of its helpers, so `dead_code` fires
+// in some of them and not in others. `expect` would fail wherever every helper happens to be used;
+// this is the one place where `allow` is the right tool (ADR-0055).
 #![allow(
     dead_code,
     reason = "each test file uses a different part of the shared helpers"

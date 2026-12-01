@@ -14,9 +14,8 @@
 //! (named after the test and the process, so parallel tests never share one) and removed at the
 //! end.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 

@@ -351,7 +351,7 @@ impl<M> Splitter<M> {
         };
         let space = (length - band).max(0.0);
         // The first pane on whole logical pixels, so the band and its line stay crisp.
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             reason = "a share 0–1 of a length in logical pixels: f32 is plenty"
         )]

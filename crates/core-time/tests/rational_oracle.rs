@@ -27,13 +27,13 @@
 // Helper functions (not `#[test]` functions) are outside the scope of clippy.toml's
 // `allow-unwrap-in-tests`, so the exemption is stated here, for this test file only: a helper that
 // unwraps fails the calling test with a clear message, which is exactly what a test wants.
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers: a failed unwrap fails the test"
 )]
 // The oracle mirrors the textbook formulas `a/b + c/d = (a·d + c·b)/(b·d)`: the single letters ARE
 // the clearest names here, because they let a reader compare the code with the formula.
-#![allow(
+#![expect(
     clippy::many_single_char_names,
     reason = "names mirror the textbook formulas"
 )]

@@ -643,7 +643,7 @@ pub fn refresh_saving(
 
 /// What a change asks of the interface, once written into the settings ([`apply`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(
+#[expect(
     clippy::large_enum_variant,
     reason = "one value per user change in the Preferences, used at once and dropped: the size \
               of a pair costs nothing there, and boxing it would only add an allocation"

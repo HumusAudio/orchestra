@@ -578,7 +578,7 @@ fn ticks_rational(ticks: i64) -> Result<Rational, TempoMapError> {
 ///
 /// # Complexity
 /// O(1): a fixed number of `i128` multiplications.
-#[allow(
+#[expect(
     clippy::many_single_char_names,
     reason = "the names are those of the formula in the doc comment, which is easier to check"
 )]
@@ -701,7 +701,7 @@ impl IndexGrid {
     }
 
     /// The index of an approximate time, `⌊t·rate + offset⌋` in `f64`, if it is finite and fits.
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "the value is an integer (floor) checked to lie well inside the i64 range"
     )]

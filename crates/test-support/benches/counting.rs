@@ -29,7 +29,7 @@
 //! functions that the macros generate around them carry no docs and use fully qualified paths;
 //! the crate-level `allow` below covers exactly those three lints, for this benchmark binary only.
 
-#![allow(
+#![expect(
     missing_docs,
     clippy::missing_docs_in_private_items,
     unused_qualifications,

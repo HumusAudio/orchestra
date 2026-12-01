@@ -11,9 +11,8 @@
 //! - **Tolerance**: a BOM and CRLF line endings are accepted.
 //! - **Files**: saving over an existing file, no temporary file left, a missing file.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     clippy::panic,
     reason = "test helpers: a failed unwrap, index or panic fails the test"
 )]

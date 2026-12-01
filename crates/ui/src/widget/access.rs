@@ -96,7 +96,7 @@ pub enum AccessRole {
 
 /// What a widget tells assistive technologies besides its role (WC2): all optional.
 #[derive(Debug, Clone, PartialEq, Default)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "independent facts a widget reports (disabled, clickable, has a context menu, modal), \
               each read on its own by the AccessKit node builder"
