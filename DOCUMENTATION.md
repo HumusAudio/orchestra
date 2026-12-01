@@ -7097,8 +7097,9 @@ hand by the owner on Linux, Wayland and X11). Without a display the program stop
 **Dependencies.** `winit` 0.30.13 and `softbuffer` 0.4.8, with the features of ADR-0036 (X11 and
 Wayland loaded at run time; since F2.11b2 no Wayland decorations of `winit`'s own, ADR-0049 TB3).
 They bring older copies of some crates (`rustix`, `windows-sys`, `objc2`, `bitflags`,
-`getrandom`, `thiserror`), listed in `deny.toml` with their exit, `winit` 0.31; the `tiny-skia`
-0.11 of `winit`'s decorations left with our title bar. The release binary of the demonstration is 7.0 MB.
+`thiserror`), listed in `deny.toml` with their exit, `winit` 0.31 (the older `getrandom` was gone
+after the dependency updates of the fourth codebase review, and its entry was removed by the
+fifth); the `tiny-skia` 0.11 of `winit`'s decorations left with our title bar. The release binary of the demonstration is 7.0 MB.
 
 **Tests.** `window/tests.rs` (13 tests) runs on the three platforms without a display: the primary
 modifier on macOS and elsewhere, keys, buttons and wheels, the `0RGB` conversion, copying a region

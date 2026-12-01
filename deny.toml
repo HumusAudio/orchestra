@@ -95,7 +95,6 @@ skip = [
     { crate = "objc2@0.5.3", reason = "winit 0.30 (macOS); exit: winit 0.31 (ADR-0036 B7)" },
     { crate = "objc2-foundation@0.2.2", reason = "winit 0.30 (macOS); exit: winit 0.31 (ADR-0036 B7)" },
     { crate = "bitflags@1.3.2", reason = "winit 0.30's macOS and Linux stack; exit: winit 0.31 (ADR-0036 B7)" },
-    { crate = "getrandom@0.3.4", reason = "ahash of winit 0.30; exit: winit 0.31 (found in F2.04a, same cause as ADR-0036 B7)" },
     { crate = "thiserror@1.0.69", reason = "calloop and smithay-client-toolkit of winit 0.30 (Linux); exit: winit 0.31 (found in F2.04a)" },
     { crate = "thiserror-impl@1.0.69", reason = "the derive of thiserror 1, same as above; exit: winit 0.31" },
     # png 0.18 (tiny-skia's `png-format`, for the headless screenshots of F2.05, ADR-0041) uses

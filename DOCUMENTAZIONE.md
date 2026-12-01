@@ -7571,9 +7571,11 @@ compositor") invece di andare in panic.
 
 **Dipendenze.** `winit` 0.30.13 e `softbuffer` 0.4.8, con le feature di ADR-0036 (X11 e Wayland
 caricati a runtime; da F2.11b2 niente decorazioni di Wayland di `winit`, ADR-0049 TB3). Portano
-copie più vecchie di alcuni crate (`rustix`, `windows-sys`, `objc2`, `bitflags`, `getrandom`,
-`thiserror`), elencate in `deny.toml` con la loro uscita, `winit` 0.31; il `tiny-skia` 0.11 delle
-decorazioni di `winit` se n'è andato con la nostra barra del titolo. Il binario di rilascio
+copie più vecchie di alcuni crate (`rustix`, `windows-sys`, `objc2`, `bitflags`, `thiserror`),
+elencate in `deny.toml` con la loro uscita, `winit` 0.31 (il `getrandom` più vecchio non c'era più
+dopo gli aggiornamenti delle dipendenze della quarta revisione del codice, e la sua voce è stata
+tolta dalla quinta); il `tiny-skia` 0.11 delle decorazioni di `winit` se n'è andato con la nostra
+barra del titolo. Il binario di rilascio
 della finestra di prova pesa 7,0 MB.
 
 **Test.** `window/tests.rs` (13 test) gira sulle tre piattaforme senza display: il modificatore

@@ -781,6 +781,27 @@ no` everywhere):
   each base commit in its own `target/bench-base-target/<hash>/`, which fixes the bug of
   2026-11-02.
 
+**Fifth codebase review (2026-12-01, not a SCALETTA step):** at the owner's request Claude
+analysed the workspace again from scratch, with two new probes: every `#[allow]` turned into
+`#[expect]` for a moment (the compiler names the useless ones) and a search for blocks of the
+same structure under other names. The owner approved every point as proposed (snapshot tag
+`pre-refactor-2026-12-01-review5`):
+- **#122 (B1, ADR-0055 Accepted):** 128 of 352 `allow` silenced nothing and are removed; lints are
+  now silenced with `#[expect]` (`clippy::allow_attributes = "deny"`), `cfg_attr` for the
+  platform- or test-dependent ones, `allow` only in the shared `tests/common` modules. The Windows
+  and macOS CI found four conditions the Linux probe could not see (fixed in the same PR).
+- **#123 (A1, A2):** one public `ExchangeFileError` for the shortcut and theme files (and one error
+  dialog in the application), one `SaveError` for the project, the settings and the recovery
+  copies.
+- **#124 (A3, A4, C2, C3, D1):** one walk over the title bar's window buttons, named scene sizes,
+  `SCENES` and the parity comments brought up to date, the action texts handed to the registry
+  in O(actions).
+- **This PR (C1):** the `getrandom@0.3.4` exception of `deny.toml` removed. The three advisory
+  exceptions (`RUSTSEC-2026-0370/0371/0372`) **stay**: the CI's fresh database still reports them
+  (only the local one was stale).
+Found while working: a full local test run failed once and passed on the next two runs, without
+the failing test's name recorded (watch with the macOS recovery test below).
+
 **Phase 2A started (2026-11-09).** Step **F2.01** (`docs/f2-01-ui-building-blocks`): the
 building blocks of ADR-0012 checked on crates.io and measured together in `spikes/gui-blocks`
 (`RESULTS.md`). Choices approved by the owner before starting: a new ADR rather than an edit of
