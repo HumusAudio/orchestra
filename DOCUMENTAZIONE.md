@@ -7125,6 +7125,15 @@ programma non porta mai con sé un interruttore "fai crash adesso".
 della cartella temporanea del sistema (una copia di "Sonata" fatta cinque minuti prima), la offre
 ed esegue un turno; poi la cartella viene tolta.
 
+**I cataloghi tenuti per le finestre (quarta revisione del codice, D1).** Le finestre di questa
+sezione e gli avvisi del salvataggio automatico si formattano quando si mostrano, quindi a quel
+punto `Demo` ha bisogno dei cataloghi della lingua dell'interfaccia. Li ricostruiva
+(`Localizer::new`) per ognuna di queste finestre: circa 0,23 ms in italiano in una build di
+rilascio, misurati il 2026-12-01, su un percorso che gira al massimo poche volte per sessione. Ora
+vengono costruiti una volta sola, tenuti in `Demo::localizer` come `Rc<Localizer>` (così chi li
+usa può tenerli mentre cambia la dimostrazione), e sostituiti da quelli che il cambio di lingua
+costruisce comunque (`set_language`).
+
 #### Le finestre del salvataggio automatico e la sezione Salvataggio
 
 **Che cos'è** (ADR-0054 AR2, AR4, AR7, precisione AQ7; SCALETTA F2.14b2b). L'ultima parte del
@@ -7890,6 +7899,11 @@ lavoro, e fallisce se un conteggio di istruzioni è cresciuto più del **5%**. L
   gli stessi nomi (ricavati da percorsi relativi alla radice del workspace), e nella prima
   esecuzione della CI di F1.03b il suo controllo di aggiornamento, basato sulle date dei file, ha
   eseguito i binari dei benchmark del commit di base al posto di quelli dell'albero attuale;
+- quella cartella ha una sottocartella per ogni commit di base, `target/bench-base-target/<hash>/`
+  (quarta revisione del codice, D3): l'esportazione conserva le date dei file del commit, quindi
+  cargo non distingueva due commit di base e, dopo un confronto con una base più recente,
+  prendeva la sua compilazione per quella di una base più vecchia. Un nuovo confronto con la
+  stessa base resta incrementale; le cartelle delle altre basi vengono rimosse;
 - i suoi numeri vengono salvati come baseline Gungraun `base` in una cartella
   `target/gungraun-compare/` nuova (`GUNGRAUN_SAVE_BASELINE`), poi l'albero di lavoro gira con
   `GUNGRAUN_BASELINE=base` e `GUNGRAUN_CALLGRIND_LIMITS=ir=5%`;
@@ -8130,26 +8144,27 @@ Le decisioni e tutti i numeri sono negli ADR-0011, ADR-0012 e ADR-0022 (con
 
 `spikes/scene` è la scena di prova comune: esattamente 2000 glifi SMuFL di Bravura su 10 righi,
 una barra dei menu, una frase per ogni lingua dell'interfaccia in Inter e un percorso
-deterministico di 120 viste che scorrono e cambiano zoom. Ogni candidato (`gui-own`, `gui-iced`,
-`gui-egui`, `gui-slint`) la disegna in modalità `headless` (PNG senza alcuna finestra) e `bench`
-(tempi dei fotogrammi sulla CPU):
+deterministico di 120 viste che scorrono e cambiano zoom. Quattro candidati (`gui-own`,
+`gui-iced`, `gui-egui`, `gui-slint`) la disegnavano in modalità `headless` (PNG senza alcuna
+finestra) e `bench` (tempi dei fotogrammi sulla CPU).
+
+I quattro candidati sono stati rimossi dalla quarta revisione del codice (2026-12-01, C5,
+approvata dal proprietario): l'ADR-0012 ha deciso da tempo, nessun documento li citava per
+percorso, e lo stesso `spikes/Cargo.toml` dice di buttare il codice dopo la decisione. Restano
+nella storia, per esempio al tag `pre-refactor-2026-12-01`:
 
 ```sh
-cd spikes
-cargo build --release
-./target/release/gui-own headless out/own.png
-./target/release/gui-own bench
-ICED_TEST_BACKEND=tiny-skia ICED_GLYPHS=paths ./target/release/gui-iced bench
+git show pre-refactor-2026-12-01:spikes/gui-own/src/render.rs
 ```
 
-Due lezioni vanno conservate. Primo, i glifi musicali vanno disegnati come contorni messi in
-cache, mai come "testo" ricomposto a ogni fotogramma: in iced questo da solo ha portato i
-fotogrammi da 243 ms a 29 ms. Secondo, ogni toolkit aveva comunque bisogno di un nostro renderer
-per la partitura (egui non sa riempire forme concave, Slint non ha una tela), ed è uno dei motivi
-per cui l'ADR-0012 ha scelto di non usare alcun toolkit. `gui-own/src/render.rs` è il renderer
-tiny-skia su cui si basa la decisione: i contorni dei glifi vengono letti una volta sola con
-ttf-parser, messi in cache per carattere, e al momento del disegno vengono solo trasformati e
-riempiti.
+`spikes/scene` resta, perché l'ADR-0012 e l'ADR-0039 la citano. Due lezioni vanno conservate.
+Primo, i glifi musicali vanno disegnati come contorni messi in cache, mai come "testo" ricomposto a
+ogni fotogramma: in iced questo da solo ha portato i fotogrammi da 243 ms a 29 ms. Secondo, ogni
+toolkit aveva comunque bisogno di un nostro renderer per la partitura (egui non sa riempire forme
+concave, Slint non ha una tela), ed è uno dei motivi per cui l'ADR-0012 ha scelto di non usare
+alcun toolkit. `gui-own/src/render.rs` era il renderer tiny-skia su cui si basava la decisione: i
+contorni dei glifi letti una volta sola, messi in cache per carattere, e al momento del disegno
+solo trasformati e riempiti.
 
 ### Il prototipo dell'hosting dei plugin
 

@@ -6678,6 +6678,14 @@ example and not an option of the program, so that the program never carries a "c
 system's temporary directory (a copy of "Sonata" made five minutes ago), offers it and runs one
 batch; the folder is removed afterwards.
 
+**The catalogues kept for the dialogs (fourth codebase review, D1).** The dialogs of this
+section and the automatic save's notices are formatted when shown, so `Demo` needs the catalogues
+of the interface's language then. It used to build them again (`Localizer::new`) for every such
+dialog: about 0.23 ms in Italian in a release build, measured on 2026-12-01, on a path that runs
+a few times per session at most. They are now built once, kept in `Demo::localizer` as an
+`Rc<Localizer>` (so a caller can hold them while it changes the demonstration), and replaced by
+the ones the change of language builds anyway (`set_language`).
+
 #### The automatic save's dialogs and the Saving section
 
 **What it is** (ADR-0054 AR2, AR4, AR7, precision AQ7; SCALETTA F2.14b2b). The last part of the
@@ -7416,6 +7424,11 @@ instruction count grew by more than **5%**. The logic is in `xtask/src/bench.rs`
   derived from paths relative to the workspace root), and in the first CI run of F1.03b its
   freshness check, based on file dates, ran the base commit's benchmark binaries for the current
   tree;
+- that directory has one subdirectory per base commit, `target/bench-base-target/<hash>/`
+  (fourth codebase review, D3): the export keeps the commit's file dates, so cargo could not tell
+  two base commits apart and, after a comparison with a newer base, took the newer build for an
+  older base's. Comparing again with the same base stays incremental; the directories of other
+  bases are removed;
 - its numbers are saved as the Gungraun baseline `base` in a fresh `target/gungraun-compare/`
   (`GUNGRAUN_SAVE_BASELINE`), then the working tree runs with `GUNGRAUN_BASELINE=base` and
   `GUNGRAUN_CALLGRIND_LIMITS=ir=5%`;
@@ -7644,23 +7657,25 @@ the spikes again.
 
 `spikes/scene` is the common test scene: exactly 2000 SMuFL glyphs from Bravura on 10 staves, a
 menu bar, one sentence per interface language in Inter, and a deterministic path of 120 views that
-scroll and zoom. Each candidate (`gui-own`, `gui-iced`, `gui-egui`, `gui-slint`) draws it in a
-`headless` mode (PNG without any window) and a `bench` mode (frame times on the CPU):
+scroll and zoom. Four candidates (`gui-own`, `gui-iced`, `gui-egui`, `gui-slint`) drew it in a
+`headless` mode (PNG without any window) and a `bench` mode (frame times on the CPU).
+
+The four candidates were removed by the fourth codebase review (2026-12-01, C5, approved by the
+owner): ADR-0012 decided long ago, no document cited them by path, and `spikes/Cargo.toml` itself
+says to throw the code away after the decision. They are still in the history, for instance at
+the tag `pre-refactor-2026-12-01`:
 
 ```sh
-cd spikes
-cargo build --release
-./target/release/gui-own headless out/own.png
-./target/release/gui-own bench
-ICED_TEST_BACKEND=tiny-skia ICED_GLYPHS=paths ./target/release/gui-iced bench
+git show pre-refactor-2026-12-01:spikes/gui-own/src/render.rs
 ```
 
-Two lessons are worth keeping. First, music glyphs must be drawn as cached outlines, never as
-"text" shaped every frame: in iced that alone made frames go from 243 ms to 29 ms. Second, every
-toolkit needed our own score renderer anyway (egui cannot fill concave shapes, Slint has no
-canvas), which is part of why ADR-0012 chose no toolkit at all. `gui-own/src/render.rs` is the
-tiny-skia renderer the decision builds on: glyph outlines are parsed once with ttf-parser, cached
-per character, and only transformed and filled at draw time.
+`spikes/scene` stays, because ADR-0012 and ADR-0039 cite it. Two lessons are worth keeping.
+First, music glyphs must be drawn as cached outlines, never as "text" shaped every frame: in iced
+that alone made frames go from 243 ms to 29 ms. Second, every toolkit needed our own score
+renderer anyway (egui cannot fill concave shapes, Slint has no canvas), which is part of why
+ADR-0012 chose no toolkit at all. `gui-own/src/render.rs` was the tiny-skia renderer the decision
+built on: glyph outlines parsed once, cached per character, and only transformed and filled at
+draw time.
 
 ### The plugin hosting spike
 

@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.14, approvata dal proprietario il 2026-12-01.**
+> **Stato di questo documento: v1.15, approvata dal proprietario il 2026-12-01.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1637,3 +1637,4 @@ raccomandato.
 | 2026-11-30 | 1.12 | F2.15 fatto (PR #113: guide con tutti gli screenshot, edizione "Fase 2A"); F2A fatta, tappa M2A raggiunta (prova del proprietario su Linux e Windows); D18 chiusa; nuove D23–D27; stime ricalcolate con i dati di F2A (circa 50 PR di passo contro 25–35 sessioni stimate): F2B 35–50, F3 40–65, medio termine 125–165; prossimo un piccolo passo `fix/` per lo spazio attorno alla marcatura del divisore, poi F2.16 | proprietario |
 | 2026-12-01 | 1.13 | F2.15b fatto (PR #114: l'anello di focus del divisore dentro la fascia, larga `max(spazio piccolo, 6, 2 × spessore del focus + 6)`, 10 px con i temi predefiniti; opzione A del proprietario, `User-visible: no`); nuovo F2.15c (correzione della descrizione per l'accessibilità del campo di testo, trovata durante F2.15b), da fare prima di F2.16 per scelta del proprietario | proprietario |
 | 2026-12-01 | 1.14 | F2.15c fatto (PR #115: aveva ragione il widget, corretto l'oracolo del test di proprietà del campo di testo, seme salvato e caso fisso; `User-visible: no`); prossimo passo F2.16 | proprietario |
+| 2026-12-01 | 1.15 | Quarta revisione del codice (fuori dai passi): duplicati in `ui`, `io`, `app` e nei test, codice obsoleto, dipendenze interne non usate, spike GUI rimossi, aggiornamenti compatibili, bug di `bench --compare` corretto (PR #116–#121, tutto approvato dal proprietario); `muda` 0.22 e `zbus` 6 da valutare in un passo a sé; prossimo passo F2.16 | proprietario |
