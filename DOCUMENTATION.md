@@ -3756,6 +3756,69 @@ but for a few corner pixels of curved strokes whose outline `tiny-skia` subdivid
 differently at other absolute coordinates) and checks the clip; seven injected bugs, all caught
 (one after the clip test written for it).
 
+#### What the controls share: hit tests, inner borders, clicks
+
+Fourth codebase review (2026-12-01, points A1–A4, approved by the owner), in `orchestra-ui`:
+`src/draw/geometry.rs`, `src/widget/look.rs`, `src/widget/click.rs` (new) and the widgets that
+used their own copies. Nothing changes on screen; four pieces of code that every control repeated
+now live in one place each.
+
+**One hit test: `Rect::contains`.** Seven widgets (button, drop-down, window buttons, text field,
+scroll area, splitter, and the interface's own hit test in `ui.rs`) had a private function with
+the same line, and the switch wrote it inline. It is now a method of the rectangle: the left and
+top edges are in, the right and bottom ones out, so two rectangles that touch never both contain
+a point. The colour picker keeps its own test with every edge included, on purpose (a press on the
+square's last pixel still picks it). The theme editor's swatch buttons used edges included for
+their clicks; they now follow the rule of every other button.
+
+**One inner border: `look::inner_border`.** Nine controls and panels (buttons, fields, drop-downs,
+the shortcut capture, swatches, menus, tooltips, dialogs) drew their frame with the same formula:
+a rounded rectangle shrunk by half the line's width, its radius shrunk too, so the line's outer
+side lies exactly on the edge. Each now calls
+
+```rust
+pub(crate) fn inner_border(
+    recorder: &mut Recorder<'_>,
+    rect: Rect,
+    radius: f32,
+    width: f32,
+    token: ColorToken,
+)
+```
+
+next to `look::focus_ring`, with its own width (the line width, or the dialog frame's) and token.
+
+**One click rule: `Clickable`.** Buttons, the title bar's window buttons, check boxes and switches,
+and the swatch buttons all repeated the same `match` arms: the hover on entering and leaving, the
+press that arms, the release that clicks only on the control (dragging off cancels). The new
+module `click.rs` keeps that state machine in a small value, `Clickable` (two flags, no
+allocation), which each widget asks first:
+
+```rust
+let looks = Looks { hover: true, press: true };
+match self.click.pointer(cx, event, looks) {
+    Click::Clicked => {
+        self.activate(cx);
+        return Handled::Yes;
+    }
+    Click::Handled => return Handled::Yes,
+    Click::NotMine => {}
+}
+```
+
+`Looks` says which states are drawn, so only those ask for a new picture: a switch looks the same
+pressed and hovered, so its press records nothing, as before; a swatch draws neither. What a click
+does (send a message, ask the window, flip the switch) and the keys stay in each widget. The drop-
+down is not one of them: it opens on the press, as menus do. A wrapper widget was rejected: it
+would add a level to the widget tree and to the accessibility tree for every button.
+
+**Swatches.** `Swatch` and `SwatchButton` share `measure_square` and `draw_square` instead of two
+copies of their size and their picture.
+
+Tests: the whole `orchestra-ui` and `orchestra-app` suites, unchanged (pixels, clicks, keys,
+accessibility); the benchmark gate of the pull request compares the instruction counts with
+`main`.
+
 #### Check boxes, switches and sliders; the Playback preview
 
 Step F2.09c (choices WD1–WD8), in `src/widget/toggle.rs`, `slider.rs`, `look.rs` and the

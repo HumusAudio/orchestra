@@ -277,7 +277,7 @@ impl<M> Splitter<M> {
     /// A left press at `point`: on the band, the second press of a double click restores the
     /// default (V4) and starts no drag; another press starts a drag.
     fn press(&mut self, cx: &mut EventCx<'_, M>, point: Point, clicks: u8) -> Handled {
-        if !inside(self.handle, point) {
+        if !self.handle.contains(point) {
             return Handled::No;
         }
         if clicks == 2 {
@@ -377,11 +377,6 @@ impl<M> Splitter<M> {
     }
 }
 
-/// `true` when `point` is inside `rect` (left and top edges in, right and bottom out).
-fn inside(rect: Rect, point: Point) -> bool {
-    point.x >= rect.x0 && point.x < rect.x1 && point.y >= rect.y0 && point.y < rect.y1
-}
-
 impl<M: std::fmt::Debug + 'static> Widget<M> for Splitter<M> {
     fn measure(&mut self, cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
         let band = Self::handle_for(cx.spacing().gap_s, cx.shape().focus_width);
@@ -475,7 +470,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for Splitter<M> {
                 ..
             } => {
                 if self.drag.take().is_some() {
-                    self.hover = inside(self.handle, position);
+                    self.hover = self.handle.contains(position);
                     cx.request_record();
                     Handled::Yes
                 } else {
@@ -487,7 +482,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for Splitter<M> {
                     self.drag_to(cx, drag, position);
                     return Handled::Yes;
                 }
-                let hover = inside(self.handle, position);
+                let hover = self.handle.contains(position);
                 if hover != self.hover {
                     self.hover = hover;
                     cx.request_record();
@@ -558,7 +553,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for Splitter<M> {
         // During a drag the shape stays whatever the pointer is over (the interface asks only the
         // capturing widget then, but the band test alone would drop the shape as soon as the
         // pointer outruns the divider at a limit). Otherwise only over the band.
-        if self.drag.is_none() && !inside(self.handle, point) {
+        if self.drag.is_none() && !self.handle.contains(point) {
             return None;
         }
         // The divider moves along the axis the panes are laid along: left and right between

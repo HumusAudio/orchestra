@@ -34,7 +34,6 @@ use orchestra_text::TextLayout;
 
 use crate::draw::geometry::{Point, RoundedRect};
 use crate::draw::list::Recorder;
-use crate::draw::paint::StrokeStyle;
 use crate::theme::text::{FamilyToken, SizeToken, Weight};
 use crate::theme::token::ColorToken;
 
@@ -143,11 +142,7 @@ impl<M: 'static> Widget<M> for Tooltip {
         recorder.fill_rounded_rect(RoundedRect::new(rect, radius), ColorToken::SurfaceOverlay);
         // The border inside the box's edge, as the button draws its own.
         let width = f32::from(cx.shape.line_width.max(1));
-        recorder.stroke_rounded_rect(
-            RoundedRect::new(rect.inflate(-width / 2.0), (radius - width / 2.0).max(0.0)),
-            StrokeStyle::new(width),
-            ColorToken::Border,
-        );
+        super::look::inner_border(recorder, rect, radius, width, ColorToken::Border);
         let (pad_x, pad_y) = padding(cx.spacing);
         recorder.text(
             &self.layout,

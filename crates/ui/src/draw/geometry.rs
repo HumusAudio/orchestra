@@ -135,6 +135,17 @@ impl Rect {
         !self.intersect(other).is_empty()
     }
 
+    /// `true` when `point` is inside: the left and top edges in, the right and bottom edges out,
+    /// so two rectangles that touch never both contain a point (hit testing gives each pixel to
+    /// one widget). An empty rectangle contains nothing; a NaN coordinate is never inside.
+    ///
+    /// The one rule of the interface's hit tests (fourth codebase review, A1): until then seven
+    /// widgets kept their own copy of it.
+    #[must_use]
+    pub fn contains(&self, point: Point) -> bool {
+        point.x >= self.x0 && point.x < self.x1 && point.y >= self.y0 && point.y < self.y1
+    }
+
     /// The rectangle grown by `amount` on every side (shrunk if negative).
     #[must_use]
     pub fn inflate(&self, amount: f32) -> Self {

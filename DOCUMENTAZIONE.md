@@ -4017,6 +4017,74 @@ curvi, il cui contorno `tiny-skia` suddivide in modo leggermente diverso con alt
 assolute) e verifica la clip; sette difetti iniettati, tutti presi (uno dopo il test sulla clip
 scritto apposta).
 
+#### Cosa condividono i controlli: test di contenimento, bordi interni, clic
+
+Quarta revisione del codice (2026-12-01, punti A1–A4, approvati dal proprietario), in
+`orchestra-ui`: `src/draw/geometry.rs`, `src/widget/look.rs`, `src/widget/click.rs` (nuovo) e i
+widget che ne avevano copie proprie. Sullo schermo non cambia nulla; quattro pezzi di codice che
+ogni controllo ripeteva ora stanno ciascuno in un posto solo.
+
+**Un solo test di contenimento: `Rect::contains`.** Sette widget (pulsante, menu a tendina, pulsanti
+della finestra, campo di testo, area scorrevole, divisore, e il test di contenimento
+dell'interfaccia stessa in `ui.rs`) avevano una funzione privata con la stessa riga, e
+l'interruttore la scriveva in linea. Ora è un metodo del rettangolo: i bordi sinistro e superiore
+sono dentro, quelli destro e inferiore fuori, così due rettangoli che si toccano non contengono mai
+entrambi un punto. Il selettore di colore tiene di proposito il suo test con tutti i bordi inclusi
+(una pressione sull'ultimo pixel del quadrato lo sceglie ancora). I pulsanti campione dell'editor
+dei temi usavano i bordi inclusi per i clic; ora seguono la regola di ogni altro pulsante.
+
+**Un solo bordo interno: `look::inner_border`.** Nove controlli e pannelli (pulsanti, campi, menu a
+tendina, la cattura delle scorciatoie, campioni, menu, suggerimenti, dialoghi) disegnavano la
+cornice con la stessa formula: un rettangolo arrotondato ristretto di metà dello spessore della
+linea, con il raggio ristretto anche lui, così il lato esterno della linea cade esattamente sul
+bordo. Ognuno ora chiama
+
+```rust
+pub(crate) fn inner_border(
+    recorder: &mut Recorder<'_>,
+    rect: Rect,
+    radius: f32,
+    width: f32,
+    token: ColorToken,
+)
+```
+
+accanto a `look::focus_ring`, con il proprio spessore (quello della linea, o della cornice dei
+dialoghi) e il proprio token.
+
+**Una sola regola del clic: `Clickable`.** Pulsanti, pulsanti della finestra nella barra del
+titolo, caselle di spunta e interruttori, e pulsanti campione ripetevano gli stessi rami del
+`match`: il passaggio del puntatore entrando e uscendo, la pressione che arma, il rilascio che
+clicca solo sul controllo (trascinare fuori annulla). Il nuovo modulo `click.rs` tiene questa
+macchina a stati in un piccolo valore, `Clickable` (due flag, nessuna allocazione), che ogni
+widget interroga per primo:
+
+```rust
+let looks = Looks { hover: true, press: true };
+match self.click.pointer(cx, event, looks) {
+    Click::Clicked => {
+        self.activate(cx);
+        return Handled::Yes;
+    }
+    Click::Handled => return Handled::Yes,
+    Click::NotMine => {}
+}
+```
+
+`Looks` dice quali stati si vedono, così solo quelli chiedono un nuovo disegno: un interruttore
+premuto è uguale a uno sotto il puntatore, quindi la sua pressione non registra nulla, come prima;
+un campione non mostra né l'uno né l'altro. Cosa fa un clic (mandare un messaggio, chiedere alla
+finestra, cambiare l'interruttore) e i tasti restano in ogni widget. Il menu a tendina non è fra
+questi: si apre alla pressione, come i menu. Un widget contenitore è stato scartato: aggiungerebbe
+un livello all'albero dei widget e a quello dell'accessibilità per ogni pulsante.
+
+**Campioni.** `Swatch` e `SwatchButton` condividono `measure_square` e `draw_square` invece di due
+copie della loro misura e del loro disegno.
+
+Test: tutte le suite di `orchestra-ui` e `orchestra-app`, invariate (pixel, clic, tasti,
+accessibilità); il controllo dei benchmark della pull request confronta i conteggi di istruzioni
+con `main`.
+
 #### Caselle, interruttori e cursori; l'anteprima Riproduzione
 
 Passo F2.09c (scelte WD1–WD8), in `src/widget/toggle.rs`, `slider.rs`, `look.rs` e nel `demo.rs`
