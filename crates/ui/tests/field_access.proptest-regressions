@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc ec0a97db6a4ee594e21b13f29276d8017591dea9aea322378eda4161ee2a8a50 # shrinks to text = "é🇮\u{301}🇮🇮\u{200d}a,", anchor = 122, focus = 0
+cc 98ee907f14d1aa88eb91fbee75bcb55d241cbcf3527b57e6cc237583b191d29c # shrinks to text = "🇹e\u{301}👍🏽\u{200d}é-🇹\u{301}- \u{301}\u{200d},e\u{301}🇹👍🏽🇹BB🇹\u{301}🇹🇹\u{200d}", anchor = 128, focus = 125

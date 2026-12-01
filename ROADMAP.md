@@ -20,10 +20,10 @@ owner's PC from M2A on; macOS by CI only until the owner has a Mac (decision D18
 still a demonstration: the notation view starts with Phase 2B.
 
 **After M2A (2026-12-01).** The divider's focus ring found during the check of M2A is fixed
-(`fix/splitter-focus-ring`, see the log; SCALETTA F2.15b). **Next:** F2.15c, the text field's
-accessibility fix below (owner's choice: before F2.16), then F2.16, the engraving architecture's
-ADR (SCALETTA v1.13). Open: a property test of the text field's accessibility description fails on `main`
-for a text ending with a zero-width joiner (see *Open decisions and open items*).
+(`fix/splitter-focus-ring`, see the log; SCALETTA F2.15b). F2.15c, the text field's
+accessibility test that failed at random, is fixed too (`fix/f2-15c-field-word-start-end`: the
+test's oracle was wrong, not the widget). **Next:** F2.16, the engraving architecture's ADR
+(SCALETTA).
 
 **Phase 1 summary (2026-11-08, F1.17).** Phases 0 and 1 are done. The workspace has the musical engine,
 with no interface yet:
@@ -1593,6 +1593,8 @@ Step **F2.15**, closing Phase 2A (`feature/f2-15-phase-close`, 2026-11-30). The 
 
 Fix **the divider's focus ring** (`fix/splitter-focus-ring`, 2026-12-01), found by the owner while checking M2A on Linux and Windows: the ring touched the panes' content. `look::focus_ring` strokes outside the rectangle it is given, so the ring around the band fell two pixels into each pane. The owner chose option A: the ring inside the band, the band widened to `max(small gap, 6, 2 × focus width + 6)` (1 px of margin, the ring and 1 px of room on each side of the 2 px drag line, since a press gives the splitter the focus): 10 px with the built-in themes, 18 with the largest custom focus width (6), the same with and without the focus. The shape tokens moved from `Ui` into the widget tree (one copy), `LayoutCx::shape()` gives them to layout, and `Ui::set_theme` lays everything out again when the focus width changes. Tests: three new in `tests/scrolling.rs` (ring inside the band at rest and while dragged, both axes, a 6 px focus width widening the band at once), the band's numbers updated there, in `tests/pointer.rs` and in `crates/app/tests/demo.rs`; the old placement and a `set_theme` not laying out again, injected, were caught. `User-visible: no` (owner's choice). Found while running `cargo xtask check`: an unrelated, pre-existing failure (below).
 
+Step **F2.15c**, the text field's word start at the end (`fix/f2-15c-field-word-start-end`, 2026-12-01). The owner approved the analysis: the widget is right, the test is wrong. Confirmed on the shrunk text before any change: the word segmenter starts a word at byte 66, inside the last grapheme (bytes 62–73, two regional indicators and a zero-width joiner, after a third regional indicator paired across an accent); no character starts at or after it, so the description (character indices) cannot list it, while the property test's oracle mapped it to the text's end (17 of 17 characters). Written: the oracle drops such starts; the failing seed kept in `crates/ui/tests/field_access.proptest-regressions`; a fixed case `a_word_starting_inside_the_last_character_is_not_listed` on `"🇹\u{301}🇹🇹\u{200d}"` (word start at byte 10, none described). Without the oracle's fix the seed fails again. No library code changed. `User-visible: no`.
+
 Step **F2.13**, the language at runtime (`feature/f2-13-runtime-language`, 2026-11-27). The owner approved recommendations 1–8 of the analysis and **ADR-0053**: the views are built again from the model and the settings rather than every widget keeping its message keys (rejected: 3–4 sessions through all of `orchestra-ui`, and a second way to get a text), the rule that every future view can be rebuilt from the model, the settings and a small view state; `sys-locale` 0.3.2 (checked on crates.io the same day: the latest, of 2024-11, no dependency on the three systems, its source read before adoption: `LANGUAGE` first on Linux) behind `LanguageSource`; the matching rule in `orchestra-i18n`. Found while writing: our title bar owns a second root (the window's frame), so the menu bar is renamed in place instead of being removed and added; `close_dialog` gives the focus back to where it was, so the Preferences close before the content goes. Valgrind needs `GUNGRAUN_ENV_CLEAR=no` (or a run outside the sandbox) for a plain `cargo bench`. Not followed while running (LR4): a change of the system's language; on Linux the environment cannot change anyway.
 
 | Step | What | Status |
@@ -1655,14 +1657,9 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
 
 ## Open decisions and open items
 
-- **Text field accessibility, a word start at the end (found 2026-12-01, on `main`, not fixed):**
-  the property test `any_text_and_selection_are_described_exactly` (`crates/ui/tests/field_access.rs`)
-  fails for a random text ending with a zero-width joiner after a grapheme: the test expects one
-  more word start, at the text's end (the grapheme count), that the description leaves out. Seed
-  (not committed, it would fail every run): `cc 98ee907f14d1aa88eb91fbee75bcb55d241cbcf3527b57e6cc237583b191d29c`,
-  shrunk text `"🇹e\u{301}👍🏽\u{200d}é-🇹\u{301}- \u{301}\u{200d},e\u{301}🇹👍🏽🇹BB🇹\u{301}🇹🇹\u{200d}"`,
-  anchor 128, focus 125. To decide with the owner which side is right (the widget or the test's
-  oracle), then a small fix step; the CI may meet it at random meanwhile.
+- **Text field accessibility, a word start at the end (found 2026-12-01): fixed in F2.15c** (see
+  the log): the property test's oracle listed a word start inside the last grapheme as the text's
+  end; the widget rightly leaves it out.
 
 - **Clickable links (F2.12a3b, 2026-11-24): open, for a later step.** The About dialog writes the
   source repository's address as plain text (owner's choice 2). A clickable link needs a link

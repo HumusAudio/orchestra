@@ -4446,6 +4446,19 @@ between characters and run positions. The property test found that a word can st
 grapheme (after a joiner): two word starts then fall on the same character, which is listed once.
 Eleven injected bugs, all caught.
 
+**A word start inside the last character (F2.15c, 2026-12-01).** While checking F2.15b, a new
+random case of the property test failed, on `main` too. A word may start inside the **last**
+grapheme: in `"🇹\u{301}🇹🇹\u{200d}"` the word segmenter pairs the first two regional indicators
+across the accent, so the third starts a word at byte 10, inside the last grapheme (bytes 6–17,
+two regional indicators and a zero-width joiner). No character starts at or after it. The widget
+was right: it lists only indices of characters that exist (an index equal to the number of
+characters names none). The test's oracle was wrong: it mapped that start to the text's end. The
+oracle now drops such starts (`.filter(|&character| character < graphemes)`), the failing seed is
+kept in `tests/field_access.proptest-regressions`, and a fixed case,
+`a_word_starting_inside_the_last_character_is_not_listed`, checks that text: no word start in the
+description nor in its run. Without the oracle's fix, the seed fails again. No code of the widget
+changed.
+
 **Cost.** The description is built only when the field's node is sent, which the window does
 only while an assistive technology listens. `text_info` walks the graphemes once and asks the
 layout for one `caret_x` per grapheme: a character starts where the one before it ended, so the

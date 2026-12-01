@@ -4747,6 +4747,20 @@ e ritorno fra caratteri e posizioni nei run. Il test di proprietà ha trovato ch
 cominciare *dentro* un grafema (dopo un joiner): due inizi di parola cadono allora sullo stesso
 carattere, che viene elencato una volta sola. Undici bug iniettati, tutti presi.
 
+**Un inizio di parola dentro l'ultimo carattere (F2.15c, 2026-12-01).** Durante le verifiche di
+F2.15b, un nuovo caso casuale del test di proprietà è fallito, anche su `main`. Una parola può
+cominciare dentro l'**ultimo** grafema: in `"🇹\u{301}🇹🇹\u{200d}"` il segmentatore di parole
+accoppia i primi due indicatori regionali attraverso l'accento, quindi il terzo comincia una parola
+al byte 10, dentro l'ultimo grafema (byte 6–17, due indicatori regionali e un carattere di unione
+a larghezza zero). Nessun carattere comincia lì o dopo. Aveva ragione il widget: elenca solo
+indici di caratteri che esistono (un indice uguale al numero dei caratteri non ne indica nessuno).
+Sbagliava l'oracolo del test: portava quell'inizio alla fine del testo. Ora l'oracolo scarta questi
+inizi (`.filter(|&character| character < graphemes)`), il seme che falliva resta in
+`tests/field_access.proptest-regressions`, e un caso fisso,
+`a_word_starting_inside_the_last_character_is_not_listed`, controlla quel testo: nessun inizio di
+parola né nella descrizione né nel suo run. Senza la correzione dell'oracolo il seme torna a
+fallire. Il codice del widget non è cambiato.
+
 **Costo.** La descrizione si costruisce solo quando il nodo del campo viene mandato, cosa che la
 finestra fa solo mentre una tecnologia assistiva è in ascolto. `text_info` percorre i grafemi una
 volta e chiede al layout un solo `caret_x` per grafema: un carattere comincia dove finisce il
