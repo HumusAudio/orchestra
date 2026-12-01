@@ -21,13 +21,14 @@
 use std::path::Path;
 
 use orchestra_i18n::{I18nError, Localizer};
+use orchestra_io::ExchangeFileError;
 use orchestra_io::settings::{CustomTheme, Settings, ThemeChoice, ThemeOverride};
-use orchestra_io::theme_file::{ThemeFile, ThemeFileError};
+use orchestra_io::theme_file::ThemeFile;
 use orchestra_ui::{BuiltInTheme, ButtonRole, DialogKind, DialogSpec};
 
 use super::{ThemeMessage, unique_name};
 use crate::demo::DemoMessage;
-use crate::file_failure::FileFailureTexts;
+use crate::file_failure::{ExchangeTexts, FileFailureTexts, exchange_error_dialog};
 use crate::settings::convert::custom_theme_from_settings;
 use crate::template::{ISOLATION_MARKS, Template};
 
@@ -213,26 +214,23 @@ pub(crate) fn replace_question(
 pub(crate) fn error_dialog(
     texts: &FileTexts,
     title: String,
-    error: &ThemeFileError,
+    error: &ExchangeFileError,
     path: &Path,
     writing: bool,
 ) -> DialogSpec<DemoMessage> {
-    let message = match error {
-        ThemeFileError::Io(failure) => texts.files.io_message(failure.kind(), writing),
-        ThemeFileError::TooLarge { .. } => &texts.files.too_large,
-        ThemeFileError::NotTheme => &texts.not_theme,
-        ThemeFileError::NewerFormat { .. } => &texts.newer,
-        ThemeFileError::Syntax { .. } | ThemeFileError::Migration { .. } => &texts.damaged,
-        ThemeFileError::Encode(_) => &texts.files.internal,
+    let kind = ExchangeTexts {
+        wrong_kind: &texts.not_theme,
+        newer: &texts.newer,
+        damaged: &texts.damaged,
+        ok: &texts.ok,
     };
-    let mut spec = DialogSpec::new(DialogKind::Error, title, message.clone())
-        .detail(path.display().to_string());
-    if writing {
-        spec = spec.detail(texts.files.kept.clone());
-    }
-    spec.button(
-        texts.ok.clone(),
-        ButtonRole::Affirmative,
+    exchange_error_dialog(
+        &texts.files,
+        kind,
+        title,
+        error,
+        path,
+        writing,
         DemoMessage::Theme(ThemeMessage::Closed),
     )
 }

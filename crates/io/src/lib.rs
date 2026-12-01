@@ -50,6 +50,7 @@
 // file's `load` and `save`, would clash at the root with the project file's `save`, and
 // `midi::save` and `settings::save` say which file they write. Every other module is private; the
 // project file's API is re-exported below.
+mod exchange;
 pub mod midi;
 mod migration;
 mod platform;
@@ -63,6 +64,7 @@ mod versioned;
 
 /// The shape of every I/O error of the crate (the `Io` variants of [`LoadError`], [`SaveError`]
 /// and [`midi::MidiError`]).
+pub use exchange::ExchangeFileError;
 pub use safe_write::IoFailure;
 
 pub use project::{

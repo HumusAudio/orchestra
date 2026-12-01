@@ -92,6 +92,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::SaveError;
 pub use crate::migration::MigrationError;
 use crate::safe_write::IoFailure;
 use crate::versioned::ReadFailure;
@@ -448,37 +449,6 @@ pub struct Loaded {
     /// `false` when the file must not be written over this session: it is newer, it could not be
     /// read, or a broken file could not be moved aside (DG6).
     pub writable: bool,
-}
-
-/// Why the settings could not be saved. The application logs it and keeps going: the settings
-/// still apply to the session (DG6).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SaveError {
-    /// Creating the directory or writing the file failed.
-    Io(IoFailure),
-    /// The settings could not be encoded (never expected: every value is a plain string, number
-    /// or list).
-    Encode(String),
-}
-
-impl fmt::Display for SaveError {
-    /// A short English description for developers and the log.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(failure) => write!(f, "cannot write the settings: {failure}"),
-            Self::Encode(message) => write!(f, "cannot encode the settings: {message}"),
-        }
-    }
-}
-
-impl std::error::Error for SaveError {
-    /// The I/O failure, when there is one.
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Io(failure) => Some(failure),
-            Self::Encode(_) => None,
-        }
-    }
 }
 
 /// The directory of the settings file on this system (DG7), or `None` when the environment names

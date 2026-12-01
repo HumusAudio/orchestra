@@ -19,9 +19,13 @@
 //! reasons that make it stop, in sentences of its own.
 
 use std::io::ErrorKind;
+use std::path::Path;
 
 use orchestra_i18n::{I18nError, Localizer};
+use orchestra_io::ExchangeFileError;
+use orchestra_ui::{ButtonRole, DialogKind, DialogSpec};
 
+use crate::demo::DemoMessage;
 use crate::template::{ISOLATION_MARKS, Template};
 
 /// A reason the user can act on, for a failed read or write (see the module documentation).
@@ -141,6 +145,52 @@ impl FileFailureTexts {
     pub fn templates(&self) -> [(&Template, usize); 1] {
         [(&self.replace_title, 1)]
     }
+}
+
+/// The sentences of one kind of imported or exported file that its error dialog needs besides
+/// the shared ones of [`FileFailureTexts`]: a file of another kind, a newer format, a damaged
+/// file, and the button that closes the dialog.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ExchangeTexts<'a> {
+    /// "This is not a shortcut file" / "This is not a theme file".
+    pub(crate) wrong_kind: &'a str,
+    /// The file was made by a newer Orchestra.
+    pub(crate) newer: &'a str,
+    /// The file is damaged (syntax, or a failed migration).
+    pub(crate) damaged: &'a str,
+    /// `dialog-ok`.
+    pub(crate) ok: &'a str,
+}
+
+/// The error dialog of a shortcut or theme file at `path` (ADR-0051 SF4, ADR-0052 TF5): `title`
+/// names the file, the message says why in plain words (the system's reasons in the project's
+/// sentences), the path is the detail, and for a failed export (`writing`) the note that the
+/// file already there was left as it was. One *OK*, which sends `closed`. Until the fifth
+/// codebase review (A1) the Keyboard and Theme sections each had a copy of this function, over
+/// two error types that were the same. O(1) plus the clones of the texts.
+pub(crate) fn exchange_error_dialog(
+    files: &FileFailureTexts,
+    kind: ExchangeTexts<'_>,
+    title: String,
+    error: &ExchangeFileError,
+    path: &Path,
+    writing: bool,
+    closed: DemoMessage,
+) -> DialogSpec<DemoMessage> {
+    let message: &str = match error {
+        ExchangeFileError::Io(failure) => files.io_message(failure.kind(), writing),
+        ExchangeFileError::TooLarge { .. } => &files.too_large,
+        ExchangeFileError::WrongKind => kind.wrong_kind,
+        ExchangeFileError::NewerFormat { .. } => kind.newer,
+        ExchangeFileError::Syntax { .. } | ExchangeFileError::Migration { .. } => kind.damaged,
+        ExchangeFileError::Encode(_) => &files.internal,
+    };
+    let mut spec = DialogSpec::new(DialogKind::Error, title, message.to_owned())
+        .detail(path.display().to_string());
+    if writing {
+        spec = spec.detail(files.kept.clone());
+    }
+    spec.button(kind.ok.to_owned(), ButtonRole::Affirmative, closed)
 }
 
 #[cfg(test)]

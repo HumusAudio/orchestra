@@ -63,11 +63,12 @@ use orchestra_ui::{
 
 use std::path::{Path, PathBuf};
 
-use orchestra_io::shortcuts::{self as file, ShortcutFile, ShortcutFileError};
+use orchestra_io::ExchangeFileError;
+use orchestra_io::shortcuts::{self as file, ShortcutFile};
 use orchestra_ui::FileRequest;
 
 use crate::demo::DemoMessage;
-use crate::file_failure::FileFailureTexts;
+use crate::file_failure::{ExchangeTexts, FileFailureTexts, exchange_error_dialog};
 use crate::preferences::set_label;
 use crate::project::{file_name, with_extension_added};
 use crate::settings::convert::{SettingsProblem, apply_settings_shortcuts, layout_to_entries};
@@ -1154,26 +1155,23 @@ fn last_row(
 fn error_dialog(
     texts: &KeyboardTexts,
     title: String,
-    error: &ShortcutFileError,
+    error: &ExchangeFileError,
     path: &Path,
     writing: bool,
 ) -> DialogSpec<DemoMessage> {
-    let message = match error {
-        ShortcutFileError::Io(failure) => texts.files.io_message(failure.kind(), writing),
-        ShortcutFileError::TooLarge { .. } => &texts.files.too_large,
-        ShortcutFileError::NotShortcuts => &texts.not_shortcuts,
-        ShortcutFileError::NewerFormat { .. } => &texts.newer,
-        ShortcutFileError::Syntax { .. } | ShortcutFileError::Migration { .. } => &texts.damaged,
-        ShortcutFileError::Encode(_) => &texts.files.internal,
+    let kind = ExchangeTexts {
+        wrong_kind: &texts.not_shortcuts,
+        newer: &texts.newer,
+        damaged: &texts.damaged,
+        ok: &texts.ok,
     };
-    let mut spec = DialogSpec::new(DialogKind::Error, title, message.clone())
-        .detail(path.display().to_string());
-    if writing {
-        spec = spec.detail(texts.files.kept.clone());
-    }
-    spec.button(
-        texts.ok.clone(),
-        ButtonRole::Affirmative,
+    exchange_error_dialog(
+        &texts.files,
+        kind,
+        title,
+        error,
+        path,
+        writing,
         DemoMessage::Keyboard(KeyboardMessage::Closed),
     )
 }

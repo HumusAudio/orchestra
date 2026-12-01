@@ -17,8 +17,10 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use crate::SaveError;
+
 use super::{
-    CUSTOM_PREFIX, CustomTheme, FORMAT_VERSION, FineModifier, Language, Mode, SaveError, Settings,
+    CUSTOM_PREFIX, CustomTheme, FORMAT_VERSION, FineModifier, Language, Mode, Settings,
     ThemeChoice, ThemeOverride,
 };
 

@@ -163,13 +163,17 @@ impl std::error::Error for LoadError {
     }
 }
 
-/// Why a project file could not be saved.
+/// Why a file could not be saved: the project file, the settings, a recovery copy (fifth codebase
+/// review, A2: the settings had an identical type of their own). The application maps the
+/// variants to its own texts; the settings are only logged, and still apply to the session
+/// (ADR-0050 DG6).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SaveError {
-    /// The file could not be written; the previous file, if any, is intact.
+    /// Creating the directory or writing the file failed; the previous file, if any, is intact
+    /// (ADR-0029 S13).
     Io(IoFailure),
-    /// The document could not be encoded. A valid document always can; this reports, instead of
-    /// a panic, the impossible case of a broken model invariant.
+    /// The content could not be encoded. A valid document, or valid settings, always can; this
+    /// reports, instead of a panic, the impossible case of a broken invariant.
     Encode(String),
 }
 
@@ -178,7 +182,7 @@ impl fmt::Display for SaveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(failure) => write!(f, "cannot write {failure}"),
-            Self::Encode(message) => write!(f, "cannot encode the document: {message}"),
+            Self::Encode(message) => write!(f, "cannot encode the content: {message}"),
         }
     }
 }

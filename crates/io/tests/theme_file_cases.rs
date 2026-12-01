@@ -17,10 +17,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use orchestra_io::ExchangeFileError;
 use orchestra_io::settings::{CustomTheme, ThemeOverride};
-use orchestra_io::theme_file::{
-    self, EXTENSION, FORMAT_VERSION, MAX_FILE_BYTES, ThemeFile, ThemeFileError,
-};
+use orchestra_io::theme_file::{self, EXTENSION, FORMAT_VERSION, MAX_FILE_BYTES, ThemeFile};
 
 /// The golden file of version 1.
 fn golden() -> PathBuf {
@@ -141,18 +140,18 @@ fn files_that_are_not_theme_files_are_refused() {
     ] {
         assert_eq!(
             theme_file::from_bytes(text),
-            Err(ThemeFileError::NotTheme),
+            Err(ExchangeFileError::WrongKind),
             "{}",
             String::from_utf8_lossy(text)
         );
     }
     assert!(matches!(
         theme_file::from_bytes(br#"{ "orchestra_theme": 1, "theme": { "#),
-        Err(ThemeFileError::Syntax { .. })
+        Err(ExchangeFileError::Syntax { .. })
     ));
     assert_eq!(
         theme_file::from_bytes(br#"{ "orchestra_theme": 2, "theme": {} }"#),
-        Err(ThemeFileError::NewerFormat {
+        Err(ExchangeFileError::NewerFormat {
             found: 2,
             supported: 1
         })
@@ -160,7 +159,7 @@ fn files_that_are_not_theme_files_are_refused() {
     let large = vec![b' '; usize::try_from(MAX_FILE_BYTES).unwrap() + 1];
     assert!(matches!(
         theme_file::from_bytes(&large),
-        Err(ThemeFileError::TooLarge { .. })
+        Err(ExchangeFileError::TooLarge { .. })
     ));
 }
 
@@ -172,7 +171,7 @@ fn saved_files_load_back_and_failures_name_the_path() {
     assert_eq!(theme_file::load(&path).unwrap().theme, night());
     let missing = dir.join("missing");
     match theme_file::load(&missing) {
-        Err(ThemeFileError::Io(failure)) => {
+        Err(ExchangeFileError::Io(failure)) => {
             assert_eq!(failure.kind(), std::io::ErrorKind::NotFound);
             assert_eq!(failure.path(), missing);
         }
@@ -181,7 +180,7 @@ fn saved_files_load_back_and_failures_name_the_path() {
     let nowhere = dir.join("no folder").join(format!("Night.{EXTENSION}"));
     assert!(matches!(
         theme_file::save(&night(), &nowhere),
-        Err(ThemeFileError::Io(_))
+        Err(ExchangeFileError::Io(_))
     ));
     assert!(!nowhere.exists());
     let _ = fs::remove_dir_all(&dir);
