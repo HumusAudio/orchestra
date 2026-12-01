@@ -472,7 +472,11 @@ fn the_window_title_follows_the_project() {
         "• Untitled — Orchestra",
         "not saved yet"
     );
-    assert!(demo.wait_for_project(&mut list));
+    // Waits for the job if it is still out. Not asserted: a fast worker may already have
+    // answered within the batch that sent it, which is just as right (sixth codebase review,
+    // P1.4: the assertion made the test depend on the machine's speed). The effects below
+    // are what the test checks.
+    demo.wait_for_project(&mut list);
     assert!(!demo.ui().is_busy());
     assert_eq!(demo.window_title(), "Song — Orchestra");
     assert!(scratch.join("Song.orchestra").exists());
@@ -526,7 +530,11 @@ fn closing_with_unsaved_changes_asks_and_saving_closes() {
         None,
         "not before the save's answer"
     );
-    assert!(demo.wait_for_project(&mut list));
+    // Waits for the job if it is still out. Not asserted: a fast worker may already have
+    // answered within the batch that sent it, which is just as right (sixth codebase review,
+    // P1.4: the assertion made the test depend on the machine's speed). The effects below
+    // are what the test checks.
+    demo.wait_for_project(&mut list);
     assert!(scratch.join("Closing.orchestra").exists());
     assert_eq!(demo.take_window_request(), Some(WindowRequest::Close));
 }

@@ -6380,6 +6380,23 @@ registry asks in registration order, which is the order of the list (both come f
 `entry_in_order` answers each question with the next entry and falls back to a search only for a
 question out of order: O(actions).
 
+**Errors that cannot happen, and one clock (sixth codebase review, P1.1 and P1.4).** The
+interface's errors (`UiError`: an unknown widget, the root removed) are bugs of ours, yet about
+thirty calls of the demonstration and the Preferences (opening a dialog, adding, removing or
+focusing a widget) discarded them with `let _ =`, and building the demonstration hung a widget
+on the root without a word when its parent was missing. They now go through
+`orchestra_invariant::ok_or_bug`, and the building through `root_after_bug`: release builds go on
+as before, debug builds (every test) stop at the line that failed. The few discards that are
+legitimate keep `let _ =` with a comment (an assistive technology's action on a widget removed
+since, a busy layer already up, a language whose catalogue loaded already).
+
+The demonstration also read the clocks itself in five places: `Instant::now()` for the automatic
+save's timer and the wake-ups, `SystemTime::now()` for the recovery copies' times. The monotonic
+time now always comes from the interface (`Ui::now`, moved by `advance`, which the tests drive),
+and the date from `Demo::wall_clock`, the system's in the program and settable with
+`Demo::set_wall_clock` for tests and screenshots. A test can no longer depend on how fast the
+machine running it is through those paths.
+
 #### The file choosers
 
 **What the user sees** (ADR-0050 DG4, SCALETTA F2.12a5a). *File → Open…* (Ctrl+O, ⌘O) and *File →

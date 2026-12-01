@@ -46,6 +46,7 @@
 //! and to the interface.
 
 use orchestra_i18n::{I18nError, Localizer};
+use orchestra_invariant::ok_or_bug;
 use std::path::PathBuf;
 
 use orchestra_io::settings::{CustomTheme as FileCustom, Settings, ThemeChoice, ThemeOverride};
@@ -978,7 +979,7 @@ impl ThemeEditor {
             // needs its rectangle (focused before its layout, it stayed below the visible part
             // when its row was low in the section, as the screenshot showed).
             ui.frame(list);
-            let _ = ui.set_focus(Some(widget), list);
+            ok_or_bug(ui.set_focus(Some(widget), list));
         }
         ui.frame(list);
         outcome
@@ -1029,9 +1030,9 @@ impl ThemeEditor {
             outcome = ThemeOutcome::Theme;
         }
         // Fails only if the interface's own tree is inconsistent: the picker then stays drawn.
-        let _ = ui.remove(open.widget, list);
+        ok_or_bug(ui.remove(open.widget, list));
         if let Some(row) = self.rows.get(open.index) {
-            let _ = ui.set_focus(Some(row.swatch), list);
+            ok_or_bug(ui.set_focus(Some(row.swatch), list));
         }
         ui.frame(list);
         outcome
@@ -1321,7 +1322,7 @@ impl ThemeEditor {
         self.last_edited = None;
         // A picker showing the other half closes, its colour kept (it was applied as it moved).
         if let Some(open) = self.picker.take() {
-            let _ = ui.remove(open.widget, list);
+            ok_or_bug(ui.remove(open.widget, list));
         }
         let theme = instance(settings, half);
         for (row, token) in self.rows.iter().zip(ColorToken::ALL) {
@@ -1347,8 +1348,9 @@ impl ThemeEditor {
         list: &mut DisplayList,
     ) {
         self.refresh_themes(ui, pairs, settings);
-        // Fails only if the interface's own tree is inconsistent: the area then keeps its rows.
-        let _ = self.rebuild(ui, texts, settings, list);
+        // Fails only if the interface's own tree is inconsistent (a bug, loud in debug builds):
+        // the area then keeps its rows.
+        ok_or_bug(self.rebuild(ui, texts, settings, list));
     }
 
     /// The drop-down's values and choice from `settings`.
@@ -1568,17 +1570,19 @@ impl ThemeEditor {
             // Rebuilt whole: at most eleven short rows, once per edit. Removing or adding fails
             // only if the interface's own tree is inconsistent; the column then shows less.
             for child in ui.children(column) {
-                let _ = ui.remove(child, list);
+                ok_or_bug(ui.remove(child, list));
             }
             let issues = readability_issues(&theme, &base, self.last_edited);
             let wide = LayoutProps::default().width(Length::Fill(1.0));
             if issues.is_empty() {
-                let _ = ui.add(
-                    column,
-                    Label::new(texts.readability_ok.clone())
-                        .color(ColorToken::TextMuted)
-                        .wrapping(),
-                    wide,
+                ok_or_bug(
+                    ui.add(
+                        column,
+                        Label::new(texts.readability_ok.clone())
+                            .color(ColorToken::TextMuted)
+                            .wrapping(),
+                        wide,
+                    ),
                 );
             }
             for issue in &issues {
@@ -1586,20 +1590,22 @@ impl ThemeEditor {
                 let Ok(row) = ui.add(column, Flex::row(Space::S, Space::None), wide) else {
                     continue;
                 };
-                let _ = ui.add(
+                ok_or_bug(ui.add(
                     row,
                     Label::new("\u{25cf}".to_owned()).color(ColorToken::Warning),
                     LayoutProps::default(),
-                );
-                let _ = ui.add(
-                    row,
-                    Label::new(issue_line(
-                        &texts.issues,
-                        |token| texts.color_name(token),
-                        issue,
-                    ))
-                    .wrapping(),
-                    wide,
+                ));
+                ok_or_bug(
+                    ui.add(
+                        row,
+                        Label::new(issue_line(
+                            &texts.issues,
+                            |token| texts.color_name(token),
+                            issue,
+                        ))
+                        .wrapping(),
+                        wide,
+                    ),
                 );
             }
         }

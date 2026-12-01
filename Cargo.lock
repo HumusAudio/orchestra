@@ -1816,6 +1816,7 @@ dependencies = [
  "orchestra-core-model",
  "orchestra-core-time",
  "orchestra-i18n",
+ "orchestra-invariant",
  "orchestra-io",
  "orchestra-playback",
  "orchestra-test-scores",

@@ -107,7 +107,7 @@ fn a_change_is_copied_after_the_interval() {
     assert_eq!(WindowApp::next_wakeup(&demo), demo.ui().next_wakeup());
     modify(&mut demo);
     // The change came after the batch's `advance`: the window is asked to wake at once.
-    assert!(WindowApp::next_wakeup(&demo).is_some_and(|at| at <= Instant::now()));
+    assert!(WindowApp::next_wakeup(&demo).is_some_and(|at| at <= demo.ui().now()));
     batch(&mut demo, &mut list, start);
     assert_eq!(demo.autosave().next_wakeup(), Some(start + EVERY));
     assert!(!dir.join(COPY_FILE).exists());
@@ -206,7 +206,11 @@ fn a_manual_save_removes_the_copy() {
     }
     assert!(demo.take_file_request().is_some());
     demo.file_chosen(FileChoice::Chosen(scratch.0.join("Song")), &mut list);
-    assert!(demo.wait_for_jobs(&mut list));
+    // Waits for the job if it is still out. Not asserted: a fast worker may already have
+    // answered within the batch that sent it, which is just as right (sixth codebase review,
+    // P1.4: the assertion made the test depend on the machine's speed). The effects below
+    // are what the test checks.
+    demo.wait_for_jobs(&mut list);
     assert!(scratch.0.join("Song.orchestra").exists());
     assert!(!dir.join(COPY_FILE).exists());
     assert!(!dir.join(DESCRIPTION_FILE).exists());
@@ -260,7 +264,7 @@ fn a_failure_is_kept_once() {
     // answer, and a waiting notice asks to wake at once). It is closed as `OK` would.
     if demo.autosave_failure_waiting() {
         assert_eq!(
-            WindowApp::next_wakeup(&demo).map(|at| at <= Instant::now()),
+            WindowApp::next_wakeup(&demo).map(|at| at <= demo.ui().now()),
             Some(true)
         );
         demo.advance(start + EVERY, &mut list);

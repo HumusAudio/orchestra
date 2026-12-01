@@ -419,7 +419,11 @@ fn the_interface_is_busy_while_a_project_is_opened_and_the_close_waits() {
     assert!(!demo.close_requested(&mut list));
     assert_eq!(demo.take_window_request(), None);
     // The answer: the project read, the interface back, and the close that waited goes on.
-    assert!(demo.wait_for_project(&mut list));
+    // Waits for the job if it is still out. Not asserted: a fast worker may already have
+    // answered within the batch that sent it, which is just as right (sixth codebase review,
+    // P1.4: the assertion made the test depend on the machine's speed). The effects below
+    // are what the test checks.
+    demo.wait_for_project(&mut list);
     assert!(!demo.ui().is_busy());
     assert_eq!(WindowApp::pointer_shape(&demo), PointerShape::Default);
     assert_eq!(demo.window_title(), "Song — Orchestra");
@@ -450,6 +454,10 @@ fn the_worker_cannot_be_replaced_while_a_job_is_out() {
     assert!(demo.take_file_request().is_some());
     demo.file_chosen(FileChoice::Chosen(scratch.join("Song")), &mut list);
     assert!(!demo.set_project_worker(ProjectWorker::on_this_thread()));
-    assert!(demo.wait_for_project(&mut list));
+    // Waits for the job if it is still out. Not asserted: a fast worker may already have
+    // answered within the batch that sent it, which is just as right (sixth codebase review,
+    // P1.4: the assertion made the test depend on the machine's speed). The effects below
+    // are what the test checks.
+    demo.wait_for_project(&mut list);
     assert!(demo.set_project_worker(ProjectWorker::on_this_thread()));
 }

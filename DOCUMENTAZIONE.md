@@ -6804,6 +6804,24 @@ nell'ordine di registrazione, che è l'ordine dell'elenco (entrambi vengono da `
 `entry_in_order` risponde a ogni domanda con la voce successiva e ricorre a una ricerca solo per una
 domanda fuori ordine: O(azioni).
 
+**Errori che non possono capitare, e un solo orologio (sesta revisione del codice, P1.1 e
+P1.4).** Gli errori dell'interfaccia (`UiError`: un widget sconosciuto, la radice rimossa) sono
+nostri bug, eppure una trentina di chiamate della dimostrazione e delle Preferenze (aprire un
+dialogo, aggiungere, togliere o dare il fuoco a un widget) li scartavano con `let _ =`, e la
+costruzione della dimostrazione appendeva un widget alla radice senza dire nulla quando mancava il
+suo genitore. Ora passano da `orchestra_invariant::ok_or_bug`, e la costruzione da
+`root_after_bug`: le build di rilascio proseguono come prima, quelle di debug (ogni test) si
+fermano sulla riga che ha fallito. I pochi scarti legittimi tengono `let _ =` con un commento
+(l'azione di una tecnologia assistiva su un widget tolto nel frattempo, uno strato di attesa già
+presente, una lingua il cui catalogo era già caricato).
+
+La dimostrazione leggeva anche gli orologi da sola in cinque punti: `Instant::now()` per il timer
+del salvataggio automatico e i risvegli, `SystemTime::now()` per gli orari delle copie di recupero.
+Il tempo monotono ora viene sempre dall'interfaccia (`Ui::now`, spostato da `advance`, che i test
+guidano), e la data da `Demo::wall_clock`, quella del sistema nel programma e impostabile con
+`Demo::set_wall_clock` per i test e gli screenshot. Un test non può più dipendere, per quelle
+strade, dalla velocità della macchina che lo esegue.
+
 #### Le finestre di scelta dei file
 
 **Che cosa vede l'utente** (ADR-0050 DG4, SCALETTA F2.12a5a). *File → Apri…* (Ctrl+O, ⌘O) e *File
