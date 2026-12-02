@@ -2315,6 +2315,12 @@ must equal the given one, so a list out of order (events in a chunk, noteheads i
 by point) is refused (`NotCanonical`) instead of being silently reordered, which would make a
 re-save differ from the file. `ZeroId` is for the file reader, which meets raw numbers.
 
+**A limit on bars (seventh codebase review, ADR-0022 precision).** `MAX_BARS = 100 000`: the bar
+list refuses an insertion past it with `DocumentError::TooManyBars`, from a command, a meter
+rewrite or a file, and `InsertBars` and the meter rewrite check it before reserving memory for the
+new bars. Until then a command asking for four billion bars ended the program for lack of memory
+instead of being refused; the test `inserting_past_the_bar_limit_is_refused_at_once` checks it.
+
 **Two new rules** (L6). `MAX_TRACKS = 1024` (ADR-0029 S9): the builder refuses one more track
 (`TooManyTracks`), so no document can exist that a file could not hold. **Rule 13** of `validate`
 (ADR-0029 S10): no meter-map entry (meter change, irregular bar, beat grouping, uncounted bar,

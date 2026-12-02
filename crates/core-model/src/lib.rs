@@ -131,7 +131,7 @@ pub use command::{Command, EventChange, NewBody, NewEvent};
 pub use content::Chunk;
 pub use daw_command::{MoveMode, MovePlayed, ResizePlayed};
 pub use document::{
-    BarList, ChordIds, Document, DocumentBuilder, DocumentError, EventRef, Instrument,
+    BarList, ChordIds, Document, DocumentBuilder, DocumentError, EventRef, Instrument, MAX_BARS,
     MAX_STAVES_PER_INSTRUMENT, MAX_TRACKS, MAX_VOICES_PER_INSTRUMENT, Placement, Staff, Track,
     Voice,
 };

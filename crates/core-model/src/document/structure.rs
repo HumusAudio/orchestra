@@ -342,14 +342,15 @@ impl BarList {
     /// other bar moves, so the inverse index only gains one entry.
     ///
     /// # Errors
-    /// [`DocumentError::TooManyBars`] when the new index would not fit a [`BarIndex`] with the
-    /// count still fitting a `u32` (so at most 2³² − 1 bars).
+    /// [`DocumentError::TooManyBars`] when the document already has [`MAX_BARS`] bars (which
+    /// also keeps every index inside a [`BarIndex`]).
+    ///
+    /// [`MAX_BARS`]: super::MAX_BARS
     pub(super) fn push(&mut self, id: BarId) -> Result<(), DocumentError> {
-        let index = u32::try_from(self.order.len()).map_err(|_| DocumentError::TooManyBars)?;
-        // `u32::MAX` as an index would make the count 2³², which does not fit a `u32`.
-        if index == u32::MAX {
+        if self.order.len() >= super::MAX_BARS {
             return Err(DocumentError::TooManyBars);
         }
+        let index = u32::try_from(self.order.len()).map_err(|_| DocumentError::TooManyBars)?;
         self.order.push(id);
         self.index.insert(id, index);
         Ok(())
@@ -360,12 +361,13 @@ impl BarList {
     /// each in `order`, and their entries in the inverse index are rewritten.
     ///
     /// # Errors
-    /// [`DocumentError::TooManyBars`] for an `at` past the end or a count that would no longer fit
-    /// a `u32`; the list is then unchanged.
+    /// [`DocumentError::TooManyBars`] for an `at` past the end or a count beyond [`MAX_BARS`];
+    /// the list is then unchanged.
+    ///
+    /// [`MAX_BARS`]: super::MAX_BARS
     pub(crate) fn insert(&mut self, at: usize, ids: &[BarId]) -> Result<(), DocumentError> {
         let total = self.order.len().checked_add(ids.len());
-        // The count must fit a `u32` with the last index below `u32::MAX` (see `push`).
-        if at > self.order.len() || total.is_none_or(|n| u32::try_from(n).is_err()) {
+        if at > self.order.len() || total.is_none_or(|n| n > super::MAX_BARS) {
             return Err(DocumentError::TooManyBars);
         }
         self.order.splice(at..at, ids.iter().copied());

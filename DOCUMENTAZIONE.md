@@ -2474,6 +2474,14 @@ un blocco, teste di un accordo, marcature per punto) viene rifiutato (`NotCanoni
 essere riordinato in silenzio, cosa che farebbe differire un nuovo salvataggio dal file. `ZeroId`
 serve al lettore del file, che incontra numeri grezzi.
 
+**Un limite alle battute (settima revisione del codice, precisazione di ADR-0022).**
+`MAX_BARS = 100 000`: la lista delle battute rifiuta un inserimento oltre il limite con
+`DocumentError::TooManyBars`, che venga da un comando, da una riscrittura del metro o da un file, e
+`InsertBars` e la riscrittura del metro lo controllano prima di riservare memoria per le nuove
+battute. Fino ad allora un comando che chiedeva quattro miliardi di battute faceva terminare il
+programma per memoria esaurita invece di essere rifiutato; lo verifica il test
+`inserting_past_the_bar_limit_is_refused_at_once`.
+
 **Due regole nuove** (L6). `MAX_TRACKS = 1024` (ADR-0029 S9): il builder rifiuta una traccia in
 più (`TooManyTracks`), così non può esistere un documento che un file non saprebbe contenere.
 **Regola 13** di `validate` (ADR-0029 S10): nessuna voce della mappa dei metri (cambio di metro,
