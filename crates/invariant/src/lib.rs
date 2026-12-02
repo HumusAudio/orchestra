@@ -106,6 +106,45 @@ pub fn ok_or_bug<T, E: Display>(result: Result<T, E>) -> Option<T> {
     }
 }
 
+/// [`some_or`] as a method of `Option`, for the end of a chain: `text.get(range).some_or("")`
+/// instead of `text.get(range).unwrap_or_default()` where the range is always inside the text
+/// while the program is correct (seventh codebase review, R1.3). The ban on panicking indexes
+/// (P1.3 of the sixth review) turned many `v[a..b]` into `v.get(a..b)`; where the range is an
+/// invariant of ours, the plain `unwrap_or(&[])` would hide a broken one as an empty slice, so
+/// these stop debug builds at the caller's line, like [`some_or`].
+pub trait SomeOr<T> {
+    /// The value, or `fallback` in release builds (a failed `debug_assert!` in debug builds) when
+    /// it is missing, which must never happen while the program is correct. O(1).
+    fn some_or(self, fallback: T) -> T;
+
+    /// The value, or `T::default()` in release builds (a failed `debug_assert!` in debug builds)
+    /// when it is missing. O(1) plus the default.
+    fn some_or_default(self) -> T
+    where
+        T: Default;
+}
+
+impl<T> SomeOr<T> for Option<T> {
+    #[track_caller]
+    #[inline]
+    fn some_or(self, fallback: T) -> T {
+        some_or(self, fallback)
+    }
+
+    #[track_caller]
+    #[inline]
+    fn some_or_default(self) -> T
+    where
+        T: Default,
+    {
+        debug_assert!(
+            self.is_some(),
+            "a value that is always present was missing (an invariant is broken)"
+        );
+        self.unwrap_or_default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! The fallback is returned only in release builds; in debug builds a failure panics.
@@ -139,6 +178,22 @@ mod tests {
     #[should_panic(expected = "an invariant is broken")]
     fn a_failed_result_is_caught() {
         let _ = ok_or_bug::<u8, &str>(Err("no widget"));
+    }
+
+    /// The method form gives the value when it is there.
+    #[test]
+    fn the_method_form_gives_the_value() {
+        let text = "abc";
+        assert_eq!(text.get(1..).some_or(""), "bc");
+        assert_eq!(Some(4_u8).some_or_default(), 4);
+    }
+
+    /// The method form is caught in debug builds too.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "an invariant is broken")]
+    fn the_method_form_is_caught() {
+        let _ = "abc".get(5..).some_or_default();
     }
 
     /// A missing value is caught in debug builds.

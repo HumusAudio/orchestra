@@ -27,6 +27,7 @@
 //! This module knows nothing of `tiny-skia`: the renderer passes the function that rasterises
 //! (`skia.rs` stays the only file that knows `tiny-skia`).
 
+use orchestra_invariant::SomeOr;
 use orchestra_invariant::convert_or;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -168,7 +169,7 @@ impl RowRuns {
         // The runs of zeros and of 255s inside the inked part: `chunk_by` groups equal classes of
         // consecutive bytes, so each run is one slice whose length is compared once (a byte-by-byte
         // state machine cost a first frame of 200 buttons 5% more, measured in F2.10b2).
-        let inked = row.get(first..=last).unwrap_or_default();
+        let inked = row.get(first..=last).some_or_default();
         let mut at = first;
         for run in inked.chunk_by(|a, b| (*a == 0) == (*b == 0) && (*a == 255) == (*b == 255)) {
             let (from, to) = (at, at + run.len());

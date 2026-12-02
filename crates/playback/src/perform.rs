@@ -48,6 +48,7 @@
 //! O(path × events of a bar) items per voice, O(1) average per tie followed (an index by notehead),
 //! O(n log n) to sort the n notes of an instrument.
 
+use orchestra_invariant::SomeOr;
 use std::error::Error;
 use std::fmt;
 
@@ -464,7 +465,7 @@ fn items_of<'a>(
         usize::try_from(from).unwrap_or(usize::MAX),
         usize::try_from(to).unwrap_or(usize::MAX),
     );
-    let played_bars = path.played().get(from..=to).unwrap_or(&[]);
+    let played_bars = path.played().get(from..=to).some_or(&[]);
     for (k, played) in (from..).zip(played_bars) {
         // Where the played bar's own written bar starts: the loudness of every event played here
         // is read at this bar's points, also on a staff whose notes come from a bar repeat's

@@ -414,6 +414,24 @@ caratteri del campo ora fermano le build di debug alla riga rotta invece di dise
 qualcosa di plausibile e sbagliato. Dove un ripiego è un esito legittimo (un valore che satura
 apposta, un suggerimento di capacità), resta il semplice `unwrap_or`, con un commento.
 
+**La forma a metodo, `SomeOr` (settima revisione del codice, R1.3).** Il divieto degli indici che
+vanno in panic ha trasformato molti `v[a..b]` in `v.get(a..b).unwrap_or(&[])`; dove l'intervallo è
+un nostro invariante, uno rotto diventava una sequenza vuota senza dire nulla. Il trait `SomeOr` dà
+`some_or` e `some_or_default` come metodi di `Option`, così cambia la fine di una catena e nient'altro:
+
+```rust
+let stops = self.carets.get(line.carets.clone()).some_or_default();
+```
+
+Ora lo usano 29 di queste sequenze: gli intervalli di righe e di posizioni del cursore
+dell'impaginazione del testo, i tratti di glifi dell'andare a capo, il taglio dell'ellissi, gli
+intervalli di elementi e di glifi della lista di disegno, la riga inchiostrata della cache dei
+glifi, la lista dei danni, i tratti dell'accessibilità, la selezione e l'archivio dell'annulla del
+campo di testo, i gruppi di volte della forma, i gruppi del metro, le battute di una riscrittura e
+un intervallo di battute suonate. Circa 25 altre restano semplici: i loro limiti vengono da
+`partition_point` o da un controllo fatto subito prima (non possono fallire nemmeno con un bug),
+oppure l'assenza è legittima (una chiave che non c'è in una mappa, un valore di modello mancante).
+
 ### orchestra-core-time
 
 Il tempo musicale esatto: posizioni e durate come frazioni di semibreve, l'unica mappa dei tempi,

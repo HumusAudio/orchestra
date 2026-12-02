@@ -63,7 +63,7 @@ declared dependency is allowed here:
 | Crate | May depend on |
 |---|---|
 | invariant | — (the very bottom: every crate may use it) |
-| core-time | — |
+| core-time | invariant |
 | core-model | invariant, core-time |
 | text | invariant (external: `skrifa`, `harfrust`, `icu_segmenter`, ADR-0044) |
 | playback | invariant, core-time, core-model |

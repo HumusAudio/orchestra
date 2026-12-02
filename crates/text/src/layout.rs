@@ -8,6 +8,7 @@
 //! do not change and records it into its display-list segment as often as needed. Rebuilding a
 //! layout reuses its vectors, so a layout of the same size does not allocate (ADR-0044 TX9).
 
+use orchestra_invariant::SomeOr;
 use std::ops::Range;
 
 use crate::boundary::grapheme_boundaries;
@@ -220,7 +221,7 @@ impl TextLayout {
         let Some(line) = self.lines.get(self.line_of(offset)) else {
             return 0.0;
         };
-        let stops = self.carets.get(line.carets.clone()).unwrap_or_default();
+        let stops = self.carets.get(line.carets.clone()).some_or_default();
         // The last stop at or before the offset; its successor (if any) ends that cluster.
         let index = stops
             .partition_point(|stop| stop.offset as usize <= offset)
@@ -272,7 +273,7 @@ impl TextLayout {
         let Some(line) = self.lines.get(row) else {
             return 0;
         };
-        let stops = self.carets.get(line.carets.clone()).unwrap_or_default();
+        let stops = self.carets.get(line.carets.clone()).some_or_default();
         // The line's end is a candidate only on the last line (see above).
         let end = if row == last {
             line.text.end

@@ -39,6 +39,7 @@
 //! redo are O(text length) per edit of the group (`String::replace_range` moves the bytes after
 //! the edit).
 
+use orchestra_invariant::SomeOr;
 use std::ops::Range;
 
 /// The kind of an edit, for grouping.
@@ -210,7 +211,7 @@ impl History {
             .filter(|edit| edit.group == group)
         {
             let inserted = edit.at..edit.at + edit.inserted.len();
-            let removed = self.arena.get(edit.removed.clone()).unwrap_or_default();
+            let removed = self.arena.get(edit.removed.clone()).some_or_default();
             text.replace_range(inserted, removed);
             selection = Some(edit.before);
             self.done -= 1;
@@ -227,7 +228,7 @@ impl History {
         let mut selection = None;
         while let Some(edit) = self.edits.get(self.done).filter(|edit| edit.group == group) {
             let removed = edit.at..edit.at + edit.removed.len();
-            let inserted = self.arena.get(edit.inserted.clone()).unwrap_or_default();
+            let inserted = self.arena.get(edit.inserted.clone()).some_or_default();
             text.replace_range(removed, inserted);
             selection = Some(edit.after);
             self.done += 1;
@@ -253,7 +254,7 @@ fn merge(
     if kind != last.kind || kind == EditKind::Other {
         return None;
     }
-    let last_inserted = arena.get(last.inserted.clone()).unwrap_or_default();
+    let last_inserted = arena.get(last.inserted.clone()).some_or_default();
     let last_removed = arena.get(last.removed.clone()).unwrap_or_default();
     match kind {
         EditKind::Typing => {

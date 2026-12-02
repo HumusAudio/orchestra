@@ -30,6 +30,7 @@ use accesskit::{
 };
 
 use crate::draw::geometry::Rect;
+use orchestra_invariant::SomeOr;
 
 use super::layout::Axis;
 use super::tree::{ScrollDirection, WidgetId};
@@ -541,12 +542,9 @@ fn push_text_runs(
             break;
         };
         let last = first.saturating_add(RUN_CHARACTERS).min(described);
-        let lengths = text.character_lengths.get(first..last).unwrap_or_default();
-        let positions = text
-            .character_positions
-            .get(first..last)
-            .unwrap_or_default();
-        let widths = text.character_widths.get(first..last).unwrap_or_default();
+        let lengths = text.character_lengths.get(first..last).some_or_default();
+        let positions = text.character_positions.get(first..last).some_or_default();
+        let widths = text.character_widths.get(first..last).some_or_default();
         let bytes: usize = lengths.iter().map(|&length| usize::from(length)).sum();
         let Some(value) = text.value.get(byte..byte.saturating_add(bytes)) else {
             // The lengths do not describe the value (they end inside a code point or past the

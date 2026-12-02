@@ -56,6 +56,7 @@ use crate::id::{BarId, VoiceId};
 use crate::marking::GraceAttach;
 use crate::marks::{Mark, ScorePoint};
 use crate::tempo_mark::TempoMarkChange;
+use orchestra_invariant::SomeOr;
 
 /// What the meter change entry at the first bar of the region becomes.
 #[derive(Debug, Clone, Copy)]
@@ -488,7 +489,7 @@ fn plan(
         .bars()
         .ids()
         .get(usize::try_from(i).unwrap_or(0)..usize::try_from(end).unwrap_or(0))
-        .unwrap_or(&[])
+        .some_or(&[])
         .to_vec();
     let mut region = Region {
         first: i,

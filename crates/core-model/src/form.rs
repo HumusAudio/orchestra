@@ -24,6 +24,7 @@
 //! operation is one machine instruction.
 
 use orchestra_core_time::BarIndex;
+use orchestra_invariant::SomeOr;
 
 use crate::document::{Document, DocumentError};
 use crate::id::{BarId, RepeatId, VoltaId};
@@ -584,7 +585,7 @@ impl Document {
     fn check_group(&self, group: Group) -> Result<(), DocumentError> {
         let bars = self.bars();
         let form = self.form();
-        let voltas = form.voltas().get(group.start..group.end).unwrap_or(&[]);
+        let voltas = form.voltas().get(group.start..group.end).some_or(&[]);
         let (Some(first), Some((last, inner))) = (voltas.first(), voltas.split_last()) else {
             return Ok(());
         };
@@ -683,7 +684,7 @@ impl Document {
                     rest.iter().take_while(|v| !v.passes.contains(1)).count()
                 })
                 .saturating_add(1);
-            let group = voltas.get(i..i.saturating_add(len)).unwrap_or(&[]);
+            let group = voltas.get(i..i.saturating_add(len)).some_or(&[]);
             i = i.saturating_add(len);
             let from = bars.key(head.first);
             let to = group.last().map_or(from, |v| bars.key(v.last));
