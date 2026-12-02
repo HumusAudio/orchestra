@@ -296,6 +296,7 @@ pub enum ScrollDirection {
 /// Named fields instead of three anonymous `bool`s (sixth codebase review, P2.1): a call such as
 /// `mark(slot, false, false, true)` said nothing at the call site. O(1), `Copy`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[must_use = "what the interface must redo for the widget: ignoring it leaves it stale"]
 pub(crate) struct Refresh {
     /// Record the widget again: its look changed.
     pub(crate) record: bool,

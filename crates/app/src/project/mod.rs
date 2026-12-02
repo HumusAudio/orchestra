@@ -706,12 +706,14 @@ impl ProjectFlow {
 
     /// *New*: asks about the changes first, if any; otherwise a new project replaces this one
     /// (or the error, if it could not be made). Ignored unless idle.
+    #[must_use = "the effect must be carried out: a job to run, a question or a chooser to show, the window to close"]
     pub fn new_project(&mut self) -> Option<ProjectEffect> {
         self.start(Then::New)
     }
 
     /// *Open*: asks about the changes first, if any; otherwise asks for a file. Ignored unless
     /// idle.
+    #[must_use = "the effect must be carried out: a job to run, a question or a chooser to show, the window to close"]
     pub fn open(&mut self) -> Option<ProjectEffect> {
         self.start(Then::Open)
     }
@@ -720,6 +722,7 @@ impl ProjectFlow {
     /// any; otherwise [`ProjectEffect::Close`]. Ignored while a question or a chooser is open (the
     /// window stays); **kept** while a job is out, and run after its answer (see the module
     /// documentation).
+    #[must_use = "the effect must be carried out: a job to run, a question or a chooser to show, the window to close"]
     pub fn close(&mut self) -> Option<ProjectEffect> {
         if self.is_busy() {
             self.close_waiting = true;
@@ -734,6 +737,7 @@ impl ProjectFlow {
     /// next change). Throwing the changes away with *Don't save* is not a putting away by itself:
     /// the project stays until it is really replaced (a *Open* chooser cancelled afterwards keeps
     /// it, with its copy), and closing the window ends the session, which removes everything. O(1).
+    #[must_use = "the answer is given only once: dropping it loses it"]
     pub fn take_put_away(&mut self) -> bool {
         std::mem::take(&mut self.put_away)
     }
@@ -741,6 +745,7 @@ impl ProjectFlow {
     /// Whether a recovery copy became the project since the last call, and forgets it
     /// (ADR-0054 AR6): the interface then moves the copy under its own session, so that a second
     /// crash before saving loses nothing. Not a putting away: the copy is kept, not removed. O(1).
+    #[must_use = "the answer is given only once: dropping it loses it"]
     pub fn take_recovered(&mut self) -> bool {
         std::mem::take(&mut self.recovered)
     }
@@ -751,6 +756,7 @@ impl ProjectFlow {
     /// [`ProjectFlow::take_recovered`] answers `true` once. If the copy cannot be read, the
     /// answer is [`ProjectEffect::RecoveryFailed`] and the project stays. Ignored unless idle
     /// (the question is asked at start-up, before anything else).
+    #[must_use = "the effect must be carried out: a job to run, a question or a chooser to show, the window to close"]
     pub fn recover(&mut self, copy: PathBuf, original: Option<PathBuf>) -> Option<ProjectEffect> {
         if self.step != Step::Idle {
             return None;
@@ -779,6 +785,7 @@ impl ProjectFlow {
     /// replaces the project; a failure is said, and what waited is dropped. Then a close that
     /// waited runs, if the flow is idle and nothing failed. Ignored unless that job is out (an
     /// answer that does not match the step changes nothing).
+    #[must_use = "the effect must be carried out: a job to run, a question or a chooser to show, the window to close"]
     pub fn finished(&mut self, answer: JobAnswer) -> Option<ProjectEffect> {
         let effect = match (std::mem::replace(&mut self.step, Step::Idle), answer) {
             (
@@ -845,6 +852,7 @@ impl ProjectFlow {
 
     /// *Save*: writes over the project's file, or asks for one like *Save as* when it was never
     /// saved. Ignored unless idle.
+    #[must_use = "the effect must be carried out: a job to run, a question or a chooser to show, the window to close"]
     pub fn save(&mut self) -> Option<ProjectEffect> {
         if self.step != Step::Idle {
             return None;
@@ -853,6 +861,7 @@ impl ProjectFlow {
     }
 
     /// *Save as*: asks for a file, proposing the project's name. Ignored unless idle.
+    #[must_use = "the effect must be carried out: a job to run, a question or a chooser to show, the window to close"]
     pub fn save_as(&mut self) -> Option<ProjectEffect> {
         if self.step != Step::Idle {
             return None;
@@ -864,6 +873,7 @@ impl ProjectFlow {
     }
 
     /// The answer to "Save the changes?" (only while asking; ignored otherwise).
+    #[must_use = "the effect must be carried out: a job to run, a question or a chooser to show, the window to close"]
     pub fn save_answer(&mut self, answer: SaveAnswer) -> Option<ProjectEffect> {
         let Step::Asking(then) = self.step else {
             return None;
@@ -878,6 +888,7 @@ impl ProjectFlow {
 
     /// A chooser's answer: the chosen path, or `None` when it was cancelled or could not open
     /// (the interface has already said why). Ignored unless a chooser was open.
+    #[must_use = "the effect must be carried out: a job to run, a question or a chooser to show, the window to close"]
     pub fn chosen(&mut self, path: Option<PathBuf>) -> Option<ProjectEffect> {
         match std::mem::replace(&mut self.step, Step::Idle) {
             Step::Opening => path.map(|path| self.open_from(path)),
@@ -908,6 +919,7 @@ impl ProjectFlow {
 
     /// The answer to "Replace it?": `true` saves over that file (then goes on), `false` drops the
     /// save and what waited for it. Ignored unless that question was open.
+    #[must_use = "the effect must be carried out: a job to run, a question or a chooser to show, the window to close"]
     pub fn replace_answer(&mut self, replace: bool) -> Option<ProjectEffect> {
         match std::mem::replace(&mut self.step, Step::Idle) {
             Step::Replacing { path, then } => {

@@ -343,6 +343,7 @@ impl MenuEntry {
     }
 
     /// Underlines its mnemonic or not; `true` when that changed (the caller records it again).
+    #[must_use = "`true` when the look changed: the caller must record the widget again"]
     pub(crate) const fn set_show_mnemonic(&mut self, show: bool) -> bool {
         let changed = self.show_mnemonic != show && self.mnemonic.is_some();
         self.show_mnemonic = show;
@@ -368,6 +369,7 @@ impl MenuEntry {
     }
 
     /// Highlights it or not; `true` when that changed (the caller records it again).
+    #[must_use = "`true` when the look changed: the caller must record the widget again"]
     pub(crate) const fn set_highlighted(&mut self, highlighted: bool) -> bool {
         let changed = self.highlighted != highlighted;
         self.highlighted = highlighted;
@@ -376,6 +378,7 @@ impl MenuEntry {
 
     /// Marks a submenu entry as open or closed (assistive technologies say so); `true` when that
     /// changed.
+    #[must_use = "`true` when it changed: the caller must rebuild the accessible node"]
     pub(crate) const fn set_open(&mut self, open: bool) -> bool {
         match &mut self.kind {
             EntryKind::Submenu { open: was, .. } if *was != open => {
@@ -789,6 +792,7 @@ impl BarTitle {
 
     /// Sets what the interface decides about it (see [`TitleState`]). `true` when its look
     /// changed (the caller records it again).
+    #[must_use = "`true` when the look changed: the caller must record the widget again"]
     pub(crate) const fn set_state(&mut self, state: TitleState) -> bool {
         let TitleState {
             highlighted,

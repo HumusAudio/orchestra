@@ -99,6 +99,7 @@ impl ThemeState {
     ///
     /// # Complexity
     /// O(1) plus the comparison of two pairs (a few hundred bytes of tokens).
+    #[must_use = "`true` when the theme changed: the window must be drawn again"]
     pub(crate) fn set_choice(&mut self, pair: ThemePair, mode: ThemeMode) -> bool {
         let appearance = mode.resolve(self.system);
         let changed = appearance != self.appearance || pair != self.pair;
@@ -122,6 +123,7 @@ impl ThemeState {
     ///
     /// # Complexity
     /// O(1): one `match` and one comparison of two-valued enums.
+    #[must_use = "`true` when the theme changed: the window must be drawn again"]
     pub(crate) fn set_system(&mut self, system: Option<Appearance>) -> bool {
         self.system = system;
         let next = self.mode.resolve(system);

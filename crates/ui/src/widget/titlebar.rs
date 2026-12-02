@@ -190,6 +190,7 @@ impl TitleBar {
     /// width moves where it is centred), recorded again, and its accessible node rebuilt (the
     /// title is its name). The text is laid out again at the next measure, by forgetting the
     /// generation it was laid out for. O(title length) for the comparison and the copy.
+    #[must_use = "`true` when the look changed: the caller must record the widget again"]
     pub(crate) fn set_title(&mut self, title: &str) -> bool {
         if self.title == title {
             return false;

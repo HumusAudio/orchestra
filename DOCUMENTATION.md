@@ -310,6 +310,28 @@ list for the point and compares only the dynamics there, O(log n + d) instead of
 `#[inline]`, since `structure.rs` is its own codegen unit (across codegen units LLVM inlines a
 non-generic function only when it is marked).
 
+### Results that must not be dropped (`#[must_use]`)
+
+The pedantic lint `must_use_candidate` is off (it would ask for `#[must_use]` on every getter),
+so `#[must_use]` is written by hand where ignoring a result is a bug. The seventh codebase review
+(R1.2, approved by the owner) found 48 methods that change state and return something to act on
+without it, and marked the 28 where dropping the result is a bug, each with its reason:
+
+- the project flow's actions (`new_project`, `open`, `close`, `recover`, `finished`, `save`,
+  `save_as`, `save_answer`, `chosen`, `replace_answer`) return the `ProjectEffect` to carry out:
+  a caller that forgot it would silently not save;
+- the worker's answers (`take_ran_here`, `try_take`, `wait`) and the requests taken once
+  (`take_window_request`, `take_file_request`, `take_put_away`, `take_recovered`): dropped, they
+  are lost;
+- the widgets' "it changed, record it again" answers (`set_title`, the menu titles' and items'
+  setters, the theme's `set_choice` and `set_system`) and the `Refresh` type itself;
+- the text field's local undo and redo (the selection to restore) and `IdRefs::remove` (an
+  empty entry must leave the index).
+
+Accessors such as `project_mut` or `slot_mut` are not marked. Turning the attributes on found one
+place that ignored a result, the theme's first answer at start-up, where it is right (the first
+frame draws everything): it now says so with `let _ =` and a comment.
+
 ### Cleanup of the fourth codebase review
 
 The fourth codebase review (2026-12-01, approved by the owner) removed what had become obsolete.

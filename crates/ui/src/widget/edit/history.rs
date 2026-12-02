@@ -199,6 +199,7 @@ impl History {
 
     /// Undoes the last group on `text`, returning the selection to restore, or `None` when
     /// there is nothing to undo.
+    #[must_use = "the selection to restore after the undo"]
     pub(crate) fn undo(&mut self, text: &mut String) -> Option<Selection> {
         let group = self.edits.get(self.done.checked_sub(1)?)?.group;
         let mut selection = None;
@@ -220,6 +221,7 @@ impl History {
 
     /// Redoes the next undone group on `text`, returning the selection after it, or `None` when
     /// there is nothing to redo.
+    #[must_use = "the selection to restore after the redo"]
     pub(crate) fn redo(&mut self, text: &mut String) -> Option<Selection> {
         let group = self.edits.get(self.done)?.group;
         let mut selection = None;

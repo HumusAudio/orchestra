@@ -444,6 +444,7 @@ impl<T: Copy + Ord> IdRefs<T> {
 
     /// Removes an ID from the entry. Returns `false` if the entry is left empty (the caller then
     /// drops it from the index, so that no empty entry ever exists). O(n) for n IDs in the entry.
+    #[must_use = "`false` means the entry is empty: the caller must drop it from the index"]
     pub(crate) fn remove(&mut self, id: T) -> bool {
         let kept: Vec<T> = self
             .as_slice()

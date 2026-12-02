@@ -64,6 +64,7 @@ impl<M: 'static> Ui<M> {
 
     /// The request [`Ui::choose_file`] kept, once (the window asks after every batch of events:
     /// [`WindowApp::take_file_request`](crate::WindowApp::take_file_request)).
+    #[must_use = "the answer is given only once: dropping it loses it"]
     pub const fn take_file_request(&mut self) -> Option<crate::FileRequest> {
         self.file_request.take()
     }

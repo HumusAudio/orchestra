@@ -162,6 +162,7 @@ impl<M: 'static> Ui<M> {
     /// `None`. An application built on the interface answers
     /// [`WindowApp::take_window_request`](crate::WindowApp::take_window_request) with it (and
     /// then with its own requests, Quit and Full screen).
+    #[must_use = "the answer is given only once: dropping it loses it"]
     pub fn take_window_request(&mut self) -> Option<WindowRequest> {
         self.window_requests.pop_front()
     }
