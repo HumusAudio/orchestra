@@ -26,7 +26,10 @@ use std::collections::HashMap;
 use muda::accelerator::{Key, KeyAccelerator, Modifiers, NamedKey as MudaKey};
 use muda::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu};
 
-use super::{SystemCommand, SystemItem, SystemKey, SystemMenu, SystemMenuHost, SystemShortcut};
+use super::{
+    SystemCommand, SystemItem, SystemKey, SystemMenu, SystemMenuError, SystemMenuHost,
+    SystemShortcut,
+};
 use crate::action::registry::{ActionId, ActionState};
 use crate::widget::menu::MenuRole;
 use crate::window::input::NamedKey;
@@ -171,8 +174,8 @@ const fn function_key(number: u8) -> Option<MudaKey> {
 /// are built: macOS's bar holds nothing else.
 ///
 /// # Errors
-/// `muda`'s message when it refuses an item.
-pub(super) fn build(menu: &SystemMenu) -> Result<Built, String> {
+/// [`SystemMenuError`] when `muda` refuses an item: which step, for which item.
+pub(super) fn build(menu: &SystemMenu) -> Result<Built, SystemMenuError> {
     let mut built = Built {
         menu: Menu::new(),
         roles: Vec::new(),
@@ -188,7 +191,7 @@ pub(super) fn build(menu: &SystemMenu) -> Result<Built, String> {
         built
             .menu
             .append(&submenu)
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| append_refused(name, &error))?;
         if let Some(role @ (MenuRole::Window | MenuRole::Help)) = role {
             built.roles.push((submenu, *role));
         }
@@ -197,7 +200,7 @@ pub(super) fn build(menu: &SystemMenu) -> Result<Built, String> {
 }
 
 /// Appends `items` to `submenu`, recording the action items in `built`.
-fn fill(submenu: &Submenu, items: &[SystemItem], built: &mut Built) -> Result<(), String> {
+fn fill(submenu: &Submenu, items: &[SystemItem], built: &mut Built) -> Result<(), SystemMenuError> {
     for item in items {
         match item {
             SystemItem::Action {
@@ -221,15 +224,19 @@ fn fill(submenu: &Submenu, items: &[SystemItem], built: &mut Built) -> Result<()
                     );
                     check
                         .set_key_accelerator(accelerator)
-                        .map_err(|error| error.to_string())?;
-                    submenu.append(&check).map_err(|error| error.to_string())?;
+                        .map_err(|error| shortcut_refused(name, &error))?;
+                    submenu
+                        .append(&check)
+                        .map_err(|error| append_refused(name, &error))?;
                     MudaItem::Check(check)
                 } else {
                     let plain = MenuItem::with_id(id.as_str(), text(name), state.enabled, None);
                     plain
                         .set_key_accelerator(accelerator)
-                        .map_err(|error| error.to_string())?;
-                    submenu.append(&plain).map_err(|error| error.to_string())?;
+                        .map_err(|error| shortcut_refused(name, &error))?;
+                    submenu
+                        .append(&plain)
+                        .map_err(|error| append_refused(name, &error))?;
                     MudaItem::Plain(plain)
                 };
                 built.ids.insert(id, *action);
@@ -238,21 +245,39 @@ fn fill(submenu: &Submenu, items: &[SystemItem], built: &mut Built) -> Result<()
             SystemItem::Submenu { name, items, .. } => {
                 let inner = Submenu::new(text(name), true);
                 fill(&inner, items, built)?;
-                submenu.append(&inner).map_err(|error| error.to_string())?;
+                submenu
+                    .append(&inner)
+                    .map_err(|error| append_refused(name, &error))?;
             }
             SystemItem::System { command, name } => {
                 submenu
                     .append(&predefined(*command, &text(name)))
-                    .map_err(|error| error.to_string())?;
+                    .map_err(|error| append_refused(name, &error))?;
             }
             SystemItem::Separator => {
                 submenu
                     .append(&PredefinedMenuItem::separator())
-                    .map_err(|error| error.to_string())?;
+                    .map_err(|error| append_refused("separator", &error))?;
             }
         }
     }
     Ok(())
+}
+
+/// The error of an item, `item` (its name), whose shortcut `muda` refused.
+fn shortcut_refused(item: &str, error: &muda::Error) -> SystemMenuError {
+    SystemMenuError::Shortcut {
+        item: item.to_owned(),
+        message: error.to_string(),
+    }
+}
+
+/// The error of an item, `item` (its name), that `muda` refused to add to its menu.
+fn append_refused(item: &str, error: &muda::Error) -> SystemMenuError {
+    SystemMenuError::Append {
+        item: item.to_owned(),
+        message: error.to_string(),
+    }
 }
 
 /// `muda`'s predefined item that does `command`, named `name`. `muda` gives Hide, Hide Others and
@@ -276,13 +301,13 @@ fn predefined(command: SystemCommand, name: &str) -> PredefinedMenuItem {
 /// *Help* menus, and routes `muda`'s events to `chosen` (see the parent module's [`install`]).
 ///
 /// # Errors
-/// `muda`'s message when it refuses an item.
+/// [`SystemMenuError`] when `muda` refuses an item.
 ///
 /// [`install`]: super::install
 pub(super) fn install(
     menu: &SystemMenu,
     chosen: impl Fn(ActionId) + Send + Sync + 'static,
-) -> Result<MudaHost, String> {
+) -> Result<MudaHost, SystemMenuError> {
     let built = build(menu)?;
     built.menu.init_for_nsapp();
     for (submenu, role) in &built.roles {
