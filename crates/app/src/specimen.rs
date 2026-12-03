@@ -20,11 +20,27 @@
 //!
 //! Everything is laid out with fixed gaps chosen here for legibility: the real spacing between a
 //! clef, a key and a time signature belongs to F2.18.
+//!
+//! ## The continuous view (step F2.18b1, decisions T5–T7)
+//! A second scene, `engraving-continuous`, engraves real music through the whole pipeline so far:
+//! a small demonstration document built here (the reference scores of `orchestra-test-scores`
+//! are for tests only, ADR-0031), cells (S1), columns with Gourlay's springs (S2) and a row of
+//! bars placed at the natural force (`line`, the seed of S4). Ten bars for violin and cello, in two
+//! strips: quarters and eighths, accidentals, a tie across the barline, a whole-bar rest, a chord,
+//! sixteenths, a change of meter, key and clef. **Beams are not drawn yet** (F2.18c): beamed notes
+//! show their stems alone. It is the picture on which the provisional distances are tuned by eye.
 
-use orchestra_core_model::{Clef, ClefSign, Key, Mode, TraditionalKey};
-use orchestra_core_time::Meter;
+use orchestra_core_model::{
+    Alteration, BarId, BaseValue, Clef, ClefSign, Document, DocumentBuilder, Interval, Key,
+    Metronome, Mode, NoteValue, Pitch, Placement, RestValue, StaffId, Step, TempoMark, Tie,
+    TraditionalKey, VoiceId,
+};
+use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_invariant::ok_or_bug;
+use orchestra_notation_layout::cell::{self, Cell, Options};
+use orchestra_notation_layout::column::BarColumns;
 use orchestra_notation_layout::item::Item;
+use orchestra_notation_layout::line::{BarInput, PrefixGaps, place};
 use orchestra_notation_layout::primitive::{
     Barline, barline, clef, key_signature, staff, time_signature,
 };
@@ -217,5 +233,284 @@ pub(crate) fn record_engraving_specimen(
             STAFF_SPACE,
             ColorToken::Text,
         );
+    });
+}
+
+// =================================================================================================
+// The continuous view (F2.18b1)
+// =================================================================================================
+
+/// The size of the continuous scene, logical pixels.
+pub(crate) const CONTINUOUS_WIDTH: f32 = 1200.0;
+
+/// See [`CONTINUOUS_WIDTH`].
+pub(crate) const CONTINUOUS_HEIGHT: f32 = 430.0;
+
+/// One staff space in the continuous scene, logical pixels: a usual on-screen size.
+const CONTINUOUS_SPACE: f32 = 7.0;
+
+/// The top lines of the two staves of a strip, staff spaces from the strip's top.
+const STAFF_TOPS: [f32; 2] = [0.0, 10.0];
+
+/// A whole-note fraction (literal values below are valid; `ok_or_bug` makes a mistake loud).
+fn frac(num: i64, den: i64) -> Option<Duration> {
+    ok_or_bug(Rational::new(num, den)).map(Duration::from_rational)
+}
+
+/// A pitch from a step, an alteration in semitones and an octave.
+fn pitch(step: Step, semitones: i64, octave: i8) -> Option<Pitch> {
+    Some(Pitch::new(
+        step,
+        ok_or_bug(Alteration::chromatic(semitones))?,
+        octave,
+    ))
+}
+
+/// One note or rest of the demonstration: (bar, offset in sixteenths, value, dots, pitches as
+/// (step, semitones, octave)); no pitch is a rest.
+type Note = (usize, i64, BaseValue, u8, &'static [(Step, i64, i8)]);
+
+/// The violin's part of the demonstration document.
+const VIOLIN: &[Note] = &[
+    (0, 0, BaseValue::Quarter, 0, &[(Step::G, 0, 4)]),
+    (0, 4, BaseValue::Quarter, 0, &[(Step::A, 0, 4)]),
+    (0, 8, BaseValue::Quarter, 0, &[(Step::B, 0, 4)]),
+    (0, 12, BaseValue::Quarter, 0, &[(Step::C, 0, 5)]),
+    (1, 0, BaseValue::Eighth, 0, &[(Step::D, 0, 5)]),
+    (1, 2, BaseValue::Eighth, 0, &[(Step::C, 0, 5)]),
+    (1, 4, BaseValue::Eighth, 0, &[(Step::B, 0, 4)]),
+    (1, 6, BaseValue::Eighth, 0, &[(Step::A, 0, 4)]),
+    (1, 8, BaseValue::Eighth, 0, &[(Step::G, 0, 4)]),
+    (1, 10, BaseValue::Eighth, 0, &[(Step::F, 1, 4)]),
+    (1, 12, BaseValue::Eighth, 0, &[(Step::G, 0, 4)]),
+    (1, 14, BaseValue::Eighth, 0, &[(Step::A, 0, 4)]),
+    (2, 0, BaseValue::Half, 0, &[(Step::B, 0, 4)]),
+    (2, 8, BaseValue::Quarter, 0, &[]),
+    (2, 12, BaseValue::Quarter, 0, &[(Step::C, 1, 5)]),
+    (3, 0, BaseValue::Half, 1, &[(Step::D, 0, 5)]),
+    (3, 12, BaseValue::Quarter, 0, &[(Step::D, 0, 5)]),
+    (4, 0, BaseValue::Quarter, 0, &[(Step::D, 0, 5)]),
+    (4, 4, BaseValue::Eighth, 0, &[(Step::E, 0, 5)]),
+    (4, 6, BaseValue::Eighth, 0, &[(Step::F, 1, 5)]),
+    (4, 8, BaseValue::Eighth, 0, &[(Step::G, 0, 5)]),
+    (4, 10, BaseValue::Eighth, 0, &[(Step::A, 0, 5)]),
+    (4, 12, BaseValue::Quarter, 0, &[(Step::B, 0, 5)]),
+    (6, 0, BaseValue::Quarter, 0, &[(Step::G, 0, 5)]),
+    (6, 4, BaseValue::Half, 0, &[(Step::F, 0, 5)]),
+    (7, 0, BaseValue::Sixteenth, 0, &[(Step::E, 0, 5)]),
+    (7, 1, BaseValue::Sixteenth, 0, &[(Step::D, 0, 5)]),
+    (7, 2, BaseValue::Sixteenth, 0, &[(Step::C, 0, 5)]),
+    (7, 3, BaseValue::Sixteenth, 0, &[(Step::B, 0, 4)]),
+    (7, 4, BaseValue::Quarter, 0, &[(Step::A, 0, 4)]),
+    (7, 8, BaseValue::Quarter, 0, &[(Step::G, 0, 4)]),
+    (
+        8,
+        0,
+        BaseValue::Half,
+        0,
+        &[(Step::F, 1, 4), (Step::A, 0, 4), (Step::D, 0, 5)],
+    ),
+    (8, 8, BaseValue::Quarter, 0, &[]),
+    (9, 0, BaseValue::Half, 1, &[(Step::D, 0, 5)]),
+];
+
+/// The cello's part.
+const CELLO: &[Note] = &[
+    (0, 0, BaseValue::Whole, 0, &[(Step::G, 0, 2)]),
+    (1, 0, BaseValue::Half, 0, &[(Step::G, 0, 2)]),
+    (1, 8, BaseValue::Half, 0, &[(Step::D, 0, 3)]),
+    (2, 0, BaseValue::Quarter, 0, &[(Step::G, 0, 2)]),
+    (2, 4, BaseValue::Quarter, 0, &[(Step::A, 0, 2)]),
+    (2, 8, BaseValue::Quarter, 0, &[(Step::B, 0, 2)]),
+    (2, 12, BaseValue::Quarter, 0, &[(Step::C, 1, 3)]),
+    (3, 0, BaseValue::Half, 0, &[(Step::D, 0, 3)]),
+    (3, 8, BaseValue::Half, 0, &[(Step::D, 0, 2)]),
+    (4, 0, BaseValue::Whole, 0, &[(Step::G, 0, 2)]),
+    (5, 0, BaseValue::Quarter, 0, &[(Step::G, 0, 2)]),
+    (5, 4, BaseValue::Quarter, 0, &[(Step::B, 0, 2)]),
+    (5, 8, BaseValue::Quarter, 0, &[(Step::D, 0, 3)]),
+    (5, 12, BaseValue::Quarter, 0, &[(Step::G, 0, 3)]),
+    (6, 0, BaseValue::Half, 1, &[(Step::C, 0, 3)]),
+    (7, 0, BaseValue::Half, 1, &[(Step::G, 0, 2)]),
+    (8, 0, BaseValue::Half, 1, &[(Step::D, 0, 4)]),
+    (
+        9,
+        0,
+        BaseValue::Half,
+        1,
+        &[(Step::D, 0, 4), (Step::F, 1, 4)],
+    ),
+];
+
+/// Builds the demonstration document: ten bars for violin and cello (see the module docs).
+/// `None` only if a literal below were invalid, which `ok_or_bug` reports in debug builds.
+fn demo_document() -> Option<(Document, [StaffId; 2])> {
+    let four = ok_or_bug(Meter::new(&[4], 4))?;
+    let three = ok_or_bug(Meter::new(&[3], 4))?;
+    let mut meters = ok_or_bug(MeterMap::new(MeterChange::new(four)))?;
+    ok_or_bug(meters.set_meter_change(BarIndex::new(6), MeterChange::new(three)))?;
+    let tempo = ok_or_bug(Tempo::new(
+        frac(1, 4)?,
+        ok_or_bug(Rational::from_integer(96))?,
+    ))?;
+    let mut b = ok_or_bug(DocumentBuilder::new(
+        meters,
+        ok_or_bug(TempoMark::immediate(None, Metronome::shown(tempo)))?,
+        ok_or_bug(Key::traditional(1, Mode::Major))?,
+    ))?;
+    let bars: Vec<BarId> = (0..10)
+        .map(|_| ok_or_bug(b.add_bar()))
+        .collect::<Option<Vec<_>>>()?;
+    let unison = Interval::new(0, Rational::ZERO);
+    let mut parts: Vec<(VoiceId, StaffId)> = Vec::new();
+    for clef in [Clef::TREBLE, Clef::BASS] {
+        let track = ok_or_bug(b.add_instrument_track("Demo", unison, &[clef]))?;
+        let instrument = b.document().track(track)?.instrument();
+        parts.push((
+            instrument.voices().first()?.id(),
+            instrument.staves().first()?.id(),
+        ));
+    }
+    let [(violin, violin_staff), (cello, cello_staff)] =
+        <[(VoiceId, StaffId); 2]>::try_from(parts).ok()?;
+    ok_or_bug(b.add_key_change(
+        *bars.get(8)?,
+        Duration::ZERO,
+        ok_or_bug(Key::traditional(2, Mode::Major))?,
+    ))?;
+    ok_or_bug(b.add_clef_change(
+        cello_staff,
+        *bars.get(8)?,
+        Duration::ZERO,
+        ok_or_bug(Clef::new(ClefSign::C, 4, 0))?,
+    ))?;
+
+    fill_notes(&mut b, &bars, violin, cello)?;
+    ok_or_bug(b.add_rest(
+        Placement::new(violin, *bars.get(5)?, Duration::ZERO),
+        RestValue::WholeBar,
+    ))?;
+    Some((ok_or_bug(b.build())?, [violin_staff, cello_staff]))
+}
+
+/// Writes the two parts of the demonstration into the builder, with the violin's tie from bar 3
+/// into bar 4. `None` only if a literal were invalid (loud in debug builds).
+fn fill_notes(
+    b: &mut DocumentBuilder,
+    bars: &[BarId],
+    violin: VoiceId,
+    cello: VoiceId,
+) -> Option<()> {
+    let mut tie_from = None;
+    for (voice, list) in [(violin, VIOLIN), (cello, CELLO)] {
+        for &(bar, sixteenths, base, dots, pitches) in list {
+            let at = Placement::new(voice, *bars.get(bar)?, frac(sixteenths, 16)?);
+            let value = ok_or_bug(NoteValue::new(base, dots))?;
+            if pitches.is_empty() {
+                ok_or_bug(b.add_rest(at, RestValue::Value(value)))?;
+            } else {
+                let pitches = pitches
+                    .iter()
+                    .map(|&(s, a, o)| pitch(s, a, o))
+                    .collect::<Option<Vec<_>>>()?;
+                let ids = ok_or_bug(b.add_chord(at, value, &pitches))?;
+                // The violin's D5 of bar 3, beat 4 ties into bar 4.
+                if voice == violin && bar == 3 && sixteenths == 12 {
+                    tie_from = ids.notes.first().copied();
+                } else if voice == violin
+                    && bar == 4
+                    && sixteenths == 0
+                    && let (Some(from), Some(&to)) = (tie_from, ids.notes.first())
+                {
+                    ok_or_bug(b.set_tie(from, Tie::To(to)))?;
+                }
+            }
+        }
+    }
+    Some(())
+}
+
+/// Engraves every cell (S1) of `staves` over the document's bars, each with the context its
+/// previous cell passes on.
+fn engrave_all(doc: &Document, staves: &[StaffId]) -> Vec<Vec<Cell>> {
+    let options = Options::default();
+    staves
+        .iter()
+        .map(|&staff| {
+            let mut cells: Vec<Cell> = Vec::new();
+            for index in 0..doc.bars().len() {
+                let bar = BarIndex::new(u32::try_from(index).unwrap_or(u32::MAX));
+                let Some(ctx) = cell::context(doc, staff, bar, cells.last(), options) else {
+                    break;
+                };
+                cells.push(cell::engrave(doc, staff, bar, ctx, options));
+            }
+            cells
+        })
+        .collect()
+}
+
+/// Records the continuous scene: two strips of five bars, each placed at the natural force.
+pub(crate) fn record_engraving_continuous(
+    bounds: Rect,
+    list: &mut DisplayList,
+    context: &SceneContext,
+) {
+    let Some((doc, staves)) = demo_document() else {
+        return;
+    };
+    let cells = engrave_all(&doc, &staves);
+    let columns: Vec<BarColumns> = (0..doc.bars().len())
+        .map(|b| {
+            let bar_cells: Vec<&Cell> = cells.iter().filter_map(|row| row.get(b)).collect();
+            let length = ok_or_bug(
+                doc.meter_map()
+                    .bar_length(BarIndex::new(u32::try_from(b).unwrap_or(0))),
+            )
+            .unwrap_or(Duration::ZERO);
+            BarColumns::build(&bar_cells, length)
+        })
+        .collect();
+    let mut placed = Vec::new();
+    for (strip, range) in [(0usize, 0..5usize), (1, 5..10)] {
+        let inputs: Vec<BarInput<'_>> = range
+            .filter_map(|b| {
+                Some(BarInput {
+                    bar: BarIndex::new(u32::try_from(b).ok()?),
+                    cells: cells.iter().filter_map(|row| row.get(b)).collect(),
+                    columns: columns.get(b)?,
+                })
+            })
+            .collect();
+        let row = place(
+            &doc,
+            &staves,
+            &STAFF_TOPS,
+            &inputs,
+            1.0,
+            PrefixGaps::default(),
+        );
+        #[expect(clippy::cast_precision_loss, reason = "the strip number is 0 or 1")]
+        let top = MARGIN + 5.0 + strip as f32 * 26.0;
+        placed.push((top, row));
+    }
+    list.record(SegmentId(1), |rec| {
+        rec.fill_rect(bounds, ColorToken::Surface);
+        for (top, row) in &placed {
+            for bar in row {
+                let origin = Point::new(
+                    bounds.x0 + (MARGIN + bar.x) * CONTINUOUS_SPACE,
+                    bounds.y0 + top * CONTINUOUS_SPACE,
+                );
+                record_items(
+                    rec,
+                    &context.faces,
+                    &bar.items,
+                    origin,
+                    CONTINUOUS_SPACE,
+                    ColorToken::Text,
+                );
+            }
+        }
     });
 }

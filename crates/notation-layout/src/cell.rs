@@ -147,6 +147,10 @@ pub struct Cell {
     pub top: f32,
     /// The lowest point (4 is the bottom line).
     pub bottom: f32,
+    /// Every event's time span in the bar, `(offset, length)`, for events with a length: S2 finds
+    /// from them the shortest duration **sounding** at each column on this staff, notes held from
+    /// an earlier column included (Gourlay's rule, ADR-0056 R1). In offset order.
+    pub spans: Vec<(Duration, Duration)>,
 }
 
 // =================================================================================================
@@ -569,6 +573,7 @@ pub fn engrave(
         beams: Vec::new(),
         top: 0.0,
         bottom: 4.0,
+        spans: Vec::new(),
         context,
     };
     let Some((instrument, staff_ref)) = doc.staff(staff) else {
@@ -629,6 +634,9 @@ pub fn engrave(
 /// ties carry into the next bar (S6).
 fn close_column(cell: &mut Cell, e: &Gathered, left: f32, right: f32) {
     let end = cell.items.len();
+    if !e.length.is_zero() {
+        cell.spans.push((e.offset, e.length));
+    }
     if let Some(column) = cell.columns.last_mut() {
         column.left = column.left.max(left);
         column.right = column.right.max(right);

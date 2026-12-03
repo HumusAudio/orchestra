@@ -9,8 +9,10 @@
 //! screenshot of F2.17b calls it today.
 //!
 //! ## How each item becomes a command
-//! - A **line** becomes a filled rectangle: its length along its direction, its kind's thickness
-//!   (Bravura's engraving defaults) across it, centred on the item's coordinate.
+//! - A **line** becomes a line command with butt caps: its length along its direction, its kind's
+//!   thickness (Bravura's engraving defaults) as the stroke width, centred on the item's
+//!   coordinate; the renderer rounds that width once to device pixels (ADR-0039 D7), so every line
+//!   of a kind has the same thickness on screen.
 //! - All **glyphs** of the call become one glyph run of Bravura, at a size of four staff spaces
 //!   per em (one em of a SMuFL font is four staff spaces). The run's bounds, which the display
 //!   list uses for damage and culling, come from the SMuFL boxes of the glyphs actually drawn,
@@ -21,15 +23,15 @@
 //! with the notation view.
 //!
 //! ## Cost
-//! O(items): one cmap lookup per glyph (a binary search in Bravura's table), one rectangle per
+//! O(items): one cmap lookup per glyph (a binary search in Bravura's table), one line per
 //! line, no allocation beyond the display list's own arenas.
 
 use orchestra_notation_layout::item::{Item, Shape};
 use orchestra_text::{FaceId, Faces, GlyphBox};
 
-use crate::draw::geometry::{Point, Rect};
+use crate::draw::geometry::Point;
 use crate::draw::list::Recorder;
-use crate::draw::paint::Paint;
+use crate::draw::paint::{Paint, StrokeStyle};
 
 /// Records `items` into `recorder`, with the items' (0, 0) at `origin` (logical pixels) and one
 /// staff space measuring `staff_space` logical pixels. A non-positive or non-finite staff space
@@ -48,17 +50,22 @@ pub fn record_items(
     // From staff spaces (item coordinates) to logical pixels.
     let at = |x: f32, y: f32| Point::new(origin.x + x * staff_space, origin.y + y * staff_space);
 
-    // Lines first, each one rectangle.
+    // Lines first, each one a straight line command with butt caps. Not a filled rectangle: the
+    // renderer snaps a rectangle's two edges to device pixels one by one, so a stem 1.7 device
+    // pixels wide came out 1 or 2 pixels wide depending on where it fell (seen by the owner on the
+    // continuous view, F2.18b1). A horizontal or vertical line is snapped by rounding its width
+    // **once** and centring it (ADR-0039 D7): every stem, staff line and barline of a kind gets
+    // the same thickness on screen.
     for item in items {
         if let Shape::Line { kind, length } = item.shape() {
-            let half = kind.thickness() / 2.0;
             let (x, y) = (item.x(), item.y());
-            let (a, b) = if kind.is_horizontal() {
-                (at(x, y - half), at(x + length, y + half))
+            let (from, to) = if kind.is_horizontal() {
+                (at(x, y), at(x + length, y))
             } else {
-                (at(x - half, y), at(x + half, y + length))
+                (at(x, y), at(x, y + length))
             };
-            recorder.fill_rect(Rect::new(a.x, a.y, b.x, b.y), paint);
+            let stroke = StrokeStyle::new(kind.thickness() * staff_space);
+            recorder.line(from, to, stroke, paint);
         }
     }
 
