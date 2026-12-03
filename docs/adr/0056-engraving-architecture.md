@@ -1,6 +1,7 @@
 # ADR-0056 — Engraving architecture: four cached stages, cells with early cutoff, lazy systems
 
-- **Status:** Accepted (owner, 2026-12-03, as drafted). The owner approved its content point by
+- **Status:** Accepted (owner, 2026-12-03, as drafted; precision of EG12 approved by the owner
+  in F2.17a, 2026-12-03). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -266,3 +267,13 @@ Decided now, implemented in the step that first needs each kind (owner's answer 
   migration (ADR-0029).
 - The prototype stays in `spikes/engraving` as evidence, never built by CI; the product code is
   written anew in `crates/notation-layout` with the project's rules (comments, errors, lints).
+
+## Precision of the implementation (F2.17a, approved by the owner on 2026-12-03)
+
+- **EG12, the dependency on `orchestra-text`.** The SMuFL metrics the engraver needs (boxes,
+  anchors, advances, engraving defaults) are compiled into `notation-layout` as a table generated
+  from `Bravura.json` (`src/smufl/table.rs`), and the glyphs are drawn by `ui`. So the library
+  does **not** depend on `orchestra-text` from F2.17 on, as EG12 said: it gains the dependency in
+  the step whose code first needs it (for example the text of markings), following the rule of
+  `docs/ARCHITECTURE.md` (a crate declares only what its code uses). `orchestra-text` is a
+  development dependency of the tests, which check every code point against the font's outline.
