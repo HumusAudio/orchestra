@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.20, approvata dal proprietario il 2026-12-03.**
+> **Stato di questo documento: v1.21, approvata dal proprietario il 2026-12-03.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1283,7 +1283,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.15c | **Correzione: la descrizione per l'accessibilità del campo di testo**, un inizio di parola alla fine di un testo che termina con un carattere di unione (ZWJ); test di proprietà che fallisce anche su `main` | ✅ PR #115 | 0,5 |
 | F2.16 | **ADR: architettura dell'incisione** — cache per battuta/sistema, invalidazione dalle notifiche del modello, cosa produce `notation-layout` (glifi posizionati, nessun disegno) | ✅ ADR-0056 | 2 |
 | F2.17a | **Metadati SMuFL di Bravura**: tabella compilata dei glifi usati (riquadri, ancoraggi, avanzamenti, valori di incisione), verificata contro `Bravura.json` e contro il font | ✅ | 1 |
-| F2.17b | **Primitive** (rigo, chiavi, armature, indicazioni di metro, stanghette) come elementi compatti, e la scena campionario | ⬜ | 1–2 |
+| F2.17b | **Primitive** (rigo, chiavi, armature, indicazioni di metro, stanghette) come elementi compatti, e la scena campionario | ✅ | 1–2 |
 | F2.18 | **Un rigo, una voce**: spaziatura orizzontale, gambi, travature, alterazioni, punti, pause | ⬜ | 4–5 |
 | F2.19 | **Legature (di valore e di portamento), gruppi irregolari, abbellimenti, articolazioni, dinamiche, forcelle, linee d'ottava** (ADR-0024 C1) | ⬜ | 3–4 |
 | F2.20 | **Più voci, più righi, accollature, sistemi e interruzioni di riga** (incrementali) | ⬜ | 3–4 |
@@ -1325,6 +1325,20 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   additive (3+2+2/8), stanghette semplici, doppie, finali e di ritornello. **Scena campionario**
   negli screenshot, fuori dalle guide (scelta M7), con il piccolo ponte fra elementi incisi e
   lista di disegno.
+- **F2.17b** **Fatto il 2026-12-03.** Scelte P1–P7 approvate come raccomandate: elementi da 16
+  byte (ID del modello, coordinate `i16` in 1/256 di spazio, indice del glifo o lunghezza della
+  linea, tipo che decide lo spessore dai valori di Bravura); y verso il basso dalla linea più alta
+  del rigo; il ponte verso la lista di disegno in `ui` (`record_items`); tonalità oltre i sette
+  accidenti con i doppi in fondo, come LilyPond (non esiste uno standard); posizioni dell'armatura
+  per regola (schemi della chiave di violino spostati dalla chiave, schema basso per i diesis della
+  chiave di tenore, primo candidato senza tagli addizionali); metri impilati e centrati, gruppi
+  additivi uniti dal segno più; campionario `engraving-specimen` fuori dalle guide, controllato a
+  occhio dal proprietario. `notation-layout` vieta gli indici che possono andare in panic.
+- **F2.18** Da F2.17b: due valori provvisori da tarare con la spaziatura: lo spazio fra gli
+  accidenti dell'armatura (`KEY_SIGNATURE_GAP`, 0,12 spazi) e gli spazi chiave → armatura →
+  metro → prima nota (oggi li sceglie chi chiama; il campionario usa 1,5 spazi). Da verificare
+  anche, in un campionario o su una fonte, le posizioni dell'armatura delle chiavi rare (soprano,
+  mezzosoprano, baritono), oggi date dalla regola.
 - Da F2.17a: le indicazioni di metro **C** e **C tagliato** non esistono nel modello (gruppi e
   denominatore soltanto); serviranno un passo sul modello e una versione del formato del file.
 - **F2.18** Da ADR-0056: S1 e S2 (celle e colonne) per un rigo e una voce, con elementi compatti
@@ -1687,3 +1701,4 @@ raccomandato.
 | 2026-12-01 | 1.18 | Settima revisione del codice (fuori dai passi), sulle pratiche: limite di 100 000 battute (precisazione di ADR-0022), `#[must_use]` sui risultati da non buttare, sottosequenze "impossibili" rese visibili nelle build di debug, errore tipizzato della barra dei menu di macOS, nota sui numeri nei testi tradotti (PR #130–#133, tutto approvato dal proprietario); prossimo passo F2.16 | proprietario |
 | 2026-12-03 | 1.19 | F2.16 fatto (ADR-0056 Accepted: quattro stadi in cache, celle (rigo, battuta) con arresto anticipato, invalidazione dal `ChangeSet` con indice degli oggetti disegnati, layout sincrono, sistemi incisi solo quando servono, elementi compatti, `f32` deterministici, scelte di incisione come strato a sé, vista a pagine e continua; prototipo e misure in `spikes/engraving`); note in F2.17–F2.21; prossimo passo F2.17 | proprietario |
 | 2026-12-03 | 1.20 | F2.17 diviso in F2.17a e F2.17b; F2.17a fatto (metadati SMuFL di Bravura come tabella compilata e verificata; scelte M1–M6, campionario M7 per F2.17b; precisazione di ADR-0056 EG12); nota sui metri C e C tagliato; prossimo passo F2.17b | proprietario |
+| 2026-12-03 | 1.21 | F2.17b fatto (elementi incisi da 16 byte, primitive, `ui::record_items`, campionario approvato a occhio dal proprietario; scelte P1–P7), quindi F2.17 fatto; nota in F2.18 sui valori provvisori di spaziatura e sulle chiavi rare; prossimo passo F2.18 | proprietario |
