@@ -1,0 +1,635 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! GENERATED from `assets/fonts/bravura/Bravura.json` by `tests/smufl_table.rs`
+//! (`write_smufl_table`): never edit it by hand. What the numbers mean, their units and
+//! axes: the documentation of the parent module, `smufl`.
+
+use super::{Anchor, BBox, EngravingDefaults, Glyph, GlyphMetrics, Point, anchors};
+
+/// The version of `Bravura.json` this table was generated from (its `fontVersion`).
+pub const BRAVURA_VERSION: &str = "1.482";
+
+/// One entry per [`Glyph`], in the order of `Glyph::ALL` (the index is the variant's
+/// discriminant).
+pub(super) const METRICS: [GlyphMetrics; Glyph::COUNT] = [
+    // gClef
+    GlyphMetrics::new(
+        2.684,
+        BBox {
+            sw: Point::new(0.0, -2.632),
+            ne: Point::new(2.684, 4.392),
+        },
+        anchors(&[]),
+    ),
+    // gClef15mb
+    GlyphMetrics::new(
+        2.684,
+        BBox {
+            sw: Point::new(0.0, -3.524),
+            ne: Point::new(2.684, 4.392),
+        },
+        anchors(&[]),
+    ),
+    // gClef8vb
+    GlyphMetrics::new(
+        2.656,
+        BBox {
+            sw: Point::new(0.0, -3.512),
+            ne: Point::new(2.684, 4.392),
+        },
+        anchors(&[]),
+    ),
+    // gClef8va
+    GlyphMetrics::new(
+        2.684,
+        BBox {
+            sw: Point::new(0.0, -2.632),
+            ne: Point::new(2.684, 5.28),
+        },
+        anchors(&[]),
+    ),
+    // gClef15ma
+    GlyphMetrics::new(
+        2.684,
+        BBox {
+            sw: Point::new(0.0, -2.632),
+            ne: Point::new(2.684, 5.276),
+        },
+        anchors(&[]),
+    ),
+    // cClef
+    GlyphMetrics::new(
+        2.796,
+        BBox {
+            sw: Point::new(0.0, -2.024),
+            ne: Point::new(2.796, 2.024),
+        },
+        anchors(&[]),
+    ),
+    // fClef
+    GlyphMetrics::new(
+        2.736,
+        BBox {
+            sw: Point::new(-0.02, -2.54),
+            ne: Point::new(2.736, 1.048),
+        },
+        anchors(&[]),
+    ),
+    // fClef15mb
+    GlyphMetrics::new(
+        2.736,
+        BBox {
+            sw: Point::new(-0.02, -2.968),
+            ne: Point::new(2.736, 1.048),
+        },
+        anchors(&[]),
+    ),
+    // fClef8vb
+    GlyphMetrics::new(
+        2.736,
+        BBox {
+            sw: Point::new(-0.02, -2.976),
+            ne: Point::new(2.736, 1.048),
+        },
+        anchors(&[]),
+    ),
+    // fClef8va
+    GlyphMetrics::new(
+        2.736,
+        BBox {
+            sw: Point::new(-0.02, -2.54),
+            ne: Point::new(2.736, 1.98),
+        },
+        anchors(&[]),
+    ),
+    // fClef15ma
+    GlyphMetrics::new(
+        2.736,
+        BBox {
+            sw: Point::new(-0.02, -2.54),
+            ne: Point::new(2.736, 1.984),
+        },
+        anchors(&[]),
+    ),
+    // unpitchedPercussionClef1
+    GlyphMetrics::new(
+        1.528,
+        BBox {
+            sw: Point::new(0.0, -1.0),
+            ne: Point::new(1.528, 1.0),
+        },
+        anchors(&[]),
+    ),
+    // timeSig0
+    GlyphMetrics::new(
+        1.88,
+        BBox {
+            sw: Point::new(0.08, -1.0),
+            ne: Point::new(1.8, 1.004),
+        },
+        anchors(&[]),
+    ),
+    // timeSig1
+    GlyphMetrics::new(
+        1.336,
+        BBox {
+            sw: Point::new(0.08, -1.0),
+            ne: Point::new(1.256, 1.004),
+        },
+        anchors(&[]),
+    ),
+    // timeSig2
+    GlyphMetrics::new(
+        1.784,
+        BBox {
+            sw: Point::new(0.08, -1.028),
+            ne: Point::new(1.704, 1.016),
+        },
+        anchors(&[]),
+    ),
+    // timeSig3
+    GlyphMetrics::new(
+        1.684,
+        BBox {
+            sw: Point::new(0.08, -1.004),
+            ne: Point::new(1.604, 0.996),
+        },
+        anchors(&[]),
+    ),
+    // timeSig4
+    GlyphMetrics::new(
+        1.88,
+        BBox {
+            sw: Point::new(0.08, -1.0),
+            ne: Point::new(1.8, 1.004),
+        },
+        anchors(&[]),
+    ),
+    // timeSig5
+    GlyphMetrics::new(
+        1.612,
+        BBox {
+            sw: Point::new(0.08, -1.004),
+            ne: Point::new(1.532, 0.984),
+        },
+        anchors(&[]),
+    ),
+    // timeSig6
+    GlyphMetrics::new(
+        1.736,
+        BBox {
+            sw: Point::new(0.08, -0.996),
+            ne: Point::new(1.656, 1.004),
+        },
+        anchors(&[]),
+    ),
+    // timeSig7
+    GlyphMetrics::new(
+        1.764,
+        BBox {
+            sw: Point::new(0.08, -1.0),
+            ne: Point::new(1.684, 0.996),
+        },
+        anchors(&[]),
+    ),
+    // timeSig8
+    GlyphMetrics::new(
+        1.744,
+        BBox {
+            sw: Point::new(0.08, -1.036),
+            ne: Point::new(1.664, 1.036),
+        },
+        anchors(&[]),
+    ),
+    // timeSig9
+    GlyphMetrics::new(
+        1.736,
+        BBox {
+            sw: Point::new(0.08, -0.996),
+            ne: Point::new(1.656, 1.004),
+        },
+        anchors(&[]),
+    ),
+    // timeSigCommon
+    GlyphMetrics::new(
+        1.696,
+        BBox {
+            sw: Point::new(0.02, -0.996),
+            ne: Point::new(1.696, 1.004),
+        },
+        anchors(&[]),
+    ),
+    // timeSigCutCommon
+    GlyphMetrics::new(
+        1.668,
+        BBox {
+            sw: Point::new(0.0, -1.436),
+            ne: Point::new(1.672, 1.444),
+        },
+        anchors(&[]),
+    ),
+    // timeSigPlus
+    GlyphMetrics::new(
+        2.0,
+        BBox {
+            sw: Point::new(-0.004, -1.0),
+            ne: Point::new(1.996, 1.0),
+        },
+        anchors(&[]),
+    ),
+    // timeSigPlusSmall
+    GlyphMetrics::new(
+        1.016,
+        BBox {
+            sw: Point::new(-0.004, -0.528),
+            ne: Point::new(1.016, 0.492),
+        },
+        anchors(&[]),
+    ),
+    // noteheadDoubleWhole
+    GlyphMetrics::new(
+        2.396,
+        BBox {
+            sw: Point::new(0.0, -0.62),
+            ne: Point::new(2.396, 0.62),
+        },
+        anchors(&[
+            (Anchor::StemUpSe, Point::new(2.036, 0.004)),
+            (Anchor::StemDownNw, Point::new(0.36, 0.004)),
+            (Anchor::NoteheadOrigin, Point::new(0.36, 0.0)),
+        ]),
+    ),
+    // noteheadWhole
+    GlyphMetrics::new(
+        1.688,
+        BBox {
+            sw: Point::new(0.0, -0.5),
+            ne: Point::new(1.688, 0.5),
+        },
+        anchors(&[
+            (Anchor::CutOutSe, Point::new(1.532, -0.364)),
+            (Anchor::CutOutNw, Point::new(0.172, 0.332)),
+        ]),
+    ),
+    // noteheadHalf
+    GlyphMetrics::new(
+        1.18,
+        BBox {
+            sw: Point::new(0.0, -0.5),
+            ne: Point::new(1.18, 0.5),
+        },
+        anchors(&[
+            (Anchor::StemUpSe, Point::new(1.18, 0.168)),
+            (Anchor::StemDownNw, Point::new(0.0, -0.168)),
+            (Anchor::SplitStemUpSe, Point::new(1.108, 0.372)),
+            (Anchor::SplitStemUpSw, Point::new(0.328, 0.38)),
+            (Anchor::SplitStemDownNe, Point::new(0.956, -0.3)),
+            (Anchor::SplitStemDownNw, Point::new(0.128, -0.428)),
+            (Anchor::CutOutSe, Point::new(0.98, -0.3)),
+            (Anchor::CutOutNw, Point::new(0.204, 0.296)),
+        ]),
+    ),
+    // noteheadBlack
+    GlyphMetrics::new(
+        1.18,
+        BBox {
+            sw: Point::new(0.0, -0.5),
+            ne: Point::new(1.18, 0.5),
+        },
+        anchors(&[
+            (Anchor::StemUpSe, Point::new(1.18, 0.168)),
+            (Anchor::StemDownNw, Point::new(0.0, -0.168)),
+            (Anchor::SplitStemUpSe, Point::new(1.092, 0.392)),
+            (Anchor::SplitStemUpSw, Point::new(0.312, 0.356)),
+            (Anchor::SplitStemDownNe, Point::new(0.968, -0.248)),
+            (Anchor::SplitStemDownNw, Point::new(0.12, -0.416)),
+            (Anchor::CutOutSe, Point::new(0.94, -0.296)),
+            (Anchor::CutOutNw, Point::new(0.208, 0.3)),
+        ]),
+    ),
+    // augmentationDot
+    GlyphMetrics::new(
+        0.4,
+        BBox {
+            sw: Point::new(0.0, -0.2),
+            ne: Point::new(0.4, 0.2),
+        },
+        anchors(&[]),
+    ),
+    // flag8thUp
+    GlyphMetrics::new(
+        1.056,
+        BBox {
+            sw: Point::new(0.0, -3.24),
+            ne: Point::new(1.056, 0.036),
+        },
+        anchors(&[
+            (Anchor::StemUpNw, Point::new(0.0, -0.04)),
+            (Anchor::GraceNoteSlashSw, Point::new(-0.644, -2.456)),
+            (Anchor::GraceNoteSlashNe, Point::new(1.284, -0.796)),
+        ]),
+    ),
+    // flag8thDown
+    GlyphMetrics::new(
+        1.224,
+        BBox {
+            sw: Point::new(0.0, -0.056),
+            ne: Point::new(1.224, 3.232),
+        },
+        anchors(&[
+            (Anchor::StemDownSw, Point::new(0.0, 0.132)),
+            (Anchor::GraceNoteSlashNw, Point::new(-0.596, 2.168)),
+            (Anchor::GraceNoteSlashSe, Point::new(1.328, 0.628)),
+        ]),
+    ),
+    // flag16thUp
+    GlyphMetrics::new(
+        1.116,
+        BBox {
+            sw: Point::new(0.0, -3.252),
+            ne: Point::new(1.116, 0.008),
+        },
+        anchors(&[(Anchor::StemUpNw, Point::new(0.0, -0.088))]),
+    ),
+    // flag16thDown
+    GlyphMetrics::new(
+        1.168,
+        BBox {
+            sw: Point::new(0.0, -0.036),
+            ne: Point::new(1.164, 3.248026),
+        },
+        anchors(&[(Anchor::StemDownSw, Point::new(0.0, 0.128))]),
+    ),
+    // flag32ndUp
+    GlyphMetrics::new(
+        1.048,
+        BBox {
+            sw: Point::new(0.0, -3.248),
+            ne: Point::new(1.044, 0.596),
+        },
+        anchors(&[(Anchor::StemUpNw, Point::new(0.0, 0.376))]),
+    ),
+    // flag32ndDown
+    GlyphMetrics::new(
+        1.096,
+        BBox {
+            sw: Point::new(0.0, -0.688),
+            ne: Point::new(1.092, 3.248),
+        },
+        anchors(&[(Anchor::StemDownSw, Point::new(0.0, -0.448))]),
+    ),
+    // flag64thUp
+    GlyphMetrics::new(
+        1.048,
+        BBox {
+            sw: Point::new(0.0, -3.248),
+            ne: Point::new(1.044, 1.388),
+        },
+        anchors(&[(Anchor::StemUpNw, Point::new(0.0, 1.172))]),
+    ),
+    // flag64thDown
+    GlyphMetrics::new(
+        1.1,
+        BBox {
+            sw: Point::new(0.0, -1.504),
+            ne: Point::new(1.092, 3.248),
+        },
+        anchors(&[(Anchor::StemDownSw, Point::new(0.0, -1.244))]),
+    ),
+    // flag128thUp
+    GlyphMetrics::new(
+        1.036,
+        BBox {
+            sw: Point::new(0.0, -3.248),
+            ne: Point::new(1.044, 2.132),
+        },
+        anchors(&[(Anchor::StemUpNw, Point::new(0.0, 1.9))]),
+    ),
+    // flag128thDown
+    GlyphMetrics::new(
+        1.1,
+        BBox {
+            sw: Point::new(0.0, -2.32),
+            ne: Point::new(1.092, 3.248),
+        },
+        anchors(&[(Anchor::StemDownSw, Point::new(0.0, -2.076))]),
+    ),
+    // accidentalFlat
+    GlyphMetrics::new(
+        0.904,
+        BBox {
+            sw: Point::new(0.0, -0.7),
+            ne: Point::new(0.904, 1.756),
+        },
+        anchors(&[
+            (Anchor::CutOutNe, Point::new(0.252, 0.656)),
+            (Anchor::CutOutSe, Point::new(0.504, -0.476)),
+        ]),
+    ),
+    // accidentalNatural
+    GlyphMetrics::new(
+        0.672,
+        BBox {
+            sw: Point::new(0.0, -1.34),
+            ne: Point::new(0.672, 1.364),
+        },
+        anchors(&[
+            (Anchor::CutOutNe, Point::new(0.192, 0.776)),
+            (Anchor::CutOutSw, Point::new(0.476, -0.828)),
+        ]),
+    ),
+    // accidentalSharp
+    GlyphMetrics::new(
+        0.996,
+        BBox {
+            sw: Point::new(0.0, -1.392),
+            ne: Point::new(0.996, 1.4),
+        },
+        anchors(&[
+            (Anchor::CutOutNe, Point::new(0.84, 0.896)),
+            (Anchor::CutOutSe, Point::new(0.84, -0.596)),
+            (Anchor::CutOutSw, Point::new(0.144, -0.896)),
+            (Anchor::CutOutNw, Point::new(0.144, 0.568)),
+        ]),
+    ),
+    // accidentalDoubleSharp
+    GlyphMetrics::new(
+        1.0,
+        BBox {
+            sw: Point::new(0.0, -0.5),
+            ne: Point::new(0.988, 0.508),
+        },
+        anchors(&[]),
+    ),
+    // accidentalDoubleFlat
+    GlyphMetrics::new(
+        1.652,
+        BBox {
+            sw: Point::new(0.0, -0.7),
+            ne: Point::new(1.644, 1.748),
+        },
+        anchors(&[
+            (Anchor::CutOutNe, Point::new(0.988, 0.644)),
+            (Anchor::CutOutSe, Point::new(1.336, -0.396)),
+        ]),
+    ),
+    // restMaxima
+    GlyphMetrics::new(
+        1.524,
+        BBox {
+            sw: Point::new(0.0, -0.996),
+            ne: Point::new(1.524, 1.0),
+        },
+        anchors(&[]),
+    ),
+    // restLonga
+    GlyphMetrics::new(
+        0.5,
+        BBox {
+            sw: Point::new(0.0, -0.996),
+            ne: Point::new(0.5, 1.0),
+        },
+        anchors(&[]),
+    ),
+    // restDoubleWhole
+    GlyphMetrics::new(
+        0.504,
+        BBox {
+            sw: Point::new(0.0, 0.0),
+            ne: Point::new(0.5, 1.0),
+        },
+        anchors(&[]),
+    ),
+    // restWhole
+    GlyphMetrics::new(
+        1.132,
+        BBox {
+            sw: Point::new(0.0, -0.54),
+            ne: Point::new(1.128, 0.036),
+        },
+        anchors(&[]),
+    ),
+    // restHalf
+    GlyphMetrics::new(
+        1.132,
+        BBox {
+            sw: Point::new(0.0, -0.008),
+            ne: Point::new(1.128, 0.568),
+        },
+        anchors(&[]),
+    ),
+    // restQuarter
+    GlyphMetrics::new(
+        1.08,
+        BBox {
+            sw: Point::new(0.004, -1.5),
+            ne: Point::new(1.08, 1.492),
+        },
+        anchors(&[]),
+    ),
+    // rest8th
+    GlyphMetrics::new(
+        1.0,
+        BBox {
+            sw: Point::new(0.0, -1.004),
+            ne: Point::new(0.988, 0.696),
+        },
+        anchors(&[]),
+    ),
+    // rest16th
+    GlyphMetrics::new(
+        1.28,
+        BBox {
+            sw: Point::new(0.0, -2.0),
+            ne: Point::new(1.28, 0.716),
+        },
+        anchors(&[]),
+    ),
+    // rest32nd
+    GlyphMetrics::new(
+        1.452,
+        BBox {
+            sw: Point::new(0.0, -2.0),
+            ne: Point::new(1.452, 1.704),
+        },
+        anchors(&[]),
+    ),
+    // rest64th
+    GlyphMetrics::new(
+        1.696,
+        BBox {
+            sw: Point::new(0.0, -3.012),
+            ne: Point::new(1.692, 1.72),
+        },
+        anchors(&[]),
+    ),
+    // rest128th
+    GlyphMetrics::new(
+        1.94,
+        BBox {
+            sw: Point::new(0.0, -3.0),
+            ne: Point::new(1.94, 2.756),
+        },
+        anchors(&[]),
+    ),
+    // repeatDots
+    GlyphMetrics::new(
+        0.4,
+        BBox {
+            sw: Point::new(0.0, 1.272),
+            ne: Point::new(0.4, 2.68),
+        },
+        anchors(&[]),
+    ),
+    // repeatDot
+    GlyphMetrics::new(
+        0.4,
+        BBox {
+            sw: Point::new(0.0, -0.2),
+            ne: Point::new(0.4, 0.2),
+        },
+        anchors(&[]),
+    ),
+    // repeat1Bar
+    GlyphMetrics::new(
+        2.132,
+        BBox {
+            sw: Point::new(0.0, -1.0),
+            ne: Point::new(2.128, 1.116),
+        },
+        anchors(&[]),
+    ),
+];
+
+/// The engraving defaults of Bravura, in staff spaces (SMuFL `engravingDefaults`).
+pub const ENGRAVING_DEFAULTS: EngravingDefaults = EngravingDefaults {
+    arrow_shaft_thickness: 0.16,
+    barline_separation: 0.4,
+    beam_spacing: 0.25,
+    beam_thickness: 0.5,
+    bracket_thickness: 0.5,
+    dashed_barline_dash_length: 0.5,
+    dashed_barline_gap_length: 0.25,
+    dashed_barline_thickness: 0.16,
+    h_bar_thickness: 1.0,
+    hairpin_thickness: 0.16,
+    leger_line_extension: 0.4,
+    leger_line_thickness: 0.16,
+    lyric_line_thickness: 0.16,
+    octave_line_thickness: 0.16,
+    pedal_line_thickness: 0.16,
+    repeat_barline_dot_separation: 0.16,
+    repeat_ending_line_thickness: 0.16,
+    slur_endpoint_thickness: 0.1,
+    slur_midpoint_thickness: 0.22,
+    staff_line_thickness: 0.13,
+    stem_thickness: 0.12,
+    sub_bracket_thickness: 0.16,
+    text_enclosure_thickness: 0.16,
+    thick_barline_thickness: 0.5,
+    thin_barline_thickness: 0.16,
+    thin_thick_barline_separation: 0.4,
+    tie_endpoint_thickness: 0.1,
+    tie_midpoint_thickness: 0.22,
+    tuplet_bracket_thickness: 0.16,
+};

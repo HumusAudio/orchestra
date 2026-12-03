@@ -1885,6 +1885,10 @@ dependencies = [
 [[package]]
 name = "orchestra-notation-layout"
 version = "0.0.0"
+dependencies = [
+ "orchestra-text",
+ "serde_json",
+]
 
 [[package]]
 name = "orchestra-playback"

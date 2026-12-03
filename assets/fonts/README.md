@@ -23,5 +23,12 @@ repository small: about 8 MB in total.
 code points and metadata are what `orchestra-notation-layout` will target; *Bravura Text* is the
 variant designed to be mixed with ordinary text (e.g. "♩ = 120" in a guide).
 
+`bravura/Bravura.json` is the font's **SMuFL metadata** (glyph boxes, anchors, engraving
+defaults), downloaded from the same release as the font (`Bravura.json`, 1.482) and covered by the
+same OFL. It is never read by the program: `orchestra-notation-layout` compiles the numbers it
+needs from it into `src/smufl/table.rs`, and a test fails when the two disagree. **When Bravura is
+updated, update both files from the same release** and regenerate the table
+(`cargo test -p orchestra-notation-layout --test smufl_table -- --ignored`).
+
 To add a font: verify its license (OFL or more permissive), add the files and the license text in
 a new folder, and add a row to this table.

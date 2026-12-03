@@ -2810,7 +2810,59 @@ the two tables hold the same values in all five faces.
 ### orchestra-notation-layout
 
 Incremental engraving into positioned glyphs: plain geometry, no drawing, so it can be tested
-headless. Editing one note re-lays out only what is affected.
+headless. Editing one note re-lays out only what is affected. The architecture is ADR-0056: four
+cached stages (cells per staff and bar, columns, line breaking, systems), driven by the model's
+`ChangeSet`.
+
+#### The SMuFL metadata of Bravura (`smufl`)
+
+The first piece of real code (step F2.17a). To place a symbol the engraver needs three things the
+font tables do not give cheaply: where the glyph's ink is (its box), where other things attach
+(a stem to a notehead, a flag to a stem: the *anchors*) and how thick the lines should be (staff
+lines, stems, barlines: the *engraving defaults*). Steinberg publishes all of them with Bravura,
+in `Bravura.json` (same release 1.482, same OFL license), which now sits next to the font in
+`assets/fonts/bravura/`. Everything is in **staff spaces** (one em of a SMuFL font is four staff
+spaces) and in SMuFL's axes: x to the right, **y upwards**.
+
+The engraver uses a few dozen of the 3 434 glyphs, so the JSON file is **not** read when the
+program starts (1.26 MB to parse and to carry in the binary, and a JSON parser in this crate).
+Its numbers for our glyphs are compiled in, as a table generated into
+`src/smufl/table.rs`. Reading one is a single array access:
+
+```rust
+use orchestra_notation_layout::smufl::{Anchor, ENGRAVING_DEFAULTS, Glyph};
+
+let head = Glyph::NoteheadBlack.metrics();
+let stem = head.anchor(Anchor::StemUpSe);       // Some(Point { x: 1.18, y: 0.168 })
+let width = head.bbox.ne.x - head.bbox.sw.x;    // staff spaces
+let line = ENGRAVING_DEFAULTS.staff_line_thickness; // 0.13
+```
+
+`Glyph` lists our glyphs with their SMuFL name and code point; one macro generates the enum, the
+names, the code points and `Glyph::ALL` from a single list, so they cannot disagree:
+
+```rust
+glyphs! {
+    GClef = "gClef", '\u{E050}', "G clef (treble clef on line 2).";
+    // ...
+}
+```
+
+The names and code points are written by us on purpose: SMuFL's own `glyphnames.json`, which links
+them, is published without a licence of its own, so we do not redistribute it. Two tests keep the
+table honest:
+
+- `tests/smufl_table.rs` regenerates the table from `Bravura.json` (with `serde_json`, a
+  development dependency only), passes it through `rustfmt` and compares it with the committed
+  file: a new Bravura, a glyph added to the list or a hand edit all fail until the table is
+  rewritten with `cargo test -p orchestra-notation-layout --test smufl_table -- --ignored`.
+- `tests/smufl_font.rs` asks the real font (through `orchestra-text`, also a development
+  dependency) for the outline at each code point and checks that its box equals, within 0.01
+  staff spaces, the box the metadata gives for the name. Swapping the code points of the eighth
+  flags up and down makes it fail, as it should.
+
+The generated numbers keep the JSON's spelling (`3.248026`), so the file carries one
+`#[expect(clippy::unreadable_literal)]` on its `mod` line.
 
 ### orchestra-plugin-host and orchestra-audio-engine
 
