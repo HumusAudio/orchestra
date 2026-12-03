@@ -1,8 +1,9 @@
 # F2.16 — Engraving architecture: analysis of the alternatives (stage 1 of 3)
 
-Status: stage 1 (this analysis), written on 2026-12-03, **waiting for the owner's review**. Stage 2
-is the prototype with measurements (§12, same crate as this file), stage 3 the draft ADR. Same
-method as F1.06 (`spikes/model/ANALYSIS.md`).
+Status (2026-12-03): stage 1 (this analysis) approved by the owner (Q1–Q8 as recommended);
+stage 2, the prototype with measurements, done (§13; the three new recommendations of §13.9
+approved by the owner); stage 3, the draft ADR, is ADR-0056. Same method as F1.06
+(`spikes/model/ANALYSIS.md`).
 
 Answers the owner gave before the analysis started (2026-12-03):
 

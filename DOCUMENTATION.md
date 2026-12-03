@@ -8230,6 +8230,40 @@ Its choice of `vello_cpu` was reverted by ADR-0043: the spike's `tiny-skia` figu
 shadow recomputed at every frame, and without it `tiny-skia` was as fast (see the correction in
 `RESULTS.md`).
 
+### The engraving spike
+
+`spikes/engraving` (step F2.16) prototypes the engraving pipeline before `notation-layout` is
+written: the four stages of ADR-0056 on the real model, with their caches and their incremental
+update from the real `ChangeSet`. The engraving itself is fake where it does not change the shape
+of the cost (constant glyph widths, straight beams) and real where it does (every event and note
+is read from the model, accidentals follow the bar's state, spacing follows Gourlay's springs,
+breaking solves for real forces). The heart of it is `Engraver::apply`, which turns a `ChangeSet`
+into the cells, columns and systems to recompute; a cell is recomputed when it was edited or when
+the context it reads (clef, key, bar length, accidentals carried by ties) changed:
+
+```rust
+let needs = forced || {
+    let ctx = context_of(doc, &self.staves[s], BarIndex::new(b as u32), previous);
+    self.cells.get(&key).is_none_or(|c| c.ctx_in != ctx)
+};
+```
+
+Three ways to run it:
+
+```sh
+cd spikes
+cargo test --release -p engraving                     # the oracle: incremental = from scratch
+cargo run --release -p engraving --bin measure        # times, memory, what each edit recomputed
+GUNGRAUN_ENVS=TMPDIR cargo bench -p engraving         # instruction counts (Callgrind)
+```
+
+`tests/oracle.rs` runs a sequence of edits and undos and, after each one, compares every cache
+with a fresh engraving of the edited document, bit for bit. Inside the Claude Code sandbox
+Valgrind cannot write to `/tmp`: `GUNGRAUN_ENVS=TMPDIR` passes the sandbox's temporary directory
+through Gungraun, which otherwise clears the environment (`cargo xtask bench` does the same). The
+analysis, the sources and all the numbers are in `spikes/engraving/ANALYSIS.md`; the decision is
+ADR-0056.
+
 ## Lessons from Phase 0
 
 Things that are not obvious and cost time when you meet them for the first time:

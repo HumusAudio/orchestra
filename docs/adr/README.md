@@ -63,3 +63,4 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0053](0053-runtime-language.md) | The interface's language while the program runs: views rebuilt from the model, the system's languages read | Accepted |
 | [0054](0054-project-worker-autosave-recovery.md) | Projects read and written on a worker thread, automatic saving, recovery after a crash | Accepted (precisions F2.14a, F2.14b1, F2.14b2; AT1 of the sixth codebase review) |
 | [0055](0055-expect-instead-of-allow.md) | Silencing a lint: `#[expect]`, never `#[allow]` | Accepted |
+| [0056](0056-engraving-architecture.md) | Engraving architecture: four cached stages, cells with early cutoff, lazy systems | Proposed |
