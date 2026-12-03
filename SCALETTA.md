@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.18, approvata dal proprietario il 2026-12-01.**
+> **Stato di questo documento: v1.19, approvata dal proprietario il 2026-12-03.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1281,7 +1281,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 |---|---|---|---|
 | F2.15b | **Correzione: l'anello di focus del divisore dentro la sua fascia** (trovato nella prova di M2A) | ✅ PR #114 | 0,5 |
 | F2.15c | **Correzione: la descrizione per l'accessibilità del campo di testo**, un inizio di parola alla fine di un testo che termina con un carattere di unione (ZWJ); test di proprietà che fallisce anche su `main` | ✅ PR #115 | 0,5 |
-| F2.16 | **ADR: architettura dell'incisione** — cache per battuta/sistema, invalidazione dalle notifiche del modello, cosa produce `notation-layout` (glifi posizionati, nessun disegno) | ⬜ | 2 |
+| F2.16 | **ADR: architettura dell'incisione** — cache per battuta/sistema, invalidazione dalle notifiche del modello, cosa produce `notation-layout` (glifi posizionati, nessun disegno) | ✅ ADR-0056 | 2 |
 | F2.17 | **Metadati SMuFL di Bravura** e primitive (righi, chiavi, armature, indicazioni di metro) | ⬜ | 2 |
 | F2.18 | **Un rigo, una voce**: spaziatura orizzontale, gambi, travature, alterazioni, punti, pause | ⬜ | 4–5 |
 | F2.19 | **Legature (di valore e di portamento), gruppi irregolari, abbellimenti, articolazioni, dinamiche, forcelle, linee d'ottava** (ADR-0024 C1) | ⬜ | 3–4 |
@@ -1298,8 +1298,33 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   nella ROADMAP. Decisione presa il 2026-12-01: aveva ragione il widget (un inizio di parola dentro
   l'ultimo grafema non ha un carattere da indicare); corretto l'oracolo del test, seme salvato, un
   caso fisso aggiunto; nessun codice di libreria cambiato.
+- **F2.16** **Fatto il 2026-12-03 (ADR-0056 Accepted).** In tre stadi come F1.06. Prima di
+  partire il proprietario ha deciso: le scelte di incisione dell'utente stanno nel documento come
+  strato a sé (A); vista a pagine **e** vista continua (B); prototipo dentro il passo (C). Analisi
+  con le fonti (Gourlay 1987, Hegazy e Gourlay 1987, tesi di Renz 2002, LilyPond, MuseScore) in
+  `spikes/engraving/ANALYSIS.md`, domande Q1–Q8 approvate come raccomandate; prototipo
+  `spikes/engraving` con un test oracolo (aggiornamento incrementale identico all'incisione da
+  zero, tre bug iniettati presi) e misure: partitura normale, ogni modifica ≤ 0,8 ms; pesante, una
+  nota 0,1–4,6 ms, un cambio di chiave lungo 499 battute 17–18 ms, cache 107 MB. Da qui tre
+  raccomandazioni nuove approvate: sistemi incisi solo quando servono, elementi compatti in una
+  sola copia, nuove interruzioni ≤ 1 ms sulla partitura pesante. ADR-0056 EG1–EG13.
 - ❓ **Decisione F2.18:** algoritmo di spaziatura (esistono approcci noti in letteratura, es.
   quelli basati sulle durate e sulle "molle"): Claude fa una ricerca e propone.
+- **F2.17** Da ADR-0056 EG12: `notation-layout` prende la dipendenza da `orchestra-text`; i
+  metadati SMuFL si leggono una volta in una tabella, mai durante un layout.
+- **F2.18** Da ADR-0056: S1 e S2 (celle e colonne) per un rigo e una voce, con elementi compatti
+  (EG9, circa 16 byte) e la memoria per cella misurata di nuovo; il test oracolo a proprietà
+  (EG13: incrementale = da zero dopo comandi casuali); il test dei numeri sulle tre piattaforme e
+  il `log2` deterministico (EG8). Le battute si vedono nella vista continua (EG10).
+- **F2.19** Da ADR-0056 EG3: le marcature estese in S4 e l'indice degli oggetti disegnati, che
+  trova dove stava un oggetto rimosso o spostato.
+- **F2.20** Da ADR-0056: S3, la vista a pagine e le interruzioni forzate, prima scelta di incisione
+  dell'utente nel file (EG11: nuova versione del formato con migrazione, ADR-0029); nuove
+  interruzioni dal sistema modificato in poi, **≤ 1 ms sulla partitura pesante** (EG5: forza di
+  ogni riga risolta in modo esatto, coda fermata quando le interruzioni tornano a coincidere); la
+  riottimizzazione completa come comando esplicito.
+- **F2.21** Da ADR-0056: sistemi incisi solo quando servono (EG6: subito quelli visibili più un
+  margine), un segmento della lista di disegno per sistema (EG7), selezione per ID del modello.
 - **F2.17** Da F2.07b (2026-11-12): i simboli SMuFL si cercano **solo** in Bravura
   (`Faces::glyph_for_char` con `FaceId::Bravura`), perché Inter usa gli stessi punti di codice
   dell'area a uso privato per glifi suoi.
@@ -1645,3 +1670,4 @@ raccomandato.
 | 2026-12-01 | 1.16 | Quinta revisione del codice (fuori dai passi): 128 `allow` inutili rimossi e `#[expect]` come regola (ADR-0055), un solo errore per i file di scorciatoie e di tema e un solo `SaveError`, piccoli aggiustamenti, una voce superata di `deny.toml` (PR #122–#125, tutto approvato dal proprietario); prossimo passo F2.16 | proprietario |
 | 2026-12-01 | 1.17 | Sesta revisione del codice (fuori dai passi), sulle pratiche: crate `orchestra-invariant` e indici senza panic in tutte le librerie, errori impossibili dell'app resi visibili, un solo orologio, risposte del thread di lavoro al passo successivo (ADR-0054 AT1, causa dei test intermittenti), indicatori con un nome invece di booleani, `TempDir` per i test, `rust-toolchain.toml` (PR #126–#129, tutto approvato dal proprietario; P2.2 tolto dal proprietario); nota per F2.21 sulla divisione di `Demo`; prossimo passo F2.16 | proprietario |
 | 2026-12-01 | 1.18 | Settima revisione del codice (fuori dai passi), sulle pratiche: limite di 100 000 battute (precisazione di ADR-0022), `#[must_use]` sui risultati da non buttare, sottosequenze "impossibili" rese visibili nelle build di debug, errore tipizzato della barra dei menu di macOS, nota sui numeri nei testi tradotti (PR #130–#133, tutto approvato dal proprietario); prossimo passo F2.16 | proprietario |
+| 2026-12-03 | 1.19 | F2.16 fatto (ADR-0056 Accepted: quattro stadi in cache, celle (rigo, battuta) con arresto anticipato, invalidazione dal `ChangeSet` con indice degli oggetti disegnati, layout sincrono, sistemi incisi solo quando servono, elementi compatti, `f32` deterministici, scelte di incisione come strato a sé, vista a pagine e continua; prototipo e misure in `spikes/engraving`); note in F2.17–F2.21; prossimo passo F2.17 | proprietario |

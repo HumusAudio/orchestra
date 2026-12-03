@@ -1062,6 +1062,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
+name = "engraving"
+version = "0.0.0"
+dependencies = [
+ "gungraun",
+ "orchestra-core-model",
+ "orchestra-core-time",
+ "orchestra-test-scores",
+]
+
+[[package]]
 name = "enumflags2"
 version = "0.7.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2870,11 +2880,15 @@ name = "orchestra-core-model"
 version = "0.0.0"
 dependencies = [
  "orchestra-core-time",
+ "orchestra-invariant",
 ]
 
 [[package]]
 name = "orchestra-core-time"
 version = "0.0.0"
+dependencies = [
+ "orchestra-invariant",
+]
 
 [[package]]
 name = "orchestra-i18n"
@@ -2885,20 +2899,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "orchestra-notation-layout"
+name = "orchestra-invariant"
 version = "0.0.0"
-dependencies = [
- "orchestra-core-model",
- "orchestra-core-time",
-]
-
-[[package]]
-name = "orchestra-playback"
-version = "0.0.0"
-dependencies = [
- "orchestra-core-model",
- "orchestra-core-time",
-]
 
 [[package]]
 name = "orchestra-test-scores"
@@ -2914,6 +2916,7 @@ version = "0.0.0"
 dependencies = [
  "harfrust 0.16.0",
  "icu_segmenter",
+ "orchestra-invariant",
  "skrifa 0.50.0",
 ]
 
@@ -2926,13 +2929,9 @@ dependencies = [
  "arboard",
  "futures-lite",
  "muda",
- "orchestra-core-model",
- "orchestra-core-time",
  "orchestra-i18n",
- "orchestra-notation-layout",
- "orchestra-playback",
+ "orchestra-invariant",
  "orchestra-text",
- "orchestra-video",
  "rfd 0.18.0",
  "softbuffer",
  "sys-locale",
@@ -2941,13 +2940,6 @@ dependencies = [
  "wayland-protocols",
  "winit",
  "zbus",
-]
-
-[[package]]
-name = "orchestra-video"
-version = "0.0.0"
-dependencies = [
- "orchestra-core-time",
 ]
 
 [[package]]

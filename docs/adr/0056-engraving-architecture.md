@@ -1,0 +1,268 @@
+# ADR-0056 — Engraving architecture: four cached stages, cells with early cutoff, lazy systems
+
+- **Status:** Accepted (owner, 2026-12-03, as drafted). The owner approved its content point by
+  point before it was written: answers A–C (2026-12-03), questions
+  Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
+  (lazy systems, compact items, the re-breaking target; 2026-12-03).
+- **Date:** 2026-12-03
+- **Implements:** SCALETTA F2.16.
+- **Builds on:** ADR-0003 (one document, views as projections, derived data as caches), ADR-0007
+  (budgets: re-layout after one note ≤ 16 ms, opening 100 bars ≤ 1 s; rule 4, incremental
+  layout), ADR-0022 (IDs, per-bar chunks, voices per instrument, one editing thread, snapshots),
+  ADR-0024 (what a voice contains), ADR-0026 §5 (the `ChangeSet`), ADR-0039 (the segmented
+  display list), ADR-0044 (Bravura read through `orchestra-text`), ADR-0014 §4 (the score page's
+  colours).
+- **Amends:** nothing. It fixes what F2.17–F2.23 plug into; the spacing formula (F2.18), the
+  beaming rules (F2.18) and the line-breaking cost function (F2.20) stay with their steps.
+- **Evidence:** `spikes/engraving/ANALYSIS.md` (alternatives, sources, results) and the prototype
+  in `spikes/engraving` (oracle test, times, memory, instruction counts).
+
+## Context
+
+Phase 2B turns the document into notation. Everything the score shows is derived from the model
+(ADR-0003), and editing one note must not re-engrave the score (ADR-0007 rule 4): MuseScore's
+own notes and issue tracker show how hard it is to add incrementality afterwards (edits that
+trigger a full layout, layout time growing with the score). So the structure has to be decided
+before the first glyph is drawn.
+
+The literature gives the backbone. Gourlay (1987, *Spacing a Line of Music*, Ohio State
+OSU-CISRC-10/87-TR35) models a line as springs between onsets, with constants from the
+durations, and rods that stop symbols from colliding; one force justifies a whole line. Hegazy
+and Gourlay (1987, *Optimal line breaking in music*, OSU-CISRC-8/87-TR33) break lines with a
+dynamic programme over per-bar space–force functions; Renz (2002, TU Darmstadt thesis, §4.5)
+describes both and an optimal page fill; LilyPond's spacing and its `Constrained_breaking` work
+the same way. The decisive consequence: **everything that does not depend on the final width of a
+line can be computed per bar and cached**; only the force and what needs final x positions
+(beams, slurs, ties, hairpins across a system) belong to the system.
+
+The prototype `spikes/engraving` built the four stages below on the real model and the real
+`ChangeSet`, with an oracle test (every incremental update equal, bit for bit, to a fresh
+engraving; three injected bugs caught) and measurements on the reference scores of ADR-0031 on
+the development machine (an Intel N150, weaker than the reference laptop):
+
+| | Normal (100 bars × 10 staves) | Heavy (1 000 × 30) |
+|---|---|---|
+| one note, continuous view | 0.02–0.03 ms | 0.1 ms |
+| one note, page view (optimal breaking of the tail) | 0.4–0.8 ms | 2.5–4.6 ms |
+| a bar inserted at the start | 0.01–0.8 ms | 0.09–4.7 ms |
+| a clef change walking 499 bars | 0.6 ms | 17–18 ms |
+| full engraving | 2–4 ms | 70–107 ms |
+| caches | 3.5 MB | 107 MB |
+
+The normal score is far inside every budget. The heavy score showed three things to fix in the
+design: re-engraving systems nobody is looking at (≈ 12 ms of the clef walk), re-breaking by
+bisection (most of the 2.5–4.6 ms), and every glyph stored twice at 40 bytes. The decisions below
+include the fixes.
+
+## Decision
+
+### EG1 — Four stages, each a cache keyed by model IDs
+
+| Stage | Unit | Reads | Produces | Depends on the line width |
+|---|---|---|---|---|
+| **S1 — cell** | one (staff, bar) | the events of every voice of the instrument drawn on that staff in that bar; the context in force | glyphs anchored to the cell's rhythmic columns, stem directions, beam groups, the columns' extents and shortest durations, the cell's vertical extent, its context out | no |
+| **S2 — column** | one bar, every staff of the layout | the bar's cells | merged columns, springs (Gourlay) and rods, the bar's space–force function, answering "width under force F" in O(log springs) | no |
+| **S3 — breaking** | the layout | the columns, forced breaks, the page geometry | the bars of each system and page | it decides it |
+| **S4 — system** | one system (page view) or one window (continuous view) | its bars' cells and columns, its force | the **engraved system**: final x of every column, beams, slurs, ties, tuplet brackets, hairpins, ottavas, voltas, vertical placement of the staves | yes |
+
+Each stage reads only the model and the stages below. Every cache is derived data (ADR-0003):
+never saved, rebuilt from the document when needed.
+
+Rejected: one stage per system (an edit re-engraves a whole system, and breaking needs every
+bar's width, so every bar again); per-event layout (a bar is the smallest unit in which
+accidentals, beams and voice collisions can be decided).
+
+### EG2 — Cells are (staff, bar), with a context and an early cutoff
+
+- The S1 unit is (`StaffId`, `BarId`), not (voice, bar): voices on one staff collide, and a voice
+  may draw some events on another staff of its instrument (ADR-0022 §2).
+- Keys are IDs, never indices: inserting a bar shifts no cached cell (ADR-0022 §3).
+- Each cell records the **context it read** (clef, key and bar length in force at its start, the
+  accidentals carried in by ties, and what later steps add: beat grouping, courtesy accidentals)
+  and the **context it passes on**. After a cell is recomputed, the next one is checked: if the
+  context it would read is unchanged, the walk stops there. A clef change costs the bars up to the
+  next clef change on that staff, and no more. In the prototype, a clef at bar 1 with another at
+  bar 500 recomputed exactly 499 cells of one staff.
+
+Rejected: one cache entry per bar with all staves (measured: the same cost for one note, but a
+change that walks one staff would rebuild every staff of every walked bar, ≈ 18 ms more on the
+heavy score).
+
+### EG3 — Invalidation from the `ChangeSet`, and an index of what was drawn
+
+The application passes every `ChangeSet` (transaction, undo, redo) to the layout, as ADR-0026 §5
+foresees for layout. The mapping:
+
+| `ChangeSet` entry | Recomputed |
+|---|---|
+| a (voice, bar) cell | S1 of every staff of the voice's instrument in that bar (an event may have changed staff), then that bar's S2 |
+| an inserted, removed or replaced event or note | covered by its cell; spanners touching it select the systems to re-engrave |
+| a clef, key or meter change; `meter_from` | the cells from that bar on, with the early cutoff of EG2 |
+| bars inserted or removed | cells and columns created or dropped; S3 from the first changed bar |
+| `form` | barlines, voltas, numbering: the bars involved and their systems |
+| slurs, hairpins, dynamics, tempo marks, ottavas | the systems they cross; S2 too when they take horizontal room |
+| `tempo_from` | nothing: the score shows tempo marks (objects), never the tempo map |
+| a bar whose widths changed | S3 from the system holding it (EG5) |
+
+The `ChangeSet` names a removed or moved object by ID alone, and the document no longer knows
+where it was. The layout keeps its own **index of what it drew**, keyed by model IDs (the cell of
+a clef change, the systems a slur crosses), and finds the old place there. That index is needed
+anyway for spanners, so **no field is added to the `ChangeSet`**. A field is added
+(`#[non_exhaustive]`, ADR-0026 §5) only if a later step finds a case the index cannot answer.
+
+### EG4 — Threads: synchronous on the interface thread
+
+The layout runs on the interface thread, applying each `ChangeSet` right after the command,
+before the next frame: no snapshot, no stale frame after typing a note, no locks. Measured: a
+full engraving of the heavy score takes ≈ 0.1 s, the normal score 2–4 ms, so the opening needs no
+worker either. The caches hold no interior mutability and are `Send`, so moving the bulk work to
+a worker later would need no redesign.
+
+### EG5 — Breaking: re-solved from the edited system, earlier systems frozen
+
+- After an edit that changes a bar's widths, S3 solves again **from the first bar of the system
+  holding it**; the systems before it are kept as they are. An optimal breaking re-run from bar 0
+  could move systems above the caret while the user types; a full re-optimisation is an explicit
+  command (F2.20).
+- A system whose bars and force are unchanged and whose bars were not recomputed is **reused**
+  (moved, never copied) after re-breaking.
+- Forced breaks (EG9) are fixed points of every algorithm.
+- The algorithm and its cost function belong to F2.20, with this target: **re-breaking after one
+  edit ≤ 1 ms on the heavy score**. Measured in the prototype: 2.1–4.4 ms with a bisection of
+  each line's force. Expected means: the force of a line solved exactly (the width is piecewise
+  linear in the force), and the tail stopped when its breaks meet the old ones again.
+- The continuous view has no breaking (EG10).
+
+### EG6 — Lazy systems
+
+After an edit, S4 runs at once **only for the systems in view and a margin around them**. The
+other systems touched by the edit are marked stale and engraved when they come into view, or when
+the interface is idle. S1, S2 and S3 still run at once, since breaking needs every width. In the
+prototype the clef walk spent ≈ 12 ms of its 17–18 ms engraving 125–156 systems out of view; with
+lazy systems the estimate is ≈ 5 ms. The opening also engraves only the visible systems.
+
+### EG7 — What the layout hands to `ui`
+
+- An **engraved system**: positioned items (a SMuFL glyph by code point, a line, a filled shape
+  or Bézier for slurs and ties, a text run) in **staff spaces**, relative to the system's
+  origin. The origin (y on the page view, x on the continuous view) is kept apart, so placing a
+  system again never re-engraves it.
+- Every item carries the **model ID** it stands for (`EventId`, `NoteId`, `SlurId`, `BarId`…),
+  for hit testing and selection (F2.21) and later accessibility.
+- No colours and no pixels: `ui` chooses theme tokens (selection, playback cursor, white paper,
+  ADR-0014 §4) and applies the zoom (ADR-0039 D2).
+- `ui` records **one display-list segment per engraved system** (ADR-0039 D1): an edit
+  re-records the segments of the re-engraved systems, and the damage is their area.
+
+### EG8 — Numbers: `f32` with a determinism rule
+
+- Musical time stays exact (`Position`, `Duration`) up to S1. Geometry is `f32` in staff spaces.
+- The layout uses only correctly rounded IEEE-754 operations (`+ − × ÷`, `sqrt`, comparisons)
+  and never the platform's transcendental functions (`log2`, `pow`, `sin`…), which come from
+  different math libraries on Linux, Windows and macOS. Where a formula needs one (the logarithm
+  of the spacing), the layout uses its own implementation from basic operations (the prototype's
+  `log2_det` stays within 2·10⁻⁶ of the platform's). Rust never contracts `a * b + c` into a fused
+  multiply-add on its own, and the layout must not ask for one.
+- A **golden test** of the numbers of a few engraved systems runs in CI on the three platforms,
+  so that a difference between platforms fails at once (CLAUDE.md §6).
+
+Rejected: fixed-point coordinates. They remove the question, but beam slopes, slurs and Bézier
+control points become awkward everywhere, for a guarantee the rule already gives.
+
+### EG9 — Memory: compact items, one copy
+
+- A cell's items and an engraved system's items are **compact**: a raw 64-bit model ID, a
+  one-byte kind, coordinates in two `f32` or two fixed-point `i16`; about 16 bytes, against the
+  prototype's 40.
+- Placed items are **not kept twice**: an engraved system lives as long as its display-list
+  segment needs it, and lazy systems (EG6) keep only those near the view engraved.
+- Expected for the heavy score: 20–30 MB instead of 107 MB. **F2.18 measures again**, with real
+  glyphs, and records the cost per cell. (ADR-0007's 250 MB is for an empty project; the heavy
+  score is the stress case.)
+
+### EG10 — Page view and continuous view
+
+Both views run the same S1, S2 and S4 and can share S1 and S2; only S3 differs.
+
+- **Page view:** S3 breaks systems and pages inside the page geometry.
+- **Continuous view:** one endless system at the natural force, no breaking, cut into
+  **windows** of a few bars for S4 and the display list. Windows are kept **by bar IDs**: a new
+  bar joins the window of the bar before it, a removed bar leaves its window, and a window
+  outside half to twice its target length is split or merged. Measured: inserting a bar at the
+  start re-engraves one window and moves the origins of the others (O(windows)).
+- Order of work, following the SCALETTA: F2.18–F2.19 show their bars in the continuous view (no
+  breaking needed), F2.20 brings systems, breaks and the page view.
+
+### EG11 — The user's engraving choices: a layer of their own
+
+Decided now, implemented in the step that first needs each kind (owner's answer A):
+
+- A **third layer** of the document, separate from the written intent and from the performance
+  (ADR-0004): **choices** (stem up, tie below, a system break here) and **deltas** from the
+  automatic position (this dynamic 1.5 staff spaces lower). Never a copy of computed positions:
+  when the automatic layout changes, a delta still means "relative to where it would be", like
+  the performance offsets of ADR-0004.
+- Keyed by model IDs, changed only by commands (one undo history, ADR-0003), saved in the
+  project file with a new format version and a migration when the first kind arrives (ADR-0029,
+  CLAUDE.md §9).
+- **Scope.** Some choices hold in every layout (a voice's stem direction, a tie's direction);
+  others belong to one layout (system and page breaks, staff spacing, nudges), because a full
+  score and a part break differently. The model gains the notion of a **layout** (an ID, its
+  instruments, page geometry, concert or written pitch) when parts arrive (after F2B, SCALETTA
+  §5). Until then there is one implicit layout, and every layout-scoped choice is saved with that
+  scope, so parts need no change of meaning.
+- First users: forced system breaks (F2.20), forced stem direction (F2.22).
+
+### EG12 — Boundaries of the crate
+
+- **Dependencies:** `orchestra-notation-layout` depends on `core-time`, `core-model` and, from
+  F2.17, `orchestra-text` for Bravura (ADR-0044 TX2). `docs/ARCHITECTURE.md` already allows it.
+  SMuFL metadata (bounding boxes, anchors, engraving defaults) is read once into a table, never
+  during a layout.
+- **Inputs that are not in the document:** staff size, page size and margins, view, concert or
+  written pitch, spacing parameters. Changing one of them invalidates everything that depends on
+  it: a full layout, expected and allowed, since it is not "one note".
+- **Never read:** playback, the tempo map, the unrolled path. The score shows what is written.
+- **Errors:** an overfull bar (ADR-0022 §4) is engraved as written and marked, never repaired.
+  The layout of a valid document returns no `Result`; impossible cases use
+  `orchestra-invariant` (sixth codebase review).
+
+### EG13 — Tests and benchmarks
+
+- **Oracle test, property-based** (from F2.18): for any sequence of commands, undos and redos,
+  the incrementally updated caches equal a fresh layout of the document with the same breaks,
+  bit for bit. The prototype's fixed sequence caught three injected bugs; the real one runs on
+  random commands (`proptest`, ADR-0016).
+- **Golden test** of engraved numbers on three platforms (EG8).
+- **Benchmarks** (Gungraun, ADR-0016/0017), batched: one note, a bar inserted, a clef change
+  walking a staff, re-breaking, full layout; normal and heavy scores. F2.23 checks the budgets on
+  the reference laptop.
+
+## Alternatives rejected
+
+- **One stage per system** and **per-event layout:** EG1.
+- **One cache entry per bar:** EG2, measured.
+- **A layout worker on snapshots for every edit:** a snapshot per edit (≈ 1.4 ms on the heavy
+  score, ADR-0022 §7) and a frame that may show the old layout right after typing, when the
+  measured synchronous cost is already inside the budget (EG4).
+- **Optimal breaking re-run from bar 0 at every edit:** about the same cost on the heavy score,
+  but systems above the edit may move while typing (EG5).
+- **Engraving every touched system at once:** most of the worst case's cost goes to systems out of
+  view (EG6).
+- **New `ChangeSet` fields for removed objects:** the layout's own index answers it, and the
+  index is needed for spanners anyway (EG3).
+- **Fixed-point geometry:** EG8.
+- **Storing computed positions as user data:** they would go stale at the first change of the
+  automatic layout; deltas do not (EG11).
+
+## Consequences
+
+- F2.17 adds the `orchestra-text` dependency and the SMuFL tables; F2.18 builds S1 and S2 for one
+  staff and one voice, with compact items (EG9), the property-based oracle (EG13) and the memory
+  measure; F2.19 the spanners in S4 and the index of drawn objects (EG3); F2.20 S3, the page view,
+  forced breaks (EG11) and the re-breaking target (EG5); F2.21 lazy systems in the view (EG6),
+  one segment per system (EG7) and hit testing by ID; F2.23 the budgets on the reference laptop.
+- The project file gains its first engraving choices in F2.20, with a format version and a
+  migration (ADR-0029).
+- The prototype stays in `spikes/engraving` as evidence, never built by CI; the product code is
+  written anew in `crates/notation-layout` with the project's rules (comments, errors, lints).

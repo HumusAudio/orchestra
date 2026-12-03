@@ -8754,6 +8754,41 @@ binario). La sua scelta di `vello_cpu` è stata annullata da ADR-0043: i numeri 
 nello spike comprendevano un'ombra ricalcolata a ogni fotogramma, e senza di essa `tiny-skia` era
 altrettanto veloce (vedi la correzione in `RESULTS.md`).
 
+### Lo spike dell'incisione
+
+`spikes/engraving` (passo F2.16) fa un prototipo della catena dell'incisione prima di scrivere
+`notation-layout`: i quattro stadi di ADR-0056 sul modello vero, con le loro cache e il loro
+aggiornamento incrementale a partire dal `ChangeSet` vero. L'incisione in sé è finta dove non
+cambia la forma del costo (larghezze dei glifi costanti, travature dritte) e vera dove la cambia
+(ogni evento e ogni nota si leggono dal modello, le alterazioni seguono lo stato della battuta, la
+spaziatura segue le molle di Gourlay, le interruzioni risolvono forze vere). Il cuore è
+`Engraver::apply`, che trasforma un `ChangeSet` nelle celle, colonne e sistemi da ricalcolare; una
+cella si ricalcola quando è stata modificata o quando è cambiato il contesto che legge (chiave,
+armatura, lunghezza della battuta, alterazioni portate dalle legature di valore):
+
+```rust
+let needs = forced || {
+    let ctx = context_of(doc, &self.staves[s], BarIndex::new(b as u32), previous);
+    self.cells.get(&key).is_none_or(|c| c.ctx_in != ctx)
+};
+```
+
+Tre modi di farlo girare:
+
+```sh
+cd spikes
+cargo test --release -p engraving                     # the oracle: incremental = from scratch
+cargo run --release -p engraving --bin measure        # times, memory, what each edit recomputed
+GUNGRAUN_ENVS=TMPDIR cargo bench -p engraving         # instruction counts (Callgrind)
+```
+
+`tests/oracle.rs` esegue una sequenza di modifiche e di annullamenti e, dopo ciascuno, confronta
+ogni cache con un'incisione da zero del documento modificato, bit per bit. Dentro il sandbox di
+Claude Code Valgrind non può scrivere in `/tmp`: `GUNGRAUN_ENVS=TMPDIR` fa passare la cartella
+temporanea del sandbox attraverso Gungraun, che altrimenti svuota l'ambiente (`cargo xtask bench`
+fa lo stesso). L'analisi, le fonti e tutti i numeri stanno in `spikes/engraving/ANALYSIS.md`; la
+decisione è ADR-0056.
+
 ## Lezioni della Fase 0
 
 Cose non ovvie che fanno perdere tempo la prima volta che le si incontra:
