@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.24, approvata dal proprietario il 2026-12-03.**
+> **Stato di questo documento: v1.25, approvata dal proprietario il 2026-12-03.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1287,7 +1287,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.18a | **Regole d'incisione v0 e celle**: regole (ADR-0056, chiude D14) e cella S1 di una voce: teste, alterazioni, tagli, punti, pause, gambi, bandierine, gruppi di travatura | ✅ | 1–2 |
 | F2.18b1 | **Colonne e fila di battute**: colonna S2 con molle e aste, prefisso e stanghette, fila di battute posata a una forza, vista continua in uno screenshot | ✅ | 1 |
 | F2.18c1 | **Travature e taratura**: travature in S4 (prima di F2.18b2, opzione A del proprietario) e taratura a occhio della spaziatura sulla vista continua | ✅ | 1 |
-| F2.18c2 | **Misure**: benchmark di cella, colonna e fila, memoria per cella, test dei numeri sulle tre piattaforme | ⬜ | 1 |
+| F2.18c2 | **Misure**: benchmark di cella, colonna e fila, memoria per cella, test dei numeri sulle tre piattaforme | ✅ | 1 |
 | F2.18b2 | **Motore incrementale**: cache di celle e colonne legate agli ID, aggiornamento dal `ChangeSet` con arresto anticipato, test oracolo a proprietà | ⬜ | 1–2 |
 | F2.19 | **Legature (di valore e di portamento), gruppi irregolari, abbellimenti, articolazioni, dinamiche, forcelle, linee d'ottava** (ADR-0024 C1) | ⬜ | 3–4 |
 | F2.20 | **Più voci, più righi, accollature, sistemi e interruzioni di riga** (incrementali) | ⬜ | 3–4 |
@@ -1380,6 +1380,19 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   il `log2` deterministico (EG8). Le battute si vedono nella vista continua (EG10).
 - **F2.19** Da ADR-0056 EG3: le marcature estese in S4 e l'indice degli oggetti disegnati, che
   trova dove stava un oggetto rimosso o spostato.
+- **F2.18c2** **Fatto il 2026-12-03.** Scelte M1–M4 approvate come raccomandate: benchmark Gungraun
+  di celle, colonne, fila con travature e partiture intere (i dati in ingresso restituiti, così la
+  loro distruzione non si misura: nel primo giro era il 70% del caso pesante); memoria per cella
+  misurata (1,34–1,40 KB, circa 40 MB sulla partitura pesante) con un **tetto provvisorio di 1 500
+  byte** approvato dal proprietario; test dei numeri sulle tre piattaforme con il file golden
+  `tests/golden/row.txt`. Una nota ≈ 1 ms da reincidere, la partitura normale ≈ 41 ms da aprire.
+- **F2.18b2** Da F2.18c2 (scelta del proprietario): compattare colonne (64 byte) e intervalli degli
+  eventi (32 byte), che ripetono le stesse informazioni, verso circa 1 KB per cella (≈ 30 MB sulla
+  partitura pesante, l'obiettivo di ADR-0056 EG9 con i sistemi fuori vista non tenuti), poi
+  abbassare il tetto del test della memoria.
+- **F2.23** Da F2.18c2: una colonna costa ≈ 150 000 istruzioni (≈ 0,15 ms), dominate dai confronti
+  fra durate esatte; da ottimizzare se le misure sul portatile di riferimento lo chiedono. Aprire la
+  partitura pesante costa ≈ 1,3 miliardi di istruzioni (≈ 1,3 s, il caso di stress).
 - **F2.20b** Requisito del proprietario (2026-12-03, F2.18c1): i valori di spaziatura tarati in
   F2.18c1 sono solo i predefiniti; l'utente deve poter rendere la scrittura più fitta o più larga,
   con ampio margine, **globalmente** (impostazione dell'impaginazione: s₀, a, margine), **per
@@ -1754,3 +1767,4 @@ raccomandato.
 | 2026-12-03 | 1.22 | F2.18 diviso in F2.18a, F2.18b e F2.18c; F2.18a fatto (regole d'incisione v0 in ADR-0056, cella S1 di una voce; scelte S1–S10); D14 chiusa; note in F2.18b; prossimo passo F2.18b | proprietario |
 | 2026-12-03 | 1.23 | F2.18b diviso in F2.18b1 e F2.18b2; F2.18b1 fatto (colonne S2, fila di battute, vista continua; scelte T1–T8; gambi di spessore uniforme dopo la prova a occhio del proprietario); opzione A del proprietario: F2.18c (travature e taratura) prima di F2.18b2; nota in F2.21; prossimo passo F2.18c | proprietario |
 | 2026-12-03 | 1.24 | F2.18c diviso in F2.18c1 e F2.18c2; F2.18c1 fatto (travature, scelte B1–B7; spaziatura tarata a occhio dal proprietario: s₀ 2,0, a 0,7, margine 0,45); nuovo F2.20b (spaziatura personalizzabile globale, per battuta e per passaggio, requisito del proprietario); nota su una formula di spaziatura alternativa; prossimo passo F2.18c2 | proprietario |
+| 2026-12-03 | 1.25 | F2.18c2 fatto (benchmark, memoria per cella con tetto provvisorio di 1 500 byte, test dei numeri sulle tre piattaforme; scelte M1–M4); compattazione delle cache in F2.18b2; nota in F2.23 sul costo delle colonne; prossimo passo F2.18b2 | proprietario |

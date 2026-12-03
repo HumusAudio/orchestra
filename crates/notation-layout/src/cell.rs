@@ -627,6 +627,13 @@ pub fn engrave(
         cell.beams
             .push(beam_group(members, &events, &stem_item, &up));
     }
+    // A cell is kept in the cache for as long as its bar does not change: give back the room the
+    // vectors kept while growing (they double their capacity), so the cache holds what it uses
+    // (ADR-0056 EG9; measured in F2.18c2). One reallocation per vector, once per engraving.
+    cell.items.shrink_to_fit();
+    cell.columns.shrink_to_fit();
+    cell.spans.shrink_to_fit();
+    cell.beams.shrink_to_fit();
     cell
 }
 
