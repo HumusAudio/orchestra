@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+name = "engraving"
+description = "Spike F2.16: the engraving pipeline (cells, columns, breaking, systems) measured incrementally"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The real model and time types, so that reading the score costs what it will cost for real.
+orchestra-core-time = { path = "../../crates/core-time" }
+orchestra-core-model = { path = "../../crates/core-model" }
+# The reference scores (ADR-0031): the same music every phase measures.
+orchestra-test-scores = { path = "../../crates/test-scores" }
+
+[dev-dependencies]
+# Same pinned version as the main workspace: the installed `gungraun-runner` must match.
+gungraun = "=0.20.0"
+
+[[bench]]
+name = "engraving"
+harness = false

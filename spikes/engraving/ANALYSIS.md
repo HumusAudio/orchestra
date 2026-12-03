@@ -275,3 +275,141 @@ development machine:
 7. the `ChangeSet` entries actually used, to see whether a field is missing (Q3).
 
 Results go in §13 of this file, then the draft ADR (stage 3).
+
+## 13. Stage 2: results (2026-12-03)
+
+The owner approved Q1–Q8 on 2026-12-03 and asked for the prototype. It is in this crate:
+`src/lib.rs` (the four stages, the caches, `Engraver::apply`), `src/scenario.rs` (the edits, run
+through the real `Editor`), `tests/oracle.rs`, `src/bin/measure.rs` (times and memory) and
+`benches/engraving.rs` (instruction counts). Times are medians of 11 runs on the development
+machine, an **Intel N150**, which the ROADMAP records as weaker than the reference laptop: they
+are upper bounds for the budgets of ADR-0007. Instruction counts (Callgrind, ADR-0016) are in
+§13.8.
+
+### 13.1 The incremental update is exact
+
+`tests/oracle.rs` runs notes edited in bars 50, 3 and 40, clef changes at bars 60 and 10, bars
+inserted at 0 and 37 and seven undos, on four combinations (page view with optimal-tail, greedy
+and full breaking, C-A and C-B; continuous view). After **every** step the caches must equal,
+bit for bit, a fresh engraving of the edited document with the same systems: every cell, every
+column, every placed item. They do. To check that the oracle can fail, three bugs were injected
+one at a time (clef changes ignored; the cells of an edited voice not recomputed; the context
+walk stopped right after the first rebuilt cell): each one made all four sequences fail.
+
+### 13.2 Normal score (100 bars × 10 staves), budget 16 ms
+
+| | full engraving | one note | insert a bar at the start | clef at bar 1 (next clef at bar 50) |
+|---|---|---|---|---|
+| page, optimal from the edited system | 2.1–4.5 ms | 0.43–0.79 ms | 0.76 ms | 0.60 ms |
+| page, greedy | 2.1 ms | 0.05–0.07 ms | 0.46 ms | 0.55 ms |
+| continuous | 2.1 ms | 0.02–0.03 ms | 0.01 ms | ≈ 0.5 ms |
+
+Everything is 20 to 300 times under the budget. Stage times of a full engraving: S1 1.1 ms,
+S2 0.3 ms, S3 0.7 ms, S4 0.6 ms.
+
+### 13.3 Heavy score (1 000 bars × 30 staves)
+
+| | one note, middle | one note, bar 2 | insert a bar at the start | clef at bar 1 (next clef at bar 500) |
+|---|---|---|---|---|
+| page, optimal from the edited system | 2.5 ms | 4.6 ms | 4.7 ms | 18 ms |
+| page, optimal again from bar 0 | 4.8 ms | 4.7 ms | 4.6 ms | 18 ms |
+| page, greedy | 0.35 ms | 0.58 ms | 0.58 ms | 18.6 ms |
+| continuous | 0.10 ms | 0.11 ms | 0.09 ms | 16.9 ms |
+
+Full engraving: 70–107 ms (S1 36.6 ms for 30 000 cells ≈ 1.2 µs each, S2 9.1 ms ≈ 9 µs per bar,
+S3 4.6 ms, S4 23.8 ms for 310 systems ≈ 77 µs each).
+
+Where the time goes:
+
+- **One note** recomputes exactly 1 cell, 1 column and 1 system (stats of `measure`). In the
+  continuous view that is the whole cost: 0.1 ms. In the page view the rest is the **optimal
+  breaking of the tail**: the bisection of the prototype (40 rounds per candidate line) costs
+  2.1 ms from the middle and 4.4 ms from bar 0. F2.20 should solve each line's force exactly
+  (the width is piecewise linear in the force) and stop the tail when a new break meets an old
+  one with the same accumulated state; the ADR sets a target of ≤ 1 ms for re-breaking.
+- **A clef change that runs for 499 bars** recomputes exactly 499 cells (one staff, the early
+  cutoff stops at the next clef), 499 columns (≈ 4.5 ms: each one re-merges 30 cells) and every
+  system that contains them, 125–156 systems (≈ 12 ms). The S4 part is engraving systems nobody
+  is looking at. The fix is **lazy S4**: after an edit, S4 runs at once only for the systems in
+  view (and a margin); the others are marked stale and engraved when they scroll into view or
+  when the interface is idle. The estimate is then ≈ 5 ms for this worst case. A second
+  improvement, for later if needed: a column updated with only the changed staff's cell instead
+  of a full merge.
+- A first run cloned every reused system (5–10 ms for one note on the page view); the reused
+  systems are now moved. The lesson goes into the ADR: S4 results are moved or dropped, never
+  copied.
+
+### 13.4 C-A (cells) against C-B (columns)
+
+For one note C-B recomputes 30 cells instead of 1: about 36 µs more, invisible. But a change
+that walks one staff (a clef) would rebuild every staff of every walked bar in a real C-B
+(499 × 30 cells ≈ 18 ms more on the heavy score). The per-staff early cutoff needs per-staff
+entries anyway. **C-A is confirmed** (Q2).
+
+### 13.5 Threads (Q4)
+
+A full engraving of the heavy score takes ≈ 0.1 s on the development machine, the normal score
+2–4 ms. Both fit the opening budget (1 s for 100 bars) on the interface thread, with lazy S4
+making it smaller still. **T1 is confirmed**: no layout worker is needed, at opening or after
+an edit.
+
+### 13.6 Memory
+
+The caches take ≈ 3.5 KB per cell: 3.5 MB for the normal score, **107 MB for the heavy one**.
+`Item` and `Placed` are 40 bytes each, and the heavy score has ≈ 700 000 of each (cell items and
+placed items: the same glyphs twice). Two measures for the ADR, to be measured again in F2.18:
+
+- compact items: a 64-bit raw ID plus a one-byte kind, coordinates in two `f32` or two
+  fixed-point `i16`, about 16 bytes;
+- S4 results are not kept beyond what the display list needs: with lazy S4 only the systems near
+  the view are kept engraved. Expected: about 20–30 MB for the heavy score, well inside the RAM
+  budget (the 250 MB of ADR-0007 is for an empty project; a 30 000-cell score is the stress
+  case).
+
+### 13.7 `ChangeSet` (Q3) and the other findings
+
+- **No field is missing.** The cells cover note edits, including an event moved to another
+  staff (the layout recomputes every staff of the voice's instrument). Inserted and removed bars
+  come as `ObjectRef::Bar`. A **removed or moved clef** is named by ID alone, and the document no
+  longer knows where it was: the layout keeps its own index of what it drew (`clef_index`),
+  which it needs anyway for the spanners crossing several systems (to know which systems a
+  removed slur crossed). The ADR fixes this as the rule, instead of a new `ChangeSet` field:
+  **the layout indexes what it drew**, keyed by model IDs.
+- **Continuous view windows keyed by bar IDs** work: inserting a bar at the start re-engraves one
+  window and moves the 250 others' origins (O(windows), no re-engraving).
+- **Breaks before the edited system stay put** in the page view (optimal-tail), by
+  construction: the system starts before it are kept and only the tail is solved again. A full
+  re-optimisation costs about as much on the heavy score (4.6–4.8 ms against 2.5–4.7) but can
+  move systems above the edit, so it stays an explicit command (F2.20).
+- **Deterministic `log2`**: `log2_det` stays within 2·10⁻⁶ of the platform's `log2` on the
+  spacing's range, with basic operations only (`tests/oracle.rs`).
+
+### 13.8 Instruction counts (Callgrind)
+
+One run of `benches/engraving.rs` (`GUNGRAUN_ENVS=TMPDIR cargo bench -p engraving` inside the
+sandbox); only `Engraver::apply`, or the full engraving, is counted.
+
+| Case | Normal | Heavy |
+|---|---|---|
+| one note, page view, C-A, optimal tail | 2.47 M | 14.0 M |
+| one note, page view, C-B | 2.56 M | 14.3 M |
+| one note, continuous view | 0.22 M | 0.92 M |
+| insert a bar at the start, page view | 4.67 M | 27.3 M |
+| insert a bar at the start, continuous view | — | 0.85 M |
+| clef at bar 1 walking to the next clef, page view | 4.01 M | 114.7 M |
+| full engraving, page view | 19.0 M | 468 M |
+
+They agree with the times: on the page view most of the cost of one edit is re-breaking the
+tail (≈ 90 % for one note on the heavy score: 14.0 M against 0.92 M in the continuous view), and
+the long clef walk is dominated by the systems it re-engraves.
+
+### 13.9 Changes to the recommendations of §11
+
+- Q2, Q4: confirmed by the measurements (C-A, T1).
+- Q5: confirmed, with a target for F2.20: re-breaking after one edit ≤ 1 ms on the heavy score
+  (exact force per line, stopping the tail when the breaks converge).
+- **New: lazy S4.** Systems out of view are re-engraved when they come into view or when idle,
+  never all at once in the edit's frame.
+- **New: compact items and no second copy of placed items**, with a memory target per cell
+  measured again in F2.18.
+- **New: the layout's own index of drawn objects** for removed and moved objects (Q3).
