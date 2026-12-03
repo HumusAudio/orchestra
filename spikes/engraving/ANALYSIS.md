@@ -208,8 +208,7 @@ Principle for the ADR, implementation in the step that first needs each kind:
   because the full score and a part break differently. The model gains the notion of a **layout**
   (an ID, its instruments, page geometry, concert or transposed pitch) when parts arrive (after
   F2B, SCALETTA §5); until then there is one implicit layout and every override is stored with
-  that layout's scope, so adding parts needs no migration of meaning. (Commercial programs make
-  the same distinction between "local" and "global" properties.)
+  that layout's scope, so adding parts needs no migration of meaning.
 - Expected first users: forced system breaks in F2.20, forced stem direction in F2.22.
 
 ## 9. Page view and continuous view (owner's answer B) (Q8)
