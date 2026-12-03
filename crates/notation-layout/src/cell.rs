@@ -1,0 +1,1004 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! # S1 — the cell: one staff in one bar (ADR-0056 EG1–EG2, step F2.18a)
+//!
+//! A [`Cell`] is everything the engraver can decide about one (staff, bar) without knowing how
+//! wide the bar will be: which glyphs and lines to draw, grouped by **rhythmic column** (all that
+//! starts at one offset), with each column's extents to the left and right of its x, and the
+//! shortest duration starting there (what S2's springs need). Column x positions are chosen later
+//! (S2, F2.18b); every item of a column is stored relative to its column's x.
+//!
+//! ## The rules (ADR-0056, precision "Engraving rules v0", decisions S3–S9 of F2.18a)
+//! - **Pitches shown** are the written ones (a transposing score) unless [`Options::concert_pitch`]
+//!   asks for the sounding ones; the model keeps concert pitch and the instrument's transposition
+//!   (ADR-0004, ADR-0023 §7).
+//! - **Stems**: notes above the middle line stem down, below it up, **on it down**; in a chord the
+//!   note farthest from the middle line decides, ties go down; in a beam group the farthest note of
+//!   the whole group decides. Length 3.5 staff spaces (4.25, 5, 6 for 32nds, 64ths, 128ths), and
+//!   never shorter than needed to reach the middle line (notes with ledger lines). Values from
+//!   LilyPond's `Stem` defaults.
+//! - **Beam groups**: consecutive chords of eighths or shorter in one voice, inside one beat of
+//!   the bar's beat grouping (ADR-0019), broken by rests; in 4/4, four eighths filling a half bar
+//!   share one beam. A group of one gets a flag. The beams themselves are drawn in S4 (F2.18c),
+//!   because their slope needs the final x of the stems.
+//! - **Accidentals** follow the bar's state: the key signature, then what was written earlier in
+//!   the bar at the same pitch and octave, then what ties carry in from the previous bar. No
+//!   courtesy accidentals in the next bar (an option for later). Microtonal accidentals are not
+//!   drawn yet (their symbols are a pending decision, ADR-0023).
+//! - **Chords**: the upper note of a second moves to the right of an up stem (the lower one to the
+//!   left of a down stem); accidentals stack in columns, each in the first column, from the
+//!   noteheads outwards, where it does not overlap one already there (SMuFL boxes).
+//! - **Rests**: a whole rest hangs from the fourth line, a half rest sits on the middle line, the
+//!   others are centred on it; a whole-bar rest is centred in the bar (its column is marked, S2
+//!   centres it).
+//! - **Dots** go in a space: a note on a line gets its dot in the space above.
+//!
+//! ## Not here
+//! Grace notes, tuplet brackets, ties and slurs (F2.19); several voices on a staff and their
+//! collisions (F2.20): every voice drawn on the staff is engraved as if it were alone.
+//!
+//! ## Cost
+//! O(e log e + n) for e events and n noteheads of the cell: one sort of the events by offset, then
+//! constant work per notehead (accidental state lookups are linear in the handful of altered
+//! pitches of a bar). Allocates the cell's vectors only.
+
+use std::num::NonZeroU64;
+use std::ops::Range;
+
+use orchestra_core_model::{
+    Alteration, BaseValue, Clef, ClefSign, Document, EventBody, Instrument, KeySignature, Pitch,
+    RestValue, StaffId, Step, Tie,
+};
+use orchestra_core_time::{BarIndex, BarPosition, Duration, Meter, Rational};
+use orchestra_invariant::ok_or_bug;
+
+use crate::item::{Item, ItemKind};
+use crate::smufl::{Anchor, ENGRAVING_DEFAULTS, Glyph, Point};
+
+// =================================================================================================
+// Provisional distances (staff spaces), tuned with the spacing in F2.18b
+// =================================================================================================
+
+/// The gap between an accidental and the notehead (or the next accidental column) on its right.
+pub const ACCIDENTAL_GAP: f32 = 0.2;
+
+/// The gap between a notehead's right edge and its first dot.
+pub const DOT_GAP: f32 = 0.25;
+
+/// The gap between two dots.
+pub const DOT_SPACING: f32 = 0.2;
+
+/// Stem lengths by flag count (0 = up to a 16th, then 32nd, 64th, 128th), staff spaces, measured
+/// from the notehead's centre: LilyPond's `Stem.details.lengths` (3.5 3.5 3.5 4.25 5.0 6.0).
+const STEM_LENGTHS: [f32; 4] = [3.5, 4.25, 5.0, 6.0];
+
+/// The y of the middle staff line (y downwards from the top line).
+const MIDDLE_LINE: f32 = 2.0;
+
+// =================================================================================================
+// Public types
+// =================================================================================================
+
+/// Inputs of the layout that are not in the document (ADR-0056 EG12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Options {
+    /// Show sounding pitches instead of written ones (default: written, a transposing score).
+    pub concert_pitch: bool,
+}
+
+/// What a cell read from before it (ADR-0056 EG2): when a later edit leaves it equal for the next
+/// cell, the update stops walking there (the early cutoff).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Context {
+    /// The clef in force at the start of the bar.
+    pub clef: Clef,
+    /// The key signature shown at the start of the bar (written or concert, per [`Options`]).
+    pub key: KeySignature,
+    /// The bar's actual length.
+    pub bar_length: Duration,
+    /// Accidentals carried into the bar by ties from the previous bar: (diatonic index,
+    /// alteration). Usually empty.
+    pub carried: Vec<(i64, Alteration)>,
+}
+
+/// One rhythmic column of a cell: what starts at one offset.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Column {
+    /// The offset from the start of the bar.
+    pub offset: Duration,
+    /// The shortest non-zero duration of the events starting here (S2's springs, Gourlay).
+    pub shortest: Duration,
+    /// Room needed left of the column's x, staff spaces (accidentals, a notehead moved left).
+    pub left: f32,
+    /// Room needed right of the column's x, staff spaces (noteheads, dots, flags).
+    pub right: f32,
+    /// The items of this column in [`Cell::items`], with x relative to the column's x.
+    pub items: Range<usize>,
+    /// A whole-bar rest: S2 centres this column in the bar instead of spacing it.
+    pub centred: bool,
+}
+
+/// A beam group found by S1 and drawn by S4 (F2.18c): the stems it joins, as indices into
+/// [`Cell::items`], left to right, and their direction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BeamGroup {
+    /// The stem items, left to right.
+    pub stems: Vec<usize>,
+    /// Whether the stems point up.
+    pub up: bool,
+    /// The beam count of each stem (1 for an eighth, 2 for a 16th…), same order.
+    pub beams: Vec<u8>,
+}
+
+/// The S1 cache entry of one (staff, bar).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cell {
+    /// What the cell read from before it.
+    pub context: Context,
+    /// The accidentals this cell's ties carry into the next bar.
+    pub carried_out: Vec<(i64, Alteration)>,
+    /// The rhythmic columns, by offset.
+    pub columns: Vec<Column>,
+    /// Every item, column by column (see [`Column::items`]).
+    pub items: Vec<Item>,
+    /// The beam groups (F2.18c draws them).
+    pub beams: Vec<BeamGroup>,
+    /// The highest point of the cell's ink, staff spaces (negative above the top line).
+    pub top: f32,
+    /// The lowest point (4 is the bottom line).
+    pub bottom: f32,
+}
+
+// =================================================================================================
+// Context
+// =================================================================================================
+
+/// The context of the cell (`staff`, `bar`) given the cell before it on the same staff (`None`
+/// for the first bar). Three logarithmic lookups and a copy of the (usually empty) carried list.
+/// `None` only if the staff or the bar does not exist, which callers never ask for.
+#[must_use]
+pub fn context(
+    doc: &Document,
+    staff: StaffId,
+    bar: BarIndex,
+    previous: Option<&Cell>,
+    options: Options,
+) -> Option<Context> {
+    let bar_id = doc.bars().id_at(bar)?;
+    let (instrument, _) = doc.staff(staff)?;
+    let key = if options.concert_pitch {
+        doc.instrument_key_at(instrument.id(), bar_id, Duration::ZERO)
+    } else {
+        doc.written_key_at(instrument.id(), bar_id, Duration::ZERO)
+    };
+    Some(Context {
+        clef: ok_or_bug(doc.clef_at(staff, bar_id, Duration::ZERO))?,
+        key: ok_or_bug(key)?,
+        bar_length: ok_or_bug(doc.meter_map().bar_length(bar))?,
+        carried: previous.map(|c| c.carried_out.clone()).unwrap_or_default(),
+    })
+}
+
+// =================================================================================================
+// Small helpers
+// =================================================================================================
+
+/// The diatonic index of the note on the clef's bottom line (see `primitive`); the staff
+/// position of a pitch is its diatonic index minus this.
+fn bottom_line_index(clef: Clef) -> i64 {
+    let reference = match clef.sign() {
+        ClefSign::G => 32,
+        ClefSign::F => 24,
+        ClefSign::C | ClefSign::Percussion => 28,
+    };
+    reference - 2 * (i64::from(clef.line()) - 1) + 7 * i64::from(clef.octave())
+}
+
+/// The glyph of an accidental, or `None` for a microtonal alteration (not drawn yet).
+fn accidental_glyph(alteration: Alteration) -> Option<Glyph> {
+    let semitones = alteration.semitones();
+    if !semitones.is_integer() {
+        return None;
+    }
+    match semitones.numerator() {
+        -2 => Some(Glyph::AccidentalDoubleFlat),
+        -1 => Some(Glyph::AccidentalFlat),
+        0 => Some(Glyph::AccidentalNatural),
+        1 => Some(Glyph::AccidentalSharp),
+        2 => Some(Glyph::AccidentalDoubleSharp),
+        _ => None,
+    }
+}
+
+/// The alteration the key signature gives to a step (natural without a signature).
+fn key_alteration(key: KeySignature, step: Step) -> Alteration {
+    match key {
+        KeySignature::Key(key) => key.alteration_of(step),
+        KeySignature::NoSignature => Alteration::NATURAL,
+    }
+}
+
+/// The notehead of a note value.
+fn notehead(base: BaseValue) -> Glyph {
+    match base {
+        BaseValue::Maxima | BaseValue::Longa | BaseValue::Breve => Glyph::NoteheadDoubleWhole,
+        BaseValue::Whole => Glyph::NoteheadWhole,
+        BaseValue::Half => Glyph::NoteheadHalf,
+        _ => Glyph::NoteheadBlack,
+    }
+}
+
+/// How many flags (or beams) a note value has: 0 down to a quarter, 1 for an eighth…
+fn flag_count(base: BaseValue) -> u8 {
+    match base {
+        BaseValue::Eighth => 1,
+        BaseValue::Sixteenth => 2,
+        BaseValue::ThirtySecond => 3,
+        BaseValue::SixtyFourth => 4,
+        BaseValue::OneHundredTwentyEighth => 5,
+        // Shorter values exist in the model; their flags are not in our glyph list yet (no
+        // flag is drawn), but their beam count is right.
+        BaseValue::TwoHundredFiftySixth => 6,
+        BaseValue::FiveHundredTwelfth => 7,
+        BaseValue::OneThousandTwentyFourth => 8,
+        _ => 0,
+    }
+}
+
+/// The flag glyph for a flag count and a direction.
+fn flag_glyph(flags: u8, up: bool) -> Option<Glyph> {
+    Some(match (flags, up) {
+        (1, true) => Glyph::Flag8thUp,
+        (1, false) => Glyph::Flag8thDown,
+        (2, true) => Glyph::Flag16thUp,
+        (2, false) => Glyph::Flag16thDown,
+        (3, true) => Glyph::Flag32ndUp,
+        (3, false) => Glyph::Flag32ndDown,
+        (4, true) => Glyph::Flag64thUp,
+        (4, false) => Glyph::Flag64thDown,
+        (5, true) => Glyph::Flag128thUp,
+        (5, false) => Glyph::Flag128thDown,
+        _ => return None,
+    })
+}
+
+/// The rest glyph of a rest value and its y (staff spaces from the top line).
+fn rest_glyph(base: BaseValue) -> (Glyph, f32) {
+    match base {
+        BaseValue::Maxima => (Glyph::RestMaxima, MIDDLE_LINE),
+        BaseValue::Longa => (Glyph::RestLonga, MIDDLE_LINE),
+        BaseValue::Breve => (Glyph::RestDoubleWhole, MIDDLE_LINE),
+        // Hangs from the fourth line from the bottom (the second from the top, y = 1).
+        BaseValue::Whole => (Glyph::RestWhole, 1.0),
+        // Sits on the middle line.
+        BaseValue::Half => (Glyph::RestHalf, MIDDLE_LINE),
+        BaseValue::Quarter => (Glyph::RestQuarter, MIDDLE_LINE),
+        BaseValue::Eighth => (Glyph::Rest8th, MIDDLE_LINE),
+        BaseValue::Sixteenth => (Glyph::Rest16th, MIDDLE_LINE),
+        BaseValue::ThirtySecond => (Glyph::Rest32nd, MIDDLE_LINE),
+        BaseValue::SixtyFourth => (Glyph::Rest64th, MIDDLE_LINE),
+        _ => (Glyph::Rest128th, MIDDLE_LINE),
+    }
+}
+
+/// Where a SMuFL anchor of a glyph placed with its origin at (`x`, `y`) lands, in our axes
+/// (SMuFL's y grows upwards, ours downwards).
+fn anchor_at(glyph: Glyph, anchor: Anchor, x: f32, y: f32) -> Option<(f32, f32)> {
+    let Point { x: ax, y: ay } = glyph.metrics().anchor(anchor)?;
+    Some((x + ax, y - ay))
+}
+
+/// The vertical extent of a glyph placed at y, in our axes: (top, bottom).
+fn glyph_span(glyph: Glyph, y: f32) -> (f32, f32) {
+    let b = glyph.metrics().bbox;
+    (y - b.ne.y, y - b.sw.y)
+}
+
+/// The model ID of an object as an item target.
+fn target(id: u64) -> Option<NonZeroU64> {
+    NonZeroU64::new(id)
+}
+
+// =================================================================================================
+// Engraving one cell
+// =================================================================================================
+
+/// One chord or rest gathered from the voices, before engraving.
+struct Gathered {
+    /// Offset from the bar's start.
+    offset: Duration,
+    /// Index of the voice in its instrument.
+    voice: usize,
+    /// Metric duration.
+    length: Duration,
+    /// The event's ID.
+    event: u64,
+    /// The written value's base.
+    base: BaseValue,
+    /// Number of dots.
+    dots: u8,
+    /// The noteheads: (note ID, pitch shown, tie); empty for a rest.
+    notes: Vec<(u64, Pitch, Tie)>,
+    /// A whole-bar rest.
+    whole_bar: bool,
+}
+
+/// Collects the events of every voice of `instrument` drawn on `staff` in `bar`, sorted by offset
+/// (stable: voice order within an offset). Grace notes are skipped (F2.19).
+fn gather(
+    instrument: &Instrument,
+    staff: StaffId,
+    bar: BarIndex,
+    bar_length: Duration,
+    options: Options,
+) -> Vec<Gathered> {
+    let to_written = instrument.transposition().reversed();
+    let mut out = Vec::new();
+    for (voice_index, voice) in instrument.voices().iter().enumerate() {
+        for placed in voice.events_at(bar) {
+            let event = placed.event();
+            if event.staff() != staff || event.grace().is_some() {
+                continue;
+            }
+            let Some(length) = ok_or_bug(voice.metric_duration(event, bar_length)) else {
+                continue;
+            };
+            let (base, dots, notes, whole_bar) = match event.body() {
+                EventBody::Chord(chord) => {
+                    let notes = chord
+                        .notes()
+                        .map(|n| {
+                            let shown = if options.concert_pitch {
+                                n.pitch()
+                            } else {
+                                // A microtonal transposition cannot be written exactly: show the
+                                // concert pitch rather than nothing (ADR-0023 §7).
+                                n.pitch().transposed(to_written).unwrap_or(n.pitch())
+                            };
+                            (n.id().get(), shown, n.tie())
+                        })
+                        .collect();
+                    (chord.value().base(), chord.value().dots(), notes, false)
+                }
+                EventBody::Rest(rest) => match rest.value() {
+                    RestValue::Value(v) => (v.base(), v.dots(), Vec::new(), false),
+                    RestValue::WholeBar => (BaseValue::Whole, 0, Vec::new(), true),
+                },
+            };
+            out.push(Gathered {
+                offset: placed.offset(),
+                voice: voice_index,
+                length,
+                event: event.id().get(),
+                base,
+                dots,
+                notes,
+                whole_bar,
+            });
+        }
+    }
+    out.sort_by_key(|e| e.offset);
+    out
+}
+
+/// The beat (by the bar's beat grouping, ADR-0019) an offset falls in, for beaming. A free bar
+/// has no beats: quarter notes then stand for beats.
+fn beat_of(doc: &Document, bar: BarIndex, offset: Duration) -> i64 {
+    match doc.meter_map().beat_of(BarPosition { bar, offset }) {
+        Ok(Some(beat)) => i64::from(beat.beat),
+        _ => offset
+            .as_rational()
+            .checked_mul(Rational::from_integer(4).unwrap_or(Rational::ONE))
+            .map_or(0, Rational::floor),
+    }
+}
+
+/// Whether the bar is in plain 4/4 (one group of four quarter beats), where four eighths filling
+/// a half bar share one beam (S5).
+fn is_common_time(meter: &Meter) -> bool {
+    meter.groups() == [4] && meter.denominator() == 4
+}
+
+/// Finds the beam groups: indices into `events` of consecutive beamable chords of one voice in
+/// one beat; rests and longer values break a group.
+fn beam_groups(doc: &Document, bar: BarIndex, events: &[Gathered]) -> Vec<Vec<usize>> {
+    let common = ok_or_bug(doc.meter_map().meter_at(bar)).is_some_and(|m| is_common_time(&m));
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    // The open group per voice: (beat key, indices).
+    let mut open: Vec<Option<(i64, Vec<usize>)>> = Vec::new();
+    for (i, e) in events.iter().enumerate() {
+        if open.len() <= e.voice {
+            open.resize(e.voice + 1, None);
+        }
+        let Some(slot) = open.get_mut(e.voice) else {
+            continue;
+        };
+        let beamable = !e.notes.is_empty() && flag_count(e.base) > 0;
+        if !beamable {
+            if let Some((_, g)) = slot.take() {
+                groups.push(g);
+            }
+            continue;
+        }
+        let beat = beat_of(doc, bar, e.offset);
+        match slot {
+            Some((b, g)) if *b == beat => g.push(i),
+            _ => {
+                if let Some((_, g)) = slot.take() {
+                    groups.push(g);
+                }
+                *slot = Some((beat, vec![i]));
+            }
+        }
+    }
+    groups.extend(open.into_iter().flatten().map(|(_, g)| g));
+    if common {
+        groups = merge_half_bars(events, groups);
+    }
+    groups.sort_by_key(|g| g.first().copied());
+    groups
+}
+
+/// In 4/4: two adjacent groups of exactly two eighths each, in beats 0–1 or 2–3 of one voice,
+/// become one group of four (S5).
+fn merge_half_bars(events: &[Gathered], groups: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
+    let eighths = |g: &Vec<usize>| {
+        g.len() == 2
+            && g.iter().all(|&i| {
+                events
+                    .get(i)
+                    .is_some_and(|e| e.base == BaseValue::Eighth && e.dots == 0)
+            })
+    };
+    let quarter = Duration::from_rational(Rational::new(1, 4).unwrap_or(Rational::ONE));
+    let half = Duration::from_rational(Rational::new(1, 2).unwrap_or(Rational::ONE));
+    let starts_at = |g: &Vec<usize>, at: Duration| {
+        g.first()
+            .and_then(|&i| events.get(i))
+            .is_some_and(|e| e.offset == at)
+    };
+    let mut sorted = groups;
+    sorted.sort_by_key(|g| g.first().copied());
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    for g in sorted {
+        let merge = out.last().is_some_and(|prev| {
+            let same_voice = prev
+                .first()
+                .zip(g.first())
+                .and_then(|(&a, &b)| Some(events.get(a)?.voice == events.get(b)?.voice))
+                .unwrap_or(false);
+            same_voice
+                && eighths(prev)
+                && eighths(&g)
+                && ((starts_at(prev, Duration::ZERO) && starts_at(&g, quarter))
+                    || (starts_at(prev, half)
+                        && starts_at(&g, half.checked_add(quarter).unwrap_or(half))))
+        });
+        match out.last_mut() {
+            Some(prev) if merge => prev.extend(g),
+            _ => out.push(g),
+        }
+    }
+    out
+}
+
+/// The stem direction of a set of noteheads' staff positions (half spaces above the bottom line;
+/// the middle line is 4): the farthest from the middle line decides; on the middle line, or
+/// tied, down (S3). An empty set says down.
+fn stem_up(positions: impl Iterator<Item = i64>) -> bool {
+    let (mut lowest, mut highest) = (i64::MAX, i64::MIN);
+    for p in positions {
+        lowest = lowest.min(p);
+        highest = highest.max(p);
+    }
+    if lowest > highest {
+        return false;
+    }
+    // Below the middle line by more than above it: stems go up.
+    (4 - lowest) > (highest - 4)
+}
+
+/// The staff position of a pitch on a clef: half staff spaces above the bottom line.
+fn position(pitch: Pitch, clef: Clef) -> i64 {
+    pitch.diatonic_index() - bottom_line_index(clef)
+}
+
+/// The y (staff spaces downwards from the top line) of a staff position.
+fn position_y(position: i64) -> f32 {
+    // Exact in f32 for any position a staff can show (|position| < 2^24).
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "staff positions are tiny integers, exact in f32"
+    )]
+    let p = position as f32;
+    4.0 - p / 2.0
+}
+
+/// The direction of each event's stem: by its beam group when it has one, else by its own notes
+/// (S3); and the group of each event, if any.
+fn directions(
+    events: &[Gathered],
+    groups: &[Vec<usize>],
+    clef_at: &dyn Fn(Duration) -> Clef,
+) -> (Vec<bool>, Vec<Option<usize>>) {
+    let positions_of = |e: &Gathered| {
+        let clef = clef_at(e.offset);
+        e.notes
+            .iter()
+            .map(|(_, p, _)| position(*p, clef))
+            .collect::<Vec<i64>>()
+    };
+    let mut up: Vec<bool> = events
+        .iter()
+        .map(|e| stem_up(positions_of(e).into_iter()))
+        .collect();
+    let mut group_of: Vec<Option<usize>> = vec![None; events.len()];
+    for (g, members) in groups.iter().enumerate().filter(|(_, m)| m.len() >= 2) {
+        let direction = stem_up(
+            members
+                .iter()
+                .filter_map(|&i| events.get(i))
+                .flat_map(positions_of),
+        );
+        for &i in members {
+            if let Some(slot) = up.get_mut(i) {
+                *slot = direction;
+            }
+            if let Some(slot) = group_of.get_mut(i) {
+                *slot = Some(g);
+            }
+        }
+    }
+    (up, group_of)
+}
+
+/// Engraves the cell (`staff`, `bar`) with the context `context` (from [`context`]). Never fails
+/// for a valid document; impossible lookups are loud in debug builds and engrave nothing.
+#[must_use]
+pub fn engrave(
+    doc: &Document,
+    staff: StaffId,
+    bar: BarIndex,
+    context: Context,
+    options: Options,
+) -> Cell {
+    let mut cell = Cell {
+        carried_out: Vec::new(),
+        columns: Vec::new(),
+        items: Vec::new(),
+        beams: Vec::new(),
+        top: 0.0,
+        bottom: 4.0,
+        context,
+    };
+    let Some((instrument, staff_ref)) = doc.staff(staff) else {
+        return cell;
+    };
+    let events = gather(instrument, staff, bar, cell.context.bar_length, options);
+    // The clef in force at an offset (a clef may change inside the bar).
+    let clef_at = |offset: Duration| {
+        staff_ref
+            .clef_changes()
+            .in_force_at(doc.bars(), bar, offset)
+            .map_or(staff_ref.initial_clef(), |m| *m.value())
+    };
+    let groups = beam_groups(doc, bar, &events);
+    let (up, group_of) = directions(&events, &groups, &clef_at);
+    // The stem item of each event, for the beam groups.
+    let mut stem_item: Vec<Option<usize>> = vec![None; events.len()];
+    // The accidental state of the bar: (diatonic index, alteration), carried-in first (S6).
+    let mut state: Vec<(i64, Alteration)> = cell.context.carried.clone();
+
+    for (i, e) in events.iter().enumerate() {
+        // Open a column when the offset changes.
+        if cell.columns.last().is_none_or(|c| c.offset != e.offset) {
+            let start = cell.items.len();
+            cell.columns.push(Column {
+                offset: e.offset,
+                shortest: e.length,
+                left: 0.0,
+                right: 0.0,
+                items: start..start,
+                centred: false,
+            });
+        }
+        let (left, right, stem) = if e.notes.is_empty() {
+            engrave_rest(&mut cell, e)
+        } else {
+            let chord = ChordSetting {
+                clef: clef_at(e.offset),
+                key: cell.context.key,
+                up: up.get(i).copied().unwrap_or(false),
+                beamed: group_of.get(i).copied().flatten().is_some(),
+            };
+            engrave_chord(&mut cell, e, chord, &mut state)
+        };
+        if let Some(slot) = stem_item.get_mut(i) {
+            *slot = stem;
+        }
+        close_column(&mut cell, e, left, right);
+    }
+    for members in groups.iter().filter(|g| g.len() >= 2) {
+        cell.beams
+            .push(beam_group(members, &events, &stem_item, &up));
+    }
+    cell
+}
+
+/// Updates the current column with the event just engraved, and records the accidentals its
+/// ties carry into the next bar (S6).
+fn close_column(cell: &mut Cell, e: &Gathered, left: f32, right: f32) {
+    let end = cell.items.len();
+    if let Some(column) = cell.columns.last_mut() {
+        column.left = column.left.max(left);
+        column.right = column.right.max(right);
+        column.items.end = end;
+        column.centred |= e.whole_bar;
+        if !e.length.is_zero() && (column.shortest.is_zero() || e.length < column.shortest) {
+            column.shortest = e.length;
+        }
+    }
+    let ends_at_barline = e
+        .offset
+        .checked_add(e.length)
+        .is_ok_and(|end| end >= cell.context.bar_length);
+    if ends_at_barline {
+        for (_, pitch, tie) in &e.notes {
+            if matches!(tie, Tie::To(_)) {
+                cell.carried_out
+                    .push((pitch.diatonic_index(), pitch.alteration()));
+            }
+        }
+    }
+}
+
+/// A beam group's stems, beam counts and direction (F2.18c draws it).
+fn beam_group(
+    members: &[usize],
+    events: &[Gathered],
+    stem_item: &[Option<usize>],
+    up: &[bool],
+) -> BeamGroup {
+    BeamGroup {
+        stems: members
+            .iter()
+            .filter_map(|&i| stem_item.get(i).copied().flatten())
+            .collect(),
+        up: members
+            .first()
+            .and_then(|&i| up.get(i).copied())
+            .unwrap_or(false),
+        beams: members
+            .iter()
+            .filter_map(|&i| events.get(i).map(|e| flag_count(e.base)))
+            .collect(),
+    }
+}
+
+/// Engraves a rest at the current column; returns (left, right, stem item = None).
+fn engrave_rest(cell: &mut Cell, e: &Gathered) -> (f32, f32, Option<usize>) {
+    let (glyph, y) = rest_glyph(e.base);
+    cell.items.push(Item::glyph(glyph, 0.0, y, target(e.event)));
+    let (top, bottom) = glyph_span(glyph, y);
+    cell.top = cell.top.min(top);
+    cell.bottom = cell.bottom.max(bottom);
+    let mut right = glyph.metrics().bbox.ne.x;
+    let mut x = right + DOT_GAP;
+    for _ in 0..e.dots {
+        // A rest's dot sits in the space above the middle line (y = 1.5).
+        cell.items
+            .push(Item::glyph(Glyph::AugmentationDot, x, 1.5, target(e.event)));
+        x += Glyph::AugmentationDot.metrics().advance + DOT_SPACING;
+        right = x - DOT_SPACING;
+    }
+    (0.0, right, None)
+}
+
+/// What a chord's engraving depends on besides the event itself.
+#[derive(Clone, Copy)]
+struct ChordSetting {
+    /// The clef in force at the chord.
+    clef: Clef,
+    /// The key signature of the bar.
+    key: KeySignature,
+    /// Whether the stem points up.
+    up: bool,
+    /// Whether the chord is in a beam group (no flag).
+    beamed: bool,
+}
+
+/// One notehead of a chord being engraved.
+#[derive(Clone, Copy)]
+struct Head {
+    /// The note's ID.
+    id: u64,
+    /// The pitch shown.
+    pitch: Pitch,
+    /// Its staff position (half spaces above the bottom line).
+    position: i64,
+    /// Its horizontal shift: non-zero for the moved note of a second.
+    dx: f32,
+}
+
+/// Engraves a chord at the current column; returns (left, right, the stem item's index).
+fn engrave_chord(
+    cell: &mut Cell,
+    e: &Gathered,
+    setting: ChordSetting,
+    state: &mut Vec<(i64, Alteration)>,
+) -> (f32, f32, Option<usize>) {
+    let glyph = notehead(e.base);
+    let heads = place_heads(e, setting, glyph);
+    let leftmost = heads.iter().map(|h| h.dx).fold(0.0f32, f32::min);
+    let rightmost = heads.iter().map(|h| h.dx).fold(0.0f32, f32::max) + glyph.metrics().bbox.ne.x;
+    draw_heads(cell, e, &heads, glyph, leftmost, rightmost);
+    let left = draw_accidentals(cell, &heads, setting.key, leftmost, state);
+    let mut right = draw_dots(cell, e, &heads, rightmost);
+    let mut stem = None;
+    if e.base >= BaseValue::Half {
+        let (index, flag_right) = draw_stem(cell, e, &heads, glyph, setting);
+        stem = Some(index);
+        right = right.max(flag_right);
+    }
+    (left, right, stem)
+}
+
+/// The noteheads of a chord, bottom to top, with seconds moved to the other side of the stem
+/// (S7): walking from the stem's root, a note one step from the previous one moves when the
+/// previous one did not.
+fn place_heads(e: &Gathered, setting: ChordSetting, glyph: Glyph) -> Vec<Head> {
+    let mut heads: Vec<Head> = e
+        .notes
+        .iter()
+        .map(|(id, pitch, _)| Head {
+            id: *id,
+            pitch: *pitch,
+            position: position(*pitch, setting.clef),
+            dx: 0.0,
+        })
+        .collect();
+    heads.sort_by_key(|h| h.position);
+    let shift = glyph.metrics().bbox.ne.x - ItemKind::Stem.thickness();
+    let mut previous: Option<(i64, bool)> = None;
+    let mut visit = |head: &mut Head| {
+        let moved =
+            previous.is_some_and(|(p, was_moved)| (p - head.position).abs() == 1 && !was_moved);
+        if moved {
+            head.dx = if setting.up { shift } else { -shift };
+        }
+        previous = Some((head.position, moved));
+    };
+    if setting.up {
+        heads.iter_mut().for_each(&mut visit);
+    } else {
+        heads.iter_mut().rev().for_each(&mut visit);
+    }
+    heads
+}
+
+/// Draws the noteheads and the ledger lines of a chord.
+fn draw_heads(
+    cell: &mut Cell,
+    e: &Gathered,
+    heads: &[Head],
+    glyph: Glyph,
+    leftmost: f32,
+    rightmost: f32,
+) {
+    for head in heads {
+        let y = position_y(head.position);
+        cell.items
+            .push(Item::glyph(glyph, head.dx, y, target(head.id)));
+        cell.top = cell.top.min(y - 0.5);
+        cell.bottom = cell.bottom.max(y + 0.5);
+    }
+    // Ledger lines: every line position (even) beyond the staff up to the outermost note.
+    let extension = ENGRAVING_DEFAULTS.leger_line_extension;
+    let width = rightmost - leftmost + 2.0 * extension;
+    let lowest = heads.first().map_or(0, |h| h.position);
+    let highest = heads.last().map_or(8, |h| h.position);
+    let below = (lowest..0).filter(|p| p % 2 == 0);
+    let above = (9..=highest).filter(|p| p % 2 == 0);
+    for p in below.chain(above) {
+        cell.items.push(Item::line(
+            ItemKind::LedgerLine,
+            leftmost - extension,
+            position_y(p),
+            width,
+            target(e.event),
+        ));
+    }
+}
+
+/// Draws the accidentals a chord needs by the bar's state (S6), stacked in columns (S7): top to
+/// bottom, each in the first column, from the noteheads outwards, where it overlaps nothing
+/// already there. Returns the room taken left of the column's x.
+fn draw_accidentals(
+    cell: &mut Cell,
+    heads: &[Head],
+    key: KeySignature,
+    leftmost: f32,
+    state: &mut Vec<(i64, Alteration)>,
+) -> f32 {
+    let mut columns: Vec<(f32, Vec<(f32, f32)>)> = Vec::new(); // (width, occupied y spans)
+    let mut placed: Vec<(u64, Glyph, f32, usize)> = Vec::new(); // (note, glyph, y, column)
+    for head in heads.iter().rev() {
+        let pitch = head.pitch;
+        let diatonic = pitch.diatonic_index();
+        // What is in force for this pitch and octave: the last alteration written (or carried
+        // in) in this bar, else the key signature's.
+        let in_force = state
+            .iter()
+            .rev()
+            .find(|(d, _)| *d == diatonic)
+            .map_or_else(|| key_alteration(key, pitch.step()), |(_, a)| *a);
+        if in_force == pitch.alteration() {
+            continue;
+        }
+        // From here on in this bar, this pitch carries its own alteration.
+        state.push((diatonic, pitch.alteration()));
+        let Some(glyph) = accidental_glyph(pitch.alteration()) else {
+            continue; // microtonal: its symbol is not chosen yet (ADR-0023)
+        };
+        let y = position_y(head.position);
+        let span = glyph_span(glyph, y);
+        let width = glyph.metrics().bbox.ne.x;
+        let column = columns
+            .iter()
+            .position(|(_, spans)| {
+                spans
+                    .iter()
+                    .all(|&(top, bottom)| span.1 <= top || span.0 >= bottom)
+            })
+            .unwrap_or(columns.len());
+        if column == columns.len() {
+            columns.push((width, Vec::new()));
+        }
+        if let Some((w, spans)) = columns.get_mut(column) {
+            *w = w.max(width);
+            spans.push(span);
+        }
+        placed.push((head.id, glyph, y, column));
+        cell.top = cell.top.min(span.0);
+        cell.bottom = cell.bottom.max(span.1);
+    }
+    // Column k's right edge: left of the noteheads (and of a notehead moved left), then left of
+    // the columns before it.
+    let mut edges = Vec::with_capacity(columns.len());
+    let mut edge = leftmost - ACCIDENTAL_GAP;
+    for (width, _) in &columns {
+        edges.push(edge);
+        edge -= width + ACCIDENTAL_GAP;
+    }
+    for (id, glyph, y, column) in placed {
+        let right_edge = edges.get(column).copied().unwrap_or(0.0);
+        cell.items.push(Item::glyph(
+            glyph,
+            right_edge - glyph.metrics().bbox.ne.x,
+            y,
+            target(id),
+        ));
+    }
+    if columns.is_empty() {
+        -leftmost
+    } else {
+        -(edge + ACCIDENTAL_GAP)
+    }
+}
+
+/// Draws a chord's dots in spaces (S8): a note on a line (even position) puts its dot in the
+/// space above. Returns the right edge of the chord with its dots.
+fn draw_dots(cell: &mut Cell, e: &Gathered, heads: &[Head], rightmost: f32) -> f32 {
+    if e.dots == 0 {
+        return rightmost;
+    }
+    let mut positions: Vec<i64> = heads
+        .iter()
+        .map(|h| {
+            if h.position % 2 == 0 {
+                h.position + 1
+            } else {
+                h.position
+            }
+        })
+        .collect();
+    positions.sort_unstable();
+    positions.dedup();
+    let mut x = rightmost + DOT_GAP;
+    for _ in 0..e.dots {
+        for &p in &positions {
+            cell.items.push(Item::glyph(
+                Glyph::AugmentationDot,
+                x,
+                position_y(p),
+                target(e.event),
+            ));
+        }
+        x += Glyph::AugmentationDot.metrics().advance + DOT_SPACING;
+    }
+    x - DOT_SPACING
+}
+
+/// Draws a chord's stem (S3, S4) and, when it is not beamed, its flag (S5). The stem runs from
+/// the notehead at its root, past the farthest one by the stem length, and at least to the middle
+/// line. Returns the stem item's index and the right edge of a flag on an up stem (0 otherwise).
+fn draw_stem(
+    cell: &mut Cell,
+    e: &Gathered,
+    heads: &[Head],
+    glyph: Glyph,
+    setting: ChordSetting,
+) -> (usize, f32) {
+    let up = setting.up;
+    let thickness = ItemKind::Stem.thickness();
+    let flags = flag_count(e.base);
+    let length = STEM_LENGTHS
+        .get(usize::from(flags.saturating_sub(2)))
+        .copied()
+        .unwrap_or(3.5);
+    let lowest_y = position_y(heads.first().map_or(4, |h| h.position));
+    let highest_y = position_y(heads.last().map_or(4, |h| h.position));
+    // The root (where the stem meets the noteheads) and the free end.
+    let (anchor, root_y, end_y) = if up {
+        (
+            Anchor::StemUpSe,
+            lowest_y,
+            (highest_y - length).min(MIDDLE_LINE),
+        )
+    } else {
+        (
+            Anchor::StemDownNw,
+            highest_y,
+            (lowest_y + length).max(MIDDLE_LINE),
+        )
+    };
+    let fallback = (if up { glyph.metrics().bbox.ne.x } else { 0.0 }, root_y);
+    let (corner_x, corner_y) = anchor_at(glyph, anchor, 0.0, root_y).unwrap_or(fallback);
+    // The anchor is the stem's outer corner (SE for an up stem: its right edge).
+    let x = if up {
+        corner_x - thickness / 2.0
+    } else {
+        corner_x + thickness / 2.0
+    };
+    let (top, bottom) = if up {
+        (end_y, corner_y)
+    } else {
+        (corner_y, end_y)
+    };
+    let index = cell.items.len();
+    cell.items.push(Item::line(
+        ItemKind::Stem,
+        x,
+        top,
+        bottom - top,
+        target(e.event),
+    ));
+    cell.top = cell.top.min(top);
+    cell.bottom = cell.bottom.max(bottom);
+    let mut right = 0.0;
+    if !setting.beamed
+        && let Some(flag) = flag_glyph(flags, up)
+    {
+        // The flag's anchor goes on the stem's free corner (NW of an up stem's top, SW of a
+        // down stem's bottom).
+        let stem_left = x - thickness / 2.0;
+        let (flag_anchor, corner) = if up {
+            (Anchor::StemUpNw, top)
+        } else {
+            (Anchor::StemDownSw, bottom)
+        };
+        let Point { x: fx, y: fy } = flag
+            .metrics()
+            .anchor(flag_anchor)
+            .unwrap_or(Point::new(0.0, 0.0));
+        let (ox, oy) = (stem_left - fx, corner + fy);
+        cell.items.push(Item::glyph(flag, ox, oy, target(e.event)));
+        let (ftop, fbottom) = glyph_span(flag, oy);
+        cell.top = cell.top.min(ftop);
+        cell.bottom = cell.bottom.max(fbottom);
+        if up {
+            right = ox + flag.metrics().bbox.ne.x;
+        }
+    }
+    (index, right)
+}

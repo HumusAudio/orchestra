@@ -3106,6 +3106,42 @@ del codice): le primitive iterano e usano `get`; l'unico `#[expect]` sta sulla `
 costruisce la tabella SMuFL durante la compilazione, dove un indice fuori intervallo è un errore di
 compilazione, non un panic.
 
+#### La cella: un rigo in una battuta (`cell`)
+
+Passo F2.18a, stadio S1 dell'ADR-0056. `cell::engrave(doc, staff, bar, context, options)` incide
+tutto ciò che non dipende dalla larghezza finale della battuta: teste di nota, alterazioni, tagli
+addizionali, punti, gambi, bandierine e pause, raggruppati per **colonna ritmica** (ciò che comincia
+a un certo punto della battuta). Ogni `Column` tiene il suo punto, la durata più breve che vi
+comincia (ciò che serve alle molle di S2), lo spazio di cui ha bisogno a sinistra e a destra della
+sua x e l'intervallo dei suoi elementi; le x degli elementi sono relative alla colonna, perché la x
+della colonna si sceglie solo in S2 (F2.18b). Una pausa di battuta intera segna la sua colonna come
+`centred`.
+
+```rust
+let ctx = cell::context(&doc, staff, bar, previous_cell, options)?; // clef, key, length, carried
+let cell = cell::engrave(&doc, staff, bar, ctx, options);
+```
+
+`context` è ciò che la cella ha letto da prima di lei (chiave, armatura, lunghezza della battuta,
+alterazioni portate dalle legature di valore): quando una modifica lo lascia uguale, l'aggiornamento
+incrementale smette di proseguire (EG2). Le regole sono le "regole d'incisione v0" dell'ADR-0056:
+gambi lontani dalla linea centrale e **in giù su di essa**, lunghi 3,5 spazi e almeno fino alla linea
+centrale, accordi e gruppi con travatura decisi dalla nota più lontana; travature per movimento
+secondo la suddivisione della battuta (ADR-0019), mezze battute di crome in 4/4; alterazioni secondo
+lo stato della battuta (armatura, prima nella battuta, portate dalle legature); seconde dai due lati
+del gambo e alterazioni impilate in colonne; pause sulle loro linee, punti negli spazi; altezze
+scritte salvo `Options::concert_pitch`. Le decisioni di ritmo e di altezza si prendono su **posizioni
+intere** sul rigo (mezzi spazi sopra la linea più bassa), così nessun confronto in virgola mobile
+decide una questione musicale. Le travature vere e proprie si disegnano in S4 (F2.18c): la cella
+registra ogni `BeamGroup` (i suoi gambi, quante travature ciascuno, la direzione).
+
+`tests/cell.rs` costruisce un documento piccolo per ogni regola e scrive a mano il risultato atteso;
+tre cambi di regola introdotti apposta (gambi in su sulla linea centrale, niente riporto delle
+legature, niente travature per mezza battuta) fanno fallire ciascuno un test. I test confrontano le
+posizioni **esattamente** (`assert_eq!` su `f32`, con un `#[expect(clippy::float_cmp)]` che dice
+perché): le coordinate degli elementi sono multipli interi di 1/256 di spazio, quindi una posizione
+sbagliata di una sola unità deve fallire, non passare entro una tolleranza.
+
 #### Gli elementi incisi nella lista di disegno (`record_items`)
 
 `crates/ui/src/score.rs` è l'unico ponte fra incisione e disegno (F2.17b, ADR-0056 EG7): registra

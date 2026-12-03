@@ -1,7 +1,7 @@
 # ADR-0056 — Engraving architecture: four cached stages, cells with early cutoff, lazy systems
 
 - **Status:** Accepted (owner, 2026-12-03, as drafted; precision of EG12 approved by the owner
-  in F2.17a, 2026-12-03). The owner approved its content point by
+  in F2.17a, 2026-12-03; engraving rules v0 approved by the owner in F2.18a, 2026-12-03). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -277,3 +277,51 @@ Decided now, implemented in the step that first needs each kind (owner's answer 
   the step whose code first needs it (for example the text of markings), following the rule of
   `docs/ARCHITECTURE.md` (a crate declares only what its code uses). `orchestra-text` is a
   development dependency of the tests, which check every code point against the font's outline.
+
+## Engraving rules v0 (F2.18a, approved by the owner on 2026-12-03)
+
+Decisions S1–S10 of F2.18a, the rules S1 and S2 apply. Like ADR-0027 for playback, they are
+**tunable rules**, not architecture: a later precision may change a value without a new ADR.
+Sources checked on 2026-12-03: LilyPond 2.24's documentation (horizontal spacing overview,
+`SpacingSpanner`, `Stem`, `stem-interface`) and Renz (2002, §4.5).
+
+- **R1 — Spacing formula (S1, closes D14).** Gourlay's springs and rods (EG1). The space of a
+  duration d is `s₀ · (1 + a · log₂(d / d₀))` with **a = 0.6** and **s₀ = 2.4 staff spaces**:
+  LilyPond's defaults (`spacing-increment` 1.2, `shortest-duration-space` 2.0: "doubling a
+  duration adds `spacing-increment` of space"), which are Gourlay's formula with a = 0.6. A
+  spring's constant follows Gourlay: the shortest duration sounding at its start, on every staff.
+  Rods come from the columns' extents (EG2). The logarithm is computed with basic operations only
+  (EG8).
+- **R2 — Reference duration (S2).** d₀ is **the eighth note, fixed for the whole score**, not
+  chosen bar by bar as LilyPond does: similar bars get similar spacing (Renz shows the uneven
+  result of a per-bar choice), and one edit never changes the spacing of other bars (EG2).
+  Shorter notes get less than s₀, never less than their rods. It becomes a score setting later.
+- **R3 — Stem direction (S3).** Above the middle line down, below up, **on the middle line down**
+  (LilyPond's `neutral-direction` −1). In a chord the note farthest from the middle line decides,
+  equal distances go down; in a beam group the farthest note of the whole group decides.
+- **R4 — Stem length (S4).** 3.5 staff spaces from the notehead's centre; 4.25, 5 and 6 for 32nds,
+  64ths and 128ths (LilyPond's `Stem.details.lengths`); always at least to the middle line for
+  notes with ledger lines (LilyPond's default, `no-stem-extend` off). Beams shorten or lengthen
+  stems in F2.18c.
+- **R5 — Beam groups (S5).** Consecutive chords of eighths or shorter in one voice, inside one
+  beat of the bar's beat grouping (ADR-0019: 7/8 counted 2+2+3 beams 2+2+3), broken by rests and
+  longer values; in 4/4 four eighths filling a half bar share one beam. A group of one gets a
+  flag. The user's own beaming is an engraving choice (EG11), later.
+- **R6 — Accidentals (S6).** Per bar: the key signature, then what was written earlier in the bar
+  at the same pitch and octave, then what ties carry in from the previous bar. No automatic
+  courtesy accidentals in the next bar (an option for later). Microtonal accidentals wait for
+  their symbols (ADR-0023).
+- **R7 — Chords (S7).** The upper note of a second goes right of an up stem, the lower note left
+  of a down stem, alternating along a cluster. Accidentals stack in columns: top to bottom, each
+  in the first column, from the noteheads outwards, where its SMuFL box overlaps nothing already
+  there. Gould's finer zigzag order is for later.
+- **R8 — Rests and dots (S8).** A whole rest hangs from the fourth line, a half rest sits on the
+  middle line, the others are centred on it; a whole-bar rest is centred in its bar (S2). Dots sit
+  in spaces: a note on a line puts its dot in the space above.
+- **R9 — Pitches shown (S9).** Written pitches (a transposing score) by default, sounding ones as a
+  layout option (EG12); the model keeps concert pitch and the instrument's transposition
+  (ADR-0004, ADR-0023 §7). A microtonal transposition that cannot be written shows the concert
+  pitch.
+- **Provisional distances.** The gaps between an accidental and its notehead (0.2), a notehead
+  and its dot (0.25) and two dots (0.2), like the key signature's (F2.17b), are set with the
+  spacing in F2.18b.
