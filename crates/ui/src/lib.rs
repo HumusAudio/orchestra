@@ -42,6 +42,9 @@
 //! - The user's languages from the system (ADR-0053 LR2, F2.13), in the private module `platform`
 //!   behind the trait `LanguageSource`, through `sys-locale`: what *System language* means.
 //!
+//! - Engraved notation into the display list (`record_items`, F2.17b): the items of
+//!   `orchestra-notation-layout` become glyph runs of Bravura and rectangles (ADR-0056 EG7).
+//!
 //! ## What this crate must NOT do
 //! - Keep its own copy of musical data: view state (zoom, scroll, selection) only.
 //! - Modify the model other than through commands.
@@ -61,6 +64,7 @@
 mod action;
 mod draw;
 mod platform;
+mod score;
 mod theme;
 mod widget;
 mod window;
@@ -89,6 +93,9 @@ pub use draw::image::{DrawError, Image, ImageId};
 pub use draw::list::{DisplayList, PathBuilder, Recorder, SegmentId};
 pub use draw::paint::{FillRule, LineCap, LineJoin, Paint, StrokeStyle};
 pub use draw::skia::CpuRenderer;
+
+// Engraved items into the display list (F2.17b, ADR-0056 EG7).
+pub use score::record_items;
 
 // Who draws the window's frame (ADR-0049 TB1, TB2, F2.11b2): the system or our title bar.
 pub use platform::decorations::{Decorations, button_layout, decorations};

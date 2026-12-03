@@ -21,6 +21,9 @@ orchestra-i18n.workspace = true
 # Fonts, shaping, measuring and glyph outlines (ADR-0044): the renderer rasterises glyphs from
 # its outlines into the glyph cache, and glyph runs carry its face and glyph types.
 orchestra-text.workspace = true
+# The engraved items and the SMuFL table (ADR-0056 EG7, F2.17b): `score` records them into the
+# display list.
+orchestra-notation-layout.workspace = true
 # The accessibility tree (ADR-0045 WA5): one node per widget, the window's adapter.
 accesskit.workspace = true
 accesskit_winit.workspace = true

@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! # Engraved items: what the engraver hands to the interface
+//!
+//! An [`Item`] is one thing to draw: a SMuFL glyph at a point, or a straight line of a known kind
+//! (a staff line, a stem, a barline…). Every stage of ADR-0056 produces lists of them, and `ui`
+//! turns them into drawing commands (decisions P1–P3 of F2.17b).
+//!
+//! ## Why 16 bytes, and how (ADR-0056 EG9, P1)
+//! A heavy score has hundreds of thousands of items; the prototype's 40-byte items made its caches
+//! 107 MB. An item here is exactly 16 bytes (checked by a test):
+//!
+//! | field | bytes | meaning |
+//! |---|---|---|
+//! | `target` | 8 | the model ID the item stands for, or none (`Option<NonZeroU64>`: 0 is "none", so the option costs nothing) |
+//! | `x`, `y` | 2 + 2 | position in [`UNITS_PER_SPACE`]-ths of a staff space (`i16`: ±128 staff spaces) |
+//! | `extent` | 2 | the glyph's index in [`Glyph::ALL`], or the line's length in the same units (`u16`: up to 256 staff spaces) |
+//! | `kind` | 1 | what the item is ([`ItemKind`]) |
+//! | padding | 1 | |
+//!
+//! A line needs no thickness field: its kind decides it, from Bravura's engraving defaults
+//! ([`ItemKind::thickness`]), so a staff line is always as thick as the font's designer intended.
+//!
+//! ## Why integers (ADR-0056 EG8)
+//! Positions are computed in `f32` and stored rounded to 1/256 of a staff space (at a typical
+//! 7 px staff space, 0.03 px: far below what a screen or a printer can show). Integers compare
+//! and hash exactly, and are identical on every platform by construction, which the cross-platform
+//! golden tests of EG8 rely on. Coordinates are **local** (to a cell, a primitive or a system):
+//! ±128 staff spaces is ample for a bar or a system, never meant for a whole score.
+//!
+//! ## Axes (P2)
+//! x grows to the right, **y grows downwards** (as on screen and in `ui`), and y = 0 is the top
+//! line of the staff, so the five lines are at y = 0, 1, 2, 3 and 4 staff spaces. SMuFL's metadata
+//! uses y upwards ([`crate::smufl`]): the conversion happens only where a glyph is placed.
+
+use std::num::NonZeroU64;
+
+use orchestra_invariant::some_or;
+
+use crate::smufl::{ENGRAVING_DEFAULTS, Glyph};
+
+/// How many item units make one staff space: positions and lengths are stored in 1/256 of a
+/// staff space.
+pub const UNITS_PER_SPACE: f32 = 256.0;
+
+/// Converts staff spaces to item units, rounding to the nearest unit (halves away from zero,
+/// `f32::round`, the same on every platform). Values beyond the `i16` range saturate: a primitive
+/// never produces them (its coordinates are a few staff spaces), and saturating keeps a mistake
+/// visible on screen instead of wrapping to the other side.
+#[must_use]
+pub fn to_units(spaces: f32) -> i16 {
+    // `as` from a float saturates at the integer type's bounds and maps NaN to 0 (Rust's defined
+    // semantics), which is exactly the behaviour documented above.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "saturating float-to-int conversion is the documented intent"
+    )]
+    let units = (spaces * UNITS_PER_SPACE).round() as i16;
+    units
+}
+
+/// Converts item units back to staff spaces (exact: every `i16` is an `f32`).
+#[must_use]
+pub fn to_spaces(units: i16) -> f32 {
+    f32::from(units) / UNITS_PER_SPACE
+}
+
+/// What an item is. One byte. A glyph, or a straight line whose kind fixes its direction and its
+/// thickness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+#[non_exhaustive]
+pub enum ItemKind {
+    /// A SMuFL glyph; its origin (SMuFL's: baseline, left edge) is at the item's point.
+    Glyph,
+    /// A staff line: horizontal, from the item's point to the right.
+    StaffLine,
+    /// A ledger line: horizontal, from the item's point to the right.
+    LedgerLine,
+    /// A stem: vertical, from the item's point downwards.
+    Stem,
+    /// A thin barline: vertical, from the item's point downwards.
+    ThinBarline,
+    /// A thick barline (final and repeat barlines): vertical, from the item's point downwards.
+    ThickBarline,
+}
+
+impl ItemKind {
+    /// Whether a line of this kind runs horizontally (else vertically). `false` for a glyph.
+    #[must_use]
+    pub const fn is_horizontal(self) -> bool {
+        matches!(self, Self::StaffLine | Self::LedgerLine)
+    }
+
+    /// The thickness of a line of this kind, staff spaces, from Bravura's engraving defaults;
+    /// 0 for a glyph. A line is centred on its item's coordinate across its direction (a staff
+    /// line at y = 0 covers y = −0.065 … 0.065).
+    #[must_use]
+    pub const fn thickness(self) -> f32 {
+        match self {
+            Self::Glyph => 0.0,
+            Self::StaffLine => ENGRAVING_DEFAULTS.staff_line_thickness,
+            Self::LedgerLine => ENGRAVING_DEFAULTS.leger_line_thickness,
+            Self::Stem => ENGRAVING_DEFAULTS.stem_thickness,
+            Self::ThinBarline => ENGRAVING_DEFAULTS.thin_barline_thickness,
+            Self::ThickBarline => ENGRAVING_DEFAULTS.thick_barline_thickness,
+        }
+    }
+}
+
+/// What an item draws, decoded: see [`Item::shape`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Shape {
+    /// A glyph, with its origin at the item's point.
+    Glyph(Glyph),
+    /// A line of `kind`, `length` staff spaces long from the item's point (to the right for a
+    /// horizontal kind, downwards for a vertical one).
+    Line {
+        /// The kind of line: direction and thickness.
+        kind: ItemKind,
+        /// Length, staff spaces.
+        length: f32,
+    },
+}
+
+/// One engraved thing to draw, in 16 bytes (see the module docs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Item {
+    /// The model object it stands for (an event, a note, a bar…), for hit testing and selection.
+    target: Option<NonZeroU64>,
+    /// x, item units (1/256 staff space), local coordinates.
+    x: i16,
+    /// y, item units, downwards, local coordinates.
+    y: i16,
+    /// The glyph's index in `Glyph::ALL`, or the line's length in item units.
+    extent: u16,
+    /// What the item is.
+    kind: ItemKind,
+}
+
+impl Item {
+    /// A glyph with its SMuFL origin at (`x`, `y`) staff spaces.
+    #[must_use]
+    pub fn glyph(glyph: Glyph, x: f32, y: f32, target: Option<NonZeroU64>) -> Self {
+        // The discriminant is the glyph's index in `Glyph::ALL` (see `smufl`): at most a few
+        // hundred, so it always fits a `u16`.
+        let index = glyph as u16;
+        Self {
+            target,
+            x: to_units(x),
+            y: to_units(y),
+            extent: index,
+            kind: ItemKind::Glyph,
+        }
+    }
+
+    /// A line of `kind` starting at (`x`, `y`) staff spaces, `length` staff spaces long, to the
+    /// right or downwards as the kind says. A negative length is stored as zero. `kind` must not
+    /// be [`ItemKind::Glyph`]; if it is, the item draws nothing visible (a glyph of index 0 is a
+    /// clef, so the call is refused in debug builds instead).
+    #[must_use]
+    pub fn line(kind: ItemKind, x: f32, y: f32, length: f32, target: Option<NonZeroU64>) -> Self {
+        debug_assert!(kind != ItemKind::Glyph, "Item::line needs a line kind");
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to the u16 range first; the conversion then only drops the fraction \
+                      `round` already removed"
+        )]
+        let extent = (length * UNITS_PER_SPACE)
+            .round()
+            .clamp(0.0, f32::from(u16::MAX)) as u16;
+        Self {
+            target,
+            x: to_units(x),
+            y: to_units(y),
+            extent,
+            kind,
+        }
+    }
+
+    /// The model object the item stands for, if any.
+    #[must_use]
+    pub const fn target(&self) -> Option<NonZeroU64> {
+        self.target
+    }
+
+    /// The item's kind.
+    #[must_use]
+    pub const fn kind(&self) -> ItemKind {
+        self.kind
+    }
+
+    /// x, staff spaces.
+    #[must_use]
+    pub fn x(&self) -> f32 {
+        to_spaces(self.x)
+    }
+
+    /// y, staff spaces, downwards from the top staff line.
+    #[must_use]
+    pub fn y(&self) -> f32 {
+        to_spaces(self.y)
+    }
+
+    /// The same item moved by (`dx`, `dy`) staff spaces: how a primitive is placed inside a bar
+    /// or a system without recomputing it.
+    #[must_use]
+    pub fn moved(self, dx: f32, dy: f32) -> Self {
+        Self {
+            x: to_units(self.x() + dx),
+            y: to_units(self.y() + dy),
+            ..self
+        }
+    }
+
+    /// What the item draws. O(1).
+    #[must_use]
+    pub fn shape(&self) -> Shape {
+        match self.kind {
+            // Index into the list the index was taken from; `Glyph::ALL` has every variant, so a
+            // glyph item built by `Item::glyph` always finds its glyph. The fields are private, so
+            // no other path builds one: a miss is a bug, loud in debug builds (`some_or`).
+            ItemKind::Glyph => Shape::Glyph(some_or(
+                Glyph::ALL.get(usize::from(self.extent)).copied(),
+                Glyph::GClef,
+            )),
+            kind => Shape::Line {
+                kind,
+                length: f32::from(self.extent) / UNITS_PER_SPACE,
+            },
+        }
+    }
+}

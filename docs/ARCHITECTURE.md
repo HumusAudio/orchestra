@@ -67,7 +67,7 @@ declared dependency is allowed here:
 | core-model | invariant, core-time |
 | text | invariant (external: `skrifa`, `harfrust`, `icu_segmenter`, ADR-0044) |
 | playback | invariant, core-time, core-model |
-| notation-layout | core-time, core-model |
+| notation-layout | invariant, core-time, core-model, text (ADR-0044; declared only when its code needs it, ADR-0056 EG12) |
 | plugin-host | core-time |
 | audio-engine | core-time, playback, plugin-host |
 | io | invariant, core-time, core-model, playback (the played notes of the MIDI export, ADR-0032 E11) (external: `serde`, `serde_json`, ADR-0029) |
