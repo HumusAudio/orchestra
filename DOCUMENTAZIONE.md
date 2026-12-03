@@ -3217,6 +3217,50 @@ gambo tocchi la travatura e conservi la lunghezza minima, la seconda travatura d
 moncone di un ritmo puntato; due cambi di regola introdotti apposta (senza la regola concava,
 monconi rivolti dall'altra parte) fanno fallire ciascuno un test.
 
+#### Il motore incrementale (`engraver`)
+
+Passo F2.18b2a. Un `Engraver` tiene le cache dell'incisione di un documento (ADR-0056 EG1–EG3):
+ogni cella legata a (`StaffId`, `BarId`), le colonne di ogni battuta legate a `BarId`, in mappe
+hash indicizzate per ID, così inserire una battuta non sposta niente. `Engraver::new` incide tutto
+una volta; dopo ogni comando, annullamento o ripetizione, `apply` prende il `ChangeSet`
+dell'editor e ricalcola solo ciò che la modifica raggiunge:
+
+```rust
+let mut engraver = Engraver::new(editor.document(), Options::default());
+let change = editor.execute(&command)?;
+let update = engraver.apply(editor.document(), &change);
+// update.cells, update.columns: the work done; update.changed_bars: what S4 must draw again;
+// update.widths_from: where line breaking must start again (F2.20).
+```
+
+Una cella (voce, battuta) modificata ricalcola le celle di quella battuta su ogni rigo dello
+strumento della voce, poi le sue colonne. Un cambio di chiave, armatura o metro procede in avanti
+dalla sua battuta e si ferma appena il contesto della cella successiva non è cambiato (l'arresto
+anticipato): una chiave alla battuta 10 con un'altra alla battuta 60 ricalcola esattamente 50 celle
+di un rigo. Le battute inserite o tolte vengono incise o scartate e i contesti si controllano dopo
+di esse. Un cambio di chiave o di armatura rimosso o spostato è nominato nel `ChangeSet` solo per
+ID, quindi il motore tiene un **indice di ciò che ha disegnato** (la battuta di ogni cambio di
+chiave e di armatura) per trovare il posto di prima; senza, un cambio di armatura rimosso
+costringerebbe a ripartire dalla prima battuta. Un cambio dei righi o delle opzioni incide di nuovo
+tutto.
+
+Il lavoro è diviso in piccoli passi su un `Plan` (per rigo: le battute da incidere di nuovo e la
+prima battuta da controllare): `follow_bars`, `mark_cells`, `mark_marks`, `walk`,
+`update_columns`. `update.contexts` conta i contesti confrontati dall'arresto anticipato: i test lo
+usano per provare che una propagazione si ferma davvero (una nota: al massimo un confronto, per la
+battuta dopo). `tests/engine.rs` esegue attraverso l'editor vero una nota, una propagazione di
+chiave, un cambio di armatura e battute inserite e tolte, ciascuno seguito da annulla e ripeti, e
+dopo ogni passo confronta le cache con un'incisione da zero, cella per cella; tre errori introdotti
+apposta (cambi di chiave ignorati, niente arresto anticipato, indice non usato) fanno fallire
+ciascuno un test. Lo screenshot della vista continua ora usa il motore ed è identico, bit per bit,
+all'immagine costruita cella per cella.
+
+**Compattazione (scelta E1).** Una `Column` occupa 40 byte (erano 64: la durata più breve si ricava
+dagli intervalli, l'intervallo degli elementi è un `Range<u32>`), uno `Span` 24 byte (erano 32:
+tiene l'indice della sua colonna invece di ripeterne la posizione). La memoria per cella è scesa da
+circa 1 340–1 400 a **1 148–1 203 byte** (circa 34 MB per la partitura pesante), e il tetto del test
+della memoria a 1 300 byte.
+
 #### Misure: memoria, numeri sulle tre piattaforme, benchmark
 
 Passo F2.18c2. Tre controlli tengono onesta l'incisione mentre cresce:

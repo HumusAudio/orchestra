@@ -127,10 +127,12 @@ pub struct BarColumns {
 fn shortest_sounding(cell: &Cell, at: Duration) -> Option<Duration> {
     cell.spans
         .iter()
-        .filter(|(offset, length)| {
-            *offset <= at && offset.checked_add(*length).is_ok_and(|end| end > at)
+        .filter(|span| {
+            cell.columns.get(usize::from(span.column)).is_some_and(|c| {
+                c.offset <= at && c.offset.checked_add(span.length).is_ok_and(|end| end > at)
+            })
         })
-        .map(|(_, length)| *length)
+        .map(|span| span.length)
         .min()
 }
 

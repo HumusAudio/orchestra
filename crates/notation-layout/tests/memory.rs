@@ -10,7 +10,9 @@
 //! (run with `--nocapture`) and fails above [`CEILING`].
 //!
 //! Measured on 2026-12-03: 1 397 bytes per cell on the normal score, 1 340 on the heavy one (about
-//! 40 MB for its 30 000 cells): items 352, columns 365, event spans 221, the cell itself 176.
+//! 40 MB for its 30 000 cells): items 352, columns 365, event spans 221, the cell itself 176. After
+//! the compaction of F2.18b2a (columns 64 → 40 bytes, spans 32 → 24): 1 203 and 1 148 (about 34 MB
+//! heavy).
 
 #[path = "common/engrave.rs"]
 mod engrave;
@@ -22,9 +24,9 @@ use orchestra_test_support::thread_stats;
 
 orchestra_test_support::install_counting_allocator!();
 
-/// The most bytes per cell the caches may hold (provisional, proposed to the owner in F2.18c2:
-/// the measurement plus about 10 %).
-const CEILING: i128 = 1_500;
+/// The most bytes per cell the caches may hold: 1 500 approved by the owner in F2.18c2; lowered
+/// to 1 300 after the compaction of F2.18b2a (measured 1 203 and 1 148), proposed to the owner.
+const CEILING: i128 = 1_300;
 
 /// What one measurement found.
 struct Measured {
@@ -67,7 +69,7 @@ fn the_caches_stay_small_per_cell() {
         let per = |n: usize| n / m.cells.max(1);
         println!(
             "{size:?}: {} cells, {} bytes per cell; per cell about {} items × {} B, {} columns × \
-             {} B, {} spans × 32 B, the cell itself {} B",
+             {} B, {} spans × {} B, the cell itself {} B",
             m.cells,
             m.per_cell,
             per(m.items),
@@ -75,6 +77,7 @@ fn the_caches_stay_small_per_cell() {
             per(m.columns),
             size_of::<Column>(),
             per(m.spans),
+            size_of::<orchestra_notation_layout::cell::Span>(),
             size_of::<Cell>(),
         );
         assert!(

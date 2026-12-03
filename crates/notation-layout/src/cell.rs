@@ -102,18 +102,20 @@ pub struct Context {
 }
 
 /// One rhythmic column of a cell: what starts at one offset.
+///
+/// 40 bytes (F2.18b2a, decision E1; 64 before): the durations of what starts here live in
+/// [`Cell::spans`], not here, and the item range uses `u32` (a cell never holds four billion
+/// items).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Column {
     /// The offset from the start of the bar.
     pub offset: Duration,
-    /// The shortest non-zero duration of the events starting here (S2's springs, Gourlay).
-    pub shortest: Duration,
     /// Room needed left of the column's x, staff spaces (accidentals, a notehead moved left).
     pub left: f32,
     /// Room needed right of the column's x, staff spaces (noteheads, dots, flags).
     pub right: f32,
     /// The items of this column in [`Cell::items`], with x relative to the column's x.
-    pub items: Range<usize>,
+    pub items: Range<u32>,
     /// A whole-bar rest: S2 centres this column in the bar instead of spacing it.
     pub centred: bool,
 }
@@ -128,6 +130,18 @@ pub struct BeamGroup {
     pub up: bool,
     /// The beam count of each stem (1 for an eighth, 2 for a 16th…), same order.
     pub beams: Vec<u8>,
+}
+
+/// An event's time span in its bar: it starts at its column's offset and lasts `length`.
+///
+/// 24 bytes (F2.18b2a, decision E1; 32 before, when it repeated the offset its column already
+/// holds).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Span {
+    /// How long the event sounds (its metric duration).
+    pub length: Duration,
+    /// The index of its column in [`Cell::columns`].
+    pub column: u16,
 }
 
 /// The S1 cache entry of one (staff, bar).
@@ -147,10 +161,10 @@ pub struct Cell {
     pub top: f32,
     /// The lowest point (4 is the bottom line).
     pub bottom: f32,
-    /// Every event's time span in the bar, `(offset, length)`, for events with a length: S2 finds
-    /// from them the shortest duration **sounding** at each column on this staff, notes held from
-    /// an earlier column included (Gourlay's rule, ADR-0056 R1). In offset order.
-    pub spans: Vec<(Duration, Duration)>,
+    /// Every event's time span in the bar, for events with a length: S2 finds from them the
+    /// shortest duration **sounding** at each column on this staff, notes held from an earlier
+    /// column included (Gourlay's rule, ADR-0056 R1). In offset order.
+    pub spans: Vec<Span>,
 }
 
 // =================================================================================================
@@ -597,10 +611,9 @@ pub fn engrave(
     for (i, e) in events.iter().enumerate() {
         // Open a column when the offset changes.
         if cell.columns.last().is_none_or(|c| c.offset != e.offset) {
-            let start = cell.items.len();
+            let start = item_index(cell.items.len());
             cell.columns.push(Column {
                 offset: e.offset,
-                shortest: e.length,
                 left: 0.0,
                 right: 0.0,
                 items: start..start,
@@ -637,21 +650,29 @@ pub fn engrave(
     cell
 }
 
+/// An item index as stored in a column's range. A cell holds a few dozen items; the fallback is
+/// never taken and loud in debug builds.
+fn item_index(index: usize) -> u32 {
+    orchestra_invariant::convert_or(index, u32::MAX)
+}
+
 /// Updates the current column with the event just engraved, and records the accidentals its
 /// ties carry into the next bar (S6).
 fn close_column(cell: &mut Cell, e: &Gathered, left: f32, right: f32) {
-    let end = cell.items.len();
+    let end = item_index(cell.items.len());
     if !e.length.is_zero() {
-        cell.spans.push((e.offset, e.length));
+        // The event belongs to the last column, the one just opened or extended.
+        let column = u16::try_from(cell.columns.len().saturating_sub(1)).unwrap_or(u16::MAX);
+        cell.spans.push(Span {
+            length: e.length,
+            column,
+        });
     }
     if let Some(column) = cell.columns.last_mut() {
         column.left = column.left.max(left);
         column.right = column.right.max(right);
         column.items.end = end;
         column.centred |= e.whole_bar;
-        if !e.length.is_zero() && (column.shortest.is_zero() || e.length < column.shortest) {
-            column.shortest = e.length;
-        }
     }
     let ends_at_barline = e
         .offset

@@ -145,7 +145,7 @@ pub fn place(
                     let index = columns.index_of(column.offset);
                     start + index.and_then(|i| column_x.get(i).copied()).unwrap_or(0.0)
                 };
-                for index in column.items.clone() {
+                for index in (column.items.start as usize)..(column.items.end as usize) {
                     let Some(item) = cell.items.get(index) else {
                         continue;
                     };
