@@ -2907,6 +2907,39 @@ The crate denies panicking indices like every library crate (sixth codebase revi
 primitives iterate and use `get`; the one `#[expect]` is on the `const fn` that builds the SMuFL
 table at compile time, where an index out of range is a build error, not a panic.
 
+#### The cell: one staff in one bar (`cell`)
+
+Step F2.18a, stage S1 of ADR-0056. `cell::engrave(doc, staff, bar, context, options)` engraves
+everything that does not depend on the bar's final width: noteheads, accidentals, ledger lines,
+dots, stems, flags and rests, grouped by **rhythmic column** (what starts at one offset). Each
+`Column` keeps its offset, the shortest duration starting there (what S2's springs need), the
+room it needs left and right of its x, and the range of its items; item x positions are relative
+to the column, because the column's x is chosen only in S2 (F2.18b). A whole-bar rest marks its
+column `centred`.
+
+```rust
+let ctx = cell::context(&doc, staff, bar, previous_cell, options)?; // clef, key, length, carried
+let cell = cell::engrave(&doc, staff, bar, ctx, options);
+```
+
+`context` is what the cell read from before it (clef, key, bar length, accidentals carried in by
+ties): when an edit leaves it unchanged, the incremental update stops walking (EG2). The rules
+are ADR-0056's "engraving rules v0": stems away from the middle line and **down on it**, 3.5 staff
+spaces long and at least to the middle line, chords and beam groups ruled by their farthest note;
+beam groups by beat of the bar's grouping (ADR-0019), half bars of eighths in 4/4; accidentals by
+the bar's state (key, earlier in the bar, carried by ties); seconds on both sides of the stem and
+accidentals stacked in columns; rests on their lines, dots in spaces; written pitches unless
+`Options::concert_pitch`. Rhythm and pitch decisions are taken on **integer staff positions**
+(half spaces above the bottom line), so no floating-point comparison decides a musical question.
+The beams themselves are drawn in S4 (F2.18c): the cell records each `BeamGroup` (its stems,
+their beam counts, the direction).
+
+`tests/cell.rs` builds a small document for each rule and writes its expectation by hand; three
+injected rule changes (stems up on the middle line, no tie carry, no half-bar beams) each fail one
+test. The tests compare positions **exactly** (`assert_eq!` on `f32`, with an `#[expect(clippy::float_cmp)]`
+that says why): item coordinates are whole multiples of 1/256 staff space, so a position off by a
+single unit must fail, not pass within a tolerance.
+
 #### Engraved items into the display list (`record_items`)
 
 `crates/ui/src/score.rs` is the one bridge between engraving and drawing (F2.17b, ADR-0056 EG7):

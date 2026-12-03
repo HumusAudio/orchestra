@@ -37,6 +37,7 @@
 // through clippy.toml.
 #![deny(clippy::indexing_slicing)]
 
+pub mod cell;
 pub mod item;
 pub mod primitive;
 pub mod smufl;
