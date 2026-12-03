@@ -2870,11 +2870,15 @@ name = "orchestra-core-model"
 version = "0.0.0"
 dependencies = [
  "orchestra-core-time",
+ "orchestra-invariant",
 ]
 
 [[package]]
 name = "orchestra-core-time"
 version = "0.0.0"
+dependencies = [
+ "orchestra-invariant",
+]
 
 [[package]]
 name = "orchestra-i18n"
@@ -2885,20 +2889,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "orchestra-notation-layout"
+name = "orchestra-invariant"
 version = "0.0.0"
-dependencies = [
- "orchestra-core-model",
- "orchestra-core-time",
-]
-
-[[package]]
-name = "orchestra-playback"
-version = "0.0.0"
-dependencies = [
- "orchestra-core-model",
- "orchestra-core-time",
-]
 
 [[package]]
 name = "orchestra-test-scores"
@@ -2914,6 +2906,7 @@ version = "0.0.0"
 dependencies = [
  "harfrust 0.16.0",
  "icu_segmenter",
+ "orchestra-invariant",
  "skrifa 0.50.0",
 ]
 
@@ -2926,13 +2919,9 @@ dependencies = [
  "arboard",
  "futures-lite",
  "muda",
- "orchestra-core-model",
- "orchestra-core-time",
  "orchestra-i18n",
- "orchestra-notation-layout",
- "orchestra-playback",
+ "orchestra-invariant",
  "orchestra-text",
- "orchestra-video",
  "rfd 0.18.0",
  "softbuffer",
  "sys-locale",
@@ -2941,13 +2930,6 @@ dependencies = [
  "wayland-protocols",
  "winit",
  "zbus",
-]
-
-[[package]]
-name = "orchestra-video"
-version = "0.0.0"
-dependencies = [
- "orchestra-core-time",
 ]
 
 [[package]]
