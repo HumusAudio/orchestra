@@ -16,6 +16,10 @@ publish.workspace = true
 # docs/ARCHITECTURE.md lists the dependencies each crate is *allowed*; a declared but unused one
 # only made this crate rebuild whenever that one changed.
 
+orchestra-invariant.workspace = true
+orchestra-core-time.workspace = true
+orchestra-core-model.workspace = true
+
 [dev-dependencies]
 # The tests of the SMuFL table (F2.17a, ADR-0056 EG12): `serde_json` reads Bravura.json to generate
 # and check `src/smufl/table.rs` (the program never parses JSON: the numbers are compiled in);

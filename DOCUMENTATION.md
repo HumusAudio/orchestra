@@ -2864,6 +2864,72 @@ table honest:
 The generated numbers keep the JSON's spelling (`3.248026`), so the file carries one
 `#[expect(clippy::unreadable_literal)]` on its `mod` line.
 
+#### Engraved items (`item`) and the primitives (`primitive`)
+
+Step F2.17b. Everything the engraver produces is a list of `Item`s: a SMuFL glyph at a point, or a
+straight line of a known kind (staff line, ledger line, stem, thin or thick barline). An item is
+**16 bytes** (a test checks it), because a heavy score has hundreds of thousands and the
+prototype's 40-byte items made its caches 107 MB (ADR-0056 EG9):
+
+```rust
+pub struct Item {
+    target: Option<NonZeroU64>, // the model object it stands for, for hit testing (8 bytes)
+    x: i16,                     // 1/256 of a staff space, local coordinates
+    y: i16,                     // downwards, 0 on the top staff line
+    extent: u16,                // the glyph's index, or the line's length
+    kind: ItemKind,             // glyph, staff line, stem, barline…
+}
+```
+
+Positions are rounded to 1/256 of a staff space (0.03 px at a usual size): integers are identical
+on every platform by construction (EG8) and compare exactly. y grows **downwards**, as on screen,
+with the five staff lines at y = 0…4; SMuFL's upward y is converted only where a glyph is placed.
+A line has no thickness field: its kind decides it, from Bravura's engraving defaults
+(`ItemKind::thickness`).
+
+`primitive` draws the pieces every bar is built from, each appending items at a given x and
+returning the width it took: `staff`, `clef`, `key_signature`, `time_signature`, `barline`. The
+caller adds the spaces between them (F2.18's spacing). Three rules are worth knowing:
+
+- **Key signature positions.** The treble patterns (sharps F5 C5 G5 D5 A4 E5 B4, flats B4 E5 A4 D5
+  G4 C5 F4) are moved by the clef, `(30 − bottom line) mod 7` positions, tried also an octave lower;
+  sharps try a second pattern that starts low, the tenor clef's (F3 C4 G3 D4 A3 E4 B3); the first
+  candidate that stays between the space below and the space above the staff wins. A test pins
+  treble, bass, alto and tenor to the engraving guides' positions; every other clef keeps off
+  ledger lines.
+- **Keys beyond seven** (up to ±14 fifths, ADR-0023): single accidentals first in the order of
+  fifths, then the doubles, LilyPond's default; G♯ major is C♯ G♯ D♯ A♯ E♯ B♯ F𝄪.
+- **Time signatures**: numerator centred on the second line, denominator on the fourth, rows
+  centred on each other; additive meters joined by plus signs (3+2+2 over 8). No allocation:
+  the groups are copied into a fixed array.
+
+The crate denies panicking indices like every library crate (sixth codebase review): the
+primitives iterate and use `get`; the one `#[expect]` is on the `const fn` that builds the SMuFL
+table at compile time, where an index out of range is a build error, not a panic.
+
+#### Engraved items into the display list (`record_items`)
+
+`crates/ui/src/score.rs` is the one bridge between engraving and drawing (F2.17b, ADR-0056 EG7):
+it records a list of `Item`s into a display-list segment at an origin and a staff size. Each line
+becomes a filled rectangle (its kind's thickness, centred on its coordinate); all the glyphs
+become **one** glyph run of Bravura at four staff spaces per em. The run's bounds, which damage and
+culling use, are the union of the **SMuFL boxes** of the glyphs drawn, not Bravura's face box
+(2.75 em × 3.9 em). The colour is the caller's until the notation view brings the score's own
+tokens (ADR-0014 §4). The specimen screenshot uses it today:
+
+```rust
+list.record(SegmentId(1), |rec| {
+    rec.fill_rect(bounds, ColorToken::Surface);
+    record_items(rec, &context.faces, &items, origin, STAFF_SPACE, ColorToken::Text);
+});
+```
+
+**The engraving specimen.** The scene `engraving-specimen` (`crates/app/src/specimen.rs`) draws
+every primitive on one sheet: all the clefs, the key signatures from −7 to +7 on treble, bass,
+alto and tenor, the theoretical keys ±8 and ±14, nine time signatures and every barline across two
+staves. `cargo xtask screenshots` renders it with the others, but the guides do not show it: it
+exists to check the engraving by eye, which numbers cannot do.
+
 ### orchestra-plugin-host and orchestra-audio-engine
 
 The plugin host exposes our own `PluginHost` interface over CLAP, VST3, LV2 (and AU), with every

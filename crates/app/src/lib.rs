@@ -49,6 +49,7 @@ mod project;
 mod recovery;
 mod screenshots;
 mod settings;
+mod specimen;
 mod template;
 
 pub use about::{AboutTexts, REPOSITORY, VERSION, about_dialog};

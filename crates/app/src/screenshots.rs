@@ -171,6 +171,8 @@ const PREFERENCES_HEIGHT: f32 = 600.0;
 /// Phase 2A) the guides show every one of them, through `screenshot(…)` in their Typst sources
 /// (ADR-0041 S2): the demonstration window's menus and tooltip, the title bar, the dialogs, the
 /// Preferences' sections and the theme editor. The views of the score and the DAW will add theirs.
+/// One scene is **not** in the guides: `engraving-specimen` (F2.17b), a sheet of every engraving
+/// primitive for checking them by eye; it comes last.
 pub const SCENES: &[Scene] = &[
     Scene {
         name: "demo-window",
@@ -291,6 +293,12 @@ pub const SCENES: &[Scene] = &[
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
         record: Record::Themed(record_theme_contrast),
+    },
+    Scene {
+        name: "engraving-specimen",
+        width: crate::specimen::SPECIMEN_WIDTH,
+        height: crate::specimen::SPECIMEN_HEIGHT,
+        record: Record::Plain(crate::specimen::record_engraving_specimen),
     },
 ];
 

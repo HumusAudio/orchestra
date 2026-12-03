@@ -3058,6 +3058,78 @@ tabella:
 I numeri generati mantengono la grafia del JSON (`3.248026`), quindi il file porta un
 `#[expect(clippy::unreadable_literal)]` sulla sua riga `mod`.
 
+#### Gli elementi incisi (`item`) e le primitive (`primitive`)
+
+Passo F2.17b. Tutto ciò che l'incisore produce è un elenco di `Item`: un glifo SMuFL in un punto,
+oppure una linea dritta di un tipo noto (linea del rigo, taglio addizionale, gambo, stanghetta
+sottile o spessa). Un elemento occupa **16 byte** (lo verifica un test), perché una partitura
+pesante ne ha centinaia di migliaia e gli elementi da 40 byte del prototipo portavano le sue cache
+a 107 MB (ADR-0056 EG9):
+
+```rust
+pub struct Item {
+    target: Option<NonZeroU64>, // the model object it stands for, for hit testing (8 bytes)
+    x: i16,                     // 1/256 of a staff space, local coordinates
+    y: i16,                     // downwards, 0 on the top staff line
+    extent: u16,                // the glyph's index, or the line's length
+    kind: ItemKind,             // glyph, staff line, stem, barline…
+}
+```
+
+Le posizioni sono arrotondate a 1/256 di spazio (0,03 px a una dimensione normale): gli interi sono
+identici su ogni piattaforma per costruzione (EG8) e si confrontano esattamente. La y cresce
+**verso il basso**, come sullo schermo, con le cinque linee del rigo a y = 0…4; la y verso l'alto
+di SMuFL si converte solo dove si colloca un glifo. Una linea non ha un campo per lo spessore: lo
+decide il suo tipo, dai valori di incisione di Bravura (`ItemKind::thickness`).
+
+`primitive` disegna i pezzi con cui si costruisce ogni battuta; ciascuno aggiunge elementi a partire
+da una x e restituisce la larghezza occupata: `staff`, `clef`, `key_signature`, `time_signature`,
+`barline`. Gli spazi fra i pezzi li aggiunge chi chiama (la spaziatura di F2.18). Tre regole da
+conoscere:
+
+- **Posizioni dell'armatura.** Gli schemi della chiave di violino (diesis fa5 do5 sol5 re5 la4 mi5
+  si4, bemolle si4 mi5 la4 re5 sol4 do5 fa4) si spostano secondo la chiave, di
+  `(30 − linea più bassa) mod 7` posizioni, provando anche un'ottava sotto; i diesis provano un
+  secondo schema che parte in basso, quello della chiave di tenore (fa3 do4 sol3 re4 la3 mi4 si3);
+  vince il primo candidato che resta fra lo spazio sotto e lo spazio sopra il rigo. Un test fissa
+  violino, basso, contralto e tenore alle posizioni delle guide di incisione; ogni altra chiave
+  resta senza tagli addizionali.
+- **Tonalità oltre i sette accidenti** (fino a ±14 quinte, ADR-0023): prima gli accidenti semplici
+  nell'ordine delle quinte, poi i doppi, come fa LilyPond; sol♯ maggiore è do♯ sol♯ re♯ la♯ mi♯
+  si♯ fa𝄪.
+- **Indicazioni di metro**: numeratore centrato sulla seconda linea, denominatore sulla quarta,
+  righe centrate fra loro; i metri additivi uniti dal segno più (3+2+2 su 8). Nessuna allocazione:
+  i gruppi si copiano in un array fisso.
+
+Il crate vieta gli indici che possono andare in panic, come ogni crate di libreria (sesta revisione
+del codice): le primitive iterano e usano `get`; l'unico `#[expect]` sta sulla `const fn` che
+costruisce la tabella SMuFL durante la compilazione, dove un indice fuori intervallo è un errore di
+compilazione, non un panic.
+
+#### Gli elementi incisi nella lista di disegno (`record_items`)
+
+`crates/ui/src/score.rs` è l'unico ponte fra incisione e disegno (F2.17b, ADR-0056 EG7): registra
+un elenco di `Item` in un segmento della lista di disegno, a un'origine e a una dimensione del
+rigo. Ogni linea diventa un rettangolo pieno (lo spessore del suo tipo, centrato sulla sua
+coordinata); tutti i glifi diventano **un solo** glyph run di Bravura, a quattro spazi del rigo per
+em. I limiti del run, che servono alle aree da ridisegnare e allo scarto di ciò che non si vede,
+sono l'unione dei **riquadri SMuFL** dei glifi disegnati, non il riquadro del font di Bravura
+(2,75 em × 3,9 em). Il colore lo sceglie chi chiama, finché la vista della notazione non porterà i
+colori propri della partitura (ADR-0014 §4). Oggi lo usa lo screenshot campionario:
+
+```rust
+list.record(SegmentId(1), |rec| {
+    rec.fill_rect(bounds, ColorToken::Surface);
+    record_items(rec, &context.faces, &items, origin, STAFF_SPACE, ColorToken::Text);
+});
+```
+
+**Il campionario dell'incisione.** La scena `engraving-specimen` (`crates/app/src/specimen.rs`)
+disegna tutte le primitive su un solo foglio: tutte le chiavi, le armature da −7 a +7 in chiave di
+violino, basso, contralto e tenore, le tonalità teoriche ±8 e ±14, nove indicazioni di metro e
+ogni stanghetta su due righi. `cargo xtask screenshots` la genera con le altre, ma le guide non la
+mostrano: serve a controllare l'incisione a occhio, cosa che i numeri non sanno fare.
+
 ### orchestra-plugin-host e orchestra-audio-engine
 
 L'host dei plugin espone la nostra interfaccia `PluginHost` sopra CLAP, VST3, LV2 (e AU), con ogni

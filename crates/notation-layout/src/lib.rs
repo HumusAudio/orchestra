@@ -32,5 +32,11 @@
 //! the tests that generate and check the SMuFL table.
 
 #![forbid(unsafe_code)]
+// No panicking index in library code (CLAUDE.md §4; owner's decision of the sixth codebase review,
+// P1.3, for every library crate): use `get` and handle `None`, or iterate. Tests are exempt
+// through clippy.toml.
+#![deny(clippy::indexing_slicing)]
 
+pub mod item;
+pub mod primitive;
 pub mod smufl;

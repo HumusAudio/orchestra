@@ -54,6 +54,8 @@
 )]
 mod table;
 
+use orchestra_invariant::some_or;
+
 pub use table::{BRAVURA_VERSION, ENGRAVING_DEFAULTS};
 
 /// A point in staff spaces, in SMuFL's axes (x to the right, y upwards; see the module docs).
@@ -114,10 +116,11 @@ impl GlyphMetrics {
     /// The anchor `anchor` of this glyph, or `None` if the font defines none (for example a stem
     /// anchor on a clef). O(1).
     #[must_use]
-    pub const fn anchor(&self, anchor: Anchor) -> Option<Point> {
+    pub fn anchor(&self, anchor: Anchor) -> Option<Point> {
         // `anchor as usize` is the variant's index, always < Anchor::COUNT because the array has
-        // exactly one slot per variant (both come from the same `anchors!` list).
-        self.anchors[anchor as usize]
+        // exactly one slot per variant (both come from the same `anchors!` list): `get` never
+        // misses, and if it ever did, "no anchor" is the safe answer.
+        self.anchors.get(anchor as usize).copied().flatten()
     }
 }
 
@@ -293,6 +296,11 @@ anchors! {
 
 /// Builds a glyph's anchor array from the few anchors it has: every other slot is `None`.
 /// `const`, so the generated table is still built entirely at compile time; O(anchors listed).
+#[expect(
+    clippy::indexing_slicing,
+    reason = "evaluated only while compiling the generated table: an index out of range there is a \
+              build error, never a panic at run time"
+)]
 pub(crate) const fn anchors(list: &[(Anchor, Point)]) -> [Option<Point>; Anchor::COUNT] {
     let mut out = [None; Anchor::COUNT];
     // A `while` loop because `for` is not allowed in a `const fn` yet.
@@ -305,15 +313,27 @@ pub(crate) const fn anchors(list: &[(Anchor, Point)]) -> [Option<Point>; Anchor:
     out
 }
 
+/// What [`Glyph::metrics`] would answer for a glyph missing from the table, which cannot happen
+/// (see there): no ink, no advance, no anchors.
+const EMPTY_METRICS: GlyphMetrics = GlyphMetrics {
+    advance: 0.0,
+    bbox: BBox {
+        sw: Point::new(0.0, 0.0),
+        ne: Point::new(0.0, 0.0),
+    },
+    anchors: [None; Anchor::COUNT],
+};
+
 impl Glyph {
     /// The glyph's metrics from the generated table. O(1): one array access.
     #[must_use]
-    pub const fn metrics(self) -> &'static GlyphMetrics {
+    pub fn metrics(self) -> &'static GlyphMetrics {
         // `self as usize` is the variant's index in `Glyph::ALL`; the table has exactly
         // `Glyph::COUNT` entries in the same order (the generator writes one per element of
         // `Glyph::ALL`, and an array of the wrong length would not compile against the type
-        // `[GlyphMetrics; Glyph::COUNT]`).
-        &table::METRICS[self as usize]
+        // `[GlyphMetrics; Glyph::COUNT]`). So `get` never misses; the fallback (an empty glyph)
+        // exists only because library code never panics, and is loud in debug builds.
+        some_or(table::METRICS.get(self as usize), &EMPTY_METRICS)
     }
 }
 

@@ -28,6 +28,8 @@ orchestra-i18n.workspace = true
 orchestra-ui.workspace = true
 # The bundled faces, created once and lent to the window and the renderers (ADR-0044 TB2).
 orchestra-text.workspace = true
+# The engraving primitives, drawn by the specimen screenshot (F2.17b).
+orchestra-notation-layout.workspace = true
 
 [dev-dependencies]
 # `TempDir`: a fresh folder per test, removed even when the test fails (sixth codebase review,
