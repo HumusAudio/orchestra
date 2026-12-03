@@ -40,6 +40,7 @@
 mod beam;
 pub mod cell;
 pub mod column;
+pub mod engraver;
 pub mod item;
 pub mod line;
 mod numeric;

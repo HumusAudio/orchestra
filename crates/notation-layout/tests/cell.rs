@@ -159,7 +159,7 @@ fn stems_point_away_from_the_middle_line_and_down_on_it() {
     assert!(s[2].1 > 1.5);
     // Four columns, one per offset, and the shortest duration of each is a quarter.
     assert_eq!(c.columns.len(), 4);
-    assert!(c.columns.iter().all(|col| col.shortest == d(1, 4)));
+    assert!(c.spans.iter().all(|span| span.length == d(1, 4)));
 }
 
 #[test]

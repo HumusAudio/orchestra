@@ -24,7 +24,8 @@
 //! ## The continuous view (step F2.18b1, decisions T5–T7)
 //! A second scene, `engraving-continuous`, engraves real music through the whole pipeline so far:
 //! a small demonstration document built here (the reference scores of `orchestra-test-scores`
-//! are for tests only, ADR-0031), cells (S1), columns with Gourlay's springs (S2) and a row of
+//! are for tests only, ADR-0031), engraved by the incremental engine (`Engraver`: cells S1 and
+//! columns with Gourlay's springs S2) and a row of
 //! bars placed at the natural force (`line`, the seed of S4). Ten bars for violin and cello, in two
 //! strips: quarters and eighths, accidentals, a tie across the barline, a whole-bar rest, a chord,
 //! sixteenths, a change of meter, key and clef. **Beams are not drawn yet** (F2.18c): beamed notes
@@ -37,8 +38,8 @@ use orchestra_core_model::{
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_invariant::ok_or_bug;
-use orchestra_notation_layout::cell::{self, Cell, Options};
-use orchestra_notation_layout::column::BarColumns;
+use orchestra_notation_layout::cell::Options;
+use orchestra_notation_layout::engraver::Engraver;
 use orchestra_notation_layout::item::Item;
 use orchestra_notation_layout::line::{BarInput, PrefixGaps, place};
 use orchestra_notation_layout::primitive::{
@@ -430,26 +431,6 @@ fn fill_notes(
     Some(())
 }
 
-/// Engraves every cell (S1) of `staves` over the document's bars, each with the context its
-/// previous cell passes on.
-fn engrave_all(doc: &Document, staves: &[StaffId]) -> Vec<Vec<Cell>> {
-    let options = Options::default();
-    staves
-        .iter()
-        .map(|&staff| {
-            let mut cells: Vec<Cell> = Vec::new();
-            for index in 0..doc.bars().len() {
-                let bar = BarIndex::new(u32::try_from(index).unwrap_or(u32::MAX));
-                let Some(ctx) = cell::context(doc, staff, bar, cells.last(), options) else {
-                    break;
-                };
-                cells.push(cell::engrave(doc, staff, bar, ctx, options));
-            }
-            cells
-        })
-        .collect()
-}
-
 /// Records the continuous scene: two strips of five bars, each placed at the natural force.
 pub(crate) fn record_engraving_continuous(
     bounds: Rect,
@@ -459,26 +440,21 @@ pub(crate) fn record_engraving_continuous(
     let Some((doc, staves)) = demo_document() else {
         return;
     };
-    let cells = engrave_all(&doc, &staves);
-    let columns: Vec<BarColumns> = (0..doc.bars().len())
-        .map(|b| {
-            let bar_cells: Vec<&Cell> = cells.iter().filter_map(|row| row.get(b)).collect();
-            let length = ok_or_bug(
-                doc.meter_map()
-                    .bar_length(BarIndex::new(u32::try_from(b).unwrap_or(0))),
-            )
-            .unwrap_or(Duration::ZERO);
-            BarColumns::build(&bar_cells, length)
-        })
-        .collect();
+    // The incremental engine engraves the cells (S1) and the columns (S2) once (F2.18b2a); the
+    // scene only reads them.
+    let engraver = Engraver::new(&doc, Options::default());
     let mut placed = Vec::new();
     for (strip, range) in [(0usize, 0..5usize), (1, 5..10)] {
         let inputs: Vec<BarInput<'_>> = range
             .filter_map(|b| {
+                let bar = *engraver.bars().get(b)?;
                 Some(BarInput {
                     bar: BarIndex::new(u32::try_from(b).ok()?),
-                    cells: cells.iter().filter_map(|row| row.get(b)).collect(),
-                    columns: columns.get(b)?,
+                    cells: staves
+                        .iter()
+                        .filter_map(|staff| engraver.cell(*staff, bar))
+                        .collect(),
+                    columns: engraver.columns(bar)?,
                 })
             })
             .collect();

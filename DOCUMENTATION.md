@@ -3007,6 +3007,45 @@ Shape::Beam { length, rise } => { /* four corners, half the thickness above and 
 and keeps its minimum length, the second beam of sixteenths and the beamlet of a dotted rhythm;
 two injected rule changes (no concave rule, beamlets pointing the other way) each fail a test.
 
+#### The incremental engine (`engraver`)
+
+Step F2.18b2a. An `Engraver` holds the engraving caches of one document (ADR-0056 EG1–EG3): every
+cell keyed by (`StaffId`, `BarId`), every bar's columns keyed by `BarId`, in ID-keyed hash maps,
+so inserting a bar shifts nothing. `Engraver::new` engraves everything once; after each command,
+undo or redo, `apply` takes the editor's `ChangeSet` and recomputes only what the change reaches:
+
+```rust
+let mut engraver = Engraver::new(editor.document(), Options::default());
+let change = editor.execute(&command)?;
+let update = engraver.apply(editor.document(), &change);
+// update.cells, update.columns: the work done; update.changed_bars: what S4 must draw again;
+// update.widths_from: where line breaking must start again (F2.20).
+```
+
+A changed (voice, bar) cell recomputes that bar's cells on every staff of the voice's instrument,
+then its columns. A clef, key or meter change walks forward from its bar and stops as soon as the
+next cell's context is unchanged (the early cutoff): a clef at bar 10 with another one at bar 60
+recomputes exactly 50 cells of one staff. Bars inserted or removed are engraved or dropped and
+contexts are checked after them. A removed or moved clef or key change is named by ID alone in
+the `ChangeSet`, so the engraver keeps an **index of what it drew** (the bar of every clef and
+key change) to find the old place; without it a removed key change would force a walk from the
+first bar. A change of the staves or of the options engraves everything again.
+
+The work is split into small steps over a `Plan` (per staff: the bars to engrave again and the
+first bar to check): `follow_bars`, `mark_cells`, `mark_marks`, `walk`, `update_columns`.
+`update.contexts` counts the contexts compared by the early cutoff: the tests use it to prove that
+a walk really stops (one note: at most one comparison, for the bar after it).
+`tests/engine.rs` runs a note, a clef walk, a key change and bars inserted and deleted through the
+real editor, each followed by undo and redo, and after every step compares the caches with a fresh
+engraving, cell by cell; three injected bugs (clef changes ignored, no early cutoff, the index not
+used) each fail a test. The continuous screenshot now uses the engine and is identical, bit for
+bit, to the image built cell by cell.
+
+**Compaction (decision E1).** A `Column` is 40 bytes (was 64: the shortest duration is derived from
+the spans, the item range is `Range<u32>`), a `Span` 24 bytes (was 32: it holds its column's index
+instead of repeating the offset). Memory per cell fell from about 1 340–1 400 to **1 148–1 203
+bytes** (about 34 MB for the heavy score), and the memory test's ceiling to 1 300 bytes.
+
 #### Measures: memory, numbers on three platforms, benchmarks
 
 Step F2.18c2. Three checks keep the engraving honest as it grows:
