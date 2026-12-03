@@ -38,6 +38,9 @@
 #![deny(clippy::indexing_slicing)]
 
 pub mod cell;
+pub mod column;
 pub mod item;
+pub mod line;
+mod numeric;
 pub mod primitive;
 pub mod smufl;

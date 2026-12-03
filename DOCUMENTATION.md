@@ -2940,11 +2940,51 @@ test. The tests compare positions **exactly** (`assert_eq!` on `f32`, with an `#
 that says why): item coordinates are whole multiples of 1/256 staff space, so a position off by a
 single unit must fail, not pass within a tolerance.
 
+#### The columns of a bar (`column`) and a row of bars (`line`)
+
+Step F2.18b1, stage S2 of ADR-0056. `BarColumns::build(cells, bar_length)` merges the cells of a
+bar's staves into one row of rhythmic columns and puts a **spring** after each (rules R1–R2):
+Gourlay's natural length `ds / d · space(d)`, where `ds` is the time to the next column and `d` the
+**shortest duration sounding** there on any staff, held notes included (each cell records its
+events' time spans for this), and `space(d) = 2.4 · (1 + 0.6 · log₂(d / ⅛))`. **Rods** keep each
+staff's columns apart by their ink and a padding of 0.3 staff spaces; a staff with nothing in
+between gives a rod over several springs, met the way Haken and Blostein describe it: the force
+that stretches the chain to the rod gives each spring of the chain its minimum length. So every
+spring is `max(min, force · inv)`, and the bar's width under a force is piecewise linear:
+
+```rust
+let columns = BarColumns::build(&cells_of_the_bar, bar_length);
+let width = columns.width(1.0);            // O(log s): sorted thresholds + prefix sums
+columns.column_x(1.0, &mut xs);            // the x of every column
+```
+
+The logarithm is `numeric::log2`, written with basic operations only, so the spacing is the same
+bits on every platform (ADR-0056 EG8); a unit test checks it against the platform's within 2·10⁻⁶,
+and exactly on powers of two (`log2(0.125) == -3`), where only the exponent counts: the ratios of
+note values to the eighth are mostly powers of two, so their spacing is exact.
+
+`line::place(doc, staves, staff_tops, bars, force, gaps)` is the seed of S4: it lays out
+consecutive bars at one force, with each bar's **prefix** (clef, key and time signature at the
+line's start, and where they change inside the line, aligned across staves), the staff lines, the
+cells' items at their columns, and the **barline** it deduces (repeat signs from the form, final
+at the end, double before a key or meter change, single otherwise). A staff holding only a
+whole-bar rest gets it centred. Each `PlacedBar` keeps its items in bar-local coordinates and its
+x in the row, so item coordinates stay small (EG9). Beams come with F2.18c.
+
+The screenshot scene `engraving-continuous` (`crates/app/src/specimen.rs`, not in the guides)
+builds a ten-bar demonstration for violin and cello in the program itself (the reference scores
+are for tests only, ADR-0031) and draws it in two strips at the natural force: it is the picture on
+which the provisional distances are tuned by eye. `tests/columns.rs` checks the springs, the
+held-note rule, the rods across springs and that width and column positions agree at every force.
+
 #### Engraved items into the display list (`record_items`)
 
 `crates/ui/src/score.rs` is the one bridge between engraving and drawing (F2.17b, ADR-0056 EG7):
 it records a list of `Item`s into a display-list segment at an origin and a staff size. Each line
-becomes a filled rectangle (its kind's thickness, centred on its coordinate); all the glyphs
+becomes a line command with butt caps (its kind's thickness as the stroke width, centred on its
+coordinate): the renderer rounds that width once to device pixels (ADR-0039 D7), so every stem
+and barline has the same thickness on screen (filled rectangles, snapped edge by edge, made some
+stems 1 and others 2 device pixels wide; the owner saw it on the continuous view); all the glyphs
 become **one** glyph run of Bravura at four staff spaces per em. The run's bounds, which damage and
 culling use, are the union of the **SMuFL boxes** of the glyphs drawn, not Bravura's face box
 (2.75 em × 3.9 em). The colour is the caller's until the notation view brings the score's own

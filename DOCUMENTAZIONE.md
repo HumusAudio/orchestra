@@ -3142,12 +3142,57 @@ posizioni **esattamente** (`assert_eq!` su `f32`, con un `#[expect(clippy::float
 perché): le coordinate degli elementi sono multipli interi di 1/256 di spazio, quindi una posizione
 sbagliata di una sola unità deve fallire, non passare entro una tolleranza.
 
+#### Le colonne di una battuta (`column`) e una fila di battute (`line`)
+
+Passo F2.18b1, stadio S2 dell'ADR-0056. `BarColumns::build(cells, bar_length)` fonde le celle dei
+righi di una battuta in un'unica fila di colonne ritmiche e mette una **molla** dopo ciascuna
+(regole R1–R2): la lunghezza naturale di Gourlay `ds / d · space(d)`, dove `ds` è il tempo fino alla
+colonna successiva e `d` la **durata più breve che suona** lì su qualunque rigo, note tenute comprese
+(ogni cella registra per questo gli intervalli di tempo dei suoi eventi), e
+`space(d) = 2,4 · (1 + 0,6 · log₂(d / ⅛))`. Le **aste** tengono separate le colonne di ogni rigo con
+il loro inchiostro più un margine di 0,3 spazi; un rigo che non ha niente in mezzo dà un'asta su
+più molle, risolta come descrivono Haken e Blostein: la forza che allunga la catena fino all'asta
+dà a ciascuna molla della catena la sua lunghezza minima. Così ogni molla vale
+`max(min, forza · inv)`, e la larghezza della battuta in funzione della forza è lineare a tratti:
+
+```rust
+let columns = BarColumns::build(&cells_of_the_bar, bar_length);
+let width = columns.width(1.0);            // O(log s): sorted thresholds + prefix sums
+columns.column_x(1.0, &mut xs);            // the x of every column
+```
+
+Il logaritmo è `numeric::log2`, scritto con le sole operazioni di base, così la spaziatura dà gli
+stessi bit su ogni piattaforma (ADR-0056 EG8); un test di unità lo confronta con quello di sistema
+entro 2·10⁻⁶, ed esattamente sulle potenze di due (`log2(0.125) == -3`), dove conta solo
+l'esponente: i rapporti fra le figure e la croma sono quasi sempre potenze di due, quindi la loro
+spaziatura è esatta.
+
+`line::place(doc, staves, staff_tops, bars, force, gaps)` è il seme di S4: dispone battute
+consecutive a una forza, con il **prefisso** di ogni battuta (chiave, armatura e metro all'inizio
+della riga e dove cambiano dentro la riga, allineati fra i righi), le linee dei righi, gli elementi
+delle celle alle loro colonne e la **stanghetta** che deduce (ritornelli dalla forma, finale in fondo,
+doppia prima di un cambio di armatura o di metro, semplice altrimenti). Un rigo che ha solo una
+pausa di battuta intera la riceve centrata. Ogni `PlacedBar` tiene i suoi elementi in coordinate
+locali alla battuta e la sua x nella fila, così le coordinate degli elementi restano piccole (EG9).
+Le travature arrivano con F2.18c.
+
+La scena di screenshot `engraving-continuous` (`crates/app/src/specimen.rs`, fuori dalle guide)
+costruisce nel programma stesso una dimostrazione di dieci battute per violino e violoncello (le
+partiture di riferimento sono solo per i test, ADR-0031) e la disegna in due strisce alla forza
+naturale: è l'immagine su cui si tarano a occhio le distanze provvisorie. `tests/columns.rs`
+verifica le molle, la regola delle note tenute, le aste su più molle e che larghezza e posizioni
+delle colonne coincidano a ogni forza.
+
 #### Gli elementi incisi nella lista di disegno (`record_items`)
 
 `crates/ui/src/score.rs` è l'unico ponte fra incisione e disegno (F2.17b, ADR-0056 EG7): registra
 un elenco di `Item` in un segmento della lista di disegno, a un'origine e a una dimensione del
-rigo. Ogni linea diventa un rettangolo pieno (lo spessore del suo tipo, centrato sulla sua
-coordinata); tutti i glifi diventano **un solo** glyph run di Bravura, a quattro spazi del rigo per
+rigo. Ogni linea
+diventa un comando di linea con estremi tronchi (lo spessore del suo tipo come larghezza del tratto,
+centrato sulla sua coordinata): il renderer arrotonda quella larghezza una volta sola ai pixel del
+dispositivo (ADR-0039 D7), così ogni gambo e ogni stanghetta ha lo stesso spessore sullo schermo (i
+rettangoli pieni, allineati bordo per bordo, facevano alcuni gambi larghi 1 pixel e altri 2; il
+proprietario l'ha visto sulla vista continua); tutti i glifi diventano **un solo** glyph run di Bravura, a quattro spazi del rigo per
 em. I limiti del run, che servono alle aree da ridisegnare e allo scarto di ciò che non si vede,
 sono l'unione dei **riquadri SMuFL** dei glifi disegnati, non il riquadro del font di Bravura
 (2,75 em × 3,9 em). Il colore lo sceglie chi chiama, finché la vista della notazione non porterà i
