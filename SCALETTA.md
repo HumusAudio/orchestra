@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.23, approvata dal proprietario il 2026-12-03.**
+> **Stato di questo documento: v1.24, approvata dal proprietario il 2026-12-03.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1286,10 +1286,12 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.17b | **Primitive** (rigo, chiavi, armature, indicazioni di metro, stanghette) come elementi compatti, e la scena campionario | ✅ | 1–2 |
 | F2.18a | **Regole d'incisione v0 e celle**: regole (ADR-0056, chiude D14) e cella S1 di una voce: teste, alterazioni, tagli, punti, pause, gambi, bandierine, gruppi di travatura | ✅ | 1–2 |
 | F2.18b1 | **Colonne e fila di battute**: colonna S2 con molle e aste, prefisso e stanghette, fila di battute posata a una forza, vista continua in uno screenshot | ✅ | 1 |
-| F2.18c | **Travature, taratura, misure**: travature in S4 (fatte prima di F2.18b2, opzione A del proprietario), taratura a occhio dei valori provvisori sulla vista continua, benchmark, memoria per cella, test dei numeri sulle tre piattaforme | ⬜ | 1–2 |
+| F2.18c1 | **Travature e taratura**: travature in S4 (prima di F2.18b2, opzione A del proprietario) e taratura a occhio della spaziatura sulla vista continua | ✅ | 1 |
+| F2.18c2 | **Misure**: benchmark di cella, colonna e fila, memoria per cella, test dei numeri sulle tre piattaforme | ⬜ | 1 |
 | F2.18b2 | **Motore incrementale**: cache di celle e colonne legate agli ID, aggiornamento dal `ChangeSet` con arresto anticipato, test oracolo a proprietà | ⬜ | 1–2 |
 | F2.19 | **Legature (di valore e di portamento), gruppi irregolari, abbellimenti, articolazioni, dinamiche, forcelle, linee d'ottava** (ADR-0024 C1) | ⬜ | 3–4 |
 | F2.20 | **Più voci, più righi, accollature, sistemi e interruzioni di riga** (incrementali) | ⬜ | 3–4 |
+| F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
 | F2.21 | **Vista notazione**: scorrimento, zoom, selezione, pagina bianca opzionale (ADR-0014) | ⬜ | 2–3 |
 | F2.22 | **Inserimento note da tastiera** (step input) e modifica → comandi, undo/redo | ⬜ | 3 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi | ⬜ | 1–2 |
@@ -1353,11 +1355,19 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   spessore diverso (corretto: il ponte verso il disegno usa comandi di linea, ADR-0039 D7) e crome
   che sembrano semiminime senza travatura: scelta A, le travature (F2.18c) prima del motore
   incrementale (F2.18b2), e la taratura dei valori provvisori dopo le travature.
-- **F2.18c** Da F2.18b1 (opzione A): la taratura a occhio dei valori provvisori, sulla vista
+- **F2.18c1** **Fatto il 2026-12-03.** Diviso in F2.18c1 e F2.18c2 dal proprietario. Scelte B1–B7
+  approvate come raccomandate: tipo di elemento `Beam` (sempre 16 byte, dislivello in 1/16 di spazio
+  nell'ultimo byte libero), inclinazione v0 (metà dell'intervallo fra la prima e l'ultima nota, al
+  massimo uno spazio, orizzontale se concava), altezza dalle lunghezze di LilyPond, travature
+  secondarie a 0,75 spazi, monconi rivolti all'indietro tranne sul primo gambo, travature calcolate
+  nella posa della fila, taratura a occhio. Dopo la prova a occhio del proprietario: i gambi finiscono
+  sulla linea centrale della travatura (prima sporgevano dai bordi inclinati); spaziatura tarata in
+  tre giri a s₀ = 2,0, a = 0,7, margine 0,45 (ADR-0056 R1 tarata).
+- **F2.18c1** Da F2.18b1 (opzione A): la taratura a occhio dei valori provvisori, sulla vista
   continua con le travature. Da F2.18a: oltre ai valori provvisori qui sotto, anche gli spazi fra alterazione e
   testa (0,2), testa e punto (0,25) e fra due punti (0,2); la colonna con la pausa di battuta
   intera si centra nella battuta.
-- **F2.18c** Da F2.17b: due valori provvisori da tarare con la spaziatura: lo spazio fra gli
+- **F2.18c1** Da F2.17b: due valori provvisori da tarare con la spaziatura: lo spazio fra gli
   accidenti dell'armatura (`KEY_SIGNATURE_GAP`, 0,12 spazi) e gli spazi chiave → armatura →
   metro → prima nota (oggi li sceglie chi chiama; il campionario usa 1,5 spazi). Da verificare
   anche, in un campionario o su una fonte, le posizioni dell'armatura delle chiavi rare (soprano,
@@ -1370,6 +1380,19 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   il `log2` deterministico (EG8). Le battute si vedono nella vista continua (EG10).
 - **F2.19** Da ADR-0056 EG3: le marcature estese in S4 e l'indice degli oggetti disegnati, che
   trova dove stava un oggetto rimosso o spostato.
+- **F2.20b** Requisito del proprietario (2026-12-03, F2.18c1): i valori di spaziatura tarati in
+  F2.18c1 sono solo i predefiniti; l'utente deve poter rendere la scrittura più fitta o più larga,
+  con ampio margine, **globalmente** (impostazione dell'impaginazione: s₀, a, margine), **per
+  battuta** e **per passaggio** (un tratto di battute, come fattore di spaziatura). Sono scelte di
+  incisione nel documento (ADR-0056 EG11): legate agli ID delle battute, modificate solo con
+  comandi (un solo annulla), salvate nel file con una nuova versione e la sua migrazione; nella
+  regola dello spazio diventano un fattore per battuta (l'architettura non cambia). Dopo F2.20,
+  perché sistemi e giustificazione servono a vedere l'effetto di una regolazione locale. Da decidere
+  all'inizio del passo: limiti, interfaccia, interazione con la giustificazione.
+- Da F2.18c1: una formula di spaziatura alternativa a Gourlay ("a potenza": spazio proporzionale a
+  una potenza della durata minore di 1), se il proprietario vorrà semiminime vicine e minime larghe
+  insieme: Gourlay aggiunge lo stesso spazio a ogni raddoppio. Sarebbe una precisazione di ADR-0056
+  R1.
 - **F2.20** Da ADR-0056: S3, la vista a pagine e le interruzioni forzate, prima scelta di incisione
   dell'utente nel file (EG11: nuova versione del formato con migrazione, ADR-0029); nuove
   interruzioni dal sistema modificato in poi, **≤ 1 ms sulla partitura pesante** (EG5: forza di
@@ -1730,3 +1753,4 @@ raccomandato.
 | 2026-12-03 | 1.21 | F2.17b fatto (elementi incisi da 16 byte, primitive, `ui::record_items`, campionario approvato a occhio dal proprietario; scelte P1–P7), quindi F2.17 fatto; nota in F2.18 sui valori provvisori di spaziatura e sulle chiavi rare; prossimo passo F2.18 | proprietario |
 | 2026-12-03 | 1.22 | F2.18 diviso in F2.18a, F2.18b e F2.18c; F2.18a fatto (regole d'incisione v0 in ADR-0056, cella S1 di una voce; scelte S1–S10); D14 chiusa; note in F2.18b; prossimo passo F2.18b | proprietario |
 | 2026-12-03 | 1.23 | F2.18b diviso in F2.18b1 e F2.18b2; F2.18b1 fatto (colonne S2, fila di battute, vista continua; scelte T1–T8; gambi di spessore uniforme dopo la prova a occhio del proprietario); opzione A del proprietario: F2.18c (travature e taratura) prima di F2.18b2; nota in F2.21; prossimo passo F2.18c | proprietario |
+| 2026-12-03 | 1.24 | F2.18c diviso in F2.18c1 e F2.18c2; F2.18c1 fatto (travature, scelte B1–B7; spaziatura tarata a occhio dal proprietario: s₀ 2,0, a 0,7, margine 0,45); nuovo F2.20b (spaziatura personalizzabile globale, per battuta e per passaggio, requisito del proprietario); nota su una formula di spaziatura alternativa; prossimo passo F2.18c2 | proprietario |

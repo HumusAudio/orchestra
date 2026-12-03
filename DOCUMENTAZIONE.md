@@ -3149,8 +3149,12 @@ righi di una battuta in un'unica fila di colonne ritmiche e mette una **molla** 
 (regole R1–R2): la lunghezza naturale di Gourlay `ds / d · space(d)`, dove `ds` è il tempo fino alla
 colonna successiva e `d` la **durata più breve che suona** lì su qualunque rigo, note tenute comprese
 (ogni cella registra per questo gli intervalli di tempo dei suoi eventi), e
-`space(d) = 2,4 · (1 + 0,6 · log₂(d / ⅛))`. Le **aste** tengono separate le colonne di ogni rigo con
-il loro inchiostro più un margine di 0,3 spazi; un rigo che non ha niente in mezzo dà un'asta su
+`space(d) = 2,0 · (1 + 0,7 · log₂(d / ⅛))`: una croma 2,0 spazi, una semiminima 3,4, una minima
+4,8, una semibreve 6,2. Questi valori li ha tarati il proprietario a occhio sulla vista continua
+(F2.18c1), partendo dai 2,4 e 0,6 di LilyPond: note più vicine, e note lunghe più distanziate di
+quelle brevi. Le **aste** tengono separate le colonne di ogni rigo con
+il loro inchiostro più un margine di 0,45 spazi (0,3 prima della prova a occhio del
+proprietario); un rigo che non ha niente in mezzo dà un'asta su
 più molle, risolta come descrivono Haken e Blostein: la forza che allunga la catena fino all'asta
 dà a ciascuna molla della catena la sua lunghezza minima. Così ogni molla vale
 `max(min, forza · inv)`, e la larghezza della battuta in funzione della forza è lineare a tratti:
@@ -3182,6 +3186,36 @@ partiture di riferimento sono solo per i test, ADR-0031) e la disegna in due str
 naturale: è l'immagine su cui si tarano a occhio le distanze provvisorie. `tests/columns.rs`
 verifica le molle, la regola delle note tenute, le aste su più molle e che larghezza e posizioni
 delle colonne coincidano a ogni forza.
+
+#### Le travature (`beam`)
+
+Passo F2.18c1. L'inclinazione di una travatura e la lunghezza di ogni gambo dipendono da dove i
+gambi stanno alla fine, quindi le travature si disegnano nella posa di una fila di battute (`line`),
+non nella cella: la cella fornisce i gruppi e i gambi predefiniti, `beam::draw` sostituisce quei
+gambi con gambi che arrivano alla travatura. Le regole sono ADR-0056 R10–R13: la travatura segue la
+direzione dalla prima all'ultima nota con metà dell'intervallo, al massimo uno spazio, e resta
+orizzontale per un gruppo concavo; si sposta finché ogni gambo conserva la lunghezza minima di
+LilyPond (3,26 / 3,5 / 3,6 spazi); le travature secondarie stanno a 0,75 spazi l'una dall'altra
+(spessore e distanza di Bravura); un gambo solo a un livello riceve un moncone rivolto all'indietro,
+tranne sul primo gambo del gruppo.
+
+Una travatura è un tipo di `Item` in più, sempre di 16 byte: l'ultimo byte libero dell'elemento
+tiene il dislivello in 1/16 di spazio, e i gambi si calcolano da quel dislivello **memorizzato**,
+così arrivano esattamente alla travatura disegnata. Ogni gambo
+finisce sulla **linea centrale** della travatura principale, dentro la travatura: farlo finire
+esattamente sul bordo esterno lasciava un angolino del gambo visibile oltre una travatura inclinata,
+una volta arrotondati entrambi ai pixel (il proprietario l'ha visto sulla vista continua). `ui::record_items` la disegna come un
+parallelogramma pieno attorno alla sua linea centrale, un tracciato così i bordi inclinati sono
+sfumati:
+
+```rust
+Shape::Beam { length, rise } => { /* four corners, half the thickness above and below */ }
+```
+
+`tests/beams.rs` verifica il dislivello e il suo limite, la regola del gruppo concavo, che ogni
+gambo tocchi la travatura e conservi la lunghezza minima, la seconda travatura delle semicrome e il
+moncone di un ritmo puntato; due cambi di regola introdotti apposta (senza la regola concava,
+monconi rivolti dall'altra parte) fanno fallire ciascuno un test.
 
 #### Gli elementi incisi nella lista di disegno (`record_items`)
 

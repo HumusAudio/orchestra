@@ -35,22 +35,25 @@ use orchestra_core_time::{Duration, Rational};
 use crate::cell::Cell;
 use crate::numeric::log2;
 
-/// Gourlay's `a` (ADR-0056 R1): each doubling of a duration adds `a · s₀` of space. 0.6 is
-/// LilyPond's `spacing-increment` 1.2 over its `shortest-duration-space` 2.0.
-pub const SPACING_A: f32 = 0.6;
+/// Gourlay's `a` (ADR-0056 R1): each doubling of a duration adds `a · s₀` of space. Started at
+/// LilyPond's 0.6; tuned by the owner's eye on the continuous view (F2.18c1) to 0.7, with `s₀`
+/// 2.0: quarters closer, eighths and sixteenths a little wider.
+pub const SPACING_A: f32 = 0.7;
 
-/// Gourlay's `s₀`, staff spaces: the space after a note of the reference duration (R1): 2.4, as
-/// LilyPond's defaults give its shortest note.
-pub const SPACE_REFERENCE: f32 = 2.4;
+/// Gourlay's `s₀`, staff spaces: the space after a note of the reference duration (R1). Started
+/// at LilyPond's 2.4; tuned by the owner's eye (F2.18c1) to 2.0: an eighth gets 2.0, a quarter
+/// 3.4, a half 4.8, a whole note 6.2.
+pub const SPACE_REFERENCE: f32 = 2.0;
 
 /// The smallest space a duration gets from the formula, as a fraction of `s₀`: very short notes
 /// (a 64th is three halvings below the eighth: 1 − 1.8 < 0) would otherwise get a negative or zero
 /// spring. Their rods still give them room (R2: "never less than their rods").
 const SPACE_FLOOR: f32 = 0.1;
 
-/// The minimum gap between the ink of two columns, staff spaces (decision T3; provisional, tuned
-/// by eye on the continuous view).
-pub const PADDING: f32 = 0.3;
+/// The minimum gap between the ink of two columns, staff spaces (decision T3). Started at 0.3;
+/// 0.45 after the owner's look at the continuous view (F2.18c1), which gives sixteenths, held at
+/// their rods, a little more room.
+pub const PADDING: f32 = 0.45;
 
 /// The reference duration `d₀` (ADR-0056 R2): an eighth note, for the whole score.
 #[must_use]

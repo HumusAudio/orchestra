@@ -13,6 +13,8 @@
 //!   thickness (Bravura's engraving defaults) as the stroke width, centred on the item's
 //!   coordinate; the renderer rounds that width once to device pixels (ADR-0039 D7), so every line
 //!   of a kind has the same thickness on screen.
+//! - A **beam** becomes a filled parallelogram around its centre line (Bravura's beam thickness),
+//!   drawn as a path so its sloped edges are anti-aliased.
 //! - All **glyphs** of the call become one glyph run of Bravura, at a size of four staff spaces
 //!   per em (one em of a SMuFL font is four staff spaces). The run's bounds, which the display
 //!   list uses for damage and culling, come from the SMuFL boxes of the glyphs actually drawn,
@@ -26,12 +28,12 @@
 //! O(items): one cmap lookup per glyph (a binary search in Bravura's table), one line per
 //! line, no allocation beyond the display list's own arenas.
 
-use orchestra_notation_layout::item::{Item, Shape};
+use orchestra_notation_layout::item::{Item, ItemKind, Shape};
 use orchestra_text::{FaceId, Faces, GlyphBox};
 
 use crate::draw::geometry::Point;
 use crate::draw::list::Recorder;
-use crate::draw::paint::{Paint, StrokeStyle};
+use crate::draw::paint::{FillRule, Paint, StrokeStyle};
 
 /// Records `items` into `recorder`, with the items' (0, 0) at `origin` (logical pixels) and one
 /// staff space measuring `staff_space` logical pixels. A non-positive or non-finite staff space
@@ -69,6 +71,32 @@ pub fn record_items(
         }
     }
 
+    // Beams: a parallelogram around the centre line, half the beam's thickness above and below
+    // (vertical sides, as engravers draw them). A path, not snapped to pixels: a sloped edge is
+    // smooth only with anti-aliasing (ADR-0039 D7).
+    let half = ItemKind::Beam.thickness() / 2.0;
+    for item in items {
+        if let Shape::Beam { length, rise } = item.shape() {
+            let (x, y) = (item.x(), item.y());
+            let corners = [
+                at(x, y - half),
+                at(x + length, y + rise - half),
+                at(x + length, y + rise + half),
+                at(x, y + half),
+            ];
+            recorder.fill_path(FillRule::NonZero, paint, |path| {
+                let mut points = corners.iter();
+                if let Some(first) = points.next() {
+                    path.move_to(first.x, first.y);
+                }
+                for p in points {
+                    path.line_to(p.x, p.y);
+                }
+                path.close();
+            });
+        }
+    }
+
     // Then every glyph in one run. The run's box: the union of the SMuFL boxes of the glyphs
     // drawn, relative to each origin (SMuFL's y is upwards, the text box's downwards).
     let mut extent: Option<GlyphBox> = None;
@@ -100,7 +128,7 @@ pub fn record_items(
             let id = faces.glyph_for_char(FaceId::Bravura, glyph.code_point())?;
             Some((id, at(item.x(), item.y())))
         }
-        Shape::Line { .. } => None,
+        Shape::Line { .. } | Shape::Beam { .. } => None,
     });
     // One em of a SMuFL font is four staff spaces.
     recorder.glyphs(FaceId::Bravura, 4.0 * staff_space, face_box, glyphs, paint);

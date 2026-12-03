@@ -98,12 +98,13 @@ fn columns(doc: &Document, staves: &[StaffId]) -> (Vec<Cell>, BarColumns) {
 
 #[test]
 fn gourlays_space_grows_by_a_constant_for_each_doubling() {
-    // s₀ = 2.4 for an eighth; each doubling adds 0.6 · 2.4 = 1.44.
-    assert!((space(d(1, 8)) - 2.4).abs() < 1e-5);
-    assert!((space(d(1, 4)) - 3.84).abs() < 1e-5);
-    assert!((space(d(1, 2)) - 5.28).abs() < 1e-5);
+    // s₀ = 2.0 for an eighth; each doubling adds a · s₀ = 0.7 · 2.0 = 1.4 (values tuned by the
+    // owner).
+    assert!((space(d(1, 8)) - 2.0).abs() < 1e-5);
+    assert!((space(d(1, 4)) - 3.4).abs() < 1e-5);
+    assert!((space(d(1, 2)) - 4.8).abs() < 1e-5);
     // A 16th gets less than an eighth, never less than the floor.
-    assert!(space(d(1, 16)) < 2.4);
+    assert!(space(d(1, 16)) < 2.0);
     assert!(space(d(1, 1024)) > 0.0);
 }
 
@@ -123,14 +124,14 @@ fn four_quarters_get_four_equal_springs() {
     let (_, c) = columns(&doc, &staves);
     assert_eq!(c.offsets.len(), 4);
     for spring in &c.springs {
-        assert!((spring.inv - 3.84).abs() < 1e-4, "inv {}", spring.inv);
+        assert!((spring.inv - 3.4).abs() < 1e-4, "inv {}", spring.inv);
     }
 }
 
 #[test]
 fn a_held_note_and_a_faster_staff_share_the_faster_springs() {
     // Staff 1: a whole note; staff 2: eight eighths. Every spring is governed by an eighth
-    // (Gourlay: the shortest sounding), so all eight are equal, 2.4 at force 1.
+    // (Gourlay: the shortest sounding), so all eight are equal, 2.0 at force 1.
     let (mut b, voices, staves, bar) = setup(2);
     notes(
         &mut b,
@@ -154,7 +155,7 @@ fn a_held_note_and_a_faster_staff_share_the_faster_springs() {
     let (_, c) = columns(&doc, &staves);
     assert_eq!(c.offsets.len(), 8);
     for spring in &c.springs {
-        assert!((spring.inv - 2.4).abs() < 1e-4, "inv {}", spring.inv);
+        assert!((spring.inv - 2.0).abs() < 1e-4, "inv {}", spring.inv);
     }
 }
 

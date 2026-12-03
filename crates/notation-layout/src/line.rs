@@ -10,7 +10,8 @@
 //! staff's top line) and its x in the row: item coordinates are `i16` (±128 staff spaces,
 //! ADR-0056 EG9), so a whole line is never one list, and moving a bar never re-engraves it.
 //!
-//! Beams are not drawn yet (F2.18c): beamed notes show their stems alone. Systems, breaking and
+//! Beams are drawn here, where the stems' x are final (F2.18c1, module `beam`): a cell's beamed
+//! stems are replaced by stems that meet their beam. Systems, breaking and
 //! the vertical spacing of staves come with F2.20; here the caller gives the staves' top lines.
 //!
 //! ## The prefix and the barlines
@@ -35,6 +36,7 @@ use orchestra_core_model::{BarId, Document, KeySignature, StaffId};
 use orchestra_core_time::BarIndex;
 use orchestra_invariant::ok_or_bug;
 
+use crate::beam;
 use crate::cell::Cell;
 use crate::column::BarColumns;
 use crate::item::Item;
@@ -129,6 +131,10 @@ pub fn place(
         columns.column_x(force, &mut column_x);
         for (s, cell) in input.cells.iter().enumerate() {
             let top = staff_tops.get(s).copied().unwrap_or(0.0);
+            // Beamed stems are redrawn to meet their beams (F2.18c1): skip the cell's defaults
+            // and keep them, moved, for the beams.
+            let beamed = beam::beamed_stems(cell);
+            let mut moved_stems: Vec<(usize, Item)> = Vec::with_capacity(beamed.len());
             for column in &cell.columns {
                 // A whole-bar rest (the cell's only column) is centred in the bar's spacing width
                 // on its own staff, whatever the other staves play (R8).
@@ -139,9 +145,26 @@ pub fn place(
                     let index = columns.index_of(column.offset);
                     start + index.and_then(|i| column_x.get(i).copied()).unwrap_or(0.0)
                 };
-                if let Some(slice) = cell.items.get(column.items.clone()) {
-                    items.extend(slice.iter().map(|i| i.moved(base, top)));
+                for index in column.items.clone() {
+                    let Some(item) = cell.items.get(index) else {
+                        continue;
+                    };
+                    let placed = item.moved(base, top);
+                    if beamed.binary_search(&index).is_ok() {
+                        moved_stems.push((index, placed));
+                    } else {
+                        items.push(placed);
+                    }
                 }
+            }
+            // The beams, now that the stems' x are final.
+            for group in &cell.beams {
+                let stems: Vec<Item> = group
+                    .stems
+                    .iter()
+                    .filter_map(|i| moved_stems.iter().find(|(k, _)| k == i).map(|(_, it)| *it))
+                    .collect();
+                beam::draw(group, &stems, &mut items);
             }
         }
         // The barline at the end.

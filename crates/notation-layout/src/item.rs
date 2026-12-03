@@ -16,7 +16,7 @@
 //! | `x`, `y` | 2 + 2 | position in [`UNITS_PER_SPACE`]-ths of a staff space (`i16`: ±128 staff spaces) |
 //! | `extent` | 2 | the glyph's index in [`Glyph::ALL`], or the line's length in the same units (`u16`: up to 256 staff spaces) |
 //! | `kind` | 1 | what the item is ([`ItemKind`]) |
-//! | padding | 1 | |
+//! | `rise` | 1 | a beam's rise from its start to its end, in [`RISE_PER_SPACE`]-ths of a staff space (`i8`: ±8 staff spaces); 0 for everything else |
 //!
 //! A line needs no thickness field: its kind decides it, from Bravura's engraving defaults
 //! ([`ItemKind::thickness`]), so a staff line is always as thick as the font's designer intended.
@@ -42,6 +42,12 @@ use crate::smufl::{ENGRAVING_DEFAULTS, Glyph};
 /// How many item units make one staff space: positions and lengths are stored in 1/256 of a
 /// staff space.
 pub const UNITS_PER_SPACE: f32 = 256.0;
+
+/// How many rise units make one staff space: a beam's rise is stored in 1/16 of a staff space
+/// (step F2.18c1, decision B1). At a usual 7 px staff space a unit is under half a pixel, and the
+/// stems are computed from the **stored** rise, so they meet the beam exactly whatever the
+/// rounding.
+pub const RISE_PER_SPACE: f32 = 16.0;
 
 /// Converts staff spaces to item units, rounding to the nearest unit (halves away from zero,
 /// `f32::round`, the same on every platform). Values beyond the `i16` range saturate: a primitive
@@ -83,6 +89,10 @@ pub enum ItemKind {
     ThinBarline,
     /// A thick barline (final and repeat barlines): vertical, from the item's point downwards.
     ThickBarline,
+    /// A beam: a thick sloped line whose **centre line** runs from the item's point, `length` to
+    /// the right and `rise` down (negative: up); its thickness is Bravura's beam thickness, half
+    /// on each side of the centre line (step F2.18c1).
+    Beam,
 }
 
 impl ItemKind {
@@ -104,6 +114,7 @@ impl ItemKind {
             Self::Stem => ENGRAVING_DEFAULTS.stem_thickness,
             Self::ThinBarline => ENGRAVING_DEFAULTS.thin_barline_thickness,
             Self::ThickBarline => ENGRAVING_DEFAULTS.thick_barline_thickness,
+            Self::Beam => ENGRAVING_DEFAULTS.beam_thickness,
         }
     }
 }
@@ -121,6 +132,14 @@ pub enum Shape {
         /// Length, staff spaces.
         length: f32,
     },
+    /// A beam: its centre line from the item's point, `length` staff spaces to the right and
+    /// `rise` staff spaces down (negative: up); thickness [`ItemKind::Beam`]'s.
+    Beam {
+        /// Horizontal length, staff spaces.
+        length: f32,
+        /// Vertical change from start to end, staff spaces, downwards.
+        rise: f32,
+    },
 }
 
 /// One engraved thing to draw, in 16 bytes (see the module docs).
@@ -136,6 +155,8 @@ pub struct Item {
     extent: u16,
     /// What the item is.
     kind: ItemKind,
+    /// A beam's rise in 1/16 staff space; 0 for every other kind (it uses the last free byte).
+    rise: i8,
 }
 
 impl Item {
@@ -151,6 +172,7 @@ impl Item {
             y: to_units(y),
             extent: index,
             kind: ItemKind::Glyph,
+            rise: 0,
         }
     }
 
@@ -176,7 +198,35 @@ impl Item {
             y: to_units(y),
             extent,
             kind,
+            rise: 0,
         }
+    }
+
+    /// A beam whose centre line starts at (`x`, `y`) staff spaces and runs `length` to the right,
+    /// rising by `rise` (downwards; negative goes up), rounded to 1/16 of a staff space and clamped
+    /// to ±8 staff spaces. Compute what must meet the beam (the stems) from [`Item::stored_rise`],
+    /// so they agree with what is drawn.
+    #[must_use]
+    pub fn beam(x: f32, y: f32, length: f32, rise: f32, target: Option<NonZeroU64>) -> Self {
+        let mut item = Self::line(ItemKind::Beam, x, y, length, target);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "clamped to the i8 range first; only the fraction `round` removed is dropped"
+        )]
+        let units = (rise * RISE_PER_SPACE)
+            .round()
+            .clamp(f32::from(i8::MIN), f32::from(i8::MAX)) as i8;
+        item.rise = units;
+        item
+    }
+
+    /// The rise a beam of `rise` staff spaces stores (rounded and clamped like [`Item::beam`]).
+    #[must_use]
+    pub fn stored_rise(rise: f32) -> f32 {
+        (rise * RISE_PER_SPACE)
+            .round()
+            .clamp(f32::from(i8::MIN), f32::from(i8::MAX))
+            / RISE_PER_SPACE
     }
 
     /// The model object the item stands for, if any.
@@ -225,6 +275,10 @@ impl Item {
                 Glyph::ALL.get(usize::from(self.extent)).copied(),
                 Glyph::GClef,
             )),
+            ItemKind::Beam => Shape::Beam {
+                length: f32::from(self.extent) / UNITS_PER_SPACE,
+                rise: f32::from(self.rise) / RISE_PER_SPACE,
+            },
             kind => Shape::Line {
                 kind,
                 length: f32::from(self.extent) / UNITS_PER_SPACE,
