@@ -1,7 +1,8 @@
 # ADR-0056 — Engraving architecture: four cached stages, cells with early cutoff, lazy systems
 
 - **Status:** Accepted (owner, 2026-12-03, as drafted; precision of EG12 approved by the owner
-  in F2.17a, 2026-12-03; engraving rules v0 approved by the owner in F2.18a, 2026-12-03). The owner approved its content point by
+  in F2.17a, 2026-12-03; engraving rules v0 approved by the owner in F2.18a, 2026-12-03; beams approved by the owner in
+  F2.18c1, 2026-12-03). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -325,3 +326,39 @@ Sources checked on 2026-12-03: LilyPond 2.24's documentation (horizontal spacing
 - **Provisional distances.** The gaps between an accidental and its notehead (0.2), a notehead
   and its dot (0.25) and two dots (0.2), like the key signature's (F2.17b), are set with the
   spacing in F2.18b.
+
+## Beams (F2.18c1, approved by the owner on 2026-12-03)
+
+Decisions B1–B6 of F2.18c1, added to the engraving rules v0. Sources checked on 2026-12-03:
+Bravura's engraving defaults (`beamThickness` 0.5, `beamSpacing` 0.25) and LilyPond 2.24's
+`Beam` and `Stem` documentation (`beamed-lengths`, `beamlet-default-length`,
+`beamlet-max-length-proportion`); LilyPond's own slope search ("quanting") is not documented in
+rules, so the slope rule below is ours.
+
+- **B1 — Format.** A beam is an item of kind `Beam` (EG9, still 16 bytes): its centre line from
+  the item's point, a horizontal length, and a **rise** in 1/16 staff space stored in the item's
+  last free byte (±8 staff spaces); its thickness is Bravura's. Stems are computed from the stored
+  rise, so they meet the drawn beam exactly.
+- **R10 — Slope (B2).** The beam follows the direction from the first to the last stem's default
+  end, with a total rise of half their vertical distance, at most one staff space; horizontal when
+  the ends are level or when the group is concave (an inner stem's end lies farther out than both
+  outer ones).
+- **R11 — Height (B3).** The beam keeps its slope and moves until every stem, from its notehead
+  to the outer beam, is at least LilyPond's `beamed-lengths` long for its number of beams (3.26,
+  3.5, 3.6 staff spaces); every stem then ends on the primary beam's centre line, inside the
+  beam (ending on the outer edge left a stem corner visible past a sloped beam once rounded to
+  pixels; seen by the owner).
+- **R12 — Secondary beams (B4).** Level k lies (k − 1) × 0.75 staff spaces (thickness 0.5 + gap
+  0.25) from the first, towards the noteheads, and joins every run of neighbouring stems that both
+  carry it.
+- **R13 — Beamlets (B5).** A stem alone at a level gets a stub the smaller of 1.1 staff spaces and
+  75 % of the distance to its neighbour, pointing right on the group's first stem and left
+  otherwise.
+- **B6 — Where.** Beams are computed where the stems' x are final, in the placement of a row of
+  bars (the seed of S4, EG1); the cell keeps providing the groups and default stems.
+- **R1 tuned (F2.18c1, the owner's eye on the continuous view).** `a = 0.7` and `s₀ = 2.0` staff
+  spaces instead of LilyPond's 0.6 and 2.4: an eighth 2.0, a quarter 3.4, a half 4.8, a whole
+  note 6.2; the rods' padding is 0.45 instead of 0.3. The owner asked for closer quarters and for
+  eighths and sixteenths a little wider. Gourlay's formula adds the same space at every doubling,
+  so the step from eighth to quarter and from quarter to half are equal: a wish for both a smaller
+  first step and a larger second one needs another formula.

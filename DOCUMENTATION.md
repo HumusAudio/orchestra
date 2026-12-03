@@ -2946,8 +2946,11 @@ Step F2.18b1, stage S2 of ADR-0056. `BarColumns::build(cells, bar_length)` merge
 bar's staves into one row of rhythmic columns and puts a **spring** after each (rules R1–R2):
 Gourlay's natural length `ds / d · space(d)`, where `ds` is the time to the next column and `d` the
 **shortest duration sounding** there on any staff, held notes included (each cell records its
-events' time spans for this), and `space(d) = 2.4 · (1 + 0.6 · log₂(d / ⅛))`. **Rods** keep each
-staff's columns apart by their ink and a padding of 0.3 staff spaces; a staff with nothing in
+events' time spans for this), and `space(d) = 2.0 · (1 + 0.7 · log₂(d / ⅛))`: an eighth 2.0 staff spaces, a quarter 3.4, a half
+4.8, a whole note 6.2. These values were tuned by the owner's eye on the continuous view (F2.18c1),
+from LilyPond's 2.4 and 0.6: notes closer, and longer notes more apart than shorter ones. **Rods** keep each
+staff's columns apart by their ink and a padding of 0.45 staff spaces (0.3 before the owner's
+look); a staff with nothing in
 between gives a rod over several springs, met the way Haken and Blostein describe it: the force
 that stretches the chain to the rod gives each spring of the chain its minimum length. So every
 spring is `max(min, force · inv)`, and the bar's width under a force is piecewise linear:
@@ -2976,6 +2979,33 @@ builds a ten-bar demonstration for violin and cello in the program itself (the r
 are for tests only, ADR-0031) and draws it in two strips at the natural force: it is the picture on
 which the provisional distances are tuned by eye. `tests/columns.rs` checks the springs, the
 held-note rule, the rods across springs and that width and column positions agree at every force.
+
+#### Beams (`beam`)
+
+Step F2.18c1. A beam's slope and every stem's length depend on where the stems finally stand, so
+beams are drawn in the placement of a row of bars (`line`), not in the cell: the cell gives the
+groups and default stems, `beam::draw` replaces those stems by stems that meet the beam. The rules
+are ADR-0056 R10–R13: the beam follows the first-to-last direction with half the interval, at most
+one staff space, and stays horizontal for a concave group; it is moved until every stem keeps
+LilyPond's beamed length (3.26 / 3.5 / 3.6 staff spaces); secondary beams lie 0.75 staff spaces
+apart (Bravura's thickness and gap); a lone stem at a level gets a beamlet pointing back, except on
+the group's first stem.
+
+A beam is one more `Item` kind, still 16 bytes: the item's last free byte holds the rise in 1/16
+staff space, and the stems are computed from that **stored** rise, so they meet the drawn beam
+exactly. Every stem
+ends on the primary beam's **centre line**, inside the beam: ending it exactly on the outer edge
+left a corner of the stem visible past a sloped beam once both were rounded to pixels (the owner
+saw it on the continuous view). `ui::record_items` draws it as a filled parallelogram around its centre line, a path so
+its sloped edges are anti-aliased:
+
+```rust
+Shape::Beam { length, rise } => { /* four corners, half the thickness above and below */ }
+```
+
+`tests/beams.rs` checks the rise and its cap, the concave rule, that every stem touches the beam
+and keeps its minimum length, the second beam of sixteenths and the beamlet of a dotted rhythm;
+two injected rule changes (no concave rule, beamlets pointing the other way) each fail a test.
 
 #### Engraved items into the display list (`record_items`)
 

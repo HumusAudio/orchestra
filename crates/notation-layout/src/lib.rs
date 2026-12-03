@@ -37,6 +37,7 @@
 // through clippy.toml.
 #![deny(clippy::indexing_slicing)]
 
+mod beam;
 pub mod cell;
 pub mod column;
 pub mod item;
