@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.19, approvata dal proprietario il 2026-12-03.**
+> **Stato di questo documento: v1.20, approvata dal proprietario il 2026-12-03.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1282,7 +1282,8 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.15b | **Correzione: l'anello di focus del divisore dentro la sua fascia** (trovato nella prova di M2A) | ✅ PR #114 | 0,5 |
 | F2.15c | **Correzione: la descrizione per l'accessibilità del campo di testo**, un inizio di parola alla fine di un testo che termina con un carattere di unione (ZWJ); test di proprietà che fallisce anche su `main` | ✅ PR #115 | 0,5 |
 | F2.16 | **ADR: architettura dell'incisione** — cache per battuta/sistema, invalidazione dalle notifiche del modello, cosa produce `notation-layout` (glifi posizionati, nessun disegno) | ✅ ADR-0056 | 2 |
-| F2.17 | **Metadati SMuFL di Bravura** e primitive (righi, chiavi, armature, indicazioni di metro) | ⬜ | 2 |
+| F2.17a | **Metadati SMuFL di Bravura**: tabella compilata dei glifi usati (riquadri, ancoraggi, avanzamenti, valori di incisione), verificata contro `Bravura.json` e contro il font | ✅ | 1 |
+| F2.17b | **Primitive** (rigo, chiavi, armature, indicazioni di metro, stanghette) come elementi compatti, e la scena campionario | ⬜ | 1–2 |
 | F2.18 | **Un rigo, una voce**: spaziatura orizzontale, gambi, travature, alterazioni, punti, pause | ⬜ | 4–5 |
 | F2.19 | **Legature (di valore e di portamento), gruppi irregolari, abbellimenti, articolazioni, dinamiche, forcelle, linee d'ottava** (ADR-0024 C1) | ⬜ | 3–4 |
 | F2.20 | **Più voci, più righi, accollature, sistemi e interruzioni di riga** (incrementali) | ⬜ | 3–4 |
@@ -1310,8 +1311,22 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   sola copia, nuove interruzioni ≤ 1 ms sulla partitura pesante. ADR-0056 EG1–EG13.
 - ❓ **Decisione F2.18:** algoritmo di spaziatura (esistono approcci noti in letteratura, es.
   quelli basati sulle durate e sulle "molle"): Claude fa una ricerca e propone.
-- **F2.17** Da ADR-0056 EG12: `notation-layout` prende la dipendenza da `orchestra-text`; i
-  metadati SMuFL si leggono una volta in una tabella, mai durante un layout.
+- **F2.17a** **Fatto il 2026-12-03.** Scelte M1–M6 del proprietario: `Bravura.json` dalla stessa
+  release del font (1.482, OFL) in `assets/fonts/bravura/`; nomi e codici SMuFL scritti da noi
+  (il `glyphnames.json` di SMuFL non ha una licenza propria) e verificati contro i contorni del
+  font; tabella generata in Rust (`src/smufl/table.rs`) e verificata da un test, niente JSON
+  all'avvio; tabella in `notation-layout`; passo diviso in F2.17a e F2.17b; armature oltre i sette
+  accidenti con doppi diesis e doppi bemolle. Precisazione di ADR-0056 EG12 approvata: la libreria
+  non dipende da `orchestra-text` finché il suo codice non ne ha bisogno (oggi solo i test).
+- **F2.17b** Primitive come elementi compatti (ADR-0056 EG9) in spazi del rigo: rigo a cinque
+  linee con gli spessori di Bravura, chiavi alla loro linea, armature fino a ±14 quinte (ADR-0023)
+  nell'ordine tradizionale, con doppi diesis e doppi bemolle oltre il settimo (scelta M6; la
+  semplificazione enarmonica resta alla trasposizione), indicazioni di metro in cifre anche
+  additive (3+2+2/8), stanghette semplici, doppie, finali e di ritornello. **Scena campionario**
+  negli screenshot, fuori dalle guide (scelta M7), con il piccolo ponte fra elementi incisi e
+  lista di disegno.
+- Da F2.17a: le indicazioni di metro **C** e **C tagliato** non esistono nel modello (gruppi e
+  denominatore soltanto); serviranno un passo sul modello e una versione del formato del file.
 - **F2.18** Da ADR-0056: S1 e S2 (celle e colonne) per un rigo e una voce, con elementi compatti
   (EG9, circa 16 byte) e la memoria per cella misurata di nuovo; il test oracolo a proprietà
   (EG13: incrementale = da zero dopo comandi casuali); il test dei numeri sulle tre piattaforme e
@@ -1671,3 +1686,4 @@ raccomandato.
 | 2026-12-01 | 1.17 | Sesta revisione del codice (fuori dai passi), sulle pratiche: crate `orchestra-invariant` e indici senza panic in tutte le librerie, errori impossibili dell'app resi visibili, un solo orologio, risposte del thread di lavoro al passo successivo (ADR-0054 AT1, causa dei test intermittenti), indicatori con un nome invece di booleani, `TempDir` per i test, `rust-toolchain.toml` (PR #126–#129, tutto approvato dal proprietario; P2.2 tolto dal proprietario); nota per F2.21 sulla divisione di `Demo`; prossimo passo F2.16 | proprietario |
 | 2026-12-01 | 1.18 | Settima revisione del codice (fuori dai passi), sulle pratiche: limite di 100 000 battute (precisazione di ADR-0022), `#[must_use]` sui risultati da non buttare, sottosequenze "impossibili" rese visibili nelle build di debug, errore tipizzato della barra dei menu di macOS, nota sui numeri nei testi tradotti (PR #130–#133, tutto approvato dal proprietario); prossimo passo F2.16 | proprietario |
 | 2026-12-03 | 1.19 | F2.16 fatto (ADR-0056 Accepted: quattro stadi in cache, celle (rigo, battuta) con arresto anticipato, invalidazione dal `ChangeSet` con indice degli oggetti disegnati, layout sincrono, sistemi incisi solo quando servono, elementi compatti, `f32` deterministici, scelte di incisione come strato a sé, vista a pagine e continua; prototipo e misure in `spikes/engraving`); note in F2.17–F2.21; prossimo passo F2.17 | proprietario |
+| 2026-12-03 | 1.20 | F2.17 diviso in F2.17a e F2.17b; F2.17a fatto (metadati SMuFL di Bravura come tabella compilata e verificata; scelte M1–M6, campionario M7 per F2.17b; precisazione di ADR-0056 EG12); nota sui metri C e C tagliato; prossimo passo F2.17b | proprietario |

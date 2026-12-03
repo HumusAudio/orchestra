@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! # SMuFL metadata of Bravura, as a table compiled into the program
+//!
+//! ## What this module answers
+//! For every musical symbol the engraver uses, three questions that no font table answers
+//! cheaply:
+//! - **where the ink is** (`bbox`): the smallest box around the glyph's outline;
+//! - **where things attach** (`anchor`): where a stem meets a notehead, where an accidental's
+//!   cut-out lets the next one tuck in, where a grace-note slash crosses its stem;
+//! - **how thick the lines are** ([`ENGRAVING_DEFAULTS`]): staff lines, stems, barlines, beams,
+//!   ledger lines, ties and slurs, chosen by the font's designer to match the glyphs.
+//!
+//! The answers come from `assets/fonts/bravura/Bravura.json`, the metadata file published by
+//! Steinberg with the font itself (same release, 1.482, same license: the SIL Open Font License),
+//! in the format the SMuFL specification defines.
+//!
+//! ## Why a table generated into Rust, and not the JSON read at start-up (ADR-0056 EG12, M3)
+//! The JSON file is 1.26 MB and describes 3 434 glyphs; the engraver uses a few dozen. Reading it
+//! at every start would cost start-up time (ADR-0007: interactive within 3 s), put 1.26 MB into
+//! the binary and make this crate depend on a JSON parser. Instead, the numbers of the glyphs we
+//! use are written once into `table.rs` by a test (`tests/smufl_table.rs`, the ignored
+//! `write_smufl_table`), and another test (`the_table_matches_bravura_json`) fails whenever the
+//! table and the JSON file disagree: a new Bravura without a new table cannot pass CI. Reading a
+//! number is then one array access: O(1), no allocation, nothing to initialise.
+//!
+//! ## Why our own list of names and code points (M2)
+//! The metadata names glyphs ("gClef"), the font maps code points (U+E050). The SMuFL
+//! specification's `glyphnames.json`, which links the two, is published without a licence of its
+//! own, so we do not redistribute it. The few dozen names and code points we use are written below
+//! in [`Glyph`], and `tests/smufl_font.rs` checks every one against the font: the box of the outline
+//! the font draws at that code point must equal the box the metadata gives for that name, within
+//! 0.01 staff spaces. A wrong code point (a flag up where a flag down was meant) fails there.
+//!
+//! ## Units and axes
+//! Everything here is in **staff spaces**, the SMuFL unit: one staff space is the distance
+//! between two staff lines, and one em of a SMuFL font is exactly four staff spaces. Axes follow
+//! SMuFL too: the origin is the glyph's origin (on the baseline, at its left edge), **x grows to
+//! the right and y grows upwards**. The engraver converts to its own axes when it places a glyph
+//! (F2.17b); keeping the font's convention here means every number can be compared directly with
+//! the JSON file and the specification.
+//!
+//! ## Adding a glyph
+//! Add a line to the `glyphs!` invocation below (variant, SMuFL name, code point, description),
+//! run `cargo test -p orchestra-notation-layout --test smufl_table -- --ignored` to rewrite
+//! `table.rs`, then run the tests: the font check confirms the code point.
+
+/// The generated numbers: one [`GlyphMetrics`] per [`Glyph`], the engraving defaults and the
+/// version of the metadata. Written by `tests/smufl_table.rs`, never by hand.
+#[expect(
+    clippy::unreadable_literal,
+    reason = "generated numbers are printed exactly as Bravura.json has them (3.248026), so they \
+              can be compared with the file by eye; digit separators would hide that"
+)]
+mod table;
+
+pub use table::{BRAVURA_VERSION, ENGRAVING_DEFAULTS};
+
+/// A point in staff spaces, in SMuFL's axes (x to the right, y upwards; see the module docs).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Point {
+    /// Horizontal coordinate, staff spaces, positive to the right of the glyph's origin.
+    pub x: f32,
+    /// Vertical coordinate, staff spaces, positive above the baseline.
+    pub y: f32,
+}
+
+impl Point {
+    /// A point from its two coordinates (staff spaces, SMuFL axes). `const` so that the generated
+    /// table can be built at compile time.
+    #[must_use]
+    pub const fn new(x: f32, y: f32) -> Self {
+        Self { x, y }
+    }
+}
+
+/// The box around a glyph's ink, as SMuFL gives it: the south-west (bottom-left) and north-east
+/// (top-right) corners, in staff spaces from the glyph's origin.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BBox {
+    /// Bottom-left corner: the smallest x and the smallest y of the outline.
+    pub sw: Point,
+    /// Top-right corner: the largest x and the largest y of the outline.
+    pub ne: Point,
+}
+
+/// What the table knows about one glyph.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GlyphMetrics {
+    /// The advance width, staff spaces: how far the pen moves after the glyph when glyphs are set
+    /// in a row (time signature digits are placed this way).
+    pub advance: f32,
+    /// The box around the ink.
+    pub bbox: BBox,
+    /// The anchors the font defines for this glyph, indexed by [`Anchor`] (most glyphs have
+    /// none). Private: read through [`GlyphMetrics::anchor`], so the index never leaks.
+    anchors: [Option<Point>; Anchor::COUNT],
+}
+
+impl GlyphMetrics {
+    /// Builds an entry of the table. Only the generated `table.rs` calls it.
+    pub(crate) const fn new(
+        advance: f32,
+        bbox: BBox,
+        anchors: [Option<Point>; Anchor::COUNT],
+    ) -> Self {
+        Self {
+            advance,
+            bbox,
+            anchors,
+        }
+    }
+
+    /// The anchor `anchor` of this glyph, or `None` if the font defines none (for example a stem
+    /// anchor on a clef). O(1).
+    #[must_use]
+    pub const fn anchor(&self, anchor: Anchor) -> Option<Point> {
+        // `anchor as usize` is the variant's index, always < Anchor::COUNT because the array has
+        // exactly one slot per variant (both come from the same `anchors!` list).
+        self.anchors[anchor as usize]
+    }
+}
+
+/// Generates [`Glyph`] from one list, so that the variants, their SMuFL names, their code points
+/// and the list of all of them can never disagree. Each line: `Variant = "smuflName", 0xCODE,
+/// "what it is"`.
+macro_rules! glyphs {
+    ($($variant:ident = $name:literal, $code:literal, $doc:literal;)+) => {
+        /// A SMuFL glyph the engraver uses, with its SMuFL name and its code point in Bravura.
+        ///
+        /// Only the glyphs the engraver actually draws are listed (see "Adding a glyph" in the
+        /// module docs). The discriminants are 0, 1, 2… in this order: they index the generated
+        /// table.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        #[non_exhaustive]
+        pub enum Glyph {
+            $(
+                #[doc = $doc]
+                $variant,
+            )+
+        }
+
+        impl Glyph {
+            /// Every glyph, in table order. Used by the tests that generate and check the table.
+            pub const ALL: &'static [Self] = &[$(Self::$variant),+];
+
+            /// How many glyphs the table has.
+            pub const COUNT: usize = Self::ALL.len();
+
+            /// The glyph's SMuFL name, as the specification and `Bravura.json` spell it.
+            #[must_use]
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name,)+
+                }
+            }
+
+            /// The glyph's code point in Bravura (SMuFL's range in the Private Use Area).
+            #[must_use]
+            pub const fn code_point(self) -> char {
+                match self {
+                    $(Self::$variant => $code,)+
+                }
+            }
+        }
+    };
+}
+
+glyphs! {
+    // Clefs (SMuFL range "Clefs", U+E050–U+E07F).
+    GClef = "gClef", '\u{E050}', "G clef (treble clef on line 2).";
+    GClef15mb = "gClef15mb", '\u{E051}', "G clef with a 15 below: sounds two octaves lower.";
+    GClef8vb = "gClef8vb", '\u{E052}', "G clef with an 8 below: sounds an octave lower (tenor voice).";
+    GClef8va = "gClef8va", '\u{E053}', "G clef with an 8 above: sounds an octave higher.";
+    GClef15ma = "gClef15ma", '\u{E054}', "G clef with a 15 above: sounds two octaves higher.";
+    CClef = "cClef", '\u{E05C}', "C clef (alto on line 3, tenor on line 4, and the other C clefs).";
+    FClef = "fClef", '\u{E062}', "F clef (bass clef on line 4).";
+    FClef15mb = "fClef15mb", '\u{E063}', "F clef with a 15 below: sounds two octaves lower.";
+    FClef8vb = "fClef8vb", '\u{E064}', "F clef with an 8 below: sounds an octave lower.";
+    FClef8va = "fClef8va", '\u{E065}', "F clef with an 8 above: sounds an octave higher.";
+    FClef15ma = "fClef15ma", '\u{E066}', "F clef with a 15 above: sounds two octaves higher.";
+    UnpitchedPercussionClef1 = "unpitchedPercussionClef1", '\u{E069}', "Percussion clef (two thick vertical lines).";
+    // Time signatures (range "Time signatures", U+E080–U+E09F).
+    TimeSig0 = "timeSig0", '\u{E080}', "Time signature digit 0.";
+    TimeSig1 = "timeSig1", '\u{E081}', "Time signature digit 1.";
+    TimeSig2 = "timeSig2", '\u{E082}', "Time signature digit 2.";
+    TimeSig3 = "timeSig3", '\u{E083}', "Time signature digit 3.";
+    TimeSig4 = "timeSig4", '\u{E084}', "Time signature digit 4.";
+    TimeSig5 = "timeSig5", '\u{E085}', "Time signature digit 5.";
+    TimeSig6 = "timeSig6", '\u{E086}', "Time signature digit 6.";
+    TimeSig7 = "timeSig7", '\u{E087}', "Time signature digit 7.";
+    TimeSig8 = "timeSig8", '\u{E088}', "Time signature digit 8.";
+    TimeSig9 = "timeSig9", '\u{E089}', "Time signature digit 9.";
+    TimeSigCommon = "timeSigCommon", '\u{E08A}', "Common time (C).";
+    TimeSigCutCommon = "timeSigCutCommon", '\u{E08B}', "Cut time (C with a vertical stroke).";
+    TimeSigPlus = "timeSigPlus", '\u{E08C}', "Plus sign between the groups of an additive meter (3+2+2/8), at digit height.";
+    TimeSigPlusSmall = "timeSigPlusSmall", '\u{E08D}', "Smaller plus sign for additive meters.";
+    // Noteheads (range "Noteheads", U+E0A0–U+E0FF).
+    NoteheadDoubleWhole = "noteheadDoubleWhole", '\u{E0A0}', "Breve (double whole note) notehead.";
+    NoteheadWhole = "noteheadWhole", '\u{E0A2}', "Whole note (semibreve) notehead.";
+    NoteheadHalf = "noteheadHalf", '\u{E0A3}', "Half note (minim) notehead.";
+    NoteheadBlack = "noteheadBlack", '\u{E0A4}', "Black notehead: quarter note (crotchet) and shorter.";
+    // Augmentation dot (range "Individual notes", U+E1D0–U+E1EF).
+    AugmentationDot = "augmentationDot", '\u{E1E7}', "Augmentation dot.";
+    // Flags (range "Flags", U+E240–U+E25F): "up" flags go on stems pointing up.
+    Flag8thUp = "flag8thUp", '\u{E240}', "Eighth note flag, stem up.";
+    Flag8thDown = "flag8thDown", '\u{E241}', "Eighth note flag, stem down.";
+    Flag16thUp = "flag16thUp", '\u{E242}', "16th note flag, stem up.";
+    Flag16thDown = "flag16thDown", '\u{E243}', "16th note flag, stem down.";
+    Flag32ndUp = "flag32ndUp", '\u{E244}', "32nd note flag, stem up.";
+    Flag32ndDown = "flag32ndDown", '\u{E245}', "32nd note flag, stem down.";
+    Flag64thUp = "flag64thUp", '\u{E246}', "64th note flag, stem up.";
+    Flag64thDown = "flag64thDown", '\u{E247}', "64th note flag, stem down.";
+    Flag128thUp = "flag128thUp", '\u{E248}', "128th note flag, stem up.";
+    Flag128thDown = "flag128thDown", '\u{E249}', "128th note flag, stem down.";
+    // Accidentals (range "Standard accidentals", U+E260–U+E26F).
+    AccidentalFlat = "accidentalFlat", '\u{E260}', "Flat.";
+    AccidentalNatural = "accidentalNatural", '\u{E261}', "Natural.";
+    AccidentalSharp = "accidentalSharp", '\u{E262}', "Sharp.";
+    AccidentalDoubleSharp = "accidentalDoubleSharp", '\u{E263}', "Double sharp.";
+    AccidentalDoubleFlat = "accidentalDoubleFlat", '\u{E264}', "Double flat.";
+    // Rests (range "Rests", U+E4E0–U+E4FF).
+    RestMaxima = "restMaxima", '\u{E4E0}', "Maxima rest.";
+    RestLonga = "restLonga", '\u{E4E1}', "Longa rest.";
+    RestDoubleWhole = "restDoubleWhole", '\u{E4E2}', "Breve (double whole) rest.";
+    RestWhole = "restWhole", '\u{E4E3}', "Whole rest (also the whole-bar rest).";
+    RestHalf = "restHalf", '\u{E4E4}', "Half rest.";
+    RestQuarter = "restQuarter", '\u{E4E5}', "Quarter rest.";
+    Rest8th = "rest8th", '\u{E4E6}', "Eighth rest.";
+    Rest16th = "rest16th", '\u{E4E7}', "16th rest.";
+    Rest32nd = "rest32nd", '\u{E4E8}', "32nd rest.";
+    Rest64th = "rest64th", '\u{E4E9}', "64th rest.";
+    Rest128th = "rest128th", '\u{E4EA}', "128th rest.";
+    // Repeats (ranges "Repeats", U+E040–U+E04F, and "Bar repeats", U+E500–U+E50F).
+    RepeatDots = "repeatDots", '\u{E043}', "The two dots of a repeat barline, as one glyph.";
+    RepeatDot = "repeatDot", '\u{E044}', "One repeat dot.";
+    Repeat1Bar = "repeat1Bar", '\u{E500}', "One-bar repeat sign (%).";
+}
+
+/// Generates [`Anchor`] from one list, with the same guarantees as `glyphs!`.
+macro_rules! anchors {
+    ($($variant:ident = $name:literal, $doc:literal;)+) => {
+        /// A SMuFL anchor: a named point of a glyph where something else attaches.
+        ///
+        /// Only the anchors that the glyphs of [`Glyph`] define are listed (the generator test
+        /// fails if a listed glyph has an anchor missing here).
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[non_exhaustive]
+        pub enum Anchor {
+            $(
+                #[doc = $doc]
+                $variant,
+            )+
+        }
+
+        impl Anchor {
+            /// Every anchor, in table order.
+            pub const ALL: &'static [Self] = &[$(Self::$variant),+];
+
+            /// How many anchors there are: the size of each glyph's anchor array.
+            pub const COUNT: usize = Self::ALL.len();
+
+            /// The anchor's SMuFL name, as `Bravura.json` spells it.
+            #[must_use]
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name,)+
+                }
+            }
+        }
+    };
+}
+
+anchors! {
+    StemUpSe = "stemUpSE", "Where an up stem's bottom-right corner meets a notehead.";
+    StemDownNw = "stemDownNW", "Where a down stem's top-left corner meets a notehead.";
+    StemUpNw = "stemUpNW", "Where an up stem's end meets a flag (on flags).";
+    StemDownSw = "stemDownSW", "Where a down stem's end meets a flag (on flags).";
+    SplitStemUpSe = "splitStemUpSE", "Split stem up, bottom-right (notehead clusters).";
+    SplitStemUpSw = "splitStemUpSW", "Split stem up, bottom-left.";
+    SplitStemDownNe = "splitStemDownNE", "Split stem down, top-right.";
+    SplitStemDownNw = "splitStemDownNW", "Split stem down, top-left.";
+    NoteheadOrigin = "noteheadOrigin", "Where the oval of a notehead with extra strokes (a breve's bars) starts.";
+    CutOutNe = "cutOutNE", "Top-right corner of the empty area of an accidental, where another symbol may tuck in.";
+    CutOutSe = "cutOutSE", "Bottom-right corner of the empty area of an accidental.";
+    CutOutSw = "cutOutSW", "Bottom-left corner of the empty area of an accidental.";
+    CutOutNw = "cutOutNW", "Top-left corner of the empty area of an accidental.";
+    GraceNoteSlashSw = "graceNoteSlashSW", "Bottom-left end of a grace-note slash on an up stem.";
+    GraceNoteSlashNe = "graceNoteSlashNE", "Top-right end of a grace-note slash on an up stem.";
+    GraceNoteSlashNw = "graceNoteSlashNW", "Top-left end of a grace-note slash on a down stem.";
+    GraceNoteSlashSe = "graceNoteSlashSE", "Bottom-right end of a grace-note slash on a down stem.";
+}
+
+/// Builds a glyph's anchor array from the few anchors it has: every other slot is `None`.
+/// `const`, so the generated table is still built entirely at compile time; O(anchors listed).
+pub(crate) const fn anchors(list: &[(Anchor, Point)]) -> [Option<Point>; Anchor::COUNT] {
+    let mut out = [None; Anchor::COUNT];
+    // A `while` loop because `for` is not allowed in a `const fn` yet.
+    let mut i = 0;
+    while i < list.len() {
+        let (anchor, point) = list[i];
+        out[anchor as usize] = Some(point);
+        i += 1;
+    }
+    out
+}
+
+impl Glyph {
+    /// The glyph's metrics from the generated table. O(1): one array access.
+    #[must_use]
+    pub const fn metrics(self) -> &'static GlyphMetrics {
+        // `self as usize` is the variant's index in `Glyph::ALL`; the table has exactly
+        // `Glyph::COUNT` entries in the same order (the generator writes one per element of
+        // `Glyph::ALL`, and an array of the wrong length would not compile against the type
+        // `[GlyphMetrics; Glyph::COUNT]`).
+        &table::METRICS[self as usize]
+    }
+}
+
+/// The line thicknesses and distances the font's designer recommends, in staff spaces (SMuFL's
+/// `engravingDefaults`, every numeric field; the text font family is not a number and the engraver
+/// chooses its own, ADR-0044).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EngravingDefaults {
+    /// Thickness of the shaft of an arrow.
+    pub arrow_shaft_thickness: f32,
+    /// Distance between the two lines of a double barline.
+    pub barline_separation: f32,
+    /// Distance between two beams of a group (16ths and shorter).
+    pub beam_spacing: f32,
+    /// Thickness of a beam.
+    pub beam_thickness: f32,
+    /// Thickness of the vertical line of a bracket grouping staves.
+    pub bracket_thickness: f32,
+    /// Length of a dash of a dashed barline.
+    pub dashed_barline_dash_length: f32,
+    /// Length of a gap of a dashed barline.
+    pub dashed_barline_gap_length: f32,
+    /// Thickness of a dashed barline.
+    pub dashed_barline_thickness: f32,
+    /// Thickness of the horizontal line of a multi-bar rest (H-bar).
+    pub h_bar_thickness: f32,
+    /// Thickness of a hairpin's lines.
+    pub hairpin_thickness: f32,
+    /// How far a ledger line extends beyond each side of a notehead.
+    pub leger_line_extension: f32,
+    /// Thickness of a ledger line.
+    pub leger_line_thickness: f32,
+    /// Thickness of a lyric extender line.
+    pub lyric_line_thickness: f32,
+    /// Thickness of the dashed line of an ottava.
+    pub octave_line_thickness: f32,
+    /// Thickness of a pedal line.
+    pub pedal_line_thickness: f32,
+    /// Distance between the dots of a repeat barline and the barline.
+    pub repeat_barline_dot_separation: f32,
+    /// Thickness of the lines of a volta bracket.
+    pub repeat_ending_line_thickness: f32,
+    /// Thickness of a slur at its ends.
+    pub slur_endpoint_thickness: f32,
+    /// Thickness of a slur in its middle.
+    pub slur_midpoint_thickness: f32,
+    /// Thickness of a staff line.
+    pub staff_line_thickness: f32,
+    /// Thickness of a stem.
+    pub stem_thickness: f32,
+    /// Thickness of a sub-bracket (a square bracket inside a bracket).
+    pub sub_bracket_thickness: f32,
+    /// Thickness of a box or circle around text (rehearsal marks).
+    pub text_enclosure_thickness: f32,
+    /// Thickness of a thick barline (final and repeat barlines).
+    pub thick_barline_thickness: f32,
+    /// Thickness of a thin barline.
+    pub thin_barline_thickness: f32,
+    /// Distance between the thin and the thick line of a final or repeat barline.
+    pub thin_thick_barline_separation: f32,
+    /// Thickness of a tie at its ends.
+    pub tie_endpoint_thickness: f32,
+    /// Thickness of a tie in its middle.
+    pub tie_midpoint_thickness: f32,
+    /// Thickness of a tuplet bracket.
+    pub tuplet_bracket_thickness: f32,
+}

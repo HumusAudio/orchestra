@@ -3004,6 +3004,59 @@ quattro core.
 
 L'incisione (engraving) incrementale in glifi posizionati: pura geometria, nessun disegno, così
 si può testare senza display. Modificare una nota reimpagina solo ciò che ne è toccato.
+L'architettura è quella di ADR-0056: quattro stadi in cache (celle per rigo e battuta, colonne,
+interruzioni di riga, sistemi), guidati dal `ChangeSet` del modello.
+
+#### I metadati SMuFL di Bravura (`smufl`)
+
+Il primo pezzo di codice vero (passo F2.17a). Per mettere a posto un simbolo all'incisore servono
+tre cose che le tabelle del font non danno in modo economico: dove sta l'inchiostro del glifo (il
+suo riquadro), dove si attaccano le altre cose (un gambo a una testa di nota, una bandierina a un
+gambo: gli *ancoraggi*) e quanto devono essere spesse le linee (righi, gambi, stanghette: i
+*valori di incisione predefiniti*). Steinberg li pubblica tutti insieme a Bravura, in
+`Bravura.json` (stessa release 1.482, stessa licenza OFL), che ora sta accanto al font in
+`assets/fonts/bravura/`. Tutto è in **spazi del rigo** (un em di un font SMuFL vale quattro spazi)
+e negli assi di SMuFL: x verso destra, **y verso l'alto**.
+
+L'incisore usa qualche decina dei 3 434 glifi, quindi il file JSON **non** si legge all'avvio del
+programma (1,26 MB da analizzare e da portare nel binario, e un parser JSON in questo crate). I
+suoi numeri per i nostri glifi sono compilati dentro, come una tabella generata in
+`src/smufl/table.rs`. Leggerne uno è un solo accesso a un array:
+
+```rust
+use orchestra_notation_layout::smufl::{Anchor, ENGRAVING_DEFAULTS, Glyph};
+
+let head = Glyph::NoteheadBlack.metrics();
+let stem = head.anchor(Anchor::StemUpSe);       // Some(Point { x: 1.18, y: 0.168 })
+let width = head.bbox.ne.x - head.bbox.sw.x;    // staff spaces
+let line = ENGRAVING_DEFAULTS.staff_line_thickness; // 0.13
+```
+
+`Glyph` elenca i nostri glifi con il nome e il codice SMuFL; una sola macro genera l'enum, i nomi,
+i codici e `Glyph::ALL` da un unico elenco, così non possono essere in disaccordo:
+
+```rust
+glyphs! {
+    GClef = "gClef", '\u{E050}', "G clef (treble clef on line 2).";
+    // ...
+}
+```
+
+I nomi e i codici li scriviamo noi di proposito: il `glyphnames.json` di SMuFL, che li collega, è
+pubblicato senza una licenza propria, quindi non lo ridistribuiamo. Due test tengono onesta la
+tabella:
+
+- `tests/smufl_table.rs` rigenera la tabella da `Bravura.json` (con `serde_json`, solo come
+  dipendenza di sviluppo), la passa a `rustfmt` e la confronta con il file nel repository: un
+  Bravura nuovo, un glifo aggiunto all'elenco o una modifica a mano falliscono finché la tabella
+  non viene riscritta con `cargo test -p orchestra-notation-layout --test smufl_table -- --ignored`.
+- `tests/smufl_font.rs` chiede al font vero (tramite `orchestra-text`, anch'esso solo di sviluppo)
+  il contorno a ogni codice e verifica che il suo riquadro coincida, entro 0,01 spazi, con quello
+  che i metadati danno per il nome. Scambiare i codici delle bandierine da croma in su e in giù lo
+  fa fallire, come deve.
+
+I numeri generati mantengono la grafia del JSON (`3.248026`), quindi il file porta un
+`#[expect(clippy::unreadable_literal)]` sulla sua riga `mod`.
 
 ### orchestra-plugin-host e orchestra-audio-engine
 

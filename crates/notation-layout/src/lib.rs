@@ -19,7 +19,18 @@
 //! - Modify the model: layout decisions (e.g. a manual break) are stored in the model through
 //!   commands issued by the UI, not by this crate.
 //!
+//! ## What is here so far
+//! - [`smufl`] (step F2.17a): the SMuFL metadata of Bravura (glyph boxes, anchors, engraving
+//!   defaults) for the glyphs the engraver uses, compiled in as a generated table.
+//!
+//! The architecture everything else follows is ADR-0056 (four cached stages: cells, columns,
+//! breaking, systems).
+//!
 //! ## Allowed dependencies
-//! `orchestra-core-time`, `orchestra-core-model`.
+//! `orchestra-core-time`, `orchestra-core-model`, `orchestra-text` (`docs/ARCHITECTURE.md`); none
+//! is declared until the code uses it. Development only: `serde_json` and `orchestra-text`, for
+//! the tests that generate and check the SMuFL table.
 
 #![forbid(unsafe_code)]
+
+pub mod smufl;
