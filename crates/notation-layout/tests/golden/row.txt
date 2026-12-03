@@ -1,0 +1,83 @@
+bar x 0.0 width 22.678001
+  glyph gClef at 0.5 3.0 target 0
+  glyph accidentalSharp at 4.1835938 0.0 target 0
+  glyph timeSig4 at 6.1796875 1.0 target 0
+  glyph timeSig4 at 6.1796875 3.0 target 0
+  glyph noteheadBlack at 10.7578125 1.5 target 11
+  glyph accidentalSharp at 9.5625 1.5 target 11
+  Stem length 3.3320313 at 10.816406 1.6679688 target 10
+  glyph noteheadHalf at 13.2578125 1.5 target 13
+  glyph noteheadHalf at 14.316406 1.0 target 14
+  glyph accidentalNatural at 12.3828125 1.5 target 13
+  Stem length 3.8320313 at 14.375 1.1679688 target 12
+  glyph restQuarter at 19.117188 2.0 target 47
+  ThinBarline length 4.0 at 22.597656 0.0 target 2
+  StaffLine length 22.679688 at 0.0 0.0 target 0
+  StaffLine length 22.679688 at 0.0 1.0 target 0
+  StaffLine length 22.679688 at 0.0 2.0 target 0
+  StaffLine length 22.679688 at 0.0 3.0 target 0
+  StaffLine length 22.679688 at 0.0 4.0 target 0
+bar x 22.678001 width 17.36
+  glyph noteheadBlack at 1.1992188 1.0 target 16
+  glyph noteheadBlack at 3.1992188 1.5 target 18
+  glyph noteheadBlack at 5.1992188 2.0 target 20
+  glyph noteheadBlack at 7.1992188 2.5 target 22
+  glyph noteheadBlack at 9.199219 3.0 target 24
+  glyph noteheadBlack at 11.199219 3.5 target 26
+  glyph noteheadBlack at 13.199219 3.0 target 28
+  glyph noteheadBlack at 15.199219 2.5 target 30
+  Stem length 3.7617188 at 1.2578125 1.1679688 target 15
+  Stem length 3.5117188 at 3.2578125 1.6679688 target 17
+  Stem length 3.2617188 at 5.2578125 2.1679688 target 19
+  Stem length 3.0117188 at 7.2578125 2.6679688 target 21
+  beam length 6.1210938 rise 0.75 at 1.1992188 4.921875 target 15
+  Stem length 3.2617188 at 10.3203125 -0.4296875 target 23
+  Stem length 3.84375 at 12.3203125 -0.51171875 target 25
+  Stem length 3.4296875 at 14.3203125 -0.59765625 target 27
+  Stem length 3.0117188 at 16.320313 -0.6796875 target 29
+  beam length 6.1210938 rise -0.25 at 10.261719 -0.42578125 target 23
+  ThinBarline length 4.0 at 17.28125 0.0 target 3
+  StaffLine length 17.359375 at 0.0 0.0 target 0
+  StaffLine length 17.359375 at 0.0 1.0 target 0
+  StaffLine length 17.359375 at 0.0 2.0 target 0
+  StaffLine length 17.359375 at 0.0 3.0 target 0
+  StaffLine length 17.359375 at 0.0 4.0 target 0
+bar x 40.038002 width 17.128948
+  glyph noteheadBlack at 1.1992188 0.5 target 32
+  glyph noteheadBlack at 2.828125 0.5 target 34
+  glyph noteheadBlack at 4.4609375 0.5 target 36
+  glyph noteheadBlack at 6.0898438 0.5 target 38
+  glyph noteheadBlack at 7.71875 2.5 target 40
+  glyph augmentationDot at 9.1484375 2.5 target 39
+  glyph noteheadBlack at 10.5390625 2.0 target 42
+  glyph noteheadHalf at 12.167969 3.0 target 44
+  Stem length 3.3320313 at 13.2890625 -0.5 target 43
+  Stem length 3.25 at 1.2578125 0.66796875 target 31
+  Stem length 3.25 at 2.8867188 0.66796875 target 33
+  Stem length 3.25 at 4.5195313 0.66796875 target 35
+  Stem length 3.25 at 6.1484375 0.66796875 target 37
+  beam length 5.0117188 rise 0.0 at 1.1992188 3.9179688 target 31
+  beam length 5.0117188 rise 0.0 at 1.1992188 3.1679688 target 31
+  Stem length 3.5 at 8.839844 -1.1679688 target 39
+  Stem length 3.25 at 11.660156 -1.4179688 target 41
+  beam length 2.9414063 rise -0.25 at 8.78125 -1.1640625 target 39
+  beam length 1.1601563 rise -0.125 at 10.558594 -0.5703125 target 41
+  ThinBarline length 4.0 at 17.050781 0.0 target 4
+  StaffLine length 17.128906 at 0.0 0.0 target 0
+  StaffLine length 17.128906 at 0.0 1.0 target 0
+  StaffLine length 17.128906 at 0.0 2.0 target 0
+  StaffLine length 17.128906 at 0.0 3.0 target 0
+  StaffLine length 17.128906 at 0.0 4.0 target 0
+bar x 57.16695 width 11.86
+  glyph noteheadHalf at 1.1992188 3.0 target 46
+  Stem length 3.3320313 at 2.3203125 -0.5 target 45
+  glyph noteheadHalf at 6.0 4.0 target 50
+  glyph noteheadHalf at 6.0 2.0 target 51
+  Stem length 5.3320313 at 7.1210938 -1.5 target 49
+  ThinBarline length 4.0 at 10.878906 0.0 target 5
+  ThickBarline length 4.0 at 11.609375 0.0 target 5
+  StaffLine length 11.859375 at 0.0 0.0 target 0
+  StaffLine length 11.859375 at 0.0 1.0 target 0
+  StaffLine length 11.859375 at 0.0 2.0 target 0
+  StaffLine length 11.859375 at 0.0 3.0 target 0
+  StaffLine length 11.859375 at 0.0 4.0 target 0

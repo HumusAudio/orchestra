@@ -3217,6 +3217,49 @@ gambo tocchi la travatura e conservi la lunghezza minima, la seconda travatura d
 moncone di un ritmo puntato; due cambi di regola introdotti apposta (senza la regola concava,
 monconi rivolti dall'altra parte) fanno fallire ciascuno un test.
 
+#### Misure: memoria, numeri sulle tre piattaforme, benchmark
+
+Passo F2.18c2. Tre controlli tengono onesta l'incisione mentre cresce:
+
+- **Memoria per cella** (`tests/memory.rs`): le partiture di riferimento semplici vengono incise da
+  zero e si misura il heap vivo che le loro cache occupano, con il contatore di
+  `orchestra-test-support`. Misurato: circa **1,4 KB per cella** (1 397 byte sulla partitura
+  normale, 1 340 sulla pesante, circa 40 MB per le sue 30 000 celle; il prototipo ne teneva 3,5).
+  Gli elementi occupano 352 byte, le colonne 365, gli intervalli degli eventi 221, la cella stessa
+  176. `cell::engrave` restituisce lo spazio che i suoi vettori avevano tenuto crescendo
+  (`shrink_to_fit`), il che ha risparmiato circa 250 byte per cella. Il test fallisce sopra un
+  tetto per cella.
+- **Gli stessi numeri ovunque** (`tests/golden.rs`): un documento fisso di quattro battute
+  (alterazioni, un accordo con una seconda, una pausa, un ritmo puntato, crome e semicrome
+  travate, una legatura, un cambio di chiave) viene inciso attraverso celle, colonne e fila con le
+  travature, e ogni elemento viene scritto come una riga di testo, confrontata byte per byte con
+  `tests/golden/row.txt`. La CI lo esegue su Linux, Windows e macOS (ADR-0056 EG8). Dopo un cambio
+  voluto di una regola il file si riscrive con
+  `cargo test -p orchestra-notation-layout --test golden -- --ignored`, e il diff della pull request
+  mostra ogni elemento che si è spostato:
+
+```text
+bar x 0.0 width 22.678001
+  glyph gClef at 0.5 3.0 target 0
+  glyph noteheadBlack at 10.7578125 1.5 target 11
+  Stem length 3.3320313 at 10.816406 1.6679688 target 10
+```
+
+- **Conteggi di istruzioni** (`benches/layout.rs`, Gungraun): dieci battute di celle sulla
+  partitura normale e sulla pesante, cento colonne, una fila di dieci battute con le travature e
+  l'intera partitura incisa da zero; `cargo xtask bench` li confronta con `main` (ADR-0017). Il
+  modulo comune `tests/common/engrave.rs` (incide ogni cella e colonna di un documento) è incluso
+  dai test e dal benchmark con `#[path]`. Ogni caso **restituisce i suoi dati in ingresso** insieme
+  al risultato, così la loro distruzione avviene fuori dalla regione misurata: un primo giro
+  distruggeva lì dentro il documento e le celle dell'intera partitura, ed era il 70% del conteggio
+  della partitura pesante (trovato nel suo profilo di Callgrind). Misurato il 2026-12-03 (circa
+  un'istruzione per nanosecondo, la regola di F1.16c): una cella 27 000 istruzioni sulla partitura
+  normale e 31 000 sulla pesante (≈ 0,03 ms), una colonna 150 000 (≈ 0,15 ms, dominano i confronti
+  fra durate esatte), una fila di dieci battute con le travature 0,79 milioni (≈ 0,8 ms), tutta la
+  partitura normale 41 milioni (≈ 41 ms contro il budget di apertura di 1 s), tutta la pesante
+  1,3 miliardi (≈ 1,3 s, il caso di stress). Reincidere dopo una nota (una cella, una colonna, le
+  battute in vista) resta intorno al millisecondo, molto sotto i 16 ms.
+
 #### Gli elementi incisi nella lista di disegno (`record_items`)
 
 `crates/ui/src/score.rs` è l'unico ponte fra incisione e disegno (F2.17b, ADR-0056 EG7): registra

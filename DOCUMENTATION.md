@@ -3007,6 +3007,46 @@ Shape::Beam { length, rise } => { /* four corners, half the thickness above and 
 and keeps its minimum length, the second beam of sixteenths and the beamlet of a dotted rhythm;
 two injected rule changes (no concave rule, beamlets pointing the other way) each fail a test.
 
+#### Measures: memory, numbers on three platforms, benchmarks
+
+Step F2.18c2. Three checks keep the engraving honest as it grows:
+
+- **Memory per cell** (`tests/memory.rs`): the plain reference scores are engraved from scratch
+  and the live heap their caches hold is measured with `orchestra-test-support`'s counter.
+  Measured: about **1.4 KB per cell** (1 397 bytes on the normal score, 1 340 on the heavy one,
+  about 40 MB for its 30 000 cells; the prototype held 3.5 KB). Items take 352 bytes, columns
+  365, event spans 221, the cell itself 176. `cell::engrave` gives back the room its vectors kept
+  while growing (`shrink_to_fit`), which saved about 250 bytes per cell. The test fails above a
+  ceiling per cell.
+- **The same numbers everywhere** (`tests/golden.rs`): a fixed four-bar document (accidentals, a
+  chord with a second, a rest, a dotted rhythm, beamed eighths and sixteenths, a tie, a clef
+  change) is engraved through cells, columns and the row with its beams, and every item is
+  written as one line of text, compared byte for byte with `tests/golden/row.txt`. CI runs it on
+  Linux, Windows and macOS (ADR-0056 EG8). After an intended change of a rule the file is
+  rewritten with `cargo test -p orchestra-notation-layout --test golden -- --ignored`, and the
+  pull request's diff shows every item that moved:
+
+```text
+bar x 0.0 width 22.678001
+  glyph gClef at 0.5 3.0 target 0
+  glyph noteheadBlack at 10.7578125 1.5 target 11
+  Stem length 3.3320313 at 10.816406 1.6679688 target 10
+```
+
+- **Instruction counts** (`benches/layout.rs`, Gungraun): ten bars of cells on the normal and the
+  heavy score, a hundred columns, a row of ten bars with its beams, and the whole score engraved
+  from scratch; `cargo xtask bench` compares them with `main` (ADR-0017). The shared helper
+  `tests/common/engrave.rs` (engrave every cell and column of a document) is included by the
+  tests and the benchmark with `#[path]`. Every case **returns its inputs** with its result, so
+  that dropping them happens outside the measured region: a first run dropped the document and
+  the cells of the whole score inside it, which was 70 % of the heavy score's count (found in its
+  Callgrind profile). Measured on 2026-12-03 (about one instruction per nanosecond, the rule of
+  F1.16c): a cell 27 000 instructions on the normal score and 31 000 on the heavy one (≈ 0.03 ms),
+  a column 150 000 (≈ 0.15 ms, the comparisons of exact durations dominate), a row of ten bars
+  with beams 0.79 million (≈ 0.8 ms), the whole normal score 41 million (≈ 41 ms against the 1 s
+  opening budget), the whole heavy score 1.3 billion (≈ 1.3 s, the stress case). Re-engraving after
+  one note (a cell, a column, the bars in view) stays around a millisecond, far under 16 ms.
+
 #### Engraved items into the display list (`record_items`)
 
 `crates/ui/src/score.rs` is the one bridge between engraving and drawing (F2.17b, ADR-0056 EG7):

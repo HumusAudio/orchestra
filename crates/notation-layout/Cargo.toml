@@ -27,6 +27,17 @@ orchestra-core-model.workspace = true
 # box the metadata gives for its name. Both only in tests.
 serde_json.workspace = true
 orchestra-text.workspace = true
+# The reference scores (ADR-0031) for the measurements of F2.18c2, the allocation counter for the
+# memory per cell (ADR-0016), Gungraun for the instruction counts (ADR-0017).
+orchestra-test-scores.workspace = true
+orchestra-test-support.workspace = true
+gungraun.workspace = true
 
 [lints]
 workspace = true
+
+# Instruction counts of the engraving (F2.18c2, ADR-0016/0017): cells, columns, a row with beams,
+# a whole score.
+[[bench]]
+name = "layout"
+harness = false
