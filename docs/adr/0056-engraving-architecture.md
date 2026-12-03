@@ -1,7 +1,7 @@
 # ADR-0056 — Engraving architecture: four cached stages, cells with early cutoff, lazy systems
 
-- **Status:** Proposed (draft of 2026-12-03, waiting for the owner's acceptance). The owner
-  approved its content point by point before it was written: answers A–C (2026-12-03), questions
+- **Status:** Accepted (owner, 2026-12-03, as drafted). The owner approved its content point by
+  point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
 - **Date:** 2026-12-03
