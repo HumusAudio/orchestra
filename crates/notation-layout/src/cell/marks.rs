@@ -46,7 +46,7 @@ use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, Fermata, Ornament,
 };
 
-use super::{Cell, glyph_span, position_y, target};
+use super::{Draft, glyph_span, position_y, target};
 use crate::item::{Item, ItemKind, Shape};
 use crate::smufl::{Anchor, Glyph};
 
@@ -203,7 +203,7 @@ fn centred(glyph: Glyph, centre: f32) -> f32 {
 /// Places `glyph` centred on `centre` with its near edge `MARK_PADDING` beyond `edge` (below it
 /// when `below`, above otherwise); returns its item index and its far edge.
 fn stack(
-    cell: &mut Cell,
+    cell: &mut Draft,
     glyph: Glyph,
     centre: f32,
     edge: f32,
@@ -227,7 +227,7 @@ fn stack(
 }
 
 /// Pushes an item and widens the cell's vertical extent with its ink; returns its index.
-fn push(cell: &mut Cell, item: Item) -> usize {
+fn push(cell: &mut Draft, item: Item) -> usize {
     let (top, bottom) = ink(&item);
     cell.top = cell.top.min(top);
     cell.bottom = cell.bottom.max(bottom);
@@ -238,7 +238,7 @@ fn push(cell: &mut Cell, item: Item) -> usize {
 /// Draws the marks of a chord just engraved (see the module docs). Returns the room now taken
 /// left of the column's x (larger than `chord.left` with an arpeggio) and the items placed on the
 /// stem side of a **beamed** chord, which the row moves beyond the beam.
-pub(super) fn draw_on_chord(cell: &mut Cell, marks: Marks, chord: &Chord) -> (f32, Vec<usize>) {
+pub(super) fn draw_on_chord(cell: &mut Draft, marks: Marks, chord: &Chord) -> (f32, Vec<usize>) {
     let mut stem_side = Vec::new();
     if marks.is_empty() {
         return (chord.left, stem_side);
@@ -261,7 +261,7 @@ pub(super) fn draw_on_chord(cell: &mut Cell, marks: Marks, chord: &Chord) -> (f3
     if !below {
         top = top.min(edge);
     }
-    let above = |cell: &mut Cell, glyph: Glyph, top: &mut f32, stem_side: &mut Vec<usize>| {
+    let above = |cell: &mut Draft, glyph: Glyph, top: &mut f32, stem_side: &mut Vec<usize>| {
         let (index, far) = stack(cell, glyph, chord.centre, *top, false, chord.event);
         *top = far;
         // A beamed chord with its stem up: its beam is above, and only the row knows where.
@@ -305,7 +305,7 @@ pub(super) fn draw_on_chord(cell: &mut Cell, marks: Marks, chord: &Chord) -> (f3
 /// Draws the close marks and the accents on the notehead side of a chord (see the module docs)
 /// and returns that side's outer edge afterwards (the extreme notehead's edge if there are none).
 /// `chord_ink` is the chord's own (top, bottom) before any mark.
-fn notehead_side(cell: &mut Cell, marks: Marks, chord: &Chord, chord_ink: (f32, f32)) -> f32 {
+fn notehead_side(cell: &mut Draft, marks: Marks, chord: &Chord, chord_ink: (f32, f32)) -> f32 {
     let (ink_top, ink_bottom) = chord_ink;
     let below = chord.up;
     // Close marks, on the notehead side: in the spaces of the staff, then stacked outside.
@@ -373,7 +373,7 @@ fn notehead_side(cell: &mut Cell, marks: Marks, chord: &Chord, chord_ink: (f32, 
 }
 
 /// Draws a fermata above a rest whose glyph is the last item pushed (`first_item` its index).
-pub(super) fn draw_on_rest(cell: &mut Cell, marks: Marks, first_item: usize, event: u64) {
+pub(super) fn draw_on_rest(cell: &mut Draft, marks: Marks, first_item: usize, event: u64) {
     let Some(fermata) = marks.fermata else {
         return;
     };
@@ -448,7 +448,7 @@ const fn tremolo_glyph(strokes: u8) -> Glyph {
 
 /// Draws tremolo strokes: across the stem, centred between the noteheads and the stem's end; on
 /// a chord without a stem, on the stem's side, `TREMOLO_GAP` clear of the notehead.
-fn draw_tremolo(cell: &mut Cell, chord: &Chord, strokes: u8) {
+fn draw_tremolo(cell: &mut Draft, chord: &Chord, strokes: u8) {
     let glyph = tremolo_glyph(strokes);
     let b = glyph.metrics().bbox;
     let stem = chord
@@ -518,7 +518,7 @@ fn arpeggio_segments(kind: Arpeggio, length: f32) -> Vec<Glyph> {
 }
 
 /// Draws an arpeggio's wavy line left of the chord; returns the room now taken on the left.
-fn draw_arpeggio(cell: &mut Cell, chord: &Chord, kind: Arpeggio) -> f32 {
+fn draw_arpeggio(cell: &mut Draft, chord: &Chord, kind: Arpeggio) -> f32 {
     let bottom = position_y(chord.lowest) + ARPEGGIO_REACH;
     let top = position_y(chord.highest) - ARPEGGIO_REACH;
     let segments = arpeggio_segments(kind, bottom - top);
@@ -545,7 +545,7 @@ fn draw_arpeggio(cell: &mut Cell, chord: &Chord, kind: Arpeggio) -> f32 {
 
 /// Draws a non-arpeggio bracket left of the chord: a thin vertical line with hooks to the right at
 /// both ends; returns the room now taken on the left.
-fn draw_bracket(cell: &mut Cell, chord: &Chord) -> f32 {
+fn draw_bracket(cell: &mut Draft, chord: &Chord) -> f32 {
     let bottom = position_y(chord.lowest) + ARPEGGIO_REACH;
     let top = position_y(chord.highest) - ARPEGGIO_REACH;
     let x = -(chord.left + ARPEGGIO_GAP) - BRACKET_HOOK;

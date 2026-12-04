@@ -115,7 +115,7 @@ pub struct Context {
     pub bar_length: Duration,
     /// Accidentals carried into the bar by ties from the previous bar: (diatonic index,
     /// alteration). Usually empty.
-    pub carried: Vec<(i64, Alteration)>,
+    pub carried: Box<[(i64, Alteration)]>,
 }
 
 /// One rhythmic column of a cell: what starts at one offset.
@@ -142,15 +142,15 @@ pub struct Column {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BeamGroup {
     /// The stem items, left to right.
-    pub stems: Vec<usize>,
+    pub stems: Box<[usize]>,
     /// Whether the stems point up.
     pub up: bool,
     /// The beam count of each stem (1 for an eighth, 2 for a 16th…), same order.
-    pub beams: Vec<u8>,
+    pub beams: Box<[u8]>,
     /// The marks on the stems' side (marcato, ornaments, fermatas above up stems), as (item index
     /// in [`Cell::items`], index of their stem in `stems`): placed by S1 beyond the default stem,
     /// moved by the row beyond the beam if the beam ends higher (F2.19a1). Usually empty.
-    pub marks: Vec<(usize, usize)>,
+    pub marks: Box<[(usize, usize)]>,
 }
 
 /// A tuplet found by S1 and drawn by S4 (F2.19a2, `crate::tuplet`): its first and last notes on
@@ -192,20 +192,31 @@ pub struct Span {
 }
 
 /// The S1 cache entry of one (staff, bar).
+///
+/// # Why boxed slices, not vectors (F2.19a2b)
+/// A cell never grows once engraved: an edit engraves it again from scratch. A `Vec` keeps a
+/// capacity next to its length (24 bytes), a `Box<[T]>` only a pointer and a length (16 bytes),
+/// and a cell has seven of them (with [`Context::carried`]) plus three in each beam group: about
+/// 56 bytes per cell, measured by `tests/memory.rs` (ADR-0056 EG9). Engraving works on a private
+/// draft with vectors; turning them into boxed slices at the end replaces the `shrink_to_fit` of
+/// F2.18c2 (one reallocation per vector at most, none when the length already equals the
+/// capacity). Measured: about 0.6 % more instructions per cell (the beam groups' vectors, which
+/// used to keep spare room, are now built at their exact size by `exact`), for about 8 % less
+/// memory. Readers see slices either way.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cell {
     /// What the cell read from before it.
     pub context: Context,
     /// The accidentals this cell's ties carry into the next bar.
-    pub carried_out: Vec<(i64, Alteration)>,
+    pub carried_out: Box<[(i64, Alteration)]>,
     /// The rhythmic columns, by offset.
-    pub columns: Vec<Column>,
+    pub columns: Box<[Column]>,
     /// Every item, column by column (see [`Column::items`]).
-    pub items: Vec<Item>,
+    pub items: Box<[Item]>,
     /// The beam groups (F2.18c draws them).
-    pub beams: Vec<BeamGroup>,
+    pub beams: Box<[BeamGroup]>,
     /// The tuplets (F2.19a2; S4 draws them), outermost first.
-    pub tuplets: Vec<TupletGroup>,
+    pub tuplets: Box<[TupletGroup]>,
     /// The highest point of the cell's ink, staff spaces (negative above the top line).
     pub top: f32,
     /// The lowest point (4 is the bottom line).
@@ -213,7 +224,31 @@ pub struct Cell {
     /// Every event's time span in the bar, for events with a length: S2 finds from them the
     /// shortest duration **sounding** at each column on this staff, notes held from an earlier
     /// column included (Gourlay's rule, ADR-0056 R1). In offset order.
-    pub spans: Vec<Span>,
+    pub spans: Box<[Span]>,
+}
+
+/// A cell being engraved: [`Cell`] with growable vectors, private to this module and its children.
+/// [`Draft::finish`] turns it into the cell the cache keeps.
+#[derive(Debug)]
+struct Draft {
+    /// See [`Cell::context`].
+    context: Context,
+    /// See [`Cell::carried_out`].
+    carried_out: Vec<(i64, Alteration)>,
+    /// See [`Cell::columns`].
+    columns: Vec<Column>,
+    /// See [`Cell::items`].
+    items: Vec<Item>,
+    /// See [`Cell::beams`].
+    beams: Vec<BeamGroup>,
+    /// See [`Cell::tuplets`].
+    tuplets: Vec<TupletGroup>,
+    /// See [`Cell::top`].
+    top: f32,
+    /// See [`Cell::bottom`].
+    bottom: f32,
+    /// See [`Cell::spans`].
+    spans: Vec<Span>,
 }
 
 // =================================================================================================
@@ -653,9 +688,9 @@ pub fn engrave(
     context: Context,
     options: Options,
 ) -> Cell {
-    let mut cell = Cell::empty(context);
+    let mut cell = Draft::empty(context);
     let Some((instrument, staff_ref)) = doc.staff(staff) else {
-        return cell;
+        return cell.finish();
     };
     let events = gather(instrument, staff, bar, cell.context.bar_length, options);
     // The clef in force at an offset (a clef may change inside the bar).
@@ -681,7 +716,7 @@ pub fn engrave(
         Vec::new()
     };
     // The accidental state of the bar: (diatonic index, alteration), carried-in first (S6).
-    let mut state: Vec<(i64, Alteration)> = cell.context.carried.clone();
+    let mut state: Vec<(i64, Alteration)> = cell.context.carried.to_vec();
     // The clef and key changes inside the bar, in offset order (F2.19a1).
     let changes = doc
         .bars()
@@ -770,23 +805,11 @@ pub fn engrave(
         cell.beams
             .push(beam_group(members, &events, &stem_item, &stem_marks, &up));
     }
-    shrink(&mut cell);
-    cell
-}
-
-/// Gives back the room the cell's vectors kept while growing (they double their capacity), so the
-/// cache holds what it uses: a cell is kept for as long as its bar does not change (ADR-0056 EG9;
-/// measured in F2.18c2). One reallocation per vector, once per engraving.
-fn shrink(cell: &mut Cell) {
-    cell.items.shrink_to_fit();
-    cell.columns.shrink_to_fit();
-    cell.spans.shrink_to_fit();
-    cell.beams.shrink_to_fit();
-    cell.tuplets.shrink_to_fit();
+    cell.finish()
 }
 
 /// Opens a column at `offset` unless the last column is already there.
-fn open_column(cell: &mut Cell, offset: Duration) {
+fn open_column(cell: &mut Draft, offset: Duration) {
     if cell.columns.last().is_none_or(|c| c.offset != offset) {
         let start = item_index(cell.items.len());
         cell.columns.push(Column {
@@ -916,7 +939,7 @@ fn changes_in_bar(
 /// Draws a change inside the bar into the last column, left of everything already in it: the key
 /// signature nearest the notes, the clef left of it (Gould: clef, then key), each `CHANGE_GAP`
 /// apart. The key change is drawn for the clef in force at its offset (after a clef change there).
-fn draw_change(cell: &mut Cell, change: &Change, clef_at: &dyn Fn(Duration) -> Clef) {
+fn draw_change(cell: &mut Draft, change: &Change, clef_at: &dyn Fn(Duration) -> Clef) {
     let Some(left) = cell.columns.last().map(|c| c.left) else {
         return;
     };
@@ -962,7 +985,7 @@ fn draw_change(cell: &mut Cell, change: &Change, clef_at: &dyn Fn(Duration) -> C
     }
 }
 
-impl Cell {
+impl Draft {
     /// A cell with nothing engraved yet: no column, no item, the staff's own extent (y = 0 to 4).
     fn empty(context: Context) -> Self {
         Self {
@@ -977,6 +1000,24 @@ impl Cell {
             context,
         }
     }
+
+    /// The cell the cache keeps: every vector turned into a boxed slice, which drops its spare
+    /// capacity (they double it while growing). A cell is kept for as long as its bar does not
+    /// change, so it holds only what it uses (ADR-0056 EG9; the `shrink_to_fit` of F2.18c2, now
+    /// with 8 bytes less per vector). At most one reallocation per vector, once per engraving.
+    fn finish(self) -> Cell {
+        Cell {
+            context: self.context,
+            carried_out: self.carried_out.into_boxed_slice(),
+            columns: self.columns.into_boxed_slice(),
+            items: self.items.into_boxed_slice(),
+            beams: self.beams.into_boxed_slice(),
+            tuplets: self.tuplets.into_boxed_slice(),
+            top: self.top,
+            bottom: self.bottom,
+            spans: self.spans.into_boxed_slice(),
+        }
+    }
 }
 
 /// An item index as stored in a column's range. A cell holds a few dozen items; the fallback is
@@ -987,7 +1028,7 @@ fn item_index(index: usize) -> u32 {
 
 /// Updates the current column with the event just engraved, and records the accidentals its
 /// ties carry into the next bar (S6).
-fn close_column(cell: &mut Cell, e: &Gathered, left: f32, right: f32) {
+fn close_column(cell: &mut Draft, e: &Gathered, left: f32, right: f32) {
     let end = item_index(cell.items.len());
     if !e.length.is_zero() {
         // The event belongs to the last column, the one just opened or extended.
@@ -1034,23 +1075,38 @@ fn beam_group(
                 members.iter().position(|&m| m == event).map(|k| (item, k))
             })
             .collect(),
-        stems: members
-            .iter()
-            .filter_map(|&i| stem_item.get(i).copied().flatten())
-            .collect(),
+        stems: exact(
+            members.len(),
+            members
+                .iter()
+                .filter_map(|&i| stem_item.get(i).copied().flatten()),
+        ),
         up: members
             .first()
             .and_then(|&i| up.get(i).copied())
             .unwrap_or(false),
-        beams: members
-            .iter()
-            .filter_map(|&i| events.get(i).map(|e| flag_count(e.base)))
-            .collect(),
+        beams: exact(
+            members.len(),
+            members
+                .iter()
+                .filter_map(|&i| events.get(i).map(|e| flag_count(e.base))),
+        ),
     }
 }
 
+/// A boxed slice of what `items` yields, allocated once at `capacity` (F2.19a2b). Collecting a
+/// `filter_map` grows a vector by doubling (its size hint's lower bound is 0) and turning it into
+/// a boxed slice then reallocates to drop the spare room; with the exact capacity known (one
+/// entry per member of a beam group, none filtered out in practice) the conversion keeps the
+/// allocation as it is. Measured: about 1 % of a cell's instructions otherwise.
+fn exact<T>(capacity: usize, items: impl Iterator<Item = T>) -> Box<[T]> {
+    let mut out = Vec::with_capacity(capacity);
+    out.extend(items);
+    out.into_boxed_slice()
+}
+
 /// Engraves a rest at the current column; returns (left, right, stem item = None).
-fn engrave_rest(cell: &mut Cell, e: &Gathered) -> (f32, f32, Option<usize>) {
+fn engrave_rest(cell: &mut Draft, e: &Gathered) -> (f32, f32, Option<usize>) {
     let (glyph, y) = rest_glyph(e.base);
     cell.items.push(Item::glyph(glyph, 0.0, y, target(e.event)));
     let (top, bottom) = glyph_span(glyph, y);
@@ -1097,7 +1153,7 @@ struct Head {
 /// Engraves a chord at the current column with its marks; returns (left, right, the stem item's
 /// index, the marks on the stem side of a beamed stem).
 fn engrave_chord(
-    cell: &mut Cell,
+    cell: &mut Draft,
     e: &Gathered,
     setting: ChordSetting,
     state: &mut Vec<(i64, Alteration)>,
@@ -1167,7 +1223,7 @@ fn place_heads(e: &Gathered, setting: ChordSetting, glyph: Glyph) -> Vec<Head> {
 
 /// Draws the noteheads and the ledger lines of a chord.
 fn draw_heads(
-    cell: &mut Cell,
+    cell: &mut Draft,
     e: &Gathered,
     heads: &[Head],
     glyph: Glyph,
@@ -1203,7 +1259,7 @@ fn draw_heads(
 /// bottom, each in the first column, from the noteheads outwards, where it overlaps nothing
 /// already there. Returns the room taken left of the column's x.
 fn draw_accidentals(
-    cell: &mut Cell,
+    cell: &mut Draft,
     heads: &[Head],
     key: KeySignature,
     leftmost: f32,
@@ -1277,7 +1333,7 @@ fn draw_accidentals(
 
 /// Draws a chord's dots in spaces (S8): a note on a line (even position) puts its dot in the
 /// space above. Returns the right edge of the chord with its dots.
-fn draw_dots(cell: &mut Cell, e: &Gathered, heads: &[Head], rightmost: f32) -> f32 {
+fn draw_dots(cell: &mut Draft, e: &Gathered, heads: &[Head], rightmost: f32) -> f32 {
     if e.dots == 0 {
         return rightmost;
     }
@@ -1312,7 +1368,7 @@ fn draw_dots(cell: &mut Cell, e: &Gathered, heads: &[Head], rightmost: f32) -> f
 /// the notehead at its root, past the farthest one by the stem length, and at least to the middle
 /// line. Returns the stem item's index and the right edge of a flag on an up stem (0 otherwise).
 fn draw_stem(
-    cell: &mut Cell,
+    cell: &mut Draft,
     e: &Gathered,
     heads: &[Head],
     glyph: Glyph,
