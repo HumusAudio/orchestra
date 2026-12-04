@@ -75,7 +75,8 @@ clef and key changes inside a bar, and the naturals of a key change to C (ADR-00
 **F2.19a2 done (2026-12-04, `feature/f2-19a2-tuplets`):** F2.19a2 split by the owner into a2
 (tuplets) and a3 (grace notes). Tuplet numbers and brackets drawn in the row after the beams
 (ADR-0056 R20–R22); tuplets across a barline show their number alone until F2.19b. **Next:**
-F2.19a3 (grace notes, 70 %, flagged in the glyph item's free byte).
+F2.19a2b (the cell's compaction: rarely used vectors as boxed slices, about 32 bytes per cell),
+then F2.19a3 (grace notes, 70 %, flagged in the glyph item's free byte). SCALETTA v1.29.
 
 **Phase 1 summary (2026-11-08, F1.17).** Phases 0 and 1 are done. The workspace has the musical engine,
 with no interface yet:
