@@ -46,7 +46,7 @@ use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, Fermata, Ornament,
 };
 
-use super::{Draft, glyph_span, position_y, target};
+use super::{Draft, position_y, target};
 use crate::item::{Item, ItemKind, Shape};
 use crate::smufl::{Anchor, Glyph};
 
@@ -167,31 +167,10 @@ const ACCENTS: [(Articulation, Glyph, Glyph); 4] = [
     ),
 ];
 
-/// The vertical ink of an item: (top, bottom), staff spaces downwards.
+/// The vertical ink of an item: (top, bottom), staff spaces downwards (see [`Item::bounds`]).
 fn ink(item: &Item) -> (f32, f32) {
-    match item.shape() {
-        Shape::Glyph(glyph) => glyph_span(glyph, item.y()),
-        // Turned upwards: the glyph's advance runs up from its origin (see `ItemKind`).
-        Shape::GlyphUpwards(glyph) => {
-            let b = glyph.metrics().bbox;
-            (item.y() - b.ne.x, item.y() - b.sw.x)
-        }
-        Shape::Line { kind, length } => {
-            let half = kind.thickness() / 2.0;
-            if kind.is_horizontal() {
-                (item.y() - half, item.y() + half)
-            } else {
-                (item.y(), item.y() + length)
-            }
-        }
-        Shape::Beam { rise, .. } => {
-            let half = ItemKind::Beam.thickness() / 2.0;
-            (
-                item.y().min(item.y() + rise) - half,
-                item.y().max(item.y() + rise) + half,
-            )
-        }
-    }
+    let (_, top, _, bottom) = item.bounds();
+    (top, bottom)
 }
 
 /// The x that centres `glyph` (its SMuFL box) on `centre`.

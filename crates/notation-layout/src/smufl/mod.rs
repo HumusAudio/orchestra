@@ -232,6 +232,9 @@ glyphs! {
     Flag64thDown = "flag64thDown", '\u{E247}', "64th note flag, stem down.";
     Flag128thUp = "flag128thUp", '\u{E248}', "128th note flag, stem up.";
     Flag128thDown = "flag128thDown", '\u{E249}', "128th note flag, stem down.";
+    // The slash of an acciaccatura (range "Grace notes", U+E560–U+E56F; F2.19a3), placed at the
+    // `graceNoteSlash` anchors of an eighth flag, small like its note.
+    GraceNoteSlashStemUp = "graceNoteSlashStemUp", '\u{E564}', "Slash through an up stem: the acciaccatura's stroke.";
     // Single-note tremolos (range "Tremolos", U+E220–U+E23F; F2.19a1).
     Tremolo1 = "tremolo1", '\u{E220}', "One tremolo stroke through a stem.";
     Tremolo2 = "tremolo2", '\u{E221}', "Two tremolo strokes.";

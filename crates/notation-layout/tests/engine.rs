@@ -396,3 +396,73 @@ fn a_tuplets_new_look_is_engraved_again() {
         assert!(update.cells >= 1, "{update:?}");
     }
 }
+
+#[test]
+fn a_tuplet_reaching_the_next_bar_engraves_the_bar_before_again() {
+    // Two empty bars of 4/4; a 3:2 of quarters with its bracket shown. Its first note on beat 4
+    // of bar 0 alone: a bracket. Its second note at the start of bar 1: the tuplet now crosses
+    // the barline, so bar 0 shows its number alone (ADR-0056 R22) although the edit was in bar 1.
+    // Found by the oracle in F2.19a3.
+    use orchestra_core_model::{
+        BaseValue, DocumentBuilder, Interval, Metronome, NewBody, NewEvent, NoteValue, Placement,
+        TempoMark, Tuplet,
+    };
+    use orchestra_core_time::{Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
+    let fraction = |n, d| Duration::from_rational(Rational::new(n, d).expect("fraction"));
+    let meter = Meter::new(&[4], 4).expect("4/4");
+    let tempo =
+        Tempo::new(fraction(1, 4), Rational::from_integer(100).expect("100")).expect("tempo");
+    let mut builder = DocumentBuilder::new(
+        MeterMap::new(MeterChange::new(meter)).expect("map"),
+        TempoMark::immediate(None, Metronome::shown(tempo)).expect("tempo mark"),
+        Key::traditional(0, Mode::Major).expect("key"),
+    )
+    .expect("builder");
+    let bars: Vec<_> = (0..2).map(|_| builder.add_bar().expect("bar")).collect();
+    let track = builder
+        .add_instrument_track("Flute", Interval::new(0, Rational::ZERO), &[Clef::TREBLE])
+        .expect("track");
+    let voice = builder
+        .document()
+        .track(track)
+        .expect("track")
+        .instrument()
+        .voices()[0]
+        .id();
+    let mut editor = Editor::new(builder.build().expect("document"));
+    let mut engraver = Engraver::new(editor.document(), Options::default());
+    let quarter = NoteValue::plain(BaseValue::Quarter);
+    let look = TupletDisplay {
+        bracket: TupletBracket::Shown,
+        number: TupletNumber::Actual,
+    };
+    let add = Command::AddTuplet {
+        voice,
+        tuplet: Tuplet::new(3, 2, quarter)
+            .expect("tuplet")
+            .with_display(look),
+        parent: None,
+    };
+    let change = editor.execute(&add).expect("add tuplet");
+    engraver.apply(editor.document(), &change);
+    let tuplet = change
+        .inserted()
+        .iter()
+        .find_map(|o| match o {
+            orchestra_core_model::ObjectRef::Tuplet(t) => Some(*t),
+            _ => None,
+        })
+        .expect("the new tuplet");
+    let a4 = Pitch::new(Step::A, Alteration::NATURAL, 4);
+    for (bar, offset) in [(bars[0], fraction(3, 4)), (bars[1], fraction(0, 1))] {
+        let command = Command::EnterEvent(NewEvent {
+            at: Placement::new(voice, bar, offset).in_tuplet(tuplet),
+            body: NewBody::Chord {
+                value: quarter,
+                pitches: vec![a4],
+                grace: None,
+            },
+        });
+        run(&mut engraver, &mut editor, &command, "a tuplet note");
+    }
+}

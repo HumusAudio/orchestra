@@ -425,12 +425,44 @@ impl Engraver {
         plan: &mut Plan,
     ) {
         for (voice, bar) in change.cells() {
-            let (Some(&b), Some((instrument, _))) = (position.get(bar), doc.voice(*voice)) else {
+            let (Some(&b), Some((instrument, voice_ref))) = (position.get(bar), doc.voice(*voice))
+            else {
                 continue;
+            };
+            // A tuplet across a barline shows no bracket (ADR-0056 R22): a cell's tuplets depend
+            // on the bars beside it. When the edited bar holds tuplets, before the edit (the
+            // cached cells) or after it (the document), its neighbours are engraved again too.
+            // Found by the oracle (F2.19a3): a tuplet note entered in the next bar left this
+            // bar's bracket. Only then: a plain note edit stays one bar.
+            let had = self
+                .instruments
+                .iter()
+                .zip(&self.staves)
+                .any(|(owner, staff)| {
+                    *owner == instrument.id()
+                        && self
+                            .cells
+                            .get(&(*staff, *bar))
+                            .is_some_and(|c| !c.tuplets.is_empty())
+                });
+            let has = voice_ref
+                .events_at(BarIndex::new(orchestra_invariant::convert_or(b, u32::MAX)))
+                .iter()
+                .any(|p| p.event().tuplet().is_some());
+            let neighbours = if had || has {
+                [
+                    b.checked_sub(1),
+                    b.checked_add(1).filter(|&n| n < self.bars.len()),
+                ]
+            } else {
+                [None, None]
             };
             for (s, owner) in self.instruments.iter().enumerate() {
                 if *owner == instrument.id() {
                     plan.dirty(s, b);
+                    for n in neighbours.into_iter().flatten() {
+                        plan.dirty(s, n);
+                    }
                 }
             }
         }

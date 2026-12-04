@@ -43,6 +43,10 @@ use crate::smufl::{ENGRAVING_DEFAULTS, Glyph};
 /// staff space.
 pub const UNITS_PER_SPACE: f32 = 256.0;
 
+/// The scale of small items: grace notes, their accidentals, flags and slashes (F2.19a3, owner's
+/// choice). 0.7 is LilyPond's grace size (font-size −3, 2^(−3/6) ≈ 0.71) and MuseScore's (70 %).
+pub const SMALL_SCALE: f32 = 0.7;
+
 /// How many rise units make one staff space: a beam's rise is stored in 1/16 of a staff space
 /// (step F2.18c1, decision B1). At a usual 7 px staff space a unit is under half a pixel, and the
 /// stems are computed from the **stored** rise, so they meet the beam exactly whatever the
@@ -106,6 +110,9 @@ pub enum ItemKind {
     BracketHorizontal,
     /// A thin vertical bracket line (a non-arpeggio bracket), from the item's point downwards.
     BracketVertical,
+    /// A small beam (grace notes, F2.19a3): like [`ItemKind::Beam`], [`SMALL_SCALE`] times as
+    /// thick.
+    SmallBeam,
 }
 
 impl ItemKind {
@@ -134,6 +141,7 @@ impl ItemKind {
             Self::BracketHorizontal | Self::BracketVertical => {
                 ENGRAVING_DEFAULTS.tuplet_bracket_thickness
             }
+            Self::SmallBeam => ENGRAVING_DEFAULTS.beam_thickness * SMALL_SCALE,
         }
     }
 }
@@ -177,7 +185,8 @@ pub struct Item {
     extent: u16,
     /// What the item is.
     kind: ItemKind,
-    /// A beam's rise in 1/16 staff space; 0 for every other kind (it uses the last free byte).
+    /// A beam's rise in 1/16 staff space; for a glyph, 1 when it is drawn at [`SMALL_SCALE`]
+    /// (F2.19a3) and 0 otherwise; 0 for every other kind (it uses the last free byte).
     rise: i8,
 }
 
@@ -195,6 +204,27 @@ impl Item {
             extent: index,
             kind: ItemKind::Glyph,
             rise: 0,
+        }
+    }
+
+    /// A glyph drawn at [`SMALL_SCALE`] (a grace note's notehead, accidental, flag or slash),
+    /// with its SMuFL origin at (`x`, `y`) staff spaces; its metrics scale with it (F2.19a3).
+    #[must_use]
+    pub fn small_glyph(glyph: Glyph, x: f32, y: f32, target: Option<NonZeroU64>) -> Self {
+        Self {
+            rise: 1,
+            ..Self::glyph(glyph, x, y, target)
+        }
+    }
+
+    /// The scale a glyph is drawn at: [`SMALL_SCALE`] for a small glyph, 1 otherwise (lines and
+    /// beams always 1: their kind holds their thickness).
+    #[must_use]
+    pub fn scale(&self) -> f32 {
+        if matches!(self.kind, ItemKind::Glyph) && self.rise == 1 {
+            SMALL_SCALE
+        } else {
+            1.0
         }
     }
 
@@ -235,6 +265,15 @@ impl Item {
             extent,
             kind,
             rise: 0,
+        }
+    }
+
+    /// A small beam (grace notes), as [`Item::beam`] with the [`ItemKind::SmallBeam`] thickness.
+    #[must_use]
+    pub fn small_beam(x: f32, y: f32, length: f32, rise: f32, target: Option<NonZeroU64>) -> Self {
+        Self {
+            kind: ItemKind::SmallBeam,
+            ..Self::beam(x, y, length, rise, target)
         }
     }
 
@@ -324,7 +363,13 @@ impl Item {
             // SMuFL's y grows upwards: the glyph covers y − ne.y (top) … y − sw.y (bottom).
             Shape::Glyph(glyph) => {
                 let b = glyph.metrics().bbox;
-                (x + b.sw.x, y - b.ne.y, x + b.ne.x, y - b.sw.y)
+                let k = self.scale();
+                (
+                    x + k * b.sw.x,
+                    y - k * b.ne.y,
+                    x + k * b.ne.x,
+                    y - k * b.sw.y,
+                )
             }
             // Turned a quarter turn anticlockwise: (gx, gy) lands at (x − gy, y − gx).
             Shape::GlyphUpwards(glyph) => {
@@ -340,7 +385,7 @@ impl Item {
                 }
             }
             Shape::Beam { length, rise } => {
-                let half = ItemKind::Beam.thickness() / 2.0;
+                let half = self.kind.thickness() / 2.0;
                 (
                     x,
                     y.min(y + rise) - half,
@@ -357,7 +402,7 @@ impl Item {
         match self.kind {
             ItemKind::Glyph => Shape::Glyph(self.glyph_of_extent()),
             ItemKind::GlyphUpwards => Shape::GlyphUpwards(self.glyph_of_extent()),
-            ItemKind::Beam => Shape::Beam {
+            ItemKind::Beam | ItemKind::SmallBeam => Shape::Beam {
                 length: f32::from(self.extent) / UNITS_PER_SPACE,
                 rise: f32::from(self.rise) / RISE_PER_SPACE,
             },

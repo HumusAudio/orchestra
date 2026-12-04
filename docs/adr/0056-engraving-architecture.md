@@ -4,7 +4,8 @@
   in F2.17a, 2026-12-03; engraving rules v0 approved by the owner in F2.18a, 2026-12-03; beams approved by the owner in
   F2.18c1, 2026-12-03; the reach of a change and the beat layout per bar approved by the owner
   in F2.18b2b, 2026-12-04; chord marks and changes inside a bar approved by the owner in
-  F2.19a1, 2026-12-04; tuplets approved by the owner in F2.19a2, 2026-12-04). The owner approved its content point by
+  F2.19a1, 2026-12-04; tuplets approved by the owner in F2.19a2, 2026-12-04; grace notes approved by the owner in
+  F2.19a3, 2026-12-04). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -430,3 +431,19 @@ reference, as the owner chose; the distances are provisional, tuned by eye.
   the bracket's hooks point to the notes. Nested tuplets: the deepest nearest the notes.
 - **R22 — Across a barline** (ADR-0024 X2). The number alone in each bar until the spanners of
   F2.19b draw one bracket across the barline (owner's choice over per-bar bracket pieces).
+
+## Grace notes (F2.19a3, approved by the owner on 2026-12-04)
+
+- **R23 — Size.** Grace notes are drawn at 70 % (LilyPond, MuseScore): small glyphs are glyph
+  items flagged in their free byte (items stay 16 bytes, EG9); small beams are a kind of their own.
+- **R24 — Stems, beams, slash.** Stems always up in one voice (Gould). Two or more graces with
+  flags share one small beam; a lone one gets a small flag. An acciaccatura's slash is Bravura's
+  glyph at an eighth flag's `graceNoteSlash` anchors on the (first) stem. Every grace of a group
+  stands in one column, so S1 draws the whole group, beam included.
+- **R25 — Place.** `Before` graces left of their event's column; `After` graces (the
+  *Nachschlag*) left of the next column, or right of the last one when they end the bar (owner's
+  choice). Outwards from the notes: `Before`, `After`, key change, clef change.
+- **R26 — Accidentals.** Graces read and update the bar's accidental state, in time order (they
+  are engraved before their column's events). Marks on graces are not drawn yet (owner's choice).
+- **R22 completed.** A cell's tuplets depend on the bars beside it: the engine engraves them again
+  when the edited bar holds tuplets, before or after the edit.

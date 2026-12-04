@@ -14,7 +14,8 @@
 //!
 //! The commands cover everything the cells and columns read (ADR-0056 EG2): events (enter,
 //! delete, pitch, value, staff, tie, and since F2.19a1 their marks: articulations, ornaments,
-//! fermatas, arpeggios), clefs (added, removed, the initial one), keys (added,
+//! fermatas, arpeggios; since F2.19a2 tuplets, created, filled, changed and removed; since
+//! F2.19a3 grace notes before and after events), clefs (added, removed, the initial one), keys (added,
 //! removed, the initial one, an instrument's own override), and the bars' **beat layout** (meter
 //! changes in both modes, additive meters, a section or a single bar regrouped, pickups aligned
 //! at either end, free bars), plus bars inserted and deleted. The beat layout is there because
@@ -45,11 +46,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign, Command,
-    Document, DocumentBuilder, Editor, EventChange, EventId, Fermata, Initial, Interval, Key,
-    KeyOverride, KeySignature, MarkSpec, MeterMode, Metronome, Mode, NewBody, NewEvent, NoteId,
-    NoteValue, ObjectRef, Ornament, Pitch, Placement, RestValue, ScorePoint, StaffId, Step,
-    TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletId, TupletNumber,
-    VoiceId,
+    Document, DocumentBuilder, Editor, EventChange, EventId, Fermata, Grace, GraceAttach,
+    GraceKind, Initial, Interval, Key, KeyOverride, KeySignature, MarkSpec, MeterMode, Metronome,
+    Mode, NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Ornament, Pitch, Placement, RestValue,
+    ScorePoint, StaffId, Step, TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket,
+    TupletDisplay, TupletId, TupletNumber, VoiceId,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -61,7 +62,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
 
 /// How many kinds of step there are (see [`step`]): `0..UNDO` are commands, then undo and redo.
-const OPS: u8 = 24;
+const OPS: u8 = 25;
 
 /// The op that undoes the last command.
 const UNDO: u8 = 18;
@@ -202,6 +203,7 @@ fn step(doc: &Document, op: u8, a: usize, b: usize, known: &[TupletId]) -> Optio
         0..=5 => event_step(doc, op, a, b, bar),
         17 => marks_step(doc, a, b),
         20..=23 => tuplet_step(doc, op, a, b, bar, known),
+        24 => grace_step(doc, a, b, bar),
         6..=9 | 15 | 16 => mark_step(doc, op, a, b, bar),
         10..=14 => bar_step(doc, op, a, b, bar),
         _ => None,
@@ -347,6 +349,56 @@ fn free_twelfth(doc: &Document, voice: VoiceId, bar: BarId, from: usize) -> Opti
         let free = end <= length && busy.iter().all(|(s, e)| *e <= start || *s >= end);
         free.then_some(start)
     })
+}
+
+/// The step on grace notes (op 24, F2.19a3): an acciaccatura or an appoggiatura, eighth or
+/// sixteenth, entered `Before` an event of the step's bar (at its offset) or `After` one (where it
+/// ends, the bar's end included).
+fn grace_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Command> {
+    let voices: Vec<&orchestra_core_model::Voice> = doc
+        .tracks()
+        .iter()
+        .flat_map(|t| t.instrument().voices().iter())
+        .collect();
+    let voice = *voices.get(a % voices.len())?;
+    let index = doc.bars().index_of(bar)?;
+    let length = doc.meter_map().bar_length(index).ok()?;
+    let main: Vec<(Duration, Duration)> = voice
+        .events_at(index)
+        .iter()
+        .filter(|p| p.event().grace().is_none())
+        .filter_map(|p| {
+            let len = voice.metric_duration(p.event(), length).ok()?;
+            Some((p.offset(), p.offset().checked_add(len).ok()?))
+        })
+        .collect();
+    let &(start, end) = main.get(b % main.len().max(1))?;
+    let after = a % 2 == 1;
+    let grace = Grace {
+        kind: if b.is_multiple_of(2) {
+            GraceKind::Acciaccatura
+        } else {
+            GraceKind::Appoggiatura
+        },
+        attach: if after {
+            GraceAttach::After
+        } else {
+            GraceAttach::Before
+        },
+    };
+    let value = if (a / 2).is_multiple_of(2) {
+        BaseValue::Eighth
+    } else {
+        BaseValue::Sixteenth
+    };
+    Some(Command::EnterEvent(NewEvent {
+        at: Placement::new(voice.id(), bar, if after { end } else { start }),
+        body: NewBody::Chord {
+            value: NoteValue::plain(value),
+            pitches: vec![pitch(a + 2 * b)],
+            grace: Some(grace),
+        },
+    }))
 }
 
 /// The steps on tuplets (ops 20–23, F2.19a2): a new empty tuplet (sometimes nested in one
