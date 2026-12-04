@@ -68,7 +68,15 @@ fn engrave(doc: &Document, staff: StaffId) -> (Vec<(f32, f32, f32)>, Vec<(f32, f
         cells: vec![&c],
         columns: &columns,
     };
-    let row = place(doc, &[staff], &[0.0], &[input], 1.0, PrefixGaps::default());
+    let row = place(
+        doc,
+        &[staff],
+        &[0.0],
+        &[input],
+        1.0,
+        PrefixGaps::default(),
+        Options::default(),
+    );
     let items = &row.first().expect("one bar").items;
     let stems = items
         .iter()

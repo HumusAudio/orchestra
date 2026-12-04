@@ -68,9 +68,21 @@ struct Stem {
 }
 
 /// Draws the beams of `group` into `out`, with the stems that meet them. `stem_items` are the
-/// group's stems already moved to their final place (in `group.stems` order). Returns nothing
-/// when the group has fewer than two stems.
-pub(crate) fn draw(group: &BeamGroup, stem_items: &[Item], out: &mut Vec<Item>) {
+/// group's stems already moved to their final place (in `group.stems` order). Draws nothing when
+/// the group has fewer than two stems.
+///
+/// When the group carries stem-side marks, `edges` receives, for each stem in order, the y of the
+/// beams' **outer edge** above or below it (the primary beam's edge away from the noteheads): what
+/// those marks must clear (F2.19a1). It is cleared first; it stays empty for a group without marks
+/// or with fewer than two stems, so the usual group costs nothing more (a reused vector, filled
+/// only when needed, instead of a new one per group: measured on the row benchmark).
+pub(crate) fn draw(
+    group: &BeamGroup,
+    stem_items: &[Item],
+    out: &mut Vec<Item>,
+    edges: &mut Vec<f32>,
+) {
+    edges.clear();
     let up = group.up;
     let stems: Vec<Stem> = stem_items
         .iter()
@@ -151,6 +163,9 @@ pub(crate) fn draw(group: &BeamGroup, stem_items: &[Item], out: &mut Vec<Item>) 
     }
 
     draw_levels(&stems, up, y0, slope, first.x, out);
+    if !group.marks.is_empty() {
+        edges.extend(stems.iter().map(|s| outer(s.x)));
+    }
 }
 
 /// Draws the beams of every level (B4) and the beamlets (B5) of a group whose outer edge starts at

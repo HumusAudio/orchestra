@@ -29,7 +29,7 @@ use orchestra_core_model::{
     Mode, NoteValue, Pitch, Placement, RestValue, Step, TempoMark, Tie,
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
-use orchestra_notation_layout::cell::Cell;
+use orchestra_notation_layout::cell::{Cell, Options};
 use orchestra_notation_layout::item::Shape;
 use orchestra_notation_layout::line::{BarInput, PrefixGaps, place};
 
@@ -153,7 +153,15 @@ fn engraved_text() -> String {
             })
         })
         .collect();
-    let row = place(&doc, &staves, &[0.0], &inputs, 1.0, PrefixGaps::default());
+    let row = place(
+        &doc,
+        &staves,
+        &[0.0],
+        &inputs,
+        1.0,
+        PrefixGaps::default(),
+        Options::default(),
+    );
     let mut out = String::new();
     for bar in &row {
         let _ = writeln!(out, "bar x {:?} width {:?}", bar.x, bar.width);
@@ -161,6 +169,7 @@ fn engraved_text() -> String {
             let target = item.target().map_or(0, std::num::NonZeroU64::get);
             let shape = match item.shape() {
                 Shape::Glyph(g) => format!("glyph {}", g.name()),
+                Shape::GlyphUpwards(g) => format!("glyph upwards {}", g.name()),
                 Shape::Line { kind, length } => format!("{kind:?} length {length:?}"),
                 Shape::Beam { length, rise } => format!("beam length {length:?} rise {rise:?}"),
             };

@@ -183,6 +183,9 @@ glyphs! {
     FClef8va = "fClef8va", '\u{E065}', "F clef with an 8 above: sounds an octave higher.";
     FClef15ma = "fClef15ma", '\u{E066}', "F clef with a 15 above: sounds two octaves higher.";
     UnpitchedPercussionClef1 = "unpitchedPercussionClef1", '\u{E069}', "Percussion clef (two thick vertical lines).";
+    GClefChange = "gClefChange", '\u{E07A}', "G clef change: the smaller G clef of a change inside a line (F2.19a1).";
+    CClefChange = "cClefChange", '\u{E07B}', "C clef change: the smaller C clef of a change inside a line.";
+    FClefChange = "fClefChange", '\u{E07C}', "F clef change: the smaller F clef of a change inside a line.";
     // Time signatures (range "Time signatures", U+E080–U+E09F).
     TimeSig0 = "timeSig0", '\u{E080}', "Time signature digit 0.";
     TimeSig1 = "timeSig1", '\u{E081}', "Time signature digit 1.";
@@ -216,12 +219,55 @@ glyphs! {
     Flag64thDown = "flag64thDown", '\u{E247}', "64th note flag, stem down.";
     Flag128thUp = "flag128thUp", '\u{E248}', "128th note flag, stem up.";
     Flag128thDown = "flag128thDown", '\u{E249}', "128th note flag, stem down.";
+    // Single-note tremolos (range "Tremolos", U+E220–U+E23F; F2.19a1).
+    Tremolo1 = "tremolo1", '\u{E220}', "One tremolo stroke through a stem.";
+    Tremolo2 = "tremolo2", '\u{E221}', "Two tremolo strokes.";
+    Tremolo3 = "tremolo3", '\u{E222}', "Three tremolo strokes.";
+    Tremolo4 = "tremolo4", '\u{E223}', "Four tremolo strokes.";
     // Accidentals (range "Standard accidentals", U+E260–U+E26F).
     AccidentalFlat = "accidentalFlat", '\u{E260}', "Flat.";
     AccidentalNatural = "accidentalNatural", '\u{E261}', "Natural.";
     AccidentalSharp = "accidentalSharp", '\u{E262}', "Sharp.";
     AccidentalDoubleSharp = "accidentalDoubleSharp", '\u{E263}', "Double sharp.";
     AccidentalDoubleFlat = "accidentalDoubleFlat", '\u{E264}', "Double flat.";
+    // Small accidentals: Bravura's own glyphs in the private range (stylistic alternates, not in
+    // the SMuFL ranges), used above a trill for its auxiliary note (F2.19a1).
+    AccidentalFlatSmall = "accidentalFlatSmall", '\u{F427}', "Small flat (a trill's auxiliary note).";
+    AccidentalNaturalSmall = "accidentalNaturalSmall", '\u{F428}', "Small natural (a trill's auxiliary note).";
+    AccidentalSharpSmall = "accidentalSharpSmall", '\u{F429}', "Small sharp (a trill's auxiliary note).";
+    // Articulations (range "Articulation", U+E4A0–U+E4BF, and the soft accent of "Articulation
+    // supplement", U+ED40–U+ED4F): an above and a below form of each (F2.19a1).
+    ArticAccentAbove = "articAccentAbove", '\u{E4A0}', "Accent above.";
+    ArticAccentBelow = "articAccentBelow", '\u{E4A1}', "Accent below.";
+    ArticStaccatoAbove = "articStaccatoAbove", '\u{E4A2}', "Staccato above.";
+    ArticStaccatoBelow = "articStaccatoBelow", '\u{E4A3}', "Staccato below.";
+    ArticTenutoAbove = "articTenutoAbove", '\u{E4A4}', "Tenuto above.";
+    ArticTenutoBelow = "articTenutoBelow", '\u{E4A5}', "Tenuto below.";
+    ArticStaccatissimoAbove = "articStaccatissimoAbove", '\u{E4A6}', "Staccatissimo above.";
+    ArticStaccatissimoBelow = "articStaccatissimoBelow", '\u{E4A7}', "Staccatissimo below.";
+    ArticStaccatissimoStrokeAbove = "articStaccatissimoStrokeAbove", '\u{E4AA}', "Staccatissimo stroke above: the spiccato of MusicXML.";
+    ArticStaccatissimoStrokeBelow = "articStaccatissimoStrokeBelow", '\u{E4AB}', "Staccatissimo stroke below: the spiccato of MusicXML.";
+    ArticMarcatoAbove = "articMarcatoAbove", '\u{E4AC}', "Marcato above.";
+    ArticMarcatoBelow = "articMarcatoBelow", '\u{E4AD}', "Marcato below.";
+    ArticTenutoStaccatoAbove = "articTenutoStaccatoAbove", '\u{E4B2}', "Louré (tenuto-staccato) above: the portato.";
+    ArticTenutoStaccatoBelow = "articTenutoStaccatoBelow", '\u{E4B3}', "Louré (tenuto-staccato) below: the portato.";
+    ArticStressAbove = "articStressAbove", '\u{E4B6}', "Stress above.";
+    ArticStressBelow = "articStressBelow", '\u{E4B7}', "Stress below.";
+    ArticUnstressAbove = "articUnstressAbove", '\u{E4B8}', "Unstress above.";
+    ArticUnstressBelow = "articUnstressBelow", '\u{E4B9}', "Unstress below.";
+    ArticSoftAccentAbove = "articSoftAccentAbove", '\u{ED40}', "Soft accent above.";
+    ArticSoftAccentBelow = "articSoftAccentBelow", '\u{ED41}', "Soft accent below.";
+    // Fermatas (range "Holds and pauses", U+E4C0–U+E4DF): drawn above the staff in one voice.
+    FermataAbove = "fermataAbove", '\u{E4C0}', "Fermata above.";
+    FermataShortAbove = "fermataShortAbove", '\u{E4C4}', "Short fermata above.";
+    FermataLongAbove = "fermataLongAbove", '\u{E4C6}', "Long fermata above.";
+    FermataVeryLongAbove = "fermataVeryLongAbove", '\u{E4C8}', "Very long fermata above.";
+    // Ornaments (range "Common ornaments", U+E560–U+E56F).
+    OrnamentTrill = "ornamentTrill", '\u{E566}', "Trill (tr).";
+    OrnamentTurn = "ornamentTurn", '\u{E567}', "Turn.";
+    OrnamentTurnInverted = "ornamentTurnInverted", '\u{E568}', "Inverted turn.";
+    OrnamentShortTrill = "ornamentShortTrill", '\u{E56C}', "Short trill: the upper mordent.";
+    OrnamentMordent = "ornamentMordent", '\u{E56D}', "Mordent: the lower mordent, with its stroke.";
     // Rests (range "Rests", U+E4E0–U+E4FF).
     RestMaxima = "restMaxima", '\u{E4E0}', "Maxima rest.";
     RestLonga = "restLonga", '\u{E4E1}', "Longa rest.";
@@ -238,6 +284,11 @@ glyphs! {
     RepeatDots = "repeatDots", '\u{E043}', "The two dots of a repeat barline, as one glyph.";
     RepeatDot = "repeatDot", '\u{E044}', "One repeat dot.";
     Repeat1Bar = "repeat1Bar", '\u{E500}', "One-bar repeat sign (%).";
+    // Arpeggios (range "Multi-segment lines", U+EAA0–U+EB0F): horizontal segments, drawn rotated
+    // a quarter turn anticlockwise so that the line runs upwards (`ItemKind::GlyphUpwards`).
+    WiggleArpeggiatoUp = "wiggleArpeggiatoUp", '\u{EAA9}', "One segment of an arpeggio's wavy line.";
+    WiggleArpeggiatoUpArrow = "wiggleArpeggiatoUpArrow", '\u{EAAD}', "The last segment of an upward arpeggio, ending in its arrow.";
+    WiggleArpeggiatoDownArrow = "wiggleArpeggiatoDownArrow", '\u{EAAE}', "The first segment of a downward arpeggio, starting with its arrow.";
 }
 
 /// Generates [`Anchor`] from one list, with the same guarantees as `glyphs!`.
@@ -292,6 +343,7 @@ anchors! {
     GraceNoteSlashNe = "graceNoteSlashNE", "Top-right end of a grace-note slash on an up stem.";
     GraceNoteSlashNw = "graceNoteSlashNW", "Top-left end of a grace-note slash on a down stem.";
     GraceNoteSlashSe = "graceNoteSlashSE", "Bottom-right end of a grace-note slash on a down stem.";
+    RepeatOffset = "repeatOffset", "Where the next segment of a multi-segment line starts (an arpeggio's wavy line, before its rotation).";
 }
 
 /// Builds a glyph's anchor array from the few anchors it has: every other slot is `None`.

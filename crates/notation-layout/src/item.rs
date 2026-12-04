@@ -93,13 +93,29 @@ pub enum ItemKind {
     /// the right and `rise` down (negative: up); its thickness is Bravura's beam thickness, half
     /// on each side of the centre line (step F2.18c1).
     Beam,
+    /// A SMuFL glyph turned a quarter turn **anticlockwise** around its origin, which is at the
+    /// item's point: what runs to the right in the font runs upwards on the page (step F2.19a1).
+    ///
+    /// SMuFL draws the segments of an arpeggio's wavy line horizontally, for the engraver to turn;
+    /// our drawing layer has no rotation (ADR-0039: a transform is a scale and an offset), so `ui`
+    /// turns the glyph's outline itself, point by point, and fills it as a path. A point (gx, gy)
+    /// of the glyph (SMuFL axes, y up) lands at (x − gy, y − gx) in ours (y down).
+    GlyphUpwards,
+    /// A thin horizontal bracket line (a non-arpeggio bracket's hooks; later, tuplet brackets),
+    /// from the item's point to the right; Bravura's tuplet bracket thickness (step F2.19a1).
+    BracketHorizontal,
+    /// A thin vertical bracket line (a non-arpeggio bracket), from the item's point downwards.
+    BracketVertical,
 }
 
 impl ItemKind {
     /// Whether a line of this kind runs horizontally (else vertically). `false` for a glyph.
     #[must_use]
     pub const fn is_horizontal(self) -> bool {
-        matches!(self, Self::StaffLine | Self::LedgerLine)
+        matches!(
+            self,
+            Self::StaffLine | Self::LedgerLine | Self::BracketHorizontal
+        )
     }
 
     /// The thickness of a line of this kind, staff spaces, from Bravura's engraving defaults;
@@ -108,13 +124,16 @@ impl ItemKind {
     #[must_use]
     pub const fn thickness(self) -> f32 {
         match self {
-            Self::Glyph => 0.0,
+            Self::Glyph | Self::GlyphUpwards => 0.0,
             Self::StaffLine => ENGRAVING_DEFAULTS.staff_line_thickness,
             Self::LedgerLine => ENGRAVING_DEFAULTS.leger_line_thickness,
             Self::Stem => ENGRAVING_DEFAULTS.stem_thickness,
             Self::ThinBarline => ENGRAVING_DEFAULTS.thin_barline_thickness,
             Self::ThickBarline => ENGRAVING_DEFAULTS.thick_barline_thickness,
             Self::Beam => ENGRAVING_DEFAULTS.beam_thickness,
+            Self::BracketHorizontal | Self::BracketVertical => {
+                ENGRAVING_DEFAULTS.tuplet_bracket_thickness
+            }
         }
     }
 }
@@ -124,6 +143,9 @@ impl ItemKind {
 pub enum Shape {
     /// A glyph, with its origin at the item's point.
     Glyph(Glyph),
+    /// A glyph turned a quarter turn anticlockwise around its origin, at the item's point (see
+    /// [`ItemKind::GlyphUpwards`]).
+    GlyphUpwards(Glyph),
     /// A line of `kind`, `length` staff spaces long from the item's point (to the right for a
     /// horizontal kind, downwards for a vertical one).
     Line {
@@ -176,13 +198,27 @@ impl Item {
         }
     }
 
+    /// A glyph turned a quarter turn anticlockwise around its SMuFL origin, which goes at (`x`,
+    /// `y`) staff spaces: the glyph's advance then runs upwards from that point (see
+    /// [`ItemKind::GlyphUpwards`]).
+    #[must_use]
+    pub fn glyph_upwards(glyph: Glyph, x: f32, y: f32, target: Option<NonZeroU64>) -> Self {
+        Self {
+            kind: ItemKind::GlyphUpwards,
+            ..Self::glyph(glyph, x, y, target)
+        }
+    }
+
     /// A line of `kind` starting at (`x`, `y`) staff spaces, `length` staff spaces long, to the
     /// right or downwards as the kind says. A negative length is stored as zero. `kind` must not
     /// be [`ItemKind::Glyph`]; if it is, the item draws nothing visible (a glyph of index 0 is a
     /// clef, so the call is refused in debug builds instead).
     #[must_use]
     pub fn line(kind: ItemKind, x: f32, y: f32, length: f32, target: Option<NonZeroU64>) -> Self {
-        debug_assert!(kind != ItemKind::Glyph, "Item::line needs a line kind");
+        debug_assert!(
+            !matches!(kind, ItemKind::Glyph | ItemKind::GlyphUpwards),
+            "Item::line needs a line kind"
+        );
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -264,17 +300,24 @@ impl Item {
         }
     }
 
+    /// The glyph whose index is the item's extent (a glyph item's).
+    ///
+    /// Indexes the list the index was taken from; `Glyph::ALL` has every variant, so a glyph item
+    /// built by `Item::glyph` or `Item::glyph_upwards` always finds its glyph. The fields are
+    /// private, so no other path builds one: a miss is a bug, loud in debug builds (`some_or`).
+    fn glyph_of_extent(&self) -> Glyph {
+        some_or(
+            Glyph::ALL.get(usize::from(self.extent)).copied(),
+            Glyph::GClef,
+        )
+    }
+
     /// What the item draws. O(1).
     #[must_use]
     pub fn shape(&self) -> Shape {
         match self.kind {
-            // Index into the list the index was taken from; `Glyph::ALL` has every variant, so a
-            // glyph item built by `Item::glyph` always finds its glyph. The fields are private, so
-            // no other path builds one: a miss is a bug, loud in debug builds (`some_or`).
-            ItemKind::Glyph => Shape::Glyph(some_or(
-                Glyph::ALL.get(usize::from(self.extent)).copied(),
-                Glyph::GClef,
-            )),
+            ItemKind::Glyph => Shape::Glyph(self.glyph_of_extent()),
+            ItemKind::GlyphUpwards => Shape::GlyphUpwards(self.glyph_of_extent()),
             ItemKind::Beam => Shape::Beam {
                 length: f32::from(self.extent) / UNITS_PER_SPACE,
                 rise: f32::from(self.rise) / RISE_PER_SPACE,

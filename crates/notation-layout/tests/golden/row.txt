@@ -74,6 +74,7 @@ bar x 57.16695 width 11.86
   glyph noteheadHalf at 6.0 4.0 target 50
   glyph noteheadHalf at 6.0 2.0 target 51
   Stem length 5.3320313 at 7.1210938 -1.5 target 49
+  glyph fClefChange at 3.6484375 1.0 target 48
   ThinBarline length 4.0 at 10.878906 0.0 target 5
   ThickBarline length 4.0 at 11.609375 0.0 target 5
   StaffLine length 11.859375 at 0.0 0.0 target 0

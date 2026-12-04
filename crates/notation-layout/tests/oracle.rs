@@ -13,7 +13,8 @@
 //! ops undo and redo.
 //!
 //! The commands cover everything the cells and columns read (ADR-0056 EG2): events (enter,
-//! delete, pitch, value, staff, tie), clefs (added, removed, the initial one), keys (added,
+//! delete, pitch, value, staff, tie, and since F2.19a1 their marks: articulations, ornaments,
+//! fermatas, arpeggios), clefs (added, removed, the initial one), keys (added,
 //! removed, the initial one, an instrument's own override), and the bars' **beat layout** (meter
 //! changes in both modes, additive meters, a section or a single bar regrouped, pickups aligned
 //! at either end, free bars), plus bars inserted and deleted. The beat layout is there because
@@ -43,10 +44,11 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use orchestra_core_model::{
-    Alteration, BarId, BaseValue, Clef, ClefSign, Command, Document, DocumentBuilder, Editor,
-    EventChange, EventId, Initial, Interval, Key, KeyOverride, KeySignature, MarkSpec, MeterMode,
-    Metronome, Mode, NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Pitch, Placement, RestValue,
-    ScorePoint, StaffId, Step, TempoMark, Tie, VoiceId,
+    Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign, Command,
+    Document, DocumentBuilder, Editor, EventChange, EventId, Fermata, Initial, Interval, Key,
+    KeyOverride, KeySignature, MarkSpec, MeterMode, Metronome, Mode, NewBody, NewEvent, NoteId,
+    NoteValue, ObjectRef, Ornament, Pitch, Placement, RestValue, ScorePoint, StaffId, Step,
+    TempoMark, Tie, TremoloStrokes, VoiceId,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -58,13 +60,13 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
 
 /// How many kinds of step there are (see [`step`]): `0..UNDO` are commands, then undo and redo.
-const OPS: u8 = 19;
+const OPS: u8 = 20;
 
 /// The op that undoes the last command.
-const UNDO: u8 = 17;
+const UNDO: u8 = 18;
 
 /// The op that redoes the last undone command.
-const REDO: u8 = 18;
+const REDO: u8 = 19;
 
 /// The number of cases when `PROPTEST_CASES` is not set: enough to cover every op many times in
 /// a run of `cargo xtask check` (about a second in release, a few in debug).
@@ -196,6 +198,7 @@ fn step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
     let bar = *bars.get(b % bars.len())?;
     match op {
         0..=5 => event_step(doc, op, a, b, bar),
+        17 => marks_step(doc, a, b),
         6..=9 | 15 | 16 => mark_step(doc, op, a, b, bar),
         10..=14 => bar_step(doc, op, a, b, bar),
         _ => None,
@@ -280,6 +283,44 @@ fn event_step(doc: &Document, op: u8, a: usize, b: usize, bar: BarId) -> Option<
         }
         _ => return None,
     })
+}
+
+/// The step on an event's marks (op 17, F2.19a1).
+fn marks_step(doc: &Document, a: usize, b: usize) -> Option<Command> {
+    let all = events(doc);
+    let event = all.get(a % all.len().max(1)).copied();
+    // The marks of an event (F2.19a1): articulations from the bits of `b`, or an
+    // ornament, a fermata or an arpeggio, each sometimes removed again.
+    let (_, _, id, _) = event?;
+    let change = match a % 4 {
+        0 => EventChange::Articulations(
+            Articulation::ALL
+                .into_iter()
+                .enumerate()
+                .filter(|(k, _)| (b >> k) & 1 == 1)
+                .map(|(_, articulation)| articulation)
+                .collect::<ArticulationSet>(),
+        ),
+        1 => EventChange::Ornament(match b % 4 {
+            0 => None,
+            1 => Some(Ornament::Trill {
+                auxiliary: Some(Alteration::chromatic(1).ok()?),
+            }),
+            2 => Some(Ornament::Mordent),
+            _ => Some(Ornament::Tremolo(TremoloStrokes::new(2).ok()?)),
+        }),
+        2 => EventChange::Fermata(if b.is_multiple_of(2) {
+            None
+        } else {
+            Some(Fermata::Normal)
+        }),
+        _ => EventChange::Arpeggio(match b % 3 {
+            0 => None,
+            1 => Some(Arpeggio::Up),
+            _ => Some(Arpeggio::NonArpeggio),
+        }),
+    };
+    Some(Command::ChangeEvent { event: id, change })
 }
 
 /// The steps on clefs and keys (ops 6–9, 15, 16): added, removed, an instrument's own key, the

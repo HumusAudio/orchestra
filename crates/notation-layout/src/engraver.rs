@@ -499,7 +499,14 @@ impl Engraver {
                         let Some(b) = at(&bar) else {
                             continue;
                         };
+                        // The bar of a key change is engraved again: a change in the middle of the
+                        // bar is drawn in its cell (F2.19a1), not in the bar's prefix.
                         self.plan_key(doc, b, instrument, position, plan);
+                        for (s, owner) in self.instruments.iter().enumerate() {
+                            if instrument.is_none_or(|i| i == *owner) {
+                                plan.dirty(s, b);
+                            }
+                        }
                     }
                 }
                 ObjectRef::InitialKey => self.plan_key(doc, 0, None, position, plan),
@@ -527,7 +534,11 @@ impl Engraver {
 
     /// Plans the walk of a key change at position `b`: of the score (`instrument` is `None`: every
     /// staff, reach up to the score's next key change) or an instrument's override (its staves,
-    /// reach up to its next override).
+    /// reach up to its next override). Inside the reach, the bars holding a key change in their
+    /// middle are engraved again outright: their cells draw that change, which depends on the key
+    /// before it (F2.19a1).
+    ///
+    /// O(staves + key changes of the score and the instruments).
     fn plan_key(
         &self,
         doc: &Document,
@@ -556,9 +567,38 @@ impl Engraver {
                 self.reach_end(b, later)
             }
         };
-        for (s, owner) in self.instruments.iter().enumerate() {
-            if instrument.is_none_or(|i| i == *owner) {
-                plan.walk(s, b, reach);
+        // The score's key changes in the middle of a bar inside the reach: what they draw depends on
+        // the key before them, which this change may alter while the bar's own context (read at
+        // its start) stays the same (F2.18b2b's oracle, with F2.19a1's changes in the bar).
+        let score_inside: Vec<usize> = doc
+            .key_changes()
+            .as_slice()
+            .iter()
+            .filter(|m| !m.offset().is_zero())
+            .filter_map(|m| position.get(&m.bar()).copied())
+            .filter(|&p| p >= b && p < reach)
+            .collect();
+        for track in doc.tracks() {
+            let owner = track.instrument();
+            if instrument.is_some_and(|i| i != owner.id()) {
+                continue;
+            }
+            // The same for this instrument's own key changes in the middle of a bar.
+            let own_inside = owner
+                .key_overrides()
+                .as_slice()
+                .iter()
+                .filter(|m| !m.offset().is_zero())
+                .filter_map(|m| position.get(&m.bar()).copied())
+                .filter(|&p| p >= b && p < reach);
+            let inside: Vec<usize> = score_inside.iter().copied().chain(own_inside).collect();
+            for (s, staff_owner) in self.instruments.iter().enumerate() {
+                if *staff_owner == owner.id() {
+                    plan.walk(s, b, reach);
+                    for &p in &inside {
+                        plan.dirty(s, p);
+                    }
+                }
             }
         }
     }

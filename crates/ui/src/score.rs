@@ -15,7 +15,11 @@
 //!   of a kind has the same thickness on screen.
 //! - A **beam** becomes a filled parallelogram around its centre line (Bravura's beam thickness),
 //!   drawn as a path so its sloped edges are anti-aliased.
-//! - All **glyphs** of the call become one glyph run of Bravura, at a size of four staff spaces
+//! - A glyph **turned upwards** (an arpeggio's wavy segments, step F2.19a1) becomes a filled
+//!   path: its outline, from `orchestra-text`, turned a quarter turn anticlockwise point by point.
+//!   The drawing layer has no rotation (ADR-0039: a transform is a scale and an offset), and
+//!   these glyphs are rare, so drawing their outline here is cheaper than a new kind of command.
+//! - All other **glyphs** of the call become one glyph run of Bravura, at a size of four staff spaces
 //!   per em (one em of a SMuFL font is four staff spaces). The run's bounds, which the display
 //!   list uses for damage and culling, come from the SMuFL boxes of the glyphs actually drawn,
 //!   never from Bravura's face box (2.75 em × 3.9 em, which made one note redraw seven times more
@@ -29,10 +33,10 @@
 //! line, no allocation beyond the display list's own arenas.
 
 use orchestra_notation_layout::item::{Item, ItemKind, Shape};
-use orchestra_text::{FaceId, Faces, GlyphBox};
+use orchestra_text::{FaceId, Faces, GlyphBox, OutlineSink};
 
 use crate::draw::geometry::Point;
-use crate::draw::list::Recorder;
+use crate::draw::list::{PathBuilder, Recorder};
 use crate::draw::paint::{FillRule, Paint, StrokeStyle};
 
 /// Records `items` into `recorder`, with the items' (0, 0) at `origin` (logical pixels) and one
@@ -97,6 +101,22 @@ pub fn record_items(
         }
     }
 
+    // Glyphs turned upwards: each one a filled path of its outline, turned.
+    for item in items {
+        if let Shape::GlyphUpwards(glyph) = item.shape() {
+            let Some(id) = faces.glyph_for_char(FaceId::Bravura, glyph.code_point()) else {
+                continue;
+            };
+            let origin = at(item.x(), item.y());
+            recorder.fill_path(FillRule::NonZero, paint, |path| {
+                let mut sink = Upwards { path, origin };
+                // A glyph the font cannot draw (never for Bravura's own glyphs, checked by the
+                // layout's font test) leaves the path empty: nothing is drawn.
+                let _ = faces.draw_outline(FaceId::Bravura, id, 4.0 * staff_space, &mut sink);
+            });
+        }
+    }
+
     // Then every glyph in one run. The run's box: the union of the SMuFL boxes of the glyphs
     // drawn, relative to each origin (SMuFL's y is upwards, the text box's downwards).
     let mut extent: Option<GlyphBox> = None;
@@ -128,8 +148,58 @@ pub fn record_items(
             let id = faces.glyph_for_char(FaceId::Bravura, glyph.code_point())?;
             Some((id, at(item.x(), item.y())))
         }
-        Shape::Line { .. } | Shape::Beam { .. } => None,
+        Shape::GlyphUpwards(_) | Shape::Line { .. } | Shape::Beam { .. } => None,
     });
     // One em of a SMuFL font is four staff spaces.
     recorder.glyphs(FaceId::Bravura, 4.0 * staff_space, face_box, glyphs, paint);
+}
+
+/// An [`OutlineSink`] that turns a glyph's outline a quarter turn anticlockwise around its origin
+/// and adds it to a path, at `origin`.
+///
+/// The outline arrives in logical pixels, y down, relative to the glyph's origin. Turning the
+/// page's picture anticlockwise sends a point to the right of the origin upwards and a point below
+/// it to the right: (ox, oy) becomes (origin.x + oy, origin.y − ox) (see
+/// `ItemKind::GlyphUpwards`, which states the same in SMuFL's y-up axes).
+struct Upwards<'p, 'a> {
+    /// The path being built.
+    path: &'p mut PathBuilder<'a>,
+    /// Where the glyph's origin goes, logical pixels.
+    origin: Point,
+}
+
+impl Upwards<'_, '_> {
+    /// One point of the outline, turned and moved to the origin.
+    fn turn(&self, x: f32, y: f32) -> (f32, f32) {
+        (self.origin.x + y, self.origin.y - x)
+    }
+}
+
+impl OutlineSink for Upwards<'_, '_> {
+    fn move_to(&mut self, x: f32, y: f32) {
+        let (x, y) = self.turn(x, y);
+        self.path.move_to(x, y);
+    }
+
+    fn line_to(&mut self, x: f32, y: f32) {
+        let (x, y) = self.turn(x, y);
+        self.path.line_to(x, y);
+    }
+
+    fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
+        let (cx, cy) = self.turn(cx, cy);
+        let (x, y) = self.turn(x, y);
+        self.path.quad_to(cx, cy, x, y);
+    }
+
+    fn cubic_to(&mut self, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32) {
+        let (c1x, c1y) = self.turn(c1x, c1y);
+        let (c2x, c2y) = self.turn(c2x, c2y);
+        let (x, y) = self.turn(x, y);
+        self.path.cubic_to(c1x, c1y, c2x, c2y, x, y);
+    }
+
+    fn close(&mut self) {
+        self.path.close();
+    }
 }

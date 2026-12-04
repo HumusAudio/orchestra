@@ -3,7 +3,8 @@
 - **Status:** Accepted (owner, 2026-12-03, as drafted; precision of EG12 approved by the owner
   in F2.17a, 2026-12-03; engraving rules v0 approved by the owner in F2.18a, 2026-12-03; beams approved by the owner in
   F2.18c1, 2026-12-03; the reach of a change and the beat layout per bar approved by the owner
-  in F2.18b2b, 2026-12-04). The owner approved its content point by
+  in F2.18b2b, 2026-12-04; chord marks and changes inside a bar approved by the owner in
+  F2.19a1, 2026-12-04). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -388,3 +389,32 @@ exact. Two precisions of EG2, chosen by the owner:
   `MeterMap::beat_counting` (a new opaque, comparable reading of `core-time`), with no early stop
   (a bar's own grouping can hide a section's change in that bar only), and engraves again the
   cells of the bars that differ, on every staff.
+
+## Chord marks and changes inside a bar (F2.19a1, approved by the owner on 2026-12-04)
+
+Rules of the same kind as R1–R13: tunable, not architecture. Gould (*Behind Bars*) is the
+reference, as the owner chose; the distances are provisional, tuned by eye.
+
+- **R14 — Sides.** The notehead side is the side opposite the stem. Marcato, ornaments and the
+  fermata are always above the staff in one voice (the fermata outermost), and so are a rest's
+  fermata.
+- **R15 — Close marks.** Staccato, staccatissimo, spiccato, tenuto and portato go on the notehead
+  side, nearest the notehead in that order, each in the first staff space the notehead leaves free
+  (the next space beyond a note in a space; the second beyond a note on a line, whose adjacent space
+  is half covered); outside the staff they stack beyond the staff and the noteheads, 0.25 staff
+  spaces apart.
+- **R16 — Accents.** Accent, soft accent, stress and unstress go on the notehead side, outside the
+  staff, after the close marks.
+- **R17 — Stem side and beams.** A stem-side mark of a beamed chord with its stem up is placed by
+  S1 beyond the default stem and recorded in its beam group; S4 moves it out, with the other marks
+  of that stem, when the beam ends farther out (owner's choice over a fixed margin in S1).
+- **R18 — Tremolos and arpeggios.** Tremolo strokes cross the stem between the noteheads and its
+  end. An arpeggio is SMuFL's wavy segments turned a quarter turn (a new item kind; `ui` turns the
+  glyph's outline, ADR-0039 keeps no rotation — owner's choice over a wavy line of our own), left of
+  the chord and its accidentals; the non-arpeggio sign is a thin square bracket.
+- **R19 — Changes inside a bar.** A clef change at an offset other than 0 is drawn with SMuFL's
+  smaller change clef left of that offset's notes; a key change there draws the new signature and
+  resets the bar's accidental state. A key change, inside a bar or at its start, shows naturals
+  for the old signature **only when the new one shows no accidental** (owner's choice: modern
+  practice). Inside a key change's reach (C1), the bars holding a key change in their middle are
+  engraved again outright.

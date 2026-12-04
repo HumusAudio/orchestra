@@ -10,8 +10,8 @@ use super::{Anchor, BBox, EngravingDefaults, Glyph, GlyphMetrics, Point, anchors
 pub const BRAVURA_VERSION: &str = "1.482";
 
 /// One entry per [`Glyph`], in the order of `Glyph::ALL` (the index is the variant's
-/// discriminant).
-pub(super) const METRICS: [GlyphMetrics; Glyph::COUNT] = [
+/// discriminant). A `static`: one copy in the binary.
+pub(super) static METRICS: [GlyphMetrics; Glyph::COUNT] = [
     // gClef
     GlyphMetrics::new(
         2.684,
@@ -117,6 +117,33 @@ pub(super) const METRICS: [GlyphMetrics; Glyph::COUNT] = [
         BBox {
             sw: Point::new(0.0, -1.0),
             ne: Point::new(1.528, 1.0),
+        },
+        anchors(&[]),
+    ),
+    // gClefChange
+    GlyphMetrics::new(
+        1.76,
+        BBox {
+            sw: Point::new(0.0, -1.82),
+            ne: Point::new(1.76, 2.828),
+        },
+        anchors(&[]),
+    ),
+    // cClefChange
+    GlyphMetrics::new(
+        2.024,
+        BBox {
+            sw: Point::new(0.0, -1.328),
+            ne: Point::new(2.024, 1.328),
+        },
+        anchors(&[]),
+    ),
+    // fClefChange
+    GlyphMetrics::new(
+        1.848,
+        BBox {
+            sw: Point::new(-0.06, -1.656),
+            ne: Point::new(1.852, 0.68),
         },
         anchors(&[]),
     ),
@@ -414,6 +441,42 @@ pub(super) const METRICS: [GlyphMetrics; Glyph::COUNT] = [
         },
         anchors(&[(Anchor::StemDownSw, Point::new(0.0, -2.076))]),
     ),
+    // tremolo1
+    GlyphMetrics::new(
+        0.6,
+        BBox {
+            sw: Point::new(-0.6, -0.372),
+            ne: Point::new(0.6, 0.376),
+        },
+        anchors(&[]),
+    ),
+    // tremolo2
+    GlyphMetrics::new(
+        0.596,
+        BBox {
+            sw: Point::new(-0.604, -0.748),
+            ne: Point::new(0.596, 0.748),
+        },
+        anchors(&[]),
+    ),
+    // tremolo3
+    GlyphMetrics::new(
+        0.6,
+        BBox {
+            sw: Point::new(-0.6, -1.12),
+            ne: Point::new(0.6, 1.112),
+        },
+        anchors(&[]),
+    ),
+    // tremolo4
+    GlyphMetrics::new(
+        0.596,
+        BBox {
+            sw: Point::new(-0.6, -1.48),
+            ne: Point::new(0.6, 1.496),
+        },
+        anchors(&[]),
+    ),
     // accidentalFlat
     GlyphMetrics::new(
         0.904,
@@ -472,6 +535,294 @@ pub(super) const METRICS: [GlyphMetrics; Glyph::COUNT] = [
             (Anchor::CutOutNe, Point::new(0.988, 0.644)),
             (Anchor::CutOutSe, Point::new(1.336, -0.396)),
         ]),
+    ),
+    // accidentalFlatSmall
+    GlyphMetrics::new(
+        1.052,
+        BBox {
+            sw: Point::new(0.004, -0.708),
+            ne: Point::new(1.052, 1.772),
+        },
+        anchors(&[]),
+    ),
+    // accidentalNaturalSmall
+    GlyphMetrics::new(
+        0.76,
+        BBox {
+            sw: Point::new(0.0, -1.336),
+            ne: Point::new(0.76, 1.364),
+        },
+        anchors(&[]),
+    ),
+    // accidentalSharpSmall
+    GlyphMetrics::new(
+        1.044,
+        BBox {
+            sw: Point::new(0.0, -1.396),
+            ne: Point::new(1.044, 1.404),
+        },
+        anchors(&[]),
+    ),
+    // articAccentAbove
+    GlyphMetrics::new(
+        1.356,
+        BBox {
+            sw: Point::new(0.0, 0.004),
+            ne: Point::new(1.356, 0.98),
+        },
+        anchors(&[]),
+    ),
+    // articAccentBelow
+    GlyphMetrics::new(
+        1.356,
+        BBox {
+            sw: Point::new(0.0, -0.976),
+            ne: Point::new(1.356, 0.0),
+        },
+        anchors(&[]),
+    ),
+    // articStaccatoAbove
+    GlyphMetrics::new(
+        0.336,
+        BBox {
+            sw: Point::new(0.0, 0.0),
+            ne: Point::new(0.336, 0.336),
+        },
+        anchors(&[]),
+    ),
+    // articStaccatoBelow
+    GlyphMetrics::new(
+        0.336,
+        BBox {
+            sw: Point::new(0.0, -0.336),
+            ne: Point::new(0.336, 0.0),
+        },
+        anchors(&[]),
+    ),
+    // articTenutoAbove
+    GlyphMetrics::new(
+        1.352,
+        BBox {
+            sw: Point::new(-0.004, 0.0),
+            ne: Point::new(1.352, 0.192),
+        },
+        anchors(&[]),
+    ),
+    // articTenutoBelow
+    GlyphMetrics::new(
+        1.352,
+        BBox {
+            sw: Point::new(-0.004, -0.192),
+            ne: Point::new(1.352, 0.0),
+        },
+        anchors(&[]),
+    ),
+    // articStaccatissimoAbove
+    GlyphMetrics::new(
+        0.408,
+        BBox {
+            sw: Point::new(0.004, -0.008),
+            ne: Point::new(0.4, 1.172),
+        },
+        anchors(&[]),
+    ),
+    // articStaccatissimoBelow
+    GlyphMetrics::new(
+        0.408,
+        BBox {
+            sw: Point::new(0.004, -1.18),
+            ne: Point::new(0.4, 0.0),
+        },
+        anchors(&[]),
+    ),
+    // articStaccatissimoStrokeAbove
+    GlyphMetrics::new(
+        0.192,
+        BBox {
+            sw: Point::new(0.0, 0.0),
+            ne: Point::new(0.192, 1.16),
+        },
+        anchors(&[]),
+    ),
+    // articStaccatissimoStrokeBelow
+    GlyphMetrics::new(
+        0.192,
+        BBox {
+            sw: Point::new(0.0, -1.16),
+            ne: Point::new(0.192, 0.0),
+        },
+        anchors(&[]),
+    ),
+    // articMarcatoAbove
+    GlyphMetrics::new(
+        0.944,
+        BBox {
+            sw: Point::new(-0.004, -0.004),
+            ne: Point::new(0.94, 1.012),
+        },
+        anchors(&[]),
+    ),
+    // articMarcatoBelow
+    GlyphMetrics::new(
+        0.944,
+        BBox {
+            sw: Point::new(-0.004, -1.016),
+            ne: Point::new(0.94, 0.0),
+        },
+        anchors(&[]),
+    ),
+    // articTenutoStaccatoAbove
+    GlyphMetrics::new(
+        1.356,
+        BBox {
+            sw: Point::new(-0.004, 0.0),
+            ne: Point::new(1.352, 0.96),
+        },
+        anchors(&[]),
+    ),
+    // articTenutoStaccatoBelow
+    GlyphMetrics::new(
+        1.352,
+        BBox {
+            sw: Point::new(-0.004, -0.968),
+            ne: Point::new(1.352, 0.0),
+        },
+        anchors(&[]),
+    ),
+    // articStressAbove
+    GlyphMetrics::new(
+        0.94,
+        BBox {
+            sw: Point::new(0.0, 0.02),
+            ne: Point::new(0.932, 0.948),
+        },
+        anchors(&[]),
+    ),
+    // articStressBelow
+    GlyphMetrics::new(
+        0.952,
+        BBox {
+            sw: Point::new(0.016, -0.936),
+            ne: Point::new(0.944, 0.0),
+        },
+        anchors(&[]),
+    ),
+    // articUnstressAbove
+    GlyphMetrics::new(
+        1.528,
+        BBox {
+            sw: Point::new(0.0, 0.0),
+            ne: Point::new(1.528, 0.828),
+        },
+        anchors(&[]),
+    ),
+    // articUnstressBelow
+    GlyphMetrics::new(
+        1.532,
+        BBox {
+            sw: Point::new(0.004, -0.828),
+            ne: Point::new(1.532, 0.0),
+        },
+        anchors(&[]),
+    ),
+    // articSoftAccentAbove
+    GlyphMetrics::new(
+        2.832,
+        BBox {
+            sw: Point::new(0.0, 0.004),
+            ne: Point::new(2.832, 0.98),
+        },
+        anchors(&[]),
+    ),
+    // articSoftAccentBelow
+    GlyphMetrics::new(
+        2.832,
+        BBox {
+            sw: Point::new(0.0, -0.98),
+            ne: Point::new(2.832, -0.004),
+        },
+        anchors(&[]),
+    ),
+    // fermataAbove
+    GlyphMetrics::new(
+        2.42,
+        BBox {
+            sw: Point::new(0.012, -0.012),
+            ne: Point::new(2.42, 1.316),
+        },
+        anchors(&[]),
+    ),
+    // fermataShortAbove
+    GlyphMetrics::new(
+        2.412,
+        BBox {
+            sw: Point::new(0.0, 0.0),
+            ne: Point::new(2.416, 1.364),
+        },
+        anchors(&[]),
+    ),
+    // fermataLongAbove
+    GlyphMetrics::new(
+        2.42,
+        BBox {
+            sw: Point::new(0.0, -0.004),
+            ne: Point::new(2.412, 1.332),
+        },
+        anchors(&[]),
+    ),
+    // fermataVeryLongAbove
+    GlyphMetrics::new(
+        2.864,
+        BBox {
+            sw: Point::new(0.0, 0.0),
+            ne: Point::new(2.86, 1.632),
+        },
+        anchors(&[]),
+    ),
+    // ornamentTrill
+    GlyphMetrics::new(
+        2.084,
+        BBox {
+            sw: Point::new(0.0, -0.04),
+            ne: Point::new(2.084, 1.56),
+        },
+        anchors(&[]),
+    ),
+    // ornamentTurn
+    GlyphMetrics::new(
+        1.84,
+        BBox {
+            sw: Point::new(0.0, 0.0),
+            ne: Point::new(1.84, 0.872),
+        },
+        anchors(&[]),
+    ),
+    // ornamentTurnInverted
+    GlyphMetrics::new(
+        1.828,
+        BBox {
+            sw: Point::new(-0.012, 0.0),
+            ne: Point::new(1.828, 0.872),
+        },
+        anchors(&[]),
+    ),
+    // ornamentShortTrill
+    GlyphMetrics::new(
+        2.92,
+        BBox {
+            sw: Point::new(0.0, 0.0),
+            ne: Point::new(2.9, 0.98),
+        },
+        anchors(&[]),
+    ),
+    // ornamentMordent
+    GlyphMetrics::new(
+        2.916,
+        BBox {
+            sw: Point::new(0.004, -0.292),
+            ne: Point::new(2.916, 1.276),
+        },
+        anchors(&[]),
     ),
     // restMaxima
     GlyphMetrics::new(
@@ -598,6 +949,33 @@ pub(super) const METRICS: [GlyphMetrics; Glyph::COUNT] = [
             ne: Point::new(2.128, 1.116),
         },
         anchors(&[]),
+    ),
+    // wiggleArpeggiatoUp
+    GlyphMetrics::new(
+        1.02,
+        BBox {
+            sw: Point::new(-0.132, 0.0),
+            ne: Point::new(1.168, 0.476),
+        },
+        anchors(&[(Anchor::RepeatOffset, Point::new(1.02, 0.0))]),
+    ),
+    // wiggleArpeggiatoUpArrow
+    GlyphMetrics::new(
+        2.104,
+        BBox {
+            sw: Point::new(-0.148, -0.232),
+            ne: Point::new(2.104, 0.708),
+        },
+        anchors(&[(Anchor::RepeatOffset, Point::new(2.064, 0.0))]),
+    ),
+    // wiggleArpeggiatoDownArrow
+    GlyphMetrics::new(
+        2.064,
+        BBox {
+            sw: Point::new(-0.036, -0.172),
+            ne: Point::new(2.216, 0.768),
+        },
+        anchors(&[(Anchor::RepeatOffset, Point::new(2.064, 0.0))]),
     ),
 ];
 

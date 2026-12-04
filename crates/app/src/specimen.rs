@@ -28,13 +28,18 @@
 //! columns with Gourlay's springs S2) and a row of
 //! bars placed at the natural force (`line`, the seed of S4). Ten bars for violin and cello, in two
 //! strips: quarters and eighths, accidentals, a tie across the barline, a whole-bar rest, a chord,
-//! sixteenths, a change of meter, key and clef. **Beams are not drawn yet** (F2.18c): beamed notes
-//! show their stems alone. It is the picture on which the provisional distances are tuned by eye.
+//! sixteenths, a change of meter, key and clef, and the beams of F2.18c1. Since F2.19a1 it also
+//! shows the marks on chords (staccatos in and out of the staff, tenuto, accents, marcato, a
+//! mordent above a beam whose stems point up, a trill with its auxiliary natural, a tremolo, a
+//! turn, fermatas on a note and on a rest, an upward and a downward arpeggio) and changes inside
+//! a bar (the cello's tenor clef in bar 6, the key back to C major in the middle of bar 8, then D
+//! major at bar 9). It is the picture on which the provisional distances are tuned by eye.
 
 use orchestra_core_model::{
-    Alteration, BarId, BaseValue, Clef, ClefSign, Document, DocumentBuilder, Interval, Key,
-    Metronome, Mode, NoteValue, Pitch, Placement, RestValue, StaffId, Step, TempoMark, Tie,
-    TraditionalKey, VoiceId,
+    Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign,
+    Document, DocumentBuilder, EventId, Fermata, Interval, Key, Metronome, Mode, NoteValue,
+    Ornament, Pitch, Placement, RestValue, StaffId, Step, TempoMark, Tie, TraditionalKey,
+    TremoloStrokes, VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_invariant::ok_or_bug;
@@ -386,7 +391,20 @@ fn demo_document() -> Option<(Document, [StaffId; 2])> {
         ok_or_bug(Clef::new(ClefSign::C, 4, 0))?,
     ))?;
 
-    fill_notes(&mut b, &bars, violin, cello)?;
+    ok_or_bug(b.add_clef_change(
+        cello_staff,
+        *bars.get(5)?,
+        frac(3, 4)?,
+        ok_or_bug(Clef::new(ClefSign::C, 4, 0))?,
+    ))?;
+    ok_or_bug(b.add_key_change(
+        *bars.get(7)?,
+        frac(1, 2)?,
+        ok_or_bug(Key::traditional(0, Mode::Major))?,
+    ))?;
+
+    let events = fill_notes(&mut b, &bars, violin, cello)?;
+    add_marks(&mut b, &events)?;
     ok_or_bug(b.add_rest(
         Placement::new(violin, *bars.get(5)?, Duration::ZERO),
         RestValue::WholeBar,
@@ -394,27 +412,34 @@ fn demo_document() -> Option<(Document, [StaffId; 2])> {
     Some((ok_or_bug(b.build())?, [violin_staff, cello_staff]))
 }
 
+/// The events of the demonstration, by (violin?, bar, offset in sixteenths).
+type Events = Vec<((bool, usize, i64), EventId)>;
+
 /// Writes the two parts of the demonstration into the builder, with the violin's tie from bar 3
-/// into bar 4. `None` only if a literal were invalid (loud in debug builds).
+/// into bar 4, and returns every event. `None` only if a literal were invalid (loud in debug
+/// builds).
 fn fill_notes(
     b: &mut DocumentBuilder,
     bars: &[BarId],
     violin: VoiceId,
     cello: VoiceId,
-) -> Option<()> {
+) -> Option<Events> {
+    let mut events = Events::new();
     let mut tie_from = None;
     for (voice, list) in [(violin, VIOLIN), (cello, CELLO)] {
         for &(bar, sixteenths, base, dots, pitches) in list {
             let at = Placement::new(voice, *bars.get(bar)?, frac(sixteenths, 16)?);
             let value = ok_or_bug(NoteValue::new(base, dots))?;
+            let key = (voice == violin, bar, sixteenths);
             if pitches.is_empty() {
-                ok_or_bug(b.add_rest(at, RestValue::Value(value)))?;
+                events.push((key, ok_or_bug(b.add_rest(at, RestValue::Value(value)))?));
             } else {
                 let pitches = pitches
                     .iter()
                     .map(|&(s, a, o)| pitch(s, a, o))
                     .collect::<Option<Vec<_>>>()?;
                 let ids = ok_or_bug(b.add_chord(at, value, &pitches))?;
+                events.push((key, ids.event));
                 // The violin's D5 of bar 3, beat 4 ties into bar 4.
                 if voice == violin && bar == 3 && sixteenths == 12 {
                     tie_from = ids.notes.first().copied();
@@ -428,6 +453,52 @@ fn fill_notes(
             }
         }
     }
+    Some(events)
+}
+
+/// Puts the marks of the demonstration on its events (F2.19a1): one of each rule to check by eye.
+/// `None` only if an event or a literal were missing (loud in debug builds).
+fn add_marks(b: &mut DocumentBuilder, events: &Events) -> Option<()> {
+    let at = |violin: bool, bar: usize, sixteenths: i64| {
+        events
+            .iter()
+            .find(|(k, _)| *k == (violin, bar, sixteenths))
+            .map(|(_, e)| *e)
+    };
+    let set = |list: &[Articulation]| list.iter().copied().collect::<ArticulationSet>();
+    // Bar 1: staccato in a space, tenuto, accent outside the staff, marcato with staccato on a
+    // stem-down note.
+    ok_or_bug(b.set_articulations(at(true, 0, 0)?, set(&[Articulation::Staccato])))?;
+    ok_or_bug(b.set_articulations(at(true, 0, 4)?, set(&[Articulation::Tenuto])))?;
+    ok_or_bug(b.set_articulations(at(true, 0, 8)?, set(&[Articulation::Accent])))?;
+    ok_or_bug(b.set_articulations(
+        at(true, 0, 12)?,
+        set(&[Articulation::Marcato, Articulation::Staccato]),
+    ))?;
+    // Bar 2: staccatos above a stem-down beam, a mordent above a stem-up beam.
+    for sixteenths in [0, 2, 4, 6] {
+        ok_or_bug(b.set_articulations(at(true, 1, sixteenths)?, set(&[Articulation::Staccato])))?;
+    }
+    ok_or_bug(b.set_ornament(at(true, 1, 10)?, Some(Ornament::Mordent)))?;
+    // Bar 3: a trill with its auxiliary natural (C natural above B in G major).
+    ok_or_bug(b.set_ornament(
+        at(true, 2, 0)?,
+        Some(Ornament::Trill {
+            auxiliary: Some(Alteration::NATURAL),
+        }),
+    ))?;
+    // Bar 7: a turn; bar 8: a tremolo of two strokes.
+    ok_or_bug(b.set_ornament(at(true, 6, 0)?, Some(Ornament::Turn)))?;
+    ok_or_bug(b.set_ornament(
+        at(true, 7, 8)?,
+        Some(Ornament::Tremolo(ok_or_bug(TremoloStrokes::new(2))?)),
+    ))?;
+    // Bar 9: an upward arpeggio on the violin's chord, a fermata on its rest; bar 10: a
+    // downward arpeggio on the cello's chord and a fermata on the violin's last note.
+    ok_or_bug(b.set_arpeggio(at(true, 8, 0)?, Some(Arpeggio::Up)))?;
+    ok_or_bug(b.set_fermata(at(true, 8, 8)?, Some(Fermata::Normal)))?;
+    ok_or_bug(b.set_arpeggio(at(false, 9, 0)?, Some(Arpeggio::Down)))?;
+    ok_or_bug(b.set_fermata(at(true, 9, 0)?, Some(Fermata::Normal)))?;
     Some(())
 }
 
@@ -465,6 +536,7 @@ pub(crate) fn record_engraving_continuous(
             &inputs,
             1.0,
             PrefixGaps::default(),
+            engraver.options(),
         );
         #[expect(clippy::cast_precision_loss, reason = "the strip number is 0 or 1")]
         let top = MARGIN + 5.0 + strip as f32 * 26.0;
