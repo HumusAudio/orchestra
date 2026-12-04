@@ -3029,6 +3029,51 @@ marks: +0.3 %. Against `main` (2026-12-04): cells +2.9 %, the heavy score opened
 −0.1 % to +1.7 %, the row +0.3 %; the full normal score opens in 21.2 million instructions. The
 continuous screenshot shows one of each rule.
 
+#### Tuplets (`cell::tuplets`, `tuplet`)
+
+Step F2.19a2, with the owner's choices. A tuplet's number and bracket span several columns, so,
+like a beam, they are drawn in the row (S4) where the columns' x are final; the cell (S1) finds
+each tuplet's notes on its staff in its bar and records a `TupletGroup` (its first and last notes'
+anchor items, actual and normal, what the number says, whether the bracket shows, its side, its
+depth). The rules are ADR-0056's precision "Tuplets":
+
+| Question | Rule |
+|---|---|
+| Side | where most of its chords' stems point (Gould, LilyPond); above on a tie or with rests only |
+| Bracket | `Shown` always, `Hidden` never, `Auto` hidden when one beam joins exactly its notes |
+| Height | beyond the staff and every item of the staff across the group (noteheads, stems, beams, marks, an inner tuplet), 0.4 staff spaces clear |
+| Number | Bravura's tuplet digits ("3") or the ratio with its colon ("3:2"), centred on the group and on the bracket's line |
+| Nesting | the deepest first, so an outer tuplet clears the inner one |
+| Across a barline | the number alone in each bar, until F2.19b draws one bracket across (with the slurs, as a spanner) |
+
+The number is placed by its real box: Bravura's digits stand 1.5 staff spaces tall and dip a
+little below their baseline, so placing them by half their height left them 0.37 staff spaces
+from the beam instead of 0.4 (a test caught it). Without a number, the bracket is one piece.
+
+```rust
+let line = if group.up {
+    // Near edge = the number's bottom = baseline − low; baseline = line + centre.
+    let by_number = edge - TUPLET_PADDING + low - centre;
+    let by_hooks = edge - TUPLET_PADDING - TUPLET_HOOK;
+    // ...
+```
+
+`Item::bounds` (new) gives any item's ink box, turned glyphs and beams included: the tuplet
+uses it to clear what is already placed on its staff. The cell finds tuplets only when an event
+belongs to one, and allocates the anchors only then: the usual cell does no extra work.
+
+**Tests.** `tests/tuplets.rs` (6 tests: the number alone under a beam, the bracket with a rest,
+both sides, the ratio and the hidden number, nesting, a tuplet across a barline);
+`tests/engine.rs` changes a tuplet's look on the full reference score and checks the engine.
+The oracle gains four ops: a new tuplet (sometimes nested), a note entered into a tuplet at a
+free twelfth (the starting document's last bar is now empty, so there is room), a tuplet's ratio
+or look changed, a tuplet removed; the tuplets it creates are tracked from the `ChangeSet`s,
+since the model lists a voice's tuplets only by ID. With 5 000 cases about 200 notes enter
+tuplets, and every case passes. The continuous screenshot shows two triplets in the cello's bar
+5 (one under a beam, one with a rest) and a "3:2" in the violin's bar 7. Memory per cell: 1 250
+bytes normal, 1 192 heavy (the empty `tuplets` vector: 24 bytes). Instructions against F2.19a1:
+cells +0.1 % to +1.1 %, the row +1.7 %, whole scores +0.5 % to +0.7 %.
+
 #### The columns of a bar (`column`) and a row of bars (`line`)
 
 Step F2.18b1, stage S2 of ADR-0056. `BarColumns::build(cells, bar_length)` merges the cells of a

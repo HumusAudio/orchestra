@@ -33,13 +33,15 @@
 //! mordent above a beam whose stems point up, a trill with its auxiliary natural, a tremolo, a
 //! turn, fermatas on a note and on a rest, an upward and a downward arpeggio) and changes inside
 //! a bar (the cello's tenor clef in bar 6, the key back to C major in the middle of bar 8, then D
-//! major at bar 9). It is the picture on which the provisional distances are tuned by eye.
+//! major at bar 9). Since F2.19a2 it shows tuplets: two triplets of eighths in the cello's bar 5
+//! (one under a beam, its number alone; one with a rest, its bracket shown) and a triplet of
+//! quarters in the violin's bar 7, written as a ratio below the staff. It is the picture on which the provisional distances are tuned by eye.
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign,
     Document, DocumentBuilder, EventId, Fermata, Interval, Key, Metronome, Mode, NoteValue,
     Ornament, Pitch, Placement, RestValue, StaffId, Step, TempoMark, Tie, TraditionalKey,
-    TremoloStrokes, VoiceId,
+    TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber, VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_invariant::ok_or_bug;
@@ -302,7 +304,6 @@ const VIOLIN: &[Note] = &[
     (4, 10, BaseValue::Eighth, 0, &[(Step::A, 0, 5)]),
     (4, 12, BaseValue::Quarter, 0, &[(Step::B, 0, 5)]),
     (6, 0, BaseValue::Quarter, 0, &[(Step::G, 0, 5)]),
-    (6, 4, BaseValue::Half, 0, &[(Step::F, 0, 5)]),
     (7, 0, BaseValue::Sixteenth, 0, &[(Step::E, 0, 5)]),
     (7, 1, BaseValue::Sixteenth, 0, &[(Step::D, 0, 5)]),
     (7, 2, BaseValue::Sixteenth, 0, &[(Step::C, 0, 5)]),
@@ -331,7 +332,6 @@ const CELLO: &[Note] = &[
     (2, 12, BaseValue::Quarter, 0, &[(Step::C, 1, 3)]),
     (3, 0, BaseValue::Half, 0, &[(Step::D, 0, 3)]),
     (3, 8, BaseValue::Half, 0, &[(Step::D, 0, 2)]),
-    (4, 0, BaseValue::Whole, 0, &[(Step::G, 0, 2)]),
     (5, 0, BaseValue::Quarter, 0, &[(Step::G, 0, 2)]),
     (5, 4, BaseValue::Quarter, 0, &[(Step::B, 0, 2)]),
     (5, 8, BaseValue::Quarter, 0, &[(Step::D, 0, 3)]),
@@ -405,6 +405,7 @@ fn demo_document() -> Option<(Document, [StaffId; 2])> {
 
     let events = fill_notes(&mut b, &bars, violin, cello)?;
     add_marks(&mut b, &events)?;
+    add_tuplets(&mut b, &bars, violin, cello)?;
     ok_or_bug(b.add_rest(
         Placement::new(violin, *bars.get(5)?, Duration::ZERO),
         RestValue::WholeBar,
@@ -454,6 +455,73 @@ fn fill_notes(
         }
     }
     Some(events)
+}
+
+/// Writes the tuplets of the demonstration (F2.19a2): in the cello's bar 5, a triplet of eighths
+/// under one beam (its number alone) and one with a rest in the middle (its bracket shown), then a
+/// half note; in the violin's bar 7, a triplet of quarters written as a ratio with its bracket,
+/// stems down, so below the staff. `None` only if a literal were invalid (loud in debug builds).
+fn add_tuplets(
+    b: &mut DocumentBuilder,
+    bars: &[BarId],
+    violin: VoiceId,
+    cello: VoiceId,
+) -> Option<()> {
+    let eighth = NoteValue::plain(BaseValue::Eighth);
+    let quarter = NoteValue::plain(BaseValue::Quarter);
+    let auto = TupletDisplay {
+        bracket: TupletBracket::Auto,
+        number: TupletNumber::Actual,
+    };
+    let ratio = TupletDisplay {
+        bracket: TupletBracket::Shown,
+        number: TupletNumber::Ratio,
+    };
+    // Cello, bar 5: two triplets of eighths (each eighth 1/12), then a half note.
+    let bar = *bars.get(4)?;
+    for (start, notes) in [
+        (
+            frac(0, 1)?,
+            [Some((Step::G, 2)), Some((Step::B, 2)), Some((Step::D, 3))],
+        ),
+        (frac(1, 4)?, [Some((Step::G, 3)), None, Some((Step::D, 3))]),
+    ] {
+        let t = ok_or_bug(b.add_tuplet(
+            cello,
+            ok_or_bug(Tuplet::new(3, 2, eighth))?.with_display(auto),
+            None,
+        ))?;
+        for (k, note) in notes.into_iter().enumerate() {
+            let offset = ok_or_bug(start.checked_add(frac(i64::try_from(k).ok()?, 12)?))?;
+            let at = Placement::new(cello, bar, offset).in_tuplet(t);
+            match note {
+                Some((step, octave)) => {
+                    ok_or_bug(b.add_chord(at, eighth, &[pitch(step, 0, octave)?]))?;
+                }
+                None => {
+                    ok_or_bug(b.add_rest(at, RestValue::Value(eighth)))?;
+                }
+            }
+        }
+    }
+    ok_or_bug(b.add_chord(
+        Placement::new(cello, bar, frac(1, 2)?),
+        NoteValue::plain(BaseValue::Half),
+        &[pitch(Step::G, 0, 2)?],
+    ))?;
+    // Violin, bar 7 (3/4): after the quarter on beat 1, a triplet of quarters (each 1/6).
+    let bar = *bars.get(6)?;
+    let t = ok_or_bug(b.add_tuplet(
+        violin,
+        ok_or_bug(Tuplet::new(3, 2, quarter))?.with_display(ratio),
+        None,
+    ))?;
+    for (k, step) in [Step::F, Step::E, Step::D].into_iter().enumerate() {
+        let offset = ok_or_bug(frac(1, 4)?.checked_add(frac(i64::try_from(k).ok()?, 6)?))?;
+        let at = Placement::new(violin, bar, offset).in_tuplet(t);
+        ok_or_bug(b.add_chord(at, quarter, &[pitch(step, 0, 5)?]))?;
+    }
+    Some(())
 }
 
 /// Puts the marks of the demonstration on its events (F2.19a1): one of each rule to check by eye.

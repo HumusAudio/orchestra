@@ -51,13 +51,14 @@
 //! pitches of a bar). Allocates the cell's vectors only.
 
 pub mod marks;
+mod tuplets;
 
 use std::num::NonZeroU64;
 use std::ops::Range;
 
 use orchestra_core_model::{
     Alteration, BaseValue, Clef, ClefSign, Document, EventBody, Instrument, KeySignature, Pitch,
-    RestValue, StaffId, Step, Tie,
+    RestValue, StaffId, Step, Tie, TupletId, TupletNumber,
 };
 use orchestra_core_time::{BarIndex, BarPosition, Duration, Meter, Rational};
 use orchestra_invariant::ok_or_bug;
@@ -152,6 +153,32 @@ pub struct BeamGroup {
     pub marks: Vec<(usize, usize)>,
 }
 
+/// A tuplet found by S1 and drawn by S4 (F2.19a2, `crate::tuplet`): its first and last notes on
+/// this staff in this bar, what its number says, whether its bracket shows, its side and depth.
+///
+/// 20 bytes of fields; a cell without tuplets has an empty list (no allocation).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TupletGroup {
+    /// The tuplet's ID, the target of its number and bracket.
+    pub target: Option<NonZeroU64>,
+    /// The first item of its first event (lowest notehead or rest), in [`Cell::items`].
+    pub first: u32,
+    /// The first item of its last event.
+    pub last: u32,
+    /// How many notes of the unit are played…
+    pub actual: u8,
+    /// …in the time of how many.
+    pub normal: u8,
+    /// What the number says ("3", "3:2" or nothing).
+    pub number: TupletNumber,
+    /// Whether the bracket is drawn (`Auto` already decided, see `cell::tuplets`).
+    pub bracket: bool,
+    /// Whether it goes above the notes (else below).
+    pub up: bool,
+    /// How many tuplets contain it (0: outermost); S4 places the deepest first, nearest the notes.
+    pub depth: u8,
+}
+
 /// An event's time span in its bar: it starts at its column's offset and lasts `length`.
 ///
 /// 24 bytes (F2.18b2a, decision E1; 32 before, when it repeated the offset its column already
@@ -177,6 +204,8 @@ pub struct Cell {
     pub items: Vec<Item>,
     /// The beam groups (F2.18c draws them).
     pub beams: Vec<BeamGroup>,
+    /// The tuplets (F2.19a2; S4 draws them), outermost first.
+    pub tuplets: Vec<TupletGroup>,
     /// The highest point of the cell's ink, staff spaces (negative above the top line).
     pub top: f32,
     /// The lowest point (4 is the bottom line).
@@ -361,6 +390,8 @@ struct Gathered {
     whole_bar: bool,
     /// The marks it carries (F2.19a1).
     marks: Marks,
+    /// The innermost tuplet it belongs to (F2.19a2).
+    tuplet: Option<TupletId>,
 }
 
 /// Collects the events of every voice of `instrument` drawn on `staff` in `bar`, sorted by offset
@@ -433,6 +464,7 @@ fn gather(
                 notes,
                 whole_bar,
                 marks,
+                tuplet: event.tuplet(),
             });
         }
     }
@@ -621,16 +653,7 @@ pub fn engrave(
     context: Context,
     options: Options,
 ) -> Cell {
-    let mut cell = Cell {
-        carried_out: Vec::new(),
-        columns: Vec::new(),
-        items: Vec::new(),
-        beams: Vec::new(),
-        top: 0.0,
-        bottom: 4.0,
-        spans: Vec::new(),
-        context,
-    };
+    let mut cell = Cell::empty(context);
     let Some((instrument, staff_ref)) = doc.staff(staff) else {
         return cell;
     };
@@ -649,6 +672,14 @@ pub fn engrave(
     // The marks placed on the stem side of beamed stems (F2.19a1), as (event index, item index):
     // a flat list that stays empty, without allocating, in the usual cell with no such mark.
     let mut stem_marks: Vec<(usize, usize)> = Vec::new();
+    // Each event's first item, the anchor of a tuplet's number and bracket (F2.19a2); kept only
+    // when an event belongs to a tuplet, so the usual cell allocates nothing for it.
+    let has_tuplets = events.iter().any(|e| e.tuplet.is_some());
+    let mut anchors: Vec<Option<usize>> = if has_tuplets {
+        vec![None; events.len()]
+    } else {
+        Vec::new()
+    };
     // The accidental state of the bar: (diatonic index, alteration), carried-in first (S6).
     let mut state: Vec<(i64, Alteration)> = cell.context.carried.clone();
     // The clef and key changes inside the bar, in offset order (F2.19a1).
@@ -686,6 +717,9 @@ pub fn engrave(
         // Open a column when the offset changes.
         open_column(&mut cell, e.offset);
         let first_item = cell.items.len();
+        if let Some(slot) = anchors.get_mut(i) {
+            *slot = Some(first_item);
+        }
         let (left, right, stem) = if e.notes.is_empty() {
             let drawn = engrave_rest(&mut cell, e);
             marks::draw_on_rest(&mut cell, e.marks, first_item, e.event);
@@ -721,18 +755,34 @@ pub fn engrave(
         open_column(&mut cell, change.offset);
         draw_change(&mut cell, change, &clef_at);
     }
+    // Tuplets, only when an event belongs to one (the usual cell skips this entirely).
+    if has_tuplets {
+        let engraved = tuplets::Engraved {
+            events: &events,
+            anchors: &anchors,
+            up: &up,
+            group_of: &group_of,
+            groups: &groups,
+        };
+        cell.tuplets = tuplets::groups(instrument, bar, doc.bars().len(), &engraved);
+    }
     for members in groups.iter().filter(|g| g.len() >= 2) {
         cell.beams
             .push(beam_group(members, &events, &stem_item, &stem_marks, &up));
     }
-    // A cell is kept in the cache for as long as its bar does not change: give back the room the
-    // vectors kept while growing (they double their capacity), so the cache holds what it uses
-    // (ADR-0056 EG9; measured in F2.18c2). One reallocation per vector, once per engraving.
+    shrink(&mut cell);
+    cell
+}
+
+/// Gives back the room the cell's vectors kept while growing (they double their capacity), so the
+/// cache holds what it uses: a cell is kept for as long as its bar does not change (ADR-0056 EG9;
+/// measured in F2.18c2). One reallocation per vector, once per engraving.
+fn shrink(cell: &mut Cell) {
     cell.items.shrink_to_fit();
     cell.columns.shrink_to_fit();
     cell.spans.shrink_to_fit();
     cell.beams.shrink_to_fit();
-    cell
+    cell.tuplets.shrink_to_fit();
 }
 
 /// Opens a column at `offset` unless the last column is already there.
@@ -909,6 +959,23 @@ fn draw_change(cell: &mut Cell, change: &Change, clef_at: &dyn Fn(Duration) -> C
         // The room left of the column's x now ends at the last change drawn (without its gap).
         column.left = column.left.max(edge - CHANGE_GAP);
         column.items.end = end;
+    }
+}
+
+impl Cell {
+    /// A cell with nothing engraved yet: no column, no item, the staff's own extent (y = 0 to 4).
+    fn empty(context: Context) -> Self {
+        Self {
+            carried_out: Vec::new(),
+            columns: Vec::new(),
+            items: Vec::new(),
+            beams: Vec::new(),
+            tuplets: Vec::new(),
+            top: 0.0,
+            bottom: 4.0,
+            spans: Vec::new(),
+            context,
+        }
     }
 }
 

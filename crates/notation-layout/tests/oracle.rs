@@ -48,7 +48,8 @@ use orchestra_core_model::{
     Document, DocumentBuilder, Editor, EventChange, EventId, Fermata, Initial, Interval, Key,
     KeyOverride, KeySignature, MarkSpec, MeterMode, Metronome, Mode, NewBody, NewEvent, NoteId,
     NoteValue, ObjectRef, Ornament, Pitch, Placement, RestValue, ScorePoint, StaffId, Step,
-    TempoMark, Tie, TremoloStrokes, VoiceId,
+    TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletId, TupletNumber,
+    VoiceId,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -60,7 +61,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
 
 /// How many kinds of step there are (see [`step`]): `0..UNDO` are commands, then undo and redo.
-const OPS: u8 = 20;
+const OPS: u8 = 24;
 
 /// The op that undoes the last command.
 const UNDO: u8 = 18;
@@ -134,7 +135,8 @@ fn start() -> Document {
                 .collect::<Vec<_>>()
         })
         .collect();
-    for (bar_index, &bar) in bars.iter().enumerate() {
+    // The last bar stays empty (F2.19a2): room for tuplets to be entered note by note.
+    for (bar_index, &bar) in bars.iter().enumerate().take(bars.len() - 1) {
         for (v, &voice) in voices.iter().enumerate() {
             let k = bar_index * 3 + v;
             // A quarter, two eighths, a half (or a rest for variety): a full 4/4 bar.
@@ -192,13 +194,14 @@ fn events(doc: &Document) -> Vec<(VoiceId, StaffId, EventId, Option<NoteId>)> {
 ///
 /// `a` and `b` pick what the command acts on (an event, a bar, a staff…) and its parameters, each
 /// modulo the number of choices, so every value is meaningful whatever the document holds.
-fn step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
+fn step(doc: &Document, op: u8, a: usize, b: usize, known: &[TupletId]) -> Option<Command> {
     // The bar the command acts on, for every kind of step.
     let bars = doc.bars().ids();
     let bar = *bars.get(b % bars.len())?;
     match op {
         0..=5 => event_step(doc, op, a, b, bar),
         17 => marks_step(doc, a, b),
+        20..=23 => tuplet_step(doc, op, a, b, bar, known),
         6..=9 | 15 | 16 => mark_step(doc, op, a, b, bar),
         10..=14 => bar_step(doc, op, a, b, bar),
         _ => None,
@@ -321,6 +324,127 @@ fn marks_step(doc: &Document, a: usize, b: usize) -> Option<Command> {
         }),
     };
     Some(Command::ChangeEvent { event: id, change })
+}
+
+/// The first free twelfth of a whole note in `bar` of `voice`, starting from twelfth `from` (mod
+/// 12) and wrapping: an offset k/12 such that no event of the voice sounds during [k/12,
+/// (k+1)/12). `None` if the bar is full.
+fn free_twelfth(doc: &Document, voice: VoiceId, bar: BarId, from: usize) -> Option<Duration> {
+    let (_, v) = doc.voice(voice)?;
+    let index = doc.bars().index_of(bar)?;
+    let length = doc.meter_map().bar_length(index).ok()?;
+    let busy: Vec<(Duration, Duration)> = v
+        .events_at(index)
+        .iter()
+        .filter_map(|placed| {
+            let len = v.metric_duration(placed.event(), length).ok()?;
+            Some((placed.offset(), placed.offset().checked_add(len).ok()?))
+        })
+        .collect();
+    (0..12).map(|k| (from + k) % 12).find_map(|k| {
+        let start = d(i64::try_from(k).ok()?, 12);
+        let end = d(i64::try_from(k + 1).ok()?, 12);
+        let free = end <= length && busy.iter().all(|(s, e)| *e <= start || *s >= end);
+        free.then_some(start)
+    })
+}
+
+/// The steps on tuplets (ops 20–23, F2.19a2): a new empty tuplet (sometimes nested in one
+/// already there), a note entered into a tuplet, a tuplet's ratio or look changed, a tuplet
+/// removed. A new tuplet has no notes until op 21 enters some: the oracle sees tuplets grow note
+/// by note, as while typing, incomplete ones included. `known` are the tuplets created so far;
+/// only those that still exist are used.
+fn tuplet_step(
+    doc: &Document,
+    op: u8,
+    a: usize,
+    b: usize,
+    bar: BarId,
+    known: &[TupletId],
+) -> Option<Command> {
+    let voices: Vec<&orchestra_core_model::Voice> = doc
+        .tracks()
+        .iter()
+        .flat_map(|t| t.instrument().voices().iter())
+        .collect();
+    // The known tuplets that still exist, with their voice.
+    let alive: Vec<(VoiceId, TupletId)> = known
+        .iter()
+        .filter_map(|t| {
+            voices
+                .iter()
+                .find(|v| v.tuplet(*t).is_some())
+                .map(|v| (v.id(), *t))
+        })
+        .collect();
+    let looks = [
+        TupletDisplay {
+            bracket: TupletBracket::Auto,
+            number: TupletNumber::Actual,
+        },
+        TupletDisplay {
+            bracket: TupletBracket::Shown,
+            number: TupletNumber::Ratio,
+        },
+        TupletDisplay {
+            bracket: TupletBracket::Hidden,
+            number: TupletNumber::Hidden,
+        },
+    ];
+    let eighth = NoteValue::plain(BaseValue::Eighth);
+    Some(match op {
+        20 => {
+            let (actual, normal) = [(3, 2), (5, 4), (2, 3)][b % 3];
+            let voice = voices.get(a % voices.len())?.id();
+            // Sometimes nested in a tuplet of the same voice.
+            let parent = alive
+                .iter()
+                .filter(|(v, _)| *v == voice)
+                .nth(b % 4)
+                .map(|(_, t)| *t);
+            Command::AddTuplet {
+                voice,
+                tuplet: Tuplet::new(actual, normal, eighth)
+                    .ok()?
+                    .with_display(looks[a % 3]),
+                parent,
+            }
+        }
+        21 => {
+            let (voice, tuplet) = *alive.get(a % alive.len().max(1))?;
+            // The first offset on the grid of 3:2 eighths (1/12) whose twelfth is free in this
+            // voice and bar: entering over a note is refused, which would test nothing.
+            // Every other time the last bar, which starts empty, else the step's bar.
+            let bar = if (b / 2).is_multiple_of(2) {
+                *doc.bars().ids().last()?
+            } else {
+                bar
+            };
+            let offset = free_twelfth(doc, voice, bar, b)?;
+            Command::EnterEvent(NewEvent {
+                at: Placement::new(voice, bar, offset).in_tuplet(tuplet),
+                body: NewBody::Chord {
+                    value: eighth,
+                    pitches: vec![pitch(a + b)],
+                    grace: None,
+                },
+            })
+        }
+        22 => {
+            let (_, tuplet) = *alive.get(a % alive.len().max(1))?;
+            let (actual, normal) = [(3, 2), (6, 4), (2, 3)][b % 3];
+            Command::ChangeTuplet {
+                tuplet,
+                to: Tuplet::new(actual, normal, eighth)
+                    .ok()?
+                    .with_display(looks[b % 3]),
+            }
+        }
+        _ => {
+            let (_, tuplet) = *alive.get(a % alive.len().max(1))?;
+            Command::RemoveTuplet(tuplet)
+        }
+    })
 }
 
 /// The steps on clefs and keys (ops 6–9, 15, 16): added, removed, an instrument's own key, the
@@ -549,6 +673,7 @@ fn the_engine_always_equals_a_fresh_engraving() {
         let mut editor = Editor::new(start());
         let options = Options { concert_pitch };
         let mut engraver = Engraver::new(editor.document(), options);
+        let mut known: Vec<TupletId> = Vec::new();
         for (op, a, b) in steps {
             // The `ChangeSet` of the step, or `None` if nothing changed (a refused command, an
             // undo with nothing to undo…): the engine is then left alone.
@@ -556,7 +681,7 @@ fn the_engine_always_equals_a_fresh_engraving() {
                 UNDO => editor.undo().ok().flatten(),
                 REDO => editor.redo().ok().flatten(),
                 _ => {
-                    let Some(command) = step(editor.document(), op, a, b) else {
+                    let Some(command) = step(editor.document(), op, a, b, &known) else {
                         continue;
                     };
                     TRIED.fetch_add(1, Ordering::Relaxed);
@@ -570,6 +695,15 @@ fn the_engine_always_equals_a_fresh_engraving() {
             let Some(change) = change else {
                 continue;
             };
+            // The tuplets the oracle has seen created (the model lists a voice's tuplets only by
+            // ID): later steps pick among those that still exist.
+            for object in change.inserted() {
+                if let ObjectRef::Tuplet(t) = object
+                    && !known.contains(t)
+                {
+                    known.push(*t);
+                }
+            }
             engraver.apply(editor.document(), &change);
             check(&engraver, editor.document())
                 .map_err(|e| TestCaseError::fail(format!("after op {op} ({a}, {b}): {e}")))?;

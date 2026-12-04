@@ -3236,6 +3236,55 @@ unico vettore riusato dalla fila e riempito solo per un gruppo con segni: +0,3%.
 −0,1% a +1,7%, la fila +0,3%; la partitura full normale si apre in 21,2 milioni di istruzioni.
 Lo screenshot continuo mostra un caso per ogni regola.
 
+#### I gruppi irregolari (`cell::tuplets`, `tuplet`)
+
+Passo F2.19a2, con le scelte del proprietario. Cifra e parentesi di un gruppo irregolare
+attraversano più colonne, quindi, come una travatura, si disegnano nella fila (S4), dove le x
+delle colonne sono definitive; la cella (S1) trova le note di ogni gruppo sul suo rigo nella sua
+battuta e annota un `TupletGroup` (gli elementi di ancoraggio della prima e dell'ultima nota,
+numeratore e denominatore, cosa dice la cifra, se la parentesi si vede, il lato, la profondità).
+Le regole sono la precisazione "Tuplets" di ADR-0056:
+
+| Domanda | Regola |
+|---|---|
+| Lato | dove punta la maggioranza dei gambi dei suoi accordi (Gould, LilyPond); sopra a parità o con sole pause |
+| Parentesi | `Shown` sempre, `Hidden` mai, `Auto` nascosta quando una sola travatura unisce esattamente le sue note |
+| Altezza | oltre il rigo e ogni elemento del rigo sopra la larghezza del gruppo (teste, gambi, travature, segni, un gruppo interno), con 0,4 spazi di margine |
+| Cifra | le cifre dei gruppi irregolari di Bravura ("3") o il rapporto con i due punti ("3:2"), centrata sul gruppo e sulla linea della parentesi |
+| Annidamento | prima il più interno, così uno esterno scavalca quello interno |
+| Oltre una stanghetta | la sola cifra in ogni battuta, finché F2.19b non disegna un'unica parentesi oltre la stanghetta (con le legature di portamento, come marcatura estesa) |
+
+La cifra si posiziona con il suo riquadro vero: le cifre di Bravura sono alte 1,5 spazi e scendono
+un poco sotto la linea di base, quindi posizionarle con metà della loro altezza le lasciava a 0,37
+spazi dalla travatura invece di 0,4 (l'ha trovato un test). Senza cifra la parentesi è un pezzo
+solo.
+
+```rust
+let line = if group.up {
+    // Near edge = the number's bottom = baseline − low; baseline = line + centre.
+    let by_number = edge - TUPLET_PADDING + low - centre;
+    let by_hooks = edge - TUPLET_PADDING - TUPLET_HOOK;
+    // ...
+```
+
+`Item::bounds` (nuovo) dà il riquadro dell'inchiostro di qualunque elemento, glifi ruotati e
+travature compresi: il gruppo lo usa per scavalcare ciò che è già posato sul suo rigo. La cella
+cerca i gruppi solo quando un evento ne fa parte, e solo allora alloca gli ancoraggi: la cella
+normale non fa lavoro in più.
+
+**Test.** `tests/tuplets.rs` (6 test: la sola cifra sotto una travatura, la parentesi con una
+pausa, i due lati, il rapporto e la cifra nascosta, l'annidamento, un gruppo oltre la stanghetta);
+`tests/engine.rs` cambia l'aspetto di un gruppo sulla partitura di riferimento full e verifica il
+motore. L'oracolo guadagna quattro operazioni: un gruppo nuovo (a volte annidato), una nota
+inserita in un gruppo in un dodicesimo libero (l'ultima battuta del documento di partenza ora è
+vuota, così c'è posto), il rapporto o l'aspetto di un gruppo cambiati, un gruppo tolto; i gruppi
+che crea li ricava dai `ChangeSet`, perché il modello elenca i gruppi di una voce solo per ID. Con
+5 000 casi circa 200 note entrano in un gruppo, e ogni caso passa. Lo screenshot continuo mostra
+due terzine nella battuta 5 del violoncello (una sotto una travatura, una con una pausa) e un
+"3:2" nella battuta 7 del violino. Memoria per cella: 1 250 byte sulla normale, 1 192 sulla
+pesante (il vettore vuoto `tuplets`: 24 byte). Istruzioni rispetto a F2.19a1: celle da +0,1% a
++1,1%, la fila +1,7%, le partiture intere da +0,5% a +0,7%.
+
 #### Le colonne di una battuta (`column`) e una fila di battute (`line`)
 
 Passo F2.18b1, stadio S2 dell'ADR-0056. `BarColumns::build(cells, bar_length)` fonde le celle dei

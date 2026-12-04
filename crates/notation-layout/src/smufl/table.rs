@@ -273,6 +273,105 @@ pub(super) static METRICS: [GlyphMetrics; Glyph::COUNT] = [
         },
         anchors(&[]),
     ),
+    // tuplet0
+    GlyphMetrics::new(
+        1.276,
+        BBox {
+            sw: Point::new(0.0, -0.032),
+            ne: Point::new(1.272, 1.5),
+        },
+        anchors(&[]),
+    ),
+    // tuplet1
+    GlyphMetrics::new(
+        0.984,
+        BBox {
+            sw: Point::new(0.04, 0.0),
+            ne: Point::new(1.024, 1.488),
+        },
+        anchors(&[]),
+    ),
+    // tuplet2
+    GlyphMetrics::new(
+        1.276,
+        BBox {
+            sw: Point::new(0.04, -0.024),
+            ne: Point::new(1.316, 1.5),
+        },
+        anchors(&[]),
+    ),
+    // tuplet3
+    GlyphMetrics::new(
+        1.184,
+        BBox {
+            sw: Point::new(0.04, -0.032),
+            ne: Point::new(1.224, 1.5),
+        },
+        anchors(&[]),
+    ),
+    // tuplet4
+    GlyphMetrics::new(
+        1.212,
+        BBox {
+            sw: Point::new(0.04, 0.0),
+            ne: Point::new(1.252, 1.488),
+        },
+        anchors(&[]),
+    ),
+    // tuplet5
+    GlyphMetrics::new(
+        1.268,
+        BBox {
+            sw: Point::new(0.04, -0.032),
+            ne: Point::new(1.308, 1.492),
+        },
+        anchors(&[]),
+    ),
+    // tuplet6
+    GlyphMetrics::new(
+        1.216,
+        BBox {
+            sw: Point::new(0.04, -0.032),
+            ne: Point::new(1.256, 1.5),
+        },
+        anchors(&[]),
+    ),
+    // tuplet7
+    GlyphMetrics::new(
+        1.212,
+        BBox {
+            sw: Point::new(0.12, -0.016),
+            ne: Point::new(1.332, 1.488),
+        },
+        anchors(&[]),
+    ),
+    // tuplet8
+    GlyphMetrics::new(
+        1.252,
+        BBox {
+            sw: Point::new(0.04, -0.032),
+            ne: Point::new(1.292, 1.5),
+        },
+        anchors(&[]),
+    ),
+    // tuplet9
+    GlyphMetrics::new(
+        1.216,
+        BBox {
+            sw: Point::new(0.04, -0.032),
+            ne: Point::new(1.256, 1.5),
+        },
+        anchors(&[]),
+    ),
+    // tupletColon
+    GlyphMetrics::new(
+        0.444,
+        BBox {
+            sw: Point::new(0.04, 0.232),
+            ne: Point::new(0.484, 1.072),
+        },
+        anchors(&[]),
+    ),
     // noteheadDoubleWhole
     GlyphMetrics::new(
         2.396,

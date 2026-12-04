@@ -201,6 +201,19 @@ glyphs! {
     TimeSigCutCommon = "timeSigCutCommon", '\u{E08B}', "Cut time (C with a vertical stroke).";
     TimeSigPlus = "timeSigPlus", '\u{E08C}', "Plus sign between the groups of an additive meter (3+2+2/8), at digit height.";
     TimeSigPlusSmall = "timeSigPlusSmall", '\u{E08D}', "Smaller plus sign for additive meters.";
+    // Tuplet numbers (range "Tuplets", U+E880–U+E88F; F2.19a2): bold italic digits drawn at full
+    // size over a tuplet's bracket, and the colon of a ratio (3:2).
+    Tuplet0 = "tuplet0", '\u{E880}', "Tuplet number digit 0.";
+    Tuplet1 = "tuplet1", '\u{E881}', "Tuplet number digit 1.";
+    Tuplet2 = "tuplet2", '\u{E882}', "Tuplet number digit 2.";
+    Tuplet3 = "tuplet3", '\u{E883}', "Tuplet number digit 3.";
+    Tuplet4 = "tuplet4", '\u{E884}', "Tuplet number digit 4.";
+    Tuplet5 = "tuplet5", '\u{E885}', "Tuplet number digit 5.";
+    Tuplet6 = "tuplet6", '\u{E886}', "Tuplet number digit 6.";
+    Tuplet7 = "tuplet7", '\u{E887}', "Tuplet number digit 7.";
+    Tuplet8 = "tuplet8", '\u{E888}', "Tuplet number digit 8.";
+    Tuplet9 = "tuplet9", '\u{E889}', "Tuplet number digit 9.";
+    TupletColon = "tupletColon", '\u{E88A}', "The colon of a tuplet ratio (3:2).";
     // Noteheads (range "Noteheads", U+E0A0–U+E0FF).
     NoteheadDoubleWhole = "noteheadDoubleWhole", '\u{E0A0}', "Breve (double whole note) notehead.";
     NoteheadWhole = "noteheadWhole", '\u{E0A2}', "Whole note (semibreve) notehead.";
