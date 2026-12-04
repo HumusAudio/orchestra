@@ -3074,6 +3074,32 @@ tuplets, and every case passes. The continuous screenshot shows two triplets in 
 bytes normal, 1 192 heavy (the empty `tuplets` vector: 24 bytes). Instructions against F2.19a1:
 cells +0.1 % to +1.1 %, the row +1.7 %, whole scores +0.5 % to +0.7 %.
 
+#### Compacting the cell (`Cell`, F2.19a2b)
+
+A cell never grows once engraved: an edit engraves it again from scratch. So every vector of a
+`Cell` (`items`, `columns`, `spans`, `beams`, `tuplets`, `carried_out`, and `Context::carried`)
+and the three of each `BeamGroup` (`stems`, `beams`, `marks`) are now **boxed slices**
+(`Box<[T]>`: a pointer and a length, 16 bytes, instead of a vector's 24 with its capacity).
+Engraving works on a private `Draft` with vectors, and `Draft::finish` turns them into slices at
+the end, in place of F2.18c2's `shrink_to_fit`. Readers were already using slices and iterators,
+so nothing else changed.
+
+```rust
+fn finish(self) -> Cell {
+    Cell {
+        items: self.items.into_boxed_slice(),
+        // ...
+    }
+}
+```
+
+Memory per cell went from 1 250 to **1 157 bytes** on the normal score and from 1 192 to 1 105 on
+the heavy one (about 33 MB); the cell itself from 200 to 144 bytes. The test's ceiling is now 1 250
+bytes (approved by the owner). The first version cost 1 % more instructions per cell: a beam
+group's vectors are collected from a `filter_map`, which grows by doubling, and the conversion
+then reallocated to drop the spare room that used to stay. `exact` builds them at their known
+size instead: about +0.6 % per cell remains, for about 8 % less memory.
+
 #### The columns of a bar (`column`) and a row of bars (`line`)
 
 Step F2.18b1, stage S2 of ADR-0056. `BarColumns::build(cells, bar_length)` merges the cells of a

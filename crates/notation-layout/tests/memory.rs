@@ -12,7 +12,9 @@
 //! Measured on 2026-12-03: 1 397 bytes per cell on the normal score, 1 340 on the heavy one (about
 //! 40 MB for its 30 000 cells): items 352, columns 365, event spans 221, the cell itself 176. After
 //! the compaction of F2.18b2a (columns 64 → 40 bytes, spans 32 → 24): 1 203 and 1 148 (about 34 MB
-//! heavy).
+//! heavy). F2.19a1 and F2.19a2 added a vector to beam groups and one to cells (1 250 and 1 192);
+//! F2.19a2b turned every vector of a cell and of its beam groups into a boxed slice (16 bytes
+//! instead of 24; the cell itself 200 → 144 bytes): 1 157 and 1 105 (about 33 MB heavy).
 
 #[path = "common/engrave.rs"]
 mod engrave;
@@ -25,8 +27,9 @@ use orchestra_test_support::thread_stats;
 orchestra_test_support::install_counting_allocator!();
 
 /// The most bytes per cell the caches may hold: 1 500 approved by the owner in F2.18c2; lowered
-/// to 1 300 after the compaction of F2.18b2a (measured 1 203 and 1 148), proposed to the owner.
-const CEILING: i128 = 1_300;
+/// to 1 300 after the compaction of F2.18b2a (measured 1 203 and 1 148); lowered to 1 250 after
+/// F2.19a2b (measured 1 157 and 1 105), approved by the owner.
+const CEILING: i128 = 1_250;
 
 /// What one measurement found.
 struct Measured {

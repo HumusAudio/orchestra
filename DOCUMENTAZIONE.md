@@ -3285,6 +3285,33 @@ due terzine nella battuta 5 del violoncello (una sotto una travatura, una con un
 pesante (il vettore vuoto `tuplets`: 24 byte). Istruzioni rispetto a F2.19a1: celle da +0,1% a
 +1,1%, la fila +1,7%, le partiture intere da +0,5% a +0,7%.
 
+#### La compattazione della cella (`Cell`, F2.19a2b)
+
+Una cella, una volta incisa, non cresce più: una modifica la incide di nuovo da zero. Quindi tutti
+i vettori di una `Cell` (`items`, `columns`, `spans`, `beams`, `tuplets`, `carried_out` e
+`Context::carried`) e i tre di ogni `BeamGroup` (`stems`, `beams`, `marks`) ora sono **sezioni
+fisse** (`Box<[T]>`: un puntatore e una lunghezza, 16 byte, invece dei 24 di un vettore con la sua
+capacità). L'incisione lavora su una bozza privata, `Draft`, con i vettori, e `Draft::finish` li
+trasforma in sezioni alla fine, al posto dello `shrink_to_fit` di F2.18c2. Chi legge la cella usava
+già sezioni e iteratori, quindi nient'altro è cambiato.
+
+```rust
+fn finish(self) -> Cell {
+    Cell {
+        items: self.items.into_boxed_slice(),
+        // ...
+    }
+}
+```
+
+La memoria per cella è passata da 1 250 a **1 157 byte** sulla partitura normale e da 1 192 a 1 105
+sulla pesante (circa 33 MB); la struttura della cella da 200 a 144 byte. Il tetto del test ora è
+1 250 byte (approvato dal proprietario). La prima versione costava l'1% di istruzioni in più per
+cella: i vettori di un gruppo di travatura si raccolgono da un `filter_map`, che cresce a raddoppi,
+e la conversione poi riallocava per togliere lo spazio in più, che prima restava. `exact` li
+costruisce invece della loro misura nota: resta circa +0,6% per cella, per circa l'8% di memoria in
+meno.
+
 #### Le colonne di una battuta (`column`) e una fila di battute (`line`)
 
 Passo F2.18b1, stadio S2 dell'ADR-0056. `BarColumns::build(cells, bar_length)` fonde le celle dei
