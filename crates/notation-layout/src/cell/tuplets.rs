@@ -13,9 +13,9 @@
 //! - **Bracket**: `Shown` always, `Hidden` never; `Auto` hides it when one beam joins exactly the
 //!   tuplet's notes (the beam already shows the group) and shows it otherwise (rests, several
 //!   beams, notes beamed with others).
-//! - **Across a barline** (ADR-0024 X2): a tuplet with members in the bar before or after shows
-//!   its number without a bracket in each bar, until the spanners of F2.19b draw one bracket
-//!   across the barline.
+//! - **Across a barline** (ADR-0024 X2): a tuplet with members in the bar before or after records
+//!   it (`continues_before`, `continues_after`); the row joins its parts into one bracket with one
+//!   number (F2.19b2), open at a row's end.
 //! - **Nesting**: each tuplet of an event's chain (innermost to outermost) is a group; its depth is
 //!   the number of tuplets around it, so the row places the inner ones first, nearer the notes.
 //!
@@ -28,7 +28,7 @@ use std::num::NonZeroU64;
 use orchestra_core_model::{Instrument, TupletBracket, TupletId, Voice};
 use orchestra_core_time::BarIndex;
 
-use super::{Gathered, TupletGroup, item_index};
+use super::{Across, Gathered, TupletGroup, item_index};
 
 /// One tuplet being collected: its ID, depth and members (indices into the cell's events).
 struct Collecting {
@@ -151,13 +151,16 @@ fn group(
             }
         });
     let up = ups >= downs;
-    let across = has_member_in(voice, c.id, before) || has_member_in(voice, c.id, after);
-    let bracket = !across
-        && match tuplet.display().bracket {
-            TupletBracket::Shown => true,
-            TupletBracket::Hidden => false,
-            TupletBracket::Auto => !beamed_exactly(cell, &c.members),
-        };
+    let continues_before = has_member_in(voice, c.id, before);
+    let continues_after = has_member_in(voice, c.id, after);
+    // Across a barline no single beam can join the whole tuplet: `Auto` shows the bracket, which
+    // the row draws once over every part (F2.19b2).
+    let across = continues_before || continues_after;
+    let bracket = match tuplet.display().bracket {
+        TupletBracket::Shown => true,
+        TupletBracket::Hidden => false,
+        TupletBracket::Auto => across || !beamed_exactly(cell, &c.members),
+    };
     Some(TupletGroup {
         target: NonZeroU64::new(c.id.get()),
         first: item_index(first),
@@ -168,6 +171,10 @@ fn group(
         bracket,
         up,
         depth: c.depth,
+        across: Across {
+            before: continues_before,
+            after: continues_after,
+        },
     })
 }
 

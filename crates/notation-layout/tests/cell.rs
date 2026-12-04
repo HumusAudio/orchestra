@@ -117,10 +117,7 @@ fn glyphs(cell: &Cell) -> Vec<(Glyph, f32, f32)> {
         .iter()
         .filter_map(|i| match i.shape() {
             Shape::Glyph(g) => Some((g, i.x(), i.y())),
-            Shape::GlyphUpwards(_)
-            | Shape::Line { .. }
-            | Shape::Beam { .. }
-            | Shape::Tie { .. } => None,
+            _ => None,
         })
         .collect()
 }

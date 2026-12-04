@@ -118,6 +118,13 @@ impl Doc {
 
     /// Builds the document and places every bar in one row; returns each bar's items.
     fn row(self) -> Vec<Vec<Item>> {
+        let bars: Vec<usize> = (0..self.bars.len()).collect();
+        self.rows(&[&bars]).into_iter().next().unwrap_or_default()
+    }
+
+    /// Builds the document and places the given bars as rows (each a list of bar indices);
+    /// returns each row's bars' items.
+    fn rows(self, rows: &[&[usize]]) -> Vec<Vec<Vec<Item>>> {
         let staff = self.staff;
         let doc: Document = self.builder.build().expect("valid document");
         let options = Options::default();
@@ -136,28 +143,30 @@ impl Doc {
                 BarColumns::build(&[c], doc.meter_map().bar_length(index).expect("length"))
             })
             .collect();
-        let inputs: Vec<BarInput<'_>> = cells
-            .iter()
-            .zip(&columns)
-            .enumerate()
-            .map(|(b, (c, columns))| BarInput {
-                bar: BarIndex::new(u32::try_from(b).expect("small")),
-                cells: vec![c],
-                columns,
+        rows.iter()
+            .map(|bars| {
+                let inputs: Vec<BarInput<'_>> = bars
+                    .iter()
+                    .map(|&b| BarInput {
+                        bar: BarIndex::new(u32::try_from(b).expect("small")),
+                        cells: vec![&cells[b]],
+                        columns: &columns[b],
+                    })
+                    .collect();
+                place(
+                    &doc,
+                    &[staff],
+                    &[0.0],
+                    &inputs,
+                    1.0,
+                    PrefixGaps::default(),
+                    options,
+                )
+                .into_iter()
+                .map(|bar| bar.items)
+                .collect()
             })
-            .collect();
-        place(
-            &doc,
-            &[staff],
-            &[0.0],
-            &inputs,
-            1.0,
-            PrefixGaps::default(),
-            options,
-        )
-        .into_iter()
-        .map(|bar| bar.items)
-        .collect()
+            .collect()
     }
 }
 
@@ -369,10 +378,10 @@ fn a_nested_tuplet_stands_nearer_the_notes_than_its_parent() {
 }
 
 #[test]
-fn a_tuplet_across_a_barline_shows_its_number_without_a_bracket() {
+fn a_tuplet_across_a_barline_has_one_bracket_and_one_number() {
     // A 3:2 of quarters starting on beat 4 of bar 0: its first third in bar 0, the rest in bar 1
-    // (ADR-0024 X2). Until F2.19b draws one bracket across the barline, each bar shows the
-    // number alone.
+    // (ADR-0024 X2). In one row: one bracket from its first note to its last, across the barline,
+    // with one number (F2.19b2, ADR-0056 R22).
     let mut doc = Doc::new(2);
     let voice = doc.voice;
     let t = Tuplet::new(3, 2, NoteValue::plain(BaseValue::Quarter))
@@ -411,8 +420,76 @@ fn a_tuplet_across_a_barline_shows_its_number_without_a_bracket() {
         Some(t),
     );
     let row = doc.row();
-    for bar in &row {
-        assert_eq!(numbers(bar).len(), 1);
-        assert_eq!(brackets(bar), Vec::<Item>::new());
-    }
+    let numbers_total: usize = row.iter().map(|bar| numbers(bar).len()).sum();
+    assert_eq!(numbers_total, 1, "one number for the whole tuplet");
+    let lines = brackets(&row[0]);
+    let hooks = lines
+        .iter()
+        .filter(|i| i.kind() == ItemKind::BracketVertical)
+        .count();
+    assert_eq!(hooks, 2, "hooks at both ends");
+    // The bracket reaches into bar 1: its right end is beyond bar 0's barline.
+    let right = lines.iter().map(|i| i.bounds().2).fold(f32::MIN, f32::max);
+    let barline = row[0]
+        .iter()
+        .filter(|i| i.kind() == ItemKind::ThinBarline)
+        .map(Item::x)
+        .fold(f32::MIN, f32::max);
+    assert!(right > barline, "{right} vs the barline at {barline}");
+    assert_eq!(brackets(&row[1]), Vec::<Item>::new());
+}
+
+#[test]
+fn a_tuplet_split_by_a_row_end_is_open_there() {
+    // The same tuplet with its two bars in two rows: the first row's piece has its number and a
+    // hook on the left only (open towards the row's end); the second row's piece has no number
+    // and a hook on the right only.
+    let mut doc = Doc::new(2);
+    let voice = doc.voice;
+    let t = Tuplet::new(3, 2, NoteValue::plain(BaseValue::Quarter))
+        .expect("tuplet")
+        .with_display(display(TupletBracket::Shown, TupletNumber::Actual));
+    let t = doc.builder.add_tuplet(voice, t, None).expect("tuplet");
+    doc.note(0, d(0, 1), BaseValue::Half, Some(natural(Step::A, 4)), None);
+    doc.note(
+        0,
+        d(1, 2),
+        BaseValue::Quarter,
+        Some(natural(Step::A, 4)),
+        None,
+    );
+    doc.note(
+        0,
+        d(3, 4),
+        BaseValue::Quarter,
+        Some(natural(Step::A, 4)),
+        Some(t),
+    );
+    doc.note(
+        1,
+        d(0, 1),
+        BaseValue::Quarter,
+        Some(natural(Step::A, 4)),
+        Some(t),
+    );
+    doc.note(
+        1,
+        d(1, 6),
+        BaseValue::Quarter,
+        Some(natural(Step::A, 4)),
+        Some(t),
+    );
+    let rows = doc.rows(&[&[0], &[1]]);
+    let hooks = |bar: &[Item]| -> Vec<f32> {
+        brackets(bar)
+            .iter()
+            .filter(|i| i.kind() == ItemKind::BracketVertical)
+            .map(Item::x)
+            .collect()
+    };
+    let (first, second) = (&rows[0][0], &rows[1][0]);
+    assert_eq!(numbers(first).len(), 1);
+    assert_eq!(hooks(first).len(), 1, "open on the right");
+    assert_eq!(numbers(second).len(), 0, "the number is on the first piece");
+    assert_eq!(hooks(second).len(), 1, "open on the left");
 }

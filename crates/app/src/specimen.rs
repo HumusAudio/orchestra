@@ -39,14 +39,16 @@
 //! notes in the violin: an acciaccatura in bar 1, two beamed appoggiaturas in bar 3, a
 //! *Nachschlag* after the dotted half of bar 4 and one ending the last bar. Since F2.19b1 it shows
 //! ties: the violin's across bars 4–5, the cello's G across the end of the first strip (two half
-//! ties) and laissez-vibrer ties on the cello's last chord. It is the picture on which the provisional distances are tuned by eye.
+//! ties) and laissez-vibrer ties on the cello's last chord. Since F2.19b2 it shows slurs: over mixed
+//! stems, on the noteheads' side of a beam in each direction, and across the end of the first
+//! strip. It is the picture on which the provisional distances are tuned by eye.
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign,
     Document, DocumentBuilder, EventId, Fermata, Grace, GraceAttach, GraceKind, Interval, Key,
-    Metronome, Mode, NoteValue, Ornament, Pitch, Placement, RestValue, StaffId, Step, TempoMark,
-    Tie, TraditionalKey, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber,
-    VoiceId,
+    Metronome, Mode, NoteValue, Ornament, Pitch, Placement, RestValue, SlurPlacement, StaffId,
+    Step, TempoMark, Tie, TraditionalKey, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay,
+    TupletNumber, VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_invariant::ok_or_bug;
@@ -634,6 +636,21 @@ fn add_marks(b: &mut DocumentBuilder, events: &Events) -> Option<()> {
     ok_or_bug(b.set_arpeggio(at(true, 8, 0)?, Some(Arpeggio::Up)))?;
     ok_or_bug(b.set_fermata(at(true, 8, 8)?, Some(Fermata::Normal)))?;
     ok_or_bug(b.set_arpeggio(at(false, 9, 0)?, Some(Arpeggio::Down)))?;
+    // Slurs (F2.19b2): over bar 1's mixed stems (above), over bar 2's first beam (stems down:
+    // above, on the noteheads' side) and its second (stems up: below), and from bar 5 into
+    // bar 7, across the end of the first strip.
+    for (from, to) in [
+        ((0, 0), (0, 12)),
+        ((1, 0), (1, 6)),
+        ((1, 8), (1, 14)),
+        ((4, 4), (6, 0)),
+    ] {
+        ok_or_bug(b.add_slur(
+            at(true, from.0, from.1)?,
+            at(true, to.0, to.1)?,
+            SlurPlacement::Auto,
+        ))?;
+    }
     // The cello's last chord rings on (F2.19b1): two laissez-vibrer ties, split above and below.
     let ring: Vec<_> = b
         .document()

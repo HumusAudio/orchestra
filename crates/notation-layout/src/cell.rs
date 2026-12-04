@@ -182,6 +182,26 @@ pub struct TupletGroup {
     pub up: bool,
     /// How many tuplets contain it (0: outermost); S4 places the deepest first, nearest the notes.
     pub depth: u8,
+    /// Whether the tuplet goes on into the bars beside this one (F2.19b2: the row joins its parts
+    /// into one bracket).
+    pub across: Across,
+}
+
+/// Whether a tuplet goes on across this bar's barlines (F2.19b2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Across {
+    /// It has notes in the bar before.
+    pub before: bool,
+    /// It has notes in the bar after.
+    pub after: bool,
+}
+
+impl Across {
+    /// Whether it crosses either barline.
+    #[must_use]
+    pub const fn any(self) -> bool {
+        self.before || self.after
+    }
 }
 
 /// A tie starting in this cell (F2.19b1), drawn by S4 (`crate::tie`), which finds its other end

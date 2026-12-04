@@ -119,6 +119,15 @@ pub enum ItemKind {
     TieAbove,
     /// A tie curving downwards: as [`ItemKind::TieAbove`], bulging down.
     TieBelow,
+    /// A slur curving upwards (F2.19b2): its ends as a tie's (start, `length`, `rise`); its height
+    /// is free, held by the [`ItemKind::SlurPeak`] item that always follows it (owner's choice:
+    /// two items per slur, so a slur can bend over the notes under it).
+    SlurAbove,
+    /// A slur curving downwards: as [`ItemKind::SlurAbove`].
+    SlurBelow,
+    /// The highest (or lowest) point of the slur before it: the middle of its centre line, at the
+    /// item's point. Draws nothing by itself.
+    SlurPeak,
 }
 
 /// The height of a tie's curve, staff spaces, from its length (F2.19b1, owner's choice: the height
@@ -160,8 +169,11 @@ impl ItemKind {
                 ENGRAVING_DEFAULTS.tuplet_bracket_thickness
             }
             Self::SmallBeam => ENGRAVING_DEFAULTS.beam_thickness * SMALL_SCALE,
-            // A tie's thickness varies along it: its middle's, the widest.
+            // A tie's or a slur's thickness varies along it: its middle's, the widest.
             Self::TieAbove | Self::TieBelow => ENGRAVING_DEFAULTS.tie_midpoint_thickness,
+            Self::SlurAbove | Self::SlurBelow | Self::SlurPeak => {
+                ENGRAVING_DEFAULTS.slur_midpoint_thickness
+            }
         }
     }
 }
@@ -174,6 +186,18 @@ pub enum Shape {
     /// A glyph turned a quarter turn anticlockwise around its origin, at the item's point (see
     /// [`ItemKind::GlyphUpwards`]).
     GlyphUpwards(Glyph),
+    /// A slur's ends (F2.19b2): from the item's point, `length` to the right and `rise` down;
+    /// its middle is the [`Shape::SlurPeak`] of the next item.
+    Slur {
+        /// Whether it curves upwards.
+        above: bool,
+        /// Horizontal length, staff spaces.
+        length: f32,
+        /// Vertical change from start to end, staff spaces, downwards.
+        rise: f32,
+    },
+    /// The middle point of the slur before it, at the item's point.
+    SlurPeak,
     /// A tie from the item's point, `length` to the right and `rise` down to its other end,
     /// bulging up (`above`) or down by [`tie_height`] of its length (F2.19b1).
     Tie {
@@ -319,6 +343,38 @@ impl Item {
         }
     }
 
+    /// A slur (F2.19b2) from (`x`, `y`) to (`x + length`, `y + rise`) staff spaces, curving up
+    /// (`above`) or down, whose centre line passes through `peak` (the middle of the curve): two
+    /// items, the curve then its peak, always pushed together.
+    #[must_use]
+    pub fn slur(
+        above: bool,
+        start: (f32, f32),
+        size: (f32, f32),
+        peak: (f32, f32),
+        target: Option<NonZeroU64>,
+    ) -> [Self; 2] {
+        let (x, y) = start;
+        let (length, rise) = size;
+        let curve = Self {
+            kind: if above {
+                ItemKind::SlurAbove
+            } else {
+                ItemKind::SlurBelow
+            },
+            ..Self::beam(x, y, length, rise, target)
+        };
+        let peak = Self {
+            target,
+            x: to_units(peak.0),
+            y: to_units(peak.1),
+            extent: 0,
+            kind: ItemKind::SlurPeak,
+            rise: 0,
+        };
+        [curve, peak]
+    }
+
     /// A small beam (grace notes), as [`Item::beam`] with the [`ItemKind::SmallBeam`] thickness.
     #[must_use]
     pub fn small_beam(x: f32, y: f32, length: f32, rise: f32, target: Option<NonZeroU64>) -> Self {
@@ -450,6 +506,20 @@ impl Item {
                     (x, low, x + length, high + bulge)
                 }
             }
+            // A slur's ends only: its bulge is its peak item's box.
+            Shape::Slur { length, rise, .. } => {
+                let half = ENGRAVING_DEFAULTS.slur_endpoint_thickness / 2.0;
+                (
+                    x,
+                    y.min(y + rise) - half,
+                    x + length,
+                    y.max(y + rise) + half,
+                )
+            }
+            Shape::SlurPeak => {
+                let half = ENGRAVING_DEFAULTS.slur_midpoint_thickness / 2.0;
+                (x, y - half, x, y + half)
+            }
             Shape::Beam { length, rise } => {
                 let half = self.kind.thickness() / 2.0;
                 (
@@ -468,6 +538,12 @@ impl Item {
         match self.kind {
             ItemKind::Glyph => Shape::Glyph(self.glyph_of_extent()),
             ItemKind::GlyphUpwards => Shape::GlyphUpwards(self.glyph_of_extent()),
+            ItemKind::SlurAbove | ItemKind::SlurBelow => Shape::Slur {
+                above: matches!(self.kind, ItemKind::SlurAbove),
+                length: f32::from(self.extent) / UNITS_PER_SPACE,
+                rise: f32::from(self.rise) / RISE_PER_SPACE,
+            },
+            ItemKind::SlurPeak => Shape::SlurPeak,
             ItemKind::TieAbove | ItemKind::TieBelow => Shape::Tie {
                 above: matches!(self.kind, ItemKind::TieAbove),
                 length: f32::from(self.extent) / UNITS_PER_SPACE,

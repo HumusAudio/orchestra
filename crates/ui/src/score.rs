@@ -19,6 +19,8 @@
 //!   path: its outline, from `orchestra-text`, turned a quarter turn anticlockwise point by point.
 //!   The drawing layer has no rotation (ADR-0039: a transform is a scale and an offset), and
 //!   these glyphs are rare, so drawing their outline here is cheaper than a new kind of command.
+//! - A **slur** (F2.19b2) is two items, its ends then its peak: the same crescent, its height
+//!   read from the peak.
 //! - A **tie** (F2.19b1) becomes a filled crescent between two cubic curves, Bravura's tie
 //!   thickness at its ends and its middle.
 //! - Small glyphs (grace notes, F2.19a3) become a second run at [`SMALL_SCALE`] of the size.
@@ -108,23 +110,7 @@ pub fn record_items(
 
     // Ties (F2.19b1): each a filled crescent between two cubic curves, Bravura's tie thickness
     // at its ends and its middle (ADR-0039: paths are anti-aliased).
-    for item in items {
-        if let Shape::Tie {
-            above,
-            length,
-            rise,
-        } = item.shape()
-        {
-            record_tie(
-                recorder,
-                &at,
-                (item.x(), item.y()),
-                (length, rise),
-                above,
-                paint,
-            );
-        }
-    }
+    record_curves(recorder, items, &at, paint);
 
     // Glyphs turned upwards: each one a filled path of its outline, turned.
     for item in items {
@@ -149,31 +135,110 @@ pub fn record_items(
     record_glyphs(recorder, faces, items, &at, staff_space, SMALL_SCALE, paint);
 }
 
-/// Records a tie from `start` (staff spaces) running `length` right and `rise` down, bulging up
-/// (`above`) or down by [`tie_height`] of its length, as a filled crescent.
+/// Records the ties (F2.19b1) and slurs (F2.19b2) of `items`, each a filled crescent.
+fn record_curves(
+    recorder: &mut Recorder<'_>,
+    items: &[Item],
+    at: &dyn Fn(f32, f32) -> Point,
+    paint: impl Into<Paint> + Copy,
+) {
+    let tie_thickness = (
+        ENGRAVING_DEFAULTS.tie_endpoint_thickness,
+        ENGRAVING_DEFAULTS.tie_midpoint_thickness,
+    );
+    let slur_thickness = (
+        ENGRAVING_DEFAULTS.slur_endpoint_thickness,
+        ENGRAVING_DEFAULTS.slur_midpoint_thickness,
+    );
+    for (k, item) in items.iter().enumerate() {
+        match item.shape() {
+            Shape::Tie {
+                above,
+                length,
+                rise,
+            } => record_curve(
+                recorder,
+                at,
+                &Curve {
+                    start: (item.x(), item.y()),
+                    size: (length, rise),
+                    height: tie_height(length),
+                    above,
+                    thickness: tie_thickness,
+                },
+                paint,
+            ),
+            // A slur's height (F2.19b2): how far its peak, the next item, stands from the middle
+            // of the line between its ends. A slur without its peak (never built so) is skipped.
+            Shape::Slur {
+                above,
+                length,
+                rise,
+            } => {
+                let Some(peak) = items
+                    .get(k + 1)
+                    .filter(|p| matches!(p.shape(), Shape::SlurPeak))
+                else {
+                    continue;
+                };
+                let chord_middle = item.y() + rise / 2.0;
+                let height = if above {
+                    chord_middle - peak.y()
+                } else {
+                    peak.y() - chord_middle
+                };
+                record_curve(
+                    recorder,
+                    at,
+                    &Curve {
+                        start: (item.x(), item.y()),
+                        size: (length, rise),
+                        height,
+                        above,
+                        thickness: slur_thickness,
+                    },
+                    paint,
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A curve to fill: a tie or a slur, in staff spaces.
+struct Curve {
+    /// Its start.
+    start: (f32, f32),
+    /// Its length to the right and its rise downwards to the other end.
+    size: (f32, f32),
+    /// How far its centre line's middle stands from the line between its ends.
+    height: f32,
+    /// Whether it curves upwards.
+    above: bool,
+    /// Its thickness at the ends and in the middle (Bravura's tie or slur values).
+    thickness: (f32, f32),
+}
+
+/// Records a tie or a slur as a filled crescent.
 ///
 /// # The shape
 /// A cubic Bézier through both ends with its two control points a third and two thirds along,
 /// raised by 4/3 of the wanted height (a cubic's middle reaches 3/4 of its control points'
 /// offset). The outer curve is raised by half the middle thickness more, the inner one by half
-/// less, and the two ends are split by the end thickness: Bravura's `tieMidpointThickness` (0.22)
-/// and `tieEndpointThickness` (0.1) staff spaces.
-fn record_tie(
+/// less, and the two ends are split by the end thickness: Bravura's tie or slur thicknesses
+/// (0.1 at the ends, 0.22 in the middle, staff spaces).
+fn record_curve(
     recorder: &mut Recorder<'_>,
     at: &dyn Fn(f32, f32) -> Point,
-    start: (f32, f32),
-    size: (f32, f32),
-    above: bool,
+    curve: &Curve,
     paint: impl Into<Paint> + Copy,
 ) {
-    let ((x, y), (length, rise)) = (start, size);
-    let up = if above { -1.0 } else { 1.0 };
-    let height = tie_height(length);
-    let middle = ENGRAVING_DEFAULTS.tie_midpoint_thickness / 2.0;
-    let end = ENGRAVING_DEFAULTS.tie_endpoint_thickness / 2.0;
+    let ((x, y), (length, rise)) = (curve.start, curve.size);
+    let up = if curve.above { -1.0 } else { 1.0 };
+    let (end, middle) = (curve.thickness.0 / 2.0, curve.thickness.1 / 2.0);
     // A point of the curve at `t` of the length (0, 1/3, 2/3, 1), offset by `lift` across.
     let point = |t: f32, lift: f32| at(x + t * length, y + t * rise + up * lift);
-    let controls = |extra: f32| 4.0 / 3.0 * (height + extra);
+    let controls = |extra: f32| 4.0 / 3.0 * (curve.height + extra);
     recorder.fill_path(FillRule::NonZero, paint, |path| {
         // Outer curve, left to right.
         let p0 = point(0.0, end);
@@ -247,10 +312,7 @@ fn record_glyphs(
                 let id = faces.glyph_for_char(FaceId::Bravura, glyph.code_point())?;
                 Some((id, at(item.x(), item.y())))
             }
-            Shape::GlyphUpwards(_)
-            | Shape::Line { .. }
-            | Shape::Beam { .. }
-            | Shape::Tie { .. } => None,
+            _ => None,
         });
     recorder.glyphs(FaceId::Bravura, 4.0 * size, face_box, glyphs, paint);
 }

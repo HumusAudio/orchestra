@@ -177,6 +177,12 @@ fn engraved_text() -> String {
                     length,
                     rise,
                 } => format!("tie above {above} length {length:?} rise {rise:?}"),
+                Shape::Slur {
+                    above,
+                    length,
+                    rise,
+                } => format!("slur above {above} length {length:?} rise {rise:?}"),
+                Shape::SlurPeak => "slur peak".to_owned(),
             };
             let _ = writeln!(
                 out,
