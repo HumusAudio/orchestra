@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.29, approvata dal proprietario il 2026-12-04.**
+> **Stato di questo documento: v1.30, approvata dal proprietario il 2026-12-04.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1292,7 +1292,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.18b2b | **Oracolo a proprietà e chiusura di F2.18**: test con comandi casuali, annulla e ripeti (incrementale = da zero), benchmark dell'aggiornamento | ✅ | 1 |
 | F2.19a1 | **Segni sugli accordi e cambi dentro la battuta**: articolazioni, ornamenti, corone, tremoli, arpeggi; cambi di chiave e di armatura a metà battuta, bequadri verso un'armatura senza alterazioni | ✅ | 1 |
 | F2.19a2 | **Gruppi irregolari**: cifre e parentesi nella fila, dopo le travature; quelli oltre la stanghetta con la sola cifra fino a F2.19b | ✅ | 1 |
-| F2.19a2b | **Compattazione della cella**: i vettori quasi sempre vuoti (travature, gruppi irregolari, alterazioni portate) come sezioni fisse (`Box<[T]>`, 16 byte invece di 24), circa 32 byte per cella in meno; tetto della memoria riabbassato | ⬜ | 0,5 |
+| F2.19a2b | **Compattazione della cella**: i vettori quasi sempre vuoti (travature, gruppi irregolari, alterazioni portate) come sezioni fisse (`Box<[T]>`, 16 byte invece di 24), circa 32 byte per cella in meno; tetto della memoria riabbassato | ✅ | 0,5 |
 | F2.19a3 | **Abbellimenti**: note piccole (scala 0,7, segnate nel byte libero dell'elemento glifo), travature piccole, barretta dell'acciaccatura, spazio fisso prima della colonna (o dopo, per quelli dopo la nota) | ⬜ | 1–2 |
 | F2.19b | **Legature di valore e di portamento**, anche attraverso le stanghette; prima marcatura estesa in S4 e indice degli oggetti disegnati (ADR-0056 EG3); la parentesi unica dei gruppi irregolari oltre la stanghetta (ADR-0056 R22) | ⬜ | 1–2 |
 | F2.19c | **Dinamiche, forcelle, linee d'ottava** sull'indice di F2.19b | ⬜ | 1 |
@@ -1433,6 +1433,11 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   abbellimenti al 70% segnati nel byte libero dell'elemento (per F2.19a3). ADR-0056 R20–R22.
   Memoria 1 250 byte per cella (+24, il vettore dei gruppi), 50 sotto il tetto: da qui il passo
   di compattazione F2.19a2b prima degli abbellimenti.
+- **F2.19a2b** **Fatto il 2026-12-04.** Approvato come proposto ed esteso a tutti i sette vettori
+  della cella e (detto al proprietario) ai tre di ogni gruppo di travatura: sezioni fisse
+  `Box<[T]>`, bozza privata `Draft` durante l'incisione. Memoria 1 157 / 1 105 byte per cella
+  (prima 1 250 / 1 192), struttura della cella 200 → 144 byte, tetto del test 1 250 byte. Costo
+  circa +0,6% di istruzioni per cella (i vettori dei gruppi costruiti della misura esatta).
 - **Limiti noti di F2.19a1** (da riprendere quando servono): le chiavi d'ottava cambiate a metà
   battuta restano a grandezza piena (SMuFL non ha la forma di cambio); il trillo non mostra
   alterazioni doppie o microtonali della nota ausiliaria; i tagli del tremolo non allungano il
@@ -1820,3 +1825,4 @@ raccomandato.
 | 2026-12-04 | 1.27 | F2.18b2b fatto (oracolo a proprietà, tre errori del motore corretti: disposizione dei movimenti per battuta, chiave iniziale, portata dei cambi; ADR-0056 C1, C2; benchmark dell'aggiornamento); F2.18 completo; note in F2.23 (cambio di armatura sulla partitura pesante ≈ 1,4 s stimati) e in F2.19/F2.20 (armatura a metà battuta non disegnata); prossimo passo F2.19 | proprietario |
 | 2026-12-04 | 1.28 | F2.19 diviso in F2.19a1, F2.19a2, F2.19b, F2.19c; F2.19a1 fatto (segni sugli accordi e cambi dentro la battuta, ADR-0056 R14–R19); chiusa la nota sull'armatura a metà battuta; limiti noti annotati; prossimo passo F2.19a2 | proprietario |
 | 2026-12-04 | 1.29 | F2.19a2 diviso in F2.19a2 (gruppi irregolari) e F2.19a3 (abbellimenti); F2.19a2 fatto (ADR-0056 R20–R22); nuovo F2.19a2b (compattazione della cella); parentesi unica dei gruppi oltre la stanghetta in F2.19b; prossimo passo F2.19a2b | proprietario |
+| 2026-12-04 | 1.30 | F2.19a2b fatto (vettori della cella e dei gruppi di travatura come sezioni fisse; memoria 1 157 / 1 105 byte per cella, tetto 1 250); prossimo passo F2.19a3 | proprietario |
