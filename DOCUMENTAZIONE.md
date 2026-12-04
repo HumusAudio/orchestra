@@ -3343,6 +3343,46 @@ circa 1 700 accettati su 5 000 casi. Lo screenshot continuo mostra un'acciaccatu
 appoggiature sotto travatura e due *Nachschläge*. Non ancora disegnati: segni sugli abbellimenti
 (scelta del proprietario), punti e legature sugli abbellimenti, seconde negli accordi di abbellimenti.
 
+#### Le legature di valore (`tie`)
+
+Passo F2.19b1, con le scelte del proprietario. Una legatura di valore unisce due teste, spesso
+oltre una stanghetta, quindi la disegna la fila (S4) quando tutte le sue battute sono posate: la
+cella (S1) annota dove parte ogni legatura (`TieStart`: la testa, l'ID della nota d'arrivo, il
+lato), e `tie::draw_row` trova la testa d'arrivo fra gli elementi posati della fila per quell'ID
+(il bersaglio di ogni elemento testa è la sua nota). Le regole sono la precisazione "Ties" di
+ADR-0056:
+
+| Domanda | Regola |
+|---|---|
+| Lato | una nota singola dal lato opposto al gambo; in un accordo le note sopra il suo centro sopra, quelle sotto sotto, quella centrale dal lato opposto al gambo (Gould, LilyPond) |
+| Estremi | subito a destra della prima testa e subito a sinistra della seconda, 0,3 spazi fuori dai loro centri |
+| Altezza | non salvata: `item::tie_height(length)`, la regola di LilyPond `limit · 2/π · atan(π/2 · ratio/limit · length)` con limit 1,0 e ratio 0,333 |
+| Lascia vibrare | una legatura di 2 spazi verso destra, legata a niente |
+| Fine di una fila (Gould) | una legatura la cui nota d'arrivo è in una fila successiva arriva alla fine della fila; la fila con la nota d'arrivo comincia con una mezza legatura dopo il suo prefisso (`PlacedBar::prefix_end`) |
+
+Una legatura è un solo elemento da 16 byte (`ItemKind::TieAbove`/`TieBelow`), salvato come una
+travatura: l'inizio, la lunghezza, il dislivello; l'altezza segue dalla lunghezza, quindi non serve
+altro. `ui` la riempie come una mezzaluna fra due curve cubiche, con gli spessori delle legature di
+Bravura agli estremi (0,1) e al centro (0,22):
+
+```rust
+// A cubic's middle reaches 3/4 of its control points' offset.
+let controls = |extra: f32| 4.0 / 3.0 * (height + extra);
+```
+
+I sistemi arrivano in F2.20; fino ad allora le file sono le strisce della vista continua, e anche
+l'indice degli oggetti disegnati di ADR-0056 EG3 passa a F2.20 (scelta del proprietario: oggi S4
+non è in cache, quindi non c'è niente da invalidare). Una mezza legatura entrante prende il lato
+dalla testa d'arrivo (sopra se sta sulla linea centrale del suo rigo o sopra), una semplificazione
+per gli accordi; una legatura da una nota puntata non comincia ancora dopo il punto.
+
+**Test.** `tests/ties.rs` (6 test: la regola dell'altezza, una nota singola da ciascun lato, un
+accordo diviso in due, una legatura oltre la stanghetta disegnata nella sua prima battuta, un
+lascia vibrare, due mezze legature fra due file). La fila golden guadagna la sua prima legatura.
+Lo screenshot continuo mostra la legatura del violino fra le battute 4 e 5, il Sol del violoncello
+oltre la fine della prima striscia e i lascia vibrare sul suo ultimo accordo. Memoria per cella
+1 173 / 1 121 byte (la sezione vuota `ties`: 16 byte); istruzioni entro ±1,5%.
+
 #### La compattazione della cella (`Cell`, F2.19a2b)
 
 Una cella, una volta incisa, non cresce più: una modifica la incide di nuovo da zero. Quindi tutti

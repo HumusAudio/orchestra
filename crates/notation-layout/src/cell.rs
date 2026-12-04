@@ -184,6 +184,18 @@ pub struct TupletGroup {
     pub depth: u8,
 }
 
+/// A tie starting in this cell (F2.19b1), drawn by S4 (`crate::tie`), which finds its other end
+/// by the target note's ID, in this bar or a later one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TieStart {
+    /// The notehead it starts from, in [`Cell::items`].
+    pub item: u32,
+    /// The note it goes to; `None` for a laissez-vibrer tie (drawn short, tied to nothing).
+    pub target: Option<NonZeroU64>,
+    /// Whether it curves above the notes (else below).
+    pub above: bool,
+}
+
 /// An event's time span in its bar: it starts at its column's offset and lasts `length`.
 ///
 /// 24 bytes (F2.18b2a, decision E1; 32 before, when it repeated the offset its column already
@@ -222,6 +234,8 @@ pub struct Cell {
     pub beams: Box<[BeamGroup]>,
     /// The tuplets (F2.19a2; S4 draws them), outermost first.
     pub tuplets: Box<[TupletGroup]>,
+    /// The ties starting here (F2.19b1; S4 draws them).
+    pub ties: Box<[TieStart]>,
     /// The highest point of the cell's ink, staff spaces (negative above the top line).
     pub top: f32,
     /// The lowest point (4 is the bottom line).
@@ -248,6 +262,8 @@ struct Draft {
     beams: Vec<BeamGroup>,
     /// See [`Cell::tuplets`].
     tuplets: Vec<TupletGroup>,
+    /// See [`Cell::ties`].
+    ties: Vec<TieStart>,
     /// See [`Cell::top`].
     top: f32,
     /// See [`Cell::bottom`].
@@ -1217,6 +1233,7 @@ impl Draft {
             items: Vec::new(),
             beams: Vec::new(),
             tuplets: Vec::new(),
+            ties: Vec::new(),
             top: 0.0,
             bottom: 4.0,
             spans: Vec::new(),
@@ -1236,6 +1253,7 @@ impl Draft {
             items: self.items.into_boxed_slice(),
             beams: self.beams.into_boxed_slice(),
             tuplets: self.tuplets.into_boxed_slice(),
+            ties: self.ties.into_boxed_slice(),
             top: self.top,
             bottom: self.bottom,
             spans: self.spans.into_boxed_slice(),
@@ -1388,6 +1406,7 @@ fn engrave_chord(
     let leftmost = heads.iter().map(|h| h.dx).fold(0.0f32, f32::min);
     let rightmost = heads.iter().map(|h| h.dx).fold(0.0f32, f32::max) + glyph.metrics().bbox.ne.x;
     draw_heads(cell, e, &heads, glyph, leftmost, rightmost);
+    record_ties(cell, e, &heads, first_item, setting.up);
     let left = draw_accidentals(cell, &heads, setting.key, leftmost, state);
     let mut right = draw_dots(cell, e, &heads, rightmost);
     let mut stem = None;
@@ -1443,6 +1462,41 @@ fn place_heads(e: &Gathered, setting: ChordSetting, glyph: Glyph) -> Vec<Head> {
         heads.iter_mut().rev().for_each(&mut visit);
     }
     heads
+}
+
+/// Records the ties starting from a chord's noteheads (F2.19b1), drawn first by [`draw_heads`] in
+/// `heads` order from `first_item` on. The side (owner's choice, after Gould and LilyPond): a
+/// notehead above the chord's middle ties above, one below ties below, one at the middle (a
+/// single note's) on the side opposite the stem. O(n²) for n noteheads, a handful.
+fn record_ties(cell: &mut Draft, e: &Gathered, heads: &[Head], first_item: usize, up: bool) {
+    let (Some(lowest), Some(highest)) = (heads.first(), heads.last()) else {
+        return;
+    };
+    // Twice the middle position, so the comparison stays in integers.
+    let middle_twice = lowest.position + highest.position;
+    for (k, head) in heads.iter().enumerate() {
+        let tie = e
+            .notes
+            .iter()
+            .find(|(id, _, _)| *id == head.id)
+            .map_or(Tie::None, |(_, _, t)| *t);
+        let target = match tie {
+            Tie::None => continue,
+            Tie::To(note) => NonZeroU64::new(note.get()),
+            Tie::LetRing => None,
+        };
+        let twice = 2 * head.position;
+        let above = match twice.cmp(&middle_twice) {
+            std::cmp::Ordering::Greater => true,
+            std::cmp::Ordering::Less => false,
+            std::cmp::Ordering::Equal => !up,
+        };
+        cell.ties.push(TieStart {
+            item: item_index(first_item + k),
+            target,
+            above,
+        });
+    }
 }
 
 /// Draws the noteheads and the ledger lines of a chord.

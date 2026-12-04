@@ -46,4 +46,5 @@ pub mod line;
 mod numeric;
 pub mod primitive;
 pub mod smufl;
+pub mod tie;
 pub mod tuplet;

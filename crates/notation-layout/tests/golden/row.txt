@@ -68,6 +68,7 @@ bar x 40.038002 width 17.128948
   StaffLine length 17.128906 at 0.0 2.0 target 0
   StaffLine length 17.128906 at 0.0 3.0 target 0
   StaffLine length 17.128906 at 0.0 4.0 target 0
+  tie above false length 4.6796875 rise 0.0 at 13.496094 3.3007813 target 44
 bar x 57.16695 width 11.86
   glyph noteheadHalf at 1.1992188 3.0 target 46
   Stem length 3.3320313 at 2.3203125 -0.5 target 45

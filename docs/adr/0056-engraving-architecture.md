@@ -5,7 +5,7 @@
   F2.18c1, 2026-12-03; the reach of a change and the beat layout per bar approved by the owner
   in F2.18b2b, 2026-12-04; chord marks and changes inside a bar approved by the owner in
   F2.19a1, 2026-12-04; tuplets approved by the owner in F2.19a2, 2026-12-04; grace notes approved by the owner in
-  F2.19a3, 2026-12-04). The owner approved its content point by
+  F2.19a3, 2026-12-04; ties approved by the owner in F2.19b1, 2026-12-04). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -447,3 +447,17 @@ reference, as the owner chose; the distances are provisional, tuned by eye.
   are engraved before their column's events). Marks on graces are not drawn yet (owner's choice).
 - **R22 completed.** A cell's tuplets depend on the bars beside it: the engine engraves them again
   when the edited bar holds tuplets, before or after the edit.
+
+## Ties (F2.19b1, approved by the owner on 2026-12-04)
+
+- **R27 — Where.** S1 records each tie's start (notehead, target note, side); S4 draws it once
+  the row's bars are placed, finding the target by its note ID. A tie is one 16-byte item (start,
+  length, rise, like a beam); its height is not stored but follows from its length by LilyPond's
+  rule (limit 1.0, ratio 0.333), and `ui` fills it as a crescent with Bravura's tie thicknesses
+  (owner's choice over two items per curve).
+- **R28 — Side.** Opposite the stem for a single note; in a chord above for the notes above its
+  middle, below for those below, the middle one opposite the stem. A laissez-vibrer tie is 2 staff
+  spaces long.
+- **R29 — Rows.** A tie whose target is in a later row runs to the row's end, and the next row
+  starts with a half tie after its prefix (Gould; owner's choice to do it now). The index of drawn
+  objects (EG3) moves to F2.20, when S3/S4 are cached (owner's choice).

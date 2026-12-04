@@ -172,6 +172,11 @@ fn engraved_text() -> String {
                 Shape::GlyphUpwards(g) => format!("glyph upwards {}", g.name()),
                 Shape::Line { kind, length } => format!("{kind:?} length {length:?}"),
                 Shape::Beam { length, rise } => format!("beam length {length:?} rise {rise:?}"),
+                Shape::Tie {
+                    above,
+                    length,
+                    rise,
+                } => format!("tie above {above} length {length:?} rise {rise:?}"),
             };
             let _ = writeln!(
                 out,
