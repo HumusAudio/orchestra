@@ -43,6 +43,7 @@ use crate::cell::{BeamGroup, Cell};
 use crate::column::BarColumns;
 use crate::item::{Item, Shape};
 use crate::primitive::{Barline, barline, clef, key_change, staff, time_signature};
+use crate::tuplet;
 
 /// The provisional gaps of a bar's prefix, staff spaces (decision T4: tuned by eye on the
 /// continuous view, then fixed with the rest of the spacing).
@@ -143,6 +144,12 @@ pub fn place(
         columns.column_x(force, &mut column_x);
         for (s, cell) in input.cells.iter().enumerate() {
             let top = staff_tops.get(s).copied().unwrap_or(0.0);
+            // Where this staff's items start in `items`: a tuplet clears only its own staff.
+            let staff_start = items.len();
+            // The anchors of the cell's tuplets (F2.19a2): copied as usual, and also kept aside
+            // for the tuplets drawn after the beams. Empty, without allocating, without tuplets.
+            let anchors = tuplet_anchors(cell);
+            let mut moved_anchors: Vec<(usize, Item)> = Vec::with_capacity(anchors.len());
             // Beamed stems are redrawn to meet their beams (F2.18c1): skip the cell's defaults
             // and keep them, moved, for the beams.
             let beamed = beam::beamed_stems(cell);
@@ -170,6 +177,9 @@ pub fn place(
                         continue;
                     };
                     let placed = item.moved(base, top);
+                    if anchors.binary_search(&index).is_ok() {
+                        moved_anchors.push((index, placed));
+                    }
                     if beamed.binary_search(&index).is_ok() {
                         moved_stems.push((index, placed));
                     } else if stem_marks.binary_search(&index).is_ok() {
@@ -189,6 +199,7 @@ pub fn place(
                 beam::draw(group, &stems, &mut items, &mut edges);
                 clear_beam(group, &edges, &moved_marks, &mut items);
             }
+            draw_tuplets(cell, &moved_anchors, staff_start, top, &mut items);
         }
         // The barline at the end.
         let end = start + spacing_width;
@@ -210,6 +221,52 @@ pub fn place(
         x += width;
     }
     out
+}
+
+/// The items of a cell that anchor its tuplets (each tuplet's first and last note), sorted for
+/// binary search. Empty, without allocating, for a cell without tuplets (F2.19a2).
+fn tuplet_anchors(cell: &Cell) -> Vec<usize> {
+    let mut anchors: Vec<usize> = cell
+        .tuplets
+        .iter()
+        .flat_map(|t| [t.first as usize, t.last as usize])
+        .collect();
+    anchors.sort_unstable();
+    anchors
+}
+
+/// Draws a cell's tuplets into `items` (F2.19a2), deepest first (the cell lists them outermost
+/// first), each clearing everything already placed on its staff from `staff_start` on, the
+/// inner tuplets included. `moved` holds the anchors already moved into the row; `top` is the
+/// staff's top line.
+fn draw_tuplets(
+    cell: &Cell,
+    moved: &[(usize, Item)],
+    staff_start: usize,
+    top: f32,
+    items: &mut Vec<Item>,
+) {
+    for group in cell.tuplets.iter().rev() {
+        let find = |i: u32| {
+            moved
+                .iter()
+                .find(|(k, _)| *k == i as usize)
+                .map(|(_, it)| *it)
+        };
+        let (Some(first), Some(last)) = (find(group.first), find(group.last)) else {
+            continue;
+        };
+        let mut drawn = Vec::new();
+        tuplet::draw(
+            group,
+            first,
+            last,
+            items.get(staff_start..).unwrap_or_default(),
+            top,
+            &mut drawn,
+        );
+        items.extend(drawn);
+    }
 }
 
 /// Places the stem-side marks of a beam group (F2.19a1, owner's choice): the cell put them beyond

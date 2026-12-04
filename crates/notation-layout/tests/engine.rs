@@ -14,7 +14,8 @@
 
 use orchestra_core_model::{
     Alteration, Clef, ClefSign, Command, Editor, EventChange, Initial, Key, KeyOverride,
-    KeySignature, MarkSpec, MeterMode, Mode, Pitch, ScorePoint, Step,
+    KeySignature, MarkSpec, MeterMode, Mode, Pitch, ScorePoint, Step, TupletBracket, TupletDisplay,
+    TupletNumber,
 };
 use orchestra_core_time::{BarIndex, BeatGrouping, Duration, Meter, MeterChange, Rational};
 use orchestra_notation_layout::cell::Options;
@@ -348,4 +349,50 @@ fn the_full_reference_score_engraves_and_follows_its_edits() {
         "marks on a full-score note",
     );
     assert!(update.cells >= 1, "{update:?}");
+}
+
+#[test]
+fn a_tuplets_new_look_is_engraved_again() {
+    // A tuplet's look (bracket and number) changes no duration: the engine must still engrave
+    // its notes' cells again, since the cell decides the bracket (F2.19a2). The full reference
+    // score has tuplets; take the first one found and change its look both ways.
+    let mut editor = Editor::new(orchestra_test_scores::full(Size::Normal));
+    let mut engraver = Engraver::new(editor.document(), Options::default());
+    let (voice, tuplet) = editor
+        .document()
+        .tracks()
+        .iter()
+        .flat_map(|t| t.instrument().voices().iter())
+        .find_map(|v| {
+            (0..editor.document().bars().len()).find_map(|b| {
+                let bar = BarIndex::new(u32::try_from(b).expect("small"));
+                v.events_at(bar)
+                    .iter()
+                    .find_map(|p| p.event().tuplet())
+                    .map(|t| (v.id(), t))
+            })
+        })
+        .expect("the full score has a tuplet");
+    let old = *editor
+        .document()
+        .voice(voice)
+        .and_then(|(_, v)| v.tuplet(tuplet))
+        .expect("the tuplet");
+    for look in [
+        TupletDisplay {
+            bracket: TupletBracket::Shown,
+            number: TupletNumber::Ratio,
+        },
+        TupletDisplay {
+            bracket: TupletBracket::Hidden,
+            number: TupletNumber::Hidden,
+        },
+    ] {
+        let command = Command::ChangeTuplet {
+            tuplet,
+            to: old.with_display(look),
+        };
+        let update = run(&mut engraver, &mut editor, &command, "a tuplet's look");
+        assert!(update.cells >= 1, "{update:?}");
+    }
 }

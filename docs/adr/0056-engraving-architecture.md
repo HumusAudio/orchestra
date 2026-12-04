@@ -4,7 +4,7 @@
   in F2.17a, 2026-12-03; engraving rules v0 approved by the owner in F2.18a, 2026-12-03; beams approved by the owner in
   F2.18c1, 2026-12-03; the reach of a change and the beat layout per bar approved by the owner
   in F2.18b2b, 2026-12-04; chord marks and changes inside a bar approved by the owner in
-  F2.19a1, 2026-12-04). The owner approved its content point by
+  F2.19a1, 2026-12-04; tuplets approved by the owner in F2.19a2, 2026-12-04). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -418,3 +418,15 @@ reference, as the owner chose; the distances are provisional, tuned by eye.
   for the old signature **only when the new one shows no accidental** (owner's choice: modern
   practice). Inside a key change's reach (C1), the bars holding a key change in their middle are
   engraved again outright.
+
+## Tuplets (F2.19a2, approved by the owner on 2026-12-04)
+
+- **R20 — Where.** S1 finds each tuplet's notes on its staff in its bar and decides its side, its
+  bracket and its depth; S4 draws the number and the bracket after the beams, where the columns'
+  x are final, clear of everything already placed on the staff.
+- **R21 — Side and bracket.** The side most stems point to, above on a tie (Gould, LilyPond).
+  `Auto` hides the bracket when one beam joins exactly the tuplet's notes. The number is
+  Bravura's digits ("3") or the ratio ("3:2"), centred on the group and on the bracket's line;
+  the bracket's hooks point to the notes. Nested tuplets: the deepest nearest the notes.
+- **R22 — Across a barline** (ADR-0024 X2). The number alone in each bar until the spanners of
+  F2.19b draw one bracket across the barline (owner's choice over per-bar bracket pieces).

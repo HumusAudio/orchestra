@@ -312,6 +312,45 @@ impl Item {
         )
     }
 
+    /// The box of the item's ink, staff spaces: (left, top, right, bottom), y downwards. A glyph's
+    /// is its SMuFL box (turned for [`ItemKind::GlyphUpwards`]); a line's runs along its length and
+    /// is its kind's thickness across; a beam's covers both ends, half its thickness around its
+    /// centre line. Used to keep what S4 adds (tuplet numbers and brackets, F2.19a2) clear of what
+    /// is already there. O(1).
+    #[must_use]
+    pub fn bounds(&self) -> (f32, f32, f32, f32) {
+        let (x, y) = (self.x(), self.y());
+        match self.shape() {
+            // SMuFL's y grows upwards: the glyph covers y − ne.y (top) … y − sw.y (bottom).
+            Shape::Glyph(glyph) => {
+                let b = glyph.metrics().bbox;
+                (x + b.sw.x, y - b.ne.y, x + b.ne.x, y - b.sw.y)
+            }
+            // Turned a quarter turn anticlockwise: (gx, gy) lands at (x − gy, y − gx).
+            Shape::GlyphUpwards(glyph) => {
+                let b = glyph.metrics().bbox;
+                (x - b.ne.y, y - b.ne.x, x - b.sw.y, y - b.sw.x)
+            }
+            Shape::Line { kind, length } => {
+                let half = kind.thickness() / 2.0;
+                if kind.is_horizontal() {
+                    (x, y - half, x + length, y + half)
+                } else {
+                    (x - half, y, x + half, y + length)
+                }
+            }
+            Shape::Beam { length, rise } => {
+                let half = ItemKind::Beam.thickness() / 2.0;
+                (
+                    x,
+                    y.min(y + rise) - half,
+                    x + length,
+                    y.max(y + rise) + half,
+                )
+            }
+        }
+    }
+
     /// What the item draws. O(1).
     #[must_use]
     pub fn shape(&self) -> Shape {
