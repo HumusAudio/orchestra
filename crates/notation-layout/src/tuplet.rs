@@ -85,20 +85,144 @@ fn number_glyphs(group: &TupletGroup) -> Vec<Glyph> {
     out
 }
 
+/// Which parts of a tuplet's sign a piece draws: a piece open at a row's end has no hook there,
+/// and only the piece holding the tuplet's start shows its number (F2.19b2).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Ends {
+    /// A hook at the left end.
+    pub left_hook: bool,
+    /// A hook at the right end.
+    pub right_hook: bool,
+    /// The number.
+    pub number: bool,
+}
+
+impl Ends {
+    /// A whole tuplet: both hooks and its number.
+    pub(crate) const WHOLE: Self = Self {
+        left_hook: true,
+        right_hook: true,
+        number: true,
+    };
+}
+
+/// The horizontal span of a tuplet from its first and last anchors: the left edge of the first
+/// note's notehead (or rest) to the right edge of the last one's.
+pub(crate) fn span(first: &Item, last: &Item) -> (f32, f32) {
+    (first.bounds().0, last.bounds().2)
+}
+
+/// A part of a tuplet crossing a barline, as the row collects it: its bar in the row, its staff's
+/// top line, the cell's group and its anchors moved into that bar's coordinates.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Part {
+    /// Its bar, index in the row.
+    pub bar: usize,
+    /// Its staff's top line.
+    pub staff_top: f32,
+    /// The cell's record.
+    pub group: TupletGroup,
+    /// Its first and last anchors in its bar's coordinates.
+    pub anchors: (Item, Item),
+}
+
+/// Draws the tuplets crossing barlines (F2.19b2, ADR-0056 R22): the parts of one tuplet in the row
+/// become one bracket from its first note to its last, with one number, clearing every item of
+/// its staff in the bars it spans. A tuplet continuing before the row's first bar or after its
+/// last is open there (no hook) and runs to the row's edge (Gould); only the piece holding the
+/// tuplet's start shows the number. O(p² + i) for p parts and the i items they span.
+pub(crate) fn draw_across(parts: &[Part], staff_tops: &[f32], row: &mut [crate::line::PlacedBar]) {
+    let mut done: Vec<Option<NonZeroU64>> = Vec::new();
+    // Deepest first, as within a bar, so an outer tuplet clears the inner one.
+    let mut order: Vec<&Part> = parts.iter().collect();
+    order.sort_by_key(|p| std::cmp::Reverse(p.group.depth));
+    for part in order {
+        let target = part.group.target;
+        if done.contains(&target) {
+            continue;
+        }
+        done.push(target);
+        // Exact comparison: every staff top comes unchanged from the row's `staff_tops`.
+        #[expect(clippy::float_cmp, reason = "both come from `staff_tops` unchanged")]
+        let mut mine: Vec<&Part> = parts
+            .iter()
+            .filter(|p| p.group.target == target && p.staff_top == part.staff_top)
+            .collect();
+        mine.sort_by_key(|p| p.bar);
+        let (Some(first), Some(last)) = (mine.first(), mine.last()) else {
+            continue;
+        };
+        let x_of = |bar: usize| row.get(bar).map_or(0.0, |b| b.x);
+        let dx = x_of(last.bar) - x_of(first.bar);
+        let open_left = first.group.across.before && first.bar == 0;
+        let open_right = last.group.across.after && last.bar + 1 == row.len();
+        let left = if open_left {
+            row.first().map_or(0.0, |b| b.prefix_end) + TUPLET_PADDING
+        } else {
+            first.anchors.0.bounds().0
+        };
+        let right = if open_right {
+            row.last().map_or(0.0, |b| b.x + b.width) - x_of(first.bar) - TUPLET_PADDING
+        } else {
+            last.anchors.1.bounds().2 + dx
+        };
+        // The staff's items over the bars the tuplet spans, in the first part's coordinates.
+        let nearest = |y: f32| {
+            staff_tops
+                .iter()
+                .copied()
+                .min_by(|a, b| (a + 2.0 - y).abs().total_cmp(&(b + 2.0 - y).abs()))
+                .unwrap_or(0.0)
+        };
+        let staff: Vec<Item> = row
+            .iter()
+            .enumerate()
+            .skip(first.bar)
+            .take(last.bar - first.bar + 1)
+            .flat_map(|(_, b)| {
+                let shift = b.x - x_of(first.bar);
+                b.items.iter().map(move |i| i.moved(shift, 0.0))
+            })
+            .filter(|i| {
+                let (_, top, _, bottom) = i.bounds();
+                #[expect(clippy::float_cmp, reason = "both come from `staff_tops` unchanged")]
+                let mine = nearest(f32::midpoint(top, bottom)) == part.staff_top;
+                mine
+            })
+            .collect();
+        let ends = Ends {
+            left_hook: !open_left,
+            right_hook: !open_right,
+            number: !open_left,
+        };
+        let mut drawn = Vec::new();
+        draw(
+            &first.group,
+            (left, right),
+            &staff,
+            part.staff_top,
+            ends,
+            &mut drawn,
+        );
+        if let Some(bar) = row.get_mut(first.bar) {
+            bar.items.extend(drawn);
+        }
+    }
+}
+
 /// Draws one tuplet group into `out`. `first` and `last` are the anchors (the first items of its
 /// first and last notes) already moved into the row; `staff` is everything already placed on the
 /// group's staff in this bar, in the same coordinates (y downwards from the row's top, with the
 /// staff's top line at `staff_top`).
 pub(crate) fn draw(
     group: &TupletGroup,
-    first: Item,
-    last: Item,
+    span: (f32, f32),
     staff: &[Item],
     staff_top: f32,
+    ends: Ends,
     out: &mut Vec<Item>,
 ) {
-    let (left, _, _, _) = first.bounds();
-    let (_, _, right, _) = last.bounds();
+    let (left, right) = span;
     let target: Option<NonZeroU64> = group.target;
     // The outermost ink across the group's width, and the staff's own edge.
     let across = staff
@@ -110,7 +234,11 @@ pub(crate) fn draw(
     } else {
         across.fold(staff_top + 4.0, |e, (_, _, _, b)| e.max(b))
     };
-    let glyphs = number_glyphs(group);
+    let glyphs = if ends.number {
+        number_glyphs(group)
+    } else {
+        Vec::new()
+    };
     // The number's vertical box relative to its baseline (SMuFL y up): Bravura's digits stand on
     // the baseline, 1.5 staff spaces tall, and dip a little below it.
     let (low, high) = glyphs.iter().fold((0.0f32, 0.0f32), |(lo, hi), g| {
@@ -173,7 +301,8 @@ pub(crate) fn draw(
         }
     }
     let hook_top = if group.up { line } else { line - TUPLET_HOOK };
-    for x in [left, right] {
+    let hooks = [(left, ends.left_hook), (right, ends.right_hook)];
+    for x in hooks.iter().filter(|(_, hook)| *hook).map(|(x, _)| *x) {
         out.push(Item::line(
             ItemKind::BracketVertical,
             x,

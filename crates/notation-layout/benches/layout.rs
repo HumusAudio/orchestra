@@ -11,6 +11,7 @@
 //! - `row`: ten bars placed at the natural force with their prefixes, barlines and beams.
 //! - `full`: the whole score engraved from scratch, cells and columns: what opening a score costs
 //!   the engraving (1 000 cells normal, 30 000 heavy).
+//! - Since F2.19b2, `row` also runs on the full score: its ten bars have ties and slurs.
 //! - Since F2.19a1, `cells` and `full` also run on the **full** reference score (`full_normal`):
 //!   the plain one has no marks, the full one has articulations, ornaments, fermatas, arpeggios
 //!   and changes inside bars, which the cells now draw.
@@ -89,6 +90,14 @@ fn engraved(size: Size) -> Engraved {
     (doc, staves, cells)
 }
 
+// The full score with every cell and column already built: its rows have ties, slurs and
+// tuplets crossing barlines (F2.19b), which the plain score has not.
+fn spaced_full(size: Size) -> Spaced {
+    let (doc, staves, cells) = engraved_full(size);
+    let columns = engrave::columns(&doc, &cells);
+    (doc, staves, cells, columns)
+}
+
 // A score with every cell and column already built.
 fn spaced(size: Size) -> Spaced {
     let (doc, staves, cells) = engraved(size);
@@ -130,6 +139,7 @@ fn columns(input: Engraved) -> (Engraved, Vec<BarColumns>) {
 // Ten bars placed with prefixes, barlines and beams.
 #[library_benchmark]
 #[bench::normal(spaced(Size::Normal))]
+#[bench::full_normal(spaced_full(Size::Normal))]
 fn row(input: Spaced) -> (Spaced, Vec<PlacedBar>) {
     let (doc, staves, cells, columns) = &input;
     // One staff every ten staff spaces (a few dozen staves: exact in f32).

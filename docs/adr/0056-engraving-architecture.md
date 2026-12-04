@@ -5,7 +5,8 @@
   F2.18c1, 2026-12-03; the reach of a change and the beat layout per bar approved by the owner
   in F2.18b2b, 2026-12-04; chord marks and changes inside a bar approved by the owner in
   F2.19a1, 2026-12-04; tuplets approved by the owner in F2.19a2, 2026-12-04; grace notes approved by the owner in
-  F2.19a3, 2026-12-04; ties approved by the owner in F2.19b1, 2026-12-04). The owner approved its content point by
+  F2.19a3, 2026-12-04; ties approved by the owner in F2.19b1, 2026-12-04; slurs and tuplets
+  across barlines approved by the owner in F2.19b2, 2026-12-04). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -461,3 +462,17 @@ reference, as the owner chose; the distances are provisional, tuned by eye.
 - **R29 — Rows.** A tie whose target is in a later row runs to the row's end, and the next row
   starts with a half tie after its prefix (Gould; owner's choice to do it now). The index of drawn
   objects (EG3) moves to F2.20, when S3/S4 are cached (owner's choice).
+
+## Slurs and tuplets across barlines (F2.19b2, approved by the owner on 2026-12-04)
+
+- **R30 — Slur items.** A slur is two items (owner's choice): its ends, stored like a tie's, and
+  its peak, the middle of its centre line; `ui` reads the height from the peak. Slurs are read
+  from the instruments once per row; the cells keep nothing for them.
+- **R31 — Side and ends** (Gould). `Auto`: the noteheads' side when every stem under the slur
+  points one way, above when they are mixed. An end attaches at the notehead's centre on its
+  notehead side and at the stem's tip on its stem side, outside its own note's marks.
+- **R32 — Height.** At least LilyPond's default curve for its length (limit 2.0, ratio 0.25), and
+  as high as needed for its centre line to clear its staff's items between its ends; beyond 2.5
+  staff spaces the ends move out. A slur reaching beyond a row is drawn in two halves.
+- **R22 completed.** A tuplet crossing barlines is one bracket with one number in a row; at a
+  row's end it is open (no hook), and only the piece holding its start shows the number.

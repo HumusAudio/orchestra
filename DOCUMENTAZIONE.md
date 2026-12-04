@@ -3343,6 +3343,53 @@ circa 1 700 accettati su 5 000 casi. Lo screenshot continuo mostra un'acciaccatu
 appoggiature sotto travatura e due *Nachschläge*. Non ancora disegnati: segni sugli abbellimenti
 (scelta del proprietario), punti e legature sugli abbellimenti, seconde negli accordi di abbellimenti.
 
+#### Le legature di portamento (`slur`) e i gruppi irregolari oltre la stanghetta
+
+Passo F2.19b2, con le scelte del proprietario. Una legatura di portamento unisce due eventi di uno
+strumento e passa sopra tutto ciò che sta in mezzo, quindi la disegna la fila (S4) quando le sue
+battute sono posate. Le legature si leggono dagli strumenti una volta per fila: le celle non tengono
+niente per loro (nessuna memoria per cella).
+
+| Domanda | Regola (ADR-0056, precisazione "Slurs") |
+|---|---|
+| Lato (`Auto`, Gould) | dal lato delle teste quando tutti i gambi sotto puntano dallo stesso lato (sotto i gambi in su, sopra quelli in giù), sopra quando sono misti; `Above` e `Below` a mano |
+| Estremi | al centro della testa dal lato della testa, alla punta del gambo dal lato del gambo, a 0,3 spazi e fuori dai segni della propria nota (staccati e tenuti dentro la legatura) |
+| Altezza | almeno la curva di default (`slur_height`, la regola di LilyPond con i suoi valori per le legature di portamento, limit 2,0 e ratio 0,25), alta quanto serve a scavalcare con 0,35 di margine ogni elemento del suo rigo fra gli estremi; oltre 2,5 spazi si spostano invece gli estremi |
+| File | due metà, come le legature di valore: fino alla fine della fila, poi dal prefisso della fila dopo |
+
+Una legatura di portamento è **due elementi** (scelta del proprietario): i suoi estremi
+(`ItemKind::SlurAbove`/`SlurBelow`, come una legatura di valore) e il suo **picco**
+(`ItemKind::SlurPeak`), il centro della sua linea mediana. Il picco è un punto, quindi il riquadro
+dell'inchiostro di ogni elemento sta in piedi da solo; `ui` legge l'altezza come la distanza del
+picco dalla corda e riempie la stessa mezzaluna di una legatura di valore (`record_curve`, in
+comune). La curva è una cubica con i punti di controllo interni a un terzo e due terzi, alzati di
+4/3 dell'altezza: la sua linea mediana sta allora esattamente `4·h·u·(1 − u)` sopra la corda alla
+frazione `u`, quindi l'altezza che scavalca un ostacolo che sporge di `d` oltre la corda è
+`d / (4·u·(1 − u))`:
+
+```rust
+.map(|(u, reach)| (reach - lift) / (4.0 * u * (1.0 - u)))
+.fold(slur_height(length), f32::max)
+```
+
+Trovato a occhio sulla vista continua: i primi estremi cadevano sugli staccati delle note
+estreme; ora un estremo scavalca ogni glifo della propria nota dal suo lato.
+
+**Gruppi irregolari oltre la stanghetta** (ADR-0056 R22). La cella annota se un gruppo continua
+nella battuta prima o dopo (`TupletGroup::across`); `Auto` allora mostra la parentesi (nessuna
+travatura sola può unire tutto il gruppo). La fila unisce i pezzi di un gruppo in una parentesi
+sola con una sola cifra, scavalcando il rigo su tutte le battute che attraversa; un gruppo che
+continua oltre la fila resta aperto lì (senza gancio) e arriva al bordo della fila, e solo il pezzo
+con l'inizio del gruppo mostra la cifra.
+
+**Test e costo.** `tests/slurs.rs` (6 test: l'altezza di default, i tre casi di `Auto`, un estremo
+alla punta del gambo, una legatura che scavalca una nota alta, che fallisce se si toglie lo
+scavalcamento, due metà fra due file, i due elementi che si spostano insieme); `tests/tuplets.rs`
+guadagna la parentesi oltre la stanghetta e la divisione a fine fila. Il benchmark `row` ora gira
+anche sulla partitura di riferimento full (3,06 milioni di istruzioni per dieci battute; le
+legature di portamento circa il 7%). La memoria per cella non cambia. Non ancora disegnate: una
+legatura che attraversa una fila intera, legature fra voci diverse o con abbellimenti.
+
 #### Le legature di valore (`tie`)
 
 Passo F2.19b1, con le scelte del proprietario. Una legatura di valore unisce due teste, spesso

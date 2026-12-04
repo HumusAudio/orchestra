@@ -43,6 +43,7 @@ use crate::cell::{BeamGroup, Cell};
 use crate::column::BarColumns;
 use crate::item::{Item, Shape};
 use crate::primitive::{Barline, barline, clef, key_change, staff, time_signature};
+use crate::slur;
 use crate::tie;
 use crate::tuplet;
 
@@ -123,6 +124,8 @@ pub fn place(
     let mut edges = Vec::new();
     // The ties starting in the row, drawn once every bar is placed (F2.19b1).
     let mut ties: Vec<tie::Placed> = Vec::new();
+    // The parts of tuplets crossing barlines, joined once every bar is placed (F2.19b2).
+    let mut across: Vec<tuplet::Part> = Vec::new();
     for (k, input) in bars.iter().enumerate() {
         let Some(bar_id) = doc.bars().id_at(input.bar) else {
             continue;
@@ -161,12 +164,7 @@ pub fn place(
             let beamed = beam::beamed_stems(cell);
             let mut moved_stems: Vec<(usize, Item)> = Vec::with_capacity(beamed.len());
             // Marks on the stem side of beamed stems wait for their beam (F2.19a1).
-            let mut stem_marks: Vec<usize> = cell
-                .beams
-                .iter()
-                .flat_map(|g| g.marks.iter().map(|(item, _)| *item))
-                .collect();
-            stem_marks.sort_unstable();
+            let stem_marks = stem_mark_items(cell);
             let mut moved_marks: Vec<(usize, Item)> = Vec::with_capacity(stem_marks.len());
             for column in &cell.columns {
                 // A whole-bar rest (the cell's only column) is centred in the bar's spacing width
@@ -205,7 +203,13 @@ pub fn place(
                 beam::draw(group, &stems, &mut items, &mut edges);
                 clear_beam(group, &edges, &moved_marks, &mut items);
             }
-            draw_tuplets(cell, &moved_anchors, staff_start, top, &mut items);
+            draw_tuplets(
+                cell,
+                &moved_anchors,
+                (staff_start, top, out.len()),
+                &mut items,
+                &mut across,
+            );
             collect_ties(cell, &moved_anchors, out.len(), &mut ties);
         }
         // The barline at the end.
@@ -228,9 +232,23 @@ pub fn place(
         });
         x += width;
     }
-    // The ties, now that every bar of the row is placed (F2.19b1).
-    tie::draw_row(doc, staves, staff_tops, &ties, &mut out);
+    finish_row(doc, (staves, staff_tops), (&across, &ties), &mut out);
     out
+}
+
+/// What the row draws once every bar is placed: the tuplets crossing barlines (F2.19b2), the ties
+/// (F2.19b1), then the slurs, which arch over all of them (F2.19b2).
+fn finish_row(
+    doc: &Document,
+    staves: (&[StaffId], &[f32]),
+    spanners: (&[tuplet::Part], &[tie::Placed]),
+    out: &mut [PlacedBar],
+) {
+    let (staves, staff_tops) = staves;
+    let (across, ties) = spanners;
+    tuplet::draw_across(across, staff_tops, out);
+    tie::draw_row(doc, staves, staff_tops, ties, out);
+    slur::draw_row(doc, staves, staff_tops, out);
 }
 
 /// The items of a cell that anchor what the row draws after its bars: each tuplet's first and
@@ -245,6 +263,18 @@ fn tuplet_anchors(cell: &Cell) -> Vec<usize> {
         .collect();
     anchors.sort_unstable();
     anchors
+}
+
+/// The items of a cell's marks on the stem side of beamed stems (F2.19a1), sorted for binary
+/// search: they wait for their beam. Empty, without allocating, without such marks.
+fn stem_mark_items(cell: &Cell) -> Vec<usize> {
+    let mut items: Vec<usize> = cell
+        .beams
+        .iter()
+        .flat_map(|g| g.marks.iter().map(|(item, _)| *item))
+        .collect();
+    items.sort_unstable();
+    items
 }
 
 /// Records the ties starting in `cell` (bar `bar` of the row) with their notehead already moved
@@ -263,15 +293,17 @@ fn collect_ties(cell: &Cell, moved: &[(usize, Item)], bar: usize, ties: &mut Vec
 
 /// Draws a cell's tuplets into `items` (F2.19a2), deepest first (the cell lists them outermost
 /// first), each clearing everything already placed on its staff from `staff_start` on, the
-/// inner tuplets included. `moved` holds the anchors already moved into the row; `top` is the
-/// staff's top line.
+/// inner tuplets included. `moved` holds the anchors already moved into the row; `at` is
+/// (`staff_start`, the staff's top line, the bar's index in the row). A tuplet crossing a barline
+/// is not drawn here but kept in `across` for the row (F2.19b2).
 fn draw_tuplets(
     cell: &Cell,
     moved: &[(usize, Item)],
-    staff_start: usize,
-    top: f32,
+    at: (usize, f32, usize),
     items: &mut Vec<Item>,
+    across: &mut Vec<tuplet::Part>,
 ) {
+    let (staff_start, top, bar) = at;
     for group in cell.tuplets.iter().rev() {
         let find = |i: u32| {
             moved
@@ -282,13 +314,22 @@ fn draw_tuplets(
         let (Some(first), Some(last)) = (find(group.first), find(group.last)) else {
             continue;
         };
+        if group.across.any() {
+            across.push(tuplet::Part {
+                bar,
+                staff_top: top,
+                group: *group,
+                anchors: (first, last),
+            });
+            continue;
+        }
         let mut drawn = Vec::new();
         tuplet::draw(
             group,
-            first,
-            last,
+            tuplet::span(&first, &last),
             items.get(staff_start..).unwrap_or_default(),
             top,
+            tuplet::Ends::WHOLE,
             &mut drawn,
         );
         items.extend(drawn);

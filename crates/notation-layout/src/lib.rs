@@ -45,6 +45,7 @@ pub mod item;
 pub mod line;
 mod numeric;
 pub mod primitive;
+pub mod slur;
 pub mod smufl;
 pub mod tie;
 pub mod tuplet;

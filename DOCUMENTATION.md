@@ -3127,6 +3127,48 @@ gains op 24 (a grace before or after an event): about 1 700 accepted in 5 000 ca
 continuous screenshot shows an acciaccatura, two beamed appoggiaturas and two *Nachschläge*.
 Not drawn yet: marks on graces (owner's choice), dots and ties on graces, seconds in grace chords.
 
+#### Slurs (`slur`) and tuplets across barlines
+
+Step F2.19b2, with the owner's choices. A slur joins two events of one instrument and arches over
+everything between them, so the row (S4) draws it once its bars are placed. The slurs are read
+from the instruments once per row: the cells keep nothing for them (no memory per cell).
+
+| Question | Rule (ADR-0056 precision "Slurs") |
+|---|---|
+| Side (`Auto`, Gould) | the noteheads' side when every stem under it points one way (below up stems, above down stems), above when they are mixed; `Above` and `Below` by hand |
+| Ends | at the notehead's centre on its notehead side, at the stem's tip on its stem side, 0.3 staff spaces away and outside its own note's marks (staccatos and tenutos inside the slur) |
+| Height | at least the default curve (`slur_height`, LilyPond's rule with its slur values, limit 2.0 and ratio 0.25), as high as needed to clear every item of its staff between its ends by 0.35; beyond 2.5 staff spaces the ends move out instead |
+| Rows | two halves, like ties: to the row's end, then from the next row's prefix |
+
+A slur is **two items** (owner's choice): its ends (`ItemKind::SlurAbove`/`SlurBelow`, like a
+tie) and its **peak** (`ItemKind::SlurPeak`), the middle of its centre line. The peak is a point,
+so each item's ink box stands alone; `ui` reads the height as the peak's distance from the chord
+and fills the same crescent as a tie (`record_curve`, shared). The curve is a cubic whose inner
+control points stand a third and two thirds along, raised by 4/3 of the height: its centre line
+is then exactly `4·h·u·(1 − u)` above the chord at the fraction `u`, so the height clearing an
+obstacle that reaches `d` beyond the chord is `d / (4·u·(1 − u))`:
+
+```rust
+.map(|(u, reach)| (reach - lift) / (4.0 * u * (1.0 - u)))
+.fold(slur_height(length), f32::max)
+```
+
+Found by eye on the continuous view: the first ends sat on the end notes' staccatos; an end now
+clears every glyph of its own note on its side.
+
+**Tuplets across a barline** (ADR-0056 R22). The cell records whether a tuplet goes on into the
+bar before or after (`TupletGroup::across`); `Auto` then shows the bracket (no single beam can
+join the whole tuplet). The row joins the parts of one tuplet into one bracket with one number,
+clearing the staff over every bar it spans; a tuplet going on beyond the row is open there (no
+hook) and runs to the row's edge, and only the piece holding its start shows the number.
+
+**Tests and cost.** `tests/slurs.rs` (6 tests: the default height, `Auto`'s three cases, an end
+at a stem's tip, a slur clearing a high note — it fails when the clearance is removed —, two
+halves across rows, the two items moving together); `tests/tuplets.rs` gains the bracket across a
+barline and the split at a row's end. The `row` benchmark now also runs on the full reference
+score (3.06 million instructions for ten bars; the slurs about 7 % of it). Memory per cell
+unchanged. Not drawn yet: a slur crossing a whole row, slurs between voices or with grace notes.
+
 #### Ties (`tie`)
 
 Step F2.19b1, with the owner's choices. A tie joins two noteheads, often across a barline, so
