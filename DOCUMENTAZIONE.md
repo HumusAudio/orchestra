@@ -757,7 +757,10 @@ starts:    0      1/4        9/4
 Così ogni ricerca è una ricerca binaria (`partition_point`) seguita da una o due divisioni
 esatte: `locate` (posizione → battuta e scostamento), `bar_start`, `position_of`, `beat_of` (punto
 → movimento, oppure `None` in una battuta libera), `beat_position` (l'inversa), `beat_range` (i
-movimenti che iniziano dentro una battuta, per il metronomo), `display_number`, e sui dati di
+movimenti che iniziano dentro una battuta, per il metronomo), `display_number`, `beat_counting`
+(un valore opaco e confrontabile di dove cadono i movimenti di una battuta: metro scritto,
+conteggio dei movimenti, lo spostamento di un'anacrusi allineata alla fine; il motore d'incisione
+ne tiene uno per battuta e li confronta dopo una modifica del metro, F2.18b2b), e sui dati di
 partenza `meter_change_at` (la voce scritta in una battuta) e `meter_change_in_force` (l'ultima in
 quella battuta o prima), che i comandi del modello cercavano scorrendo la lista. `BarSpan` risponde
 alle stesse due domande sui suoi dati; entrambi passano da un'unica implementazione sui dati di
@@ -3234,10 +3237,12 @@ let update = engraver.apply(editor.document(), &change);
 ```
 
 Una cella (voce, battuta) modificata ricalcola le celle di quella battuta su ogni rigo dello
-strumento della voce, poi le sue colonne. Un cambio di chiave, armatura o metro procede in avanti
-dalla sua battuta e si ferma appena il contesto della cella successiva non è cambiato (l'arresto
+strumento della voce, poi le sue colonne. Un cambio di chiave o di armatura procede in avanti dalla
+sua battuta e si ferma appena il contesto della cella successiva non è cambiato (l'arresto
 anticipato): una chiave alla battuta 10 con un'altra alla battuta 60 ricalcola esattamente 50 celle
-di un rigo. Le battute inserite o tolte vengono incise o scartate e i contesti si controllano dopo
+di un rigo. Da F2.18b2b l'arresto anticipato vale solo **dopo la portata del cambio** (le battute
+fino al cambio successivo dello stesso tipo; il perché è spiegato con l'oracolo, qui sotto), e un
+cambio di metro confronta la disposizione dei movimenti tenuta per battuta invece di procedere. Le battute inserite o tolte vengono incise o scartate e i contesti si controllano dopo
 di esse. Un cambio di chiave o di armatura rimosso o spostato è nominato nel `ChangeSet` solo per
 ID, quindi il motore tiene un **indice di ciò che ha disegnato** (la battuta di ogni cambio di
 chiave e di armatura) per trovare il posto di prima; senza, un cambio di armatura rimosso
@@ -3260,6 +3265,72 @@ dagli intervalli, l'intervallo degli elementi è un `Range<u32>`), uno `Span` 24
 tiene l'indice della sua colonna invece di ripeterne la posizione). La memoria per cella è scesa da
 circa 1 340–1 400 a **1 148–1 203 byte** (circa 34 MB per la partitura pesante), e il tetto del test
 della memoria a 1 300 byte.
+
+#### L'oracolo a proprietà (`tests/oracle.rs`)
+
+Passo F2.18b2b (ADR-0056 EG13). Per **qualunque** sequenza di comandi, annullamenti e ripetizioni,
+le cache del motore aggiornate dai `ChangeSet` dell'editor devono coincidere con un'incisione da
+zero, cella per cella e battuta per battuta. Ogni passo sono tre numeri casuali `(op, a, b)`
+trasformati in un comando costruito sul documento così com'è, oppure in un annulla o un ripeti:
+
+| Operazioni | Cosa mettono alla prova |
+|---|---|
+| inserire, cancellare, altezza, valore, rigo, legatura di valore | le celle di una battuta, le note su un altro rigo, le alterazioni portate dalle legature |
+| chiave aggiunta o tolta, la chiave iniziale di un rigo | il percorso di un rigo |
+| armatura aggiunta (all'inizio o a metà battuta) o tolta, l'armatura propria di uno strumento, l'armatura iniziale | il percorso di tutti i righi, armature nascoste da un override |
+| metro cambiato nelle due modalità (semplice, composto, additivo, una sezione raggruppata diversamente), una battuta raggruppata, battute irregolari (anacrusi allineate a un capo o all'altro, battute più lunghe, battute libere) | la disposizione dei movimenti |
+| battute inserite e tolte | le cache che seguono gli ID |
+
+I comandi rifiutati si saltano, e il test fallisce se meno della metà dei comandi è stata
+accettata, così un generatore di rifiuti non può passare (ne viene accettato circa l'84%). Il
+documento di partenza è piccolo (otto battute, un pianoforte e un clarinetto in Si♭, così
+l'armatura scritta è diversa da quella reale) perché il confronto completo dopo ogni passo resti
+economico; ogni caso sceglie anche fra altezze scritte e reali. `proptest` esegue 64 casi fino a 19
+passi (`PROPTEST_CASES=5000` ne esegue di più a mano: circa 7 secondi in release), riduce un
+fallimento e ne salva il seme in `tests/oracle.proptest-regressions`. Un seme ripete lo stesso caso
+solo finché il generatore resta uguale, quindi ogni errore trovato è **anche** un test fisso in
+fondo a `tests/engine.rs`.
+
+Ha trovato tre errori veri, ognuno ridotto a pochi comandi e corretto con le scelte del
+proprietario:
+
+1. **Il metro cambiato da 3/4 a 6/8 in modalità "riscrivi".** La battuta conserva la sua lunghezza,
+   quindi nessuna nota si sposta e nessuna cella viene segnalata; ogni contesto (chiave, armatura,
+   lunghezza della battuta, alterazioni portate) era uguale, quindi il motore si fermava, ma le
+   travature seguono i movimenti, che si erano spostati. La correzione: il motore tiene, **una
+   volta per battuta** (il proprietario l'ha preferito a una copia in ogni cella: 72 byte a
+   battuta invece di 56 in più per cella), la lunghezza della battuta e il suo `BeatCounting` (una
+   nuova lettura della mappa dei metri di `core-time`); dopo una modifica del metro confronta ogni
+   battuta da lì in poi e incide di nuovo, su ogni rigo, le battute che differiscono. Ogni
+   battuta, senza arresto: il raggruppamento proprio di una battuta può nascondere il cambio di una
+   sezione in quella battuta e non nella successiva.
+2. **La chiave iniziale di un rigo** (`SetInitial(Clef)`) non era seguita affatto: mancava un caso
+   in `mark_marks`.
+3. **L'arresto anticipato si fermava troppo presto.** Presumeva che un contesto invariato
+   significasse che più avanti non cambia niente. Non è così: uno strumento che mostra una sua
+   armatura (un override) nasconde una nuova armatura iniziale finché non torna a seguire quella
+   della partitura, e un cambio di armatura a metà battuta lascia invariato il contesto di quella
+   battuta (letto al suo inizio) e cambia quello della successiva. La correzione (scelta del
+   proprietario, una precisazione di ADR-0056 EG2): ogni cambio di chiave e di armatura ha una
+   **portata**, le battute in cui può essere in vigore, fino al cambio successivo dello stesso tipo
+   sullo stesso rigo, strumento o partitura (una battuta in più, per un cambio a metà battuta).
+   Dentro la portata si confronta ogni contesto; dopo, l'arresto anticipato funziona come prima. Il
+   lavoro in più è un confronto per ogni battuta nascosta:
+
+```rust
+} else if b + 1 < reach {
+    // Inside a change's reach: an unchanged context here proves nothing about the
+    // next bar (the change may be hidden here only), so compare that one too.
+    b += 1;
+} else if b >= last_pending {
+    // Early cutoff: the context is unchanged, past every reach, and nothing later
+    // is pending.
+    break;
+}
+```
+
+Spegnendo la portata falliscono i due test fissi dell'errore 3 e l'oracolo: la prova che lo
+sorvegliano davvero.
 
 #### Misure: memoria, numeri sulle tre piattaforme, benchmark
 
@@ -3290,8 +3361,10 @@ bar x 0.0 width 22.678001
 ```
 
 - **Conteggi di istruzioni** (`benches/layout.rs`, Gungraun): dieci battute di celle sulla
-  partitura normale e sulla pesante, cento colonne, una fila di dieci battute con le travature e
-  l'intera partitura incisa da zero; `cargo xtask bench` li confronta con `main` (ADR-0017). Il
+  partitura normale e sulla pesante, cento colonne, una fila di dieci battute con le travature,
+  l'intera partitura incisa da zero e (F2.18b2b) l'`apply` del motore dopo un comando (`update`:
+  una nota, una chiave, un cambio di armatura, un cambio di metro; vedi sotto); `cargo xtask
+  bench` li confronta con `main` (ADR-0017). Il
   modulo comune `tests/common/engrave.rs` (incide ogni cella e colonna di un documento) è incluso
   dai test e dal benchmark con `#[path]`. Ogni caso **restituisce i suoi dati in ingresso** insieme
   al risultato, così la loro distruzione avviene fuori dalla regione misurata: un primo giro
@@ -3303,6 +3376,14 @@ bar x 0.0 width 22.678001
   partitura normale 41 milioni (≈ 41 ms contro il budget di apertura di 1 s), tutta la pesante
   1,3 miliardi (≈ 1,3 s, il caso di stress). Reincidere dopo una nota (una cella, una colonna, le
   battute in vista) resta intorno al millisecondo, molto sotto i 16 ms.
+  L'`update` del motore, misurato il 2026-12-04: una nota 0,13 milioni di istruzioni sulla
+  partitura normale e 0,71 milioni sulla pesante (≈ 0,1–0,7 ms; sulla pesante la colonna della
+  battuta tiene 30 righi, e `apply` ricostruisce una mappa delle posizioni delle battute, O(battute));
+  una chiave dalla battuta 40 di un rigo 11,4 milioni (60 celle e 60 colonne, ≈ 11 ms); un cambio
+  di armatura dieci battute prima della fine 5,9 milioni sulla normale, 12,1 milioni sulla pesante
+  (300 celle e 10 colonne di 30 righi); 8/8 dalla battuta 40 fino al cambio di metro successivo
+  7,9 milioni (200 celle, 20 colonne). Nelle modifiche più grandi dominano le colonne (≈ 150 000
+  istruzioni ciascuna): l'ottimizzazione annotata per F2.23.
 
 #### Gli elementi incisi nella lista di disegno (`record_items`)
 

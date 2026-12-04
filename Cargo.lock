@@ -1894,6 +1894,7 @@ dependencies = [
  "orchestra-test-scores",
  "orchestra-test-support",
  "orchestra-text",
+ "proptest",
  "serde_json",
 ]
 

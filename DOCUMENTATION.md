@@ -717,7 +717,10 @@ starts:    0      1/4        9/4
 So every lookup is a binary search (`partition_point`) followed by one or two exact divisions:
 `locate` (position → bar and offset), `bar_start`, `position_of`, `beat_of` (point → beat, or
 `None` in a free bar), `beat_position` (the inverse), `beat_range` (the beats that start inside a
-bar, for the metronome), `display_number`, and on the source data `meter_change_at` (the entry
+bar, for the metronome), `display_number`, `beat_counting` (an opaque, comparable value of where
+a bar's beats fall: written meter, beat counting, the shift of an end-aligned pickup; the
+engraving engine keeps one per bar and compares them after a meter edit, F2.18b2b), and on the
+source data `meter_change_at` (the entry
 written at a bar) and `meter_change_in_force` (the last one at or before it), which the model's
 commands used to find by scanning the list. `BarSpan` answers the same two questions on its own
 data; both go through one implementation on the source data they share (`Sources`). None of them
@@ -3023,9 +3026,11 @@ let update = engraver.apply(editor.document(), &change);
 ```
 
 A changed (voice, bar) cell recomputes that bar's cells on every staff of the voice's instrument,
-then its columns. A clef, key or meter change walks forward from its bar and stops as soon as the
-next cell's context is unchanged (the early cutoff): a clef at bar 10 with another one at bar 60
-recomputes exactly 50 cells of one staff. Bars inserted or removed are engraved or dropped and
+then its columns. A clef or key change walks forward from its bar and stops as soon as the next
+cell's context is unchanged (the early cutoff): a clef at bar 10 with another one at bar 60
+recomputes exactly 50 cells of one staff. Since F2.18b2b the early cutoff only applies **after the
+change's reach** (the bars up to the next change of the same kind; see the oracle below for why),
+and a meter change compares the beat layout kept per bar instead of walking. Bars inserted or removed are engraved or dropped and
 contexts are checked after them. A removed or moved clef or key change is named by ID alone in
 the `ChangeSet`, so the engraver keeps an **index of what it drew** (the bar of every clef and
 key change) to find the old place; without it a removed key change would force a walk from the
@@ -3045,6 +3050,67 @@ bit, to the image built cell by cell.
 the spans, the item range is `Range<u32>`), a `Span` 24 bytes (was 32: it holds its column's index
 instead of repeating the offset). Memory per cell fell from about 1 340–1 400 to **1 148–1 203
 bytes** (about 34 MB for the heavy score), and the memory test's ceiling to 1 300 bytes.
+
+#### The property-based oracle (`tests/oracle.rs`)
+
+Step F2.18b2b (ADR-0056 EG13). For **any** sequence of commands, undos and redos, the engine's
+caches updated from the editor's `ChangeSet`s must equal a fresh engraving, cell by cell and bar
+by bar. Each step is three random numbers `(op, a, b)` turned into a command built on the
+document as it is now, or an undo or a redo:
+
+| Ops | What they exercise |
+|---|---|
+| enter, delete, pitch, value, staff, tie | the cells of one bar, cross-staff notes, accidentals carried by ties |
+| clef added or removed, a staff's initial clef | a staff's walk |
+| key added (at the start or in the middle of a bar) or removed, an instrument's own key, the initial key | every staff's walk, keys hidden by an override |
+| meter changed in both modes (simple, compound, additive, a section regrouped), one bar regrouped, irregular bars (pickups aligned at either end, longer bars, free bars) | the beat layout |
+| bars inserted and deleted | the caches following IDs |
+
+Refused commands are skipped, and the test fails if fewer than half of all the commands were
+accepted, so a generator of refusals cannot pass (about 84% are accepted). The starting document
+is small (eight bars, a piano and a B♭ clarinet, so that the written key differs from the concert
+key) so that the full comparison after every step stays cheap; every case also picks written or
+concert pitch. `proptest` runs 64 cases of up to 19 steps (`PROPTEST_CASES=5000` runs more by
+hand: about 7 seconds in release), shrinks a failure and saves its seed in
+`tests/oracle.proptest-regressions`. A seed only replays the same case while the generator stays
+the same, so every bug found is **also** a fixed test at the end of `tests/engine.rs`.
+
+It found three real bugs, each shrunk to a few commands and fixed with the owner's choices:
+
+1. **The meter changed from 3/4 to 6/8 in "rewrite" mode.** The bar keeps its length, so no note
+   moves and no cell is reported; every context (clef, key, bar length, carried accidentals) was
+   equal, so the engine stopped, but the beams follow the beats, which had moved. The fix: the
+   engine keeps, **once per bar** (the owner chose this over a copy in every cell: 72 bytes a bar
+   instead of 56 more per cell), the bar's length and its `BeatCounting` (a new reading of
+   `core-time`'s meter map); after a meter edit it compares every bar from there and engraves
+   again the bars that differ, on every staff. Every bar, with no early stop: a bar's own
+   grouping can hide a section's change in that bar and not in the next.
+2. **A staff's initial clef** (`SetInitial(Clef)`) was not followed at all: one missing case in
+   `mark_marks`.
+3. **The early cutoff stopped too soon.** It assumed that an unchanged context means nothing
+   further on changes. Not so: an instrument showing its own key (an override) hides a new
+   initial key until it follows the score's key again, and a key change in the middle of a bar
+   leaves that bar's context (read at its start) unchanged while changing the next one. The fix
+   (the owner's choice, a precision of ADR-0056 EG2): every clef and key change has a **reach**,
+   the bars where it can be in force, up to the next change of the same kind on the same staff,
+   instrument or score (one bar more, for a change in the middle of a bar). Inside the reach every
+   context is compared; after it, the early cutoff works as before. The extra work is one
+   comparison per hidden bar:
+
+```rust
+} else if b + 1 < reach {
+    // Inside a change's reach: an unchanged context here proves nothing about the
+    // next bar (the change may be hidden here only), so compare that one too.
+    b += 1;
+} else if b >= last_pending {
+    // Early cutoff: the context is unchanged, past every reach, and nothing later
+    // is pending.
+    break;
+}
+```
+
+Turning the reach off makes the two fixed tests of bug 3 and the oracle fail, which shows that
+they really guard it.
 
 #### Measures: memory, numbers on three platforms, benchmarks
 
@@ -3073,8 +3139,10 @@ bar x 0.0 width 22.678001
 ```
 
 - **Instruction counts** (`benches/layout.rs`, Gungraun): ten bars of cells on the normal and the
-  heavy score, a hundred columns, a row of ten bars with its beams, and the whole score engraved
-  from scratch; `cargo xtask bench` compares them with `main` (ADR-0017). The shared helper
+  heavy score, a hundred columns, a row of ten bars with its beams, the whole score engraved
+  from scratch, and (F2.18b2b) the engine's `apply` after one command (`update`: a note, a clef,
+  a key change, a meter change; see below); `cargo xtask bench` compares them with `main`
+  (ADR-0017). The shared helper
   `tests/common/engrave.rs` (engrave every cell and column of a document) is included by the
   tests and the benchmark with `#[path]`. Every case **returns its inputs** with its result, so
   that dropping them happens outside the measured region: a first run dropped the document and
@@ -3085,6 +3153,13 @@ bar x 0.0 width 22.678001
   with beams 0.79 million (≈ 0.8 ms), the whole normal score 41 million (≈ 41 ms against the 1 s
   opening budget), the whole heavy score 1.3 billion (≈ 1.3 s, the stress case). Re-engraving after
   one note (a cell, a column, the bars in view) stays around a millisecond, far under 16 ms.
+  The engine's `update`, measured on 2026-12-04: one note 0.13 million instructions on the normal
+  score and 0.71 million on the heavy one (≈ 0.1–0.7 ms; on the heavy score the bar's column
+  holds 30 staves, and `apply` rebuilds a map of the bar positions, O(bars)); a clef from bar 40
+  of one staff 11.4 million (60 cells and 60 columns, ≈ 11 ms); a key change ten bars from the
+  end 5.9 million normal, 12.1 million heavy (300 cells and 10 columns of 30 staves); 8/8 from
+  bar 40 up to the next meter change 7.9 million (200 cells, 20 columns). Columns dominate the
+  bigger edits (≈ 150 000 instructions each): the optimisation noted for F2.23.
 
 #### Engraved items into the display list (`record_items`)
 

@@ -588,3 +588,59 @@ fn lookup_errors() {
         "a free bar has no beats"
     );
 }
+
+// ------------------------------------------------------------------------------------------------
+// The beat layout as one comparable value (F2.18b2b)
+// ------------------------------------------------------------------------------------------------
+
+/// `beat_counting` is equal for two bars exactly when their beats fall alike: the engraving
+/// engine relies on it to see a meter edit that moves beats but not bar lines.
+#[test]
+fn beat_counting_tells_where_the_beats_fall() {
+    // 3/4 and 6/8: the same length (3/4 of a whole note), beats in different places.
+    let three_four = map_of(&[3], 4);
+    let six_eight = map_of(&[6], 8);
+    assert_eq!(
+        three_four.bar_length(bar(0)).unwrap(),
+        six_eight.bar_length(bar(0)).unwrap()
+    );
+    assert_ne!(
+        three_four.beat_counting(bar(0)).unwrap(),
+        six_eight.beat_counting(bar(0)).unwrap()
+    );
+
+    // In one map, every bar of one section has the same value.
+    assert_eq!(
+        three_four.beat_counting(bar(0)).unwrap(),
+        three_four.beat_counting(bar(7)).unwrap()
+    );
+
+    // A bar's own grouping changes that bar only.
+    let mut map = map_of(&[4], 4);
+    map.set_bar_grouping(bar(2), grouping(&[3, 1], 4)).unwrap();
+    let plain = map.beat_counting(bar(1)).unwrap();
+    assert_ne!(map.beat_counting(bar(2)).unwrap(), plain);
+    assert_eq!(map.beat_counting(bar(3)).unwrap(), plain);
+
+    // A pickup of 3/8 aligned at its end or at its start: same length, beats shifted.
+    let mut end = map_of(&[4], 4);
+    end.set_irregular_bar(bar(0), irregular(d(3, 8), BarKind::AlignEnd))
+        .unwrap();
+    let mut start = map_of(&[4], 4);
+    start
+        .set_irregular_bar(bar(0), irregular(d(3, 8), BarKind::AlignStart))
+        .unwrap();
+    assert_ne!(
+        end.beat_counting(bar(0)).unwrap(),
+        start.beat_counting(bar(0)).unwrap()
+    );
+
+    // A free bar has no beats: different from a counted bar of the same meter.
+    let mut free = map_of(&[4], 4);
+    free.set_irregular_bar(bar(1), irregular(d(1, 1), BarKind::Free))
+        .unwrap();
+    assert_ne!(
+        free.beat_counting(bar(1)).unwrap(),
+        free.beat_counting(bar(0)).unwrap()
+    );
+}
