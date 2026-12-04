@@ -3159,7 +3159,7 @@ provvisorie, da tarare a occhio sulla vista continua come quelle della spaziatur
 |---|---|
 | staccato, staccatissimo, spiccato, tenuto, portato | lato della testa, il più vicino alla nota, nel primo **spazio** che la testa lascia libero (uno spazio oltre una nota in uno spazio, uno e mezzo oltre una nota su una linea, il cui spazio adiacente è coperto a metà); fuori dal rigo si impilano oltre il rigo e le teste |
 | accento, accento morbido, stress, unstress | lato della testa, fuori dal rigo, dopo i segni vicini |
-| marcato, ornamenti (con la piccola alterazione della nota ausiliaria di un trillo), corona | sempre sopra il rigo, in quest'ordine verso l'esterno: la corona più fuori di tutti |
+| marcato, ornamenti (con la piccola alterazione della nota ausiliaria di un trillo: bemolle, bequadro o diesis; una doppia o microtonale non si disegna ancora, i glifi piccoli di Bravura si fermano lì), corona | sempre sopra il rigo, in quest'ordine verso l'esterno: la corona più fuori di tutti |
 | tagli del tremolo | attraverso il gambo, fra le teste e la fine del gambo |
 | arpeggio | una linea ondulata a sinistra dell'accordo e delle sue alterazioni, con la freccia in alto (verso l'alto) o in basso (verso il basso); il segno di non arpeggio è una parentesi quadra sottile |
 

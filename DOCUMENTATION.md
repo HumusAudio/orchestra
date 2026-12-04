@@ -2957,7 +2957,7 @@ the continuous view like the spacing's.
 |---|---|
 | staccato, staccatissimo, spiccato, tenuto, portato | notehead side, nearest the note, in the first **space** the notehead leaves free (one staff space beyond a note in a space, one and a half beyond a note on a line, whose adjacent space is half covered); outside the staff they stack beyond the staff and the noteheads |
 | accent, soft accent, stress, unstress | notehead side, outside the staff, after the close marks |
-| marcato, ornaments (with a trill's small auxiliary accidental), fermata | always above the staff, in that order outwards: the fermata outermost |
+| marcato, ornaments (with a trill's small auxiliary accidental: flat, natural or sharp; a double or microtonal one is not drawn yet, Bravura's small glyphs stop there), fermata | always above the staff, in that order outwards: the fermata outermost |
 | tremolo strokes | across the stem, between the noteheads and the stem's end |
 | arpeggio | a wavy line left of the chord and its accidentals, with its arrow at the top (up) or the bottom (down); the non-arpeggio sign is a thin square bracket |
 
