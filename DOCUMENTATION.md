@@ -3074,6 +3074,59 @@ tuplets, and every case passes. The continuous screenshot shows two triplets in 
 bytes normal, 1 192 heavy (the empty `tuplets` vector: 24 bytes). Instructions against F2.19a1:
 cells +0.1 % to +1.1 %, the row +1.7 %, whole scores +0.5 % to +0.7 %.
 
+#### Grace notes (`cell::grace`)
+
+Step F2.19a3, with the owner's choices. A grace chord has no metric duration: it stands
+`Before` the event it ornaments or `After` the one it follows (the *Nachschlag*). Consecutive
+graces of one voice at one offset and side form a group, drawn next to a column, never as a
+column of its own: every grace of a group stands in that column, so even its beam is drawn in the
+cell (S1), not in the row. The rules are ADR-0056's precision "Grace notes":
+
+| Question | Rule |
+|---|---|
+| Size | 70 % (`SMALL_SCALE`, LilyPond's and MuseScore's): noteheads, accidentals, flags, slash, beams |
+| Stems | always up in one voice (Gould), 3.5 × 0.7 staff spaces |
+| Beam | a group of two or more graces with flags shares one small beam (`ItemKind::SmallBeam`, `BeamGroup::small`); a lone grace gets a small flag |
+| Slash | Bravura's `graceNoteSlashStemUp`, small, at the `graceNoteSlash` anchors of an eighth flag on the (first) stem |
+| Accidentals | by the bar's state, which they update (graces are notes in time) |
+| Place | `Before` left of its event's column; `After` left of the next column, or right of the last one when it ends the bar |
+
+A small glyph is a normal glyph item with its free byte set to 1 (`Item::small_glyph`); items
+stay 16 bytes. `ui::record_items` draws small glyphs as a second glyph run at 70 % of the size,
+and each beam with its kind's thickness. `Item::bounds` scales a small glyph's box.
+
+**Time order.** Graces come before their note in time, so their accidentals must enter the bar's
+state first; but where they stand depends on the column's room, known only after its notes. The
+cell therefore draws each group at x = 0 before the column's events (`Extras::prepare`, which also
+applies the key changes up to there) and moves it into place when the column is complete
+(`place_left`): `Before` groups nearest the notes, `After` groups beyond them, then the key and
+clef changes outermost (so a clef change at that point applies to the graces too).
+
+```rust
+if !plain && (i == 0 || events.get(i - 1).is_some_and(|p| p.offset != e.offset)) {
+    extras.alone_before(&mut cell, e.offset); // changes and graces with no event of their own
+    pending = extras.prepare(e.offset);       // this offset's graces, before its notes
+}
+```
+
+**Cost.** The first version cost 5.9 % more instructions on cells without graces (the
+bookkeeping ran at every column), beyond ADR-0017's 5 %: found in the Callgrind profile
+(`place_left`, `prepare`, `alone_before`). A bar with neither changes nor graces (`plain`) now skips
+it: +0.2 %. The full reference score, which has graces to draw, +1.4 %.
+
+**A bug of F2.19a2 found here.** The oracle, now also entering graces, hit a case of the tuplets:
+a cell's bracket depends on the bars beside it (a tuplet across a barline shows its number alone),
+so a tuplet note entered in the next bar must engrave this bar again. The engine now engraves the
+neighbouring bars when the edited bar holds tuplets, before or after the edit; a plain note edit
+stays one bar. A fixed test in `tests/engine.rs` fails without it.
+
+**Tests.** `tests/grace.rs` (5 tests: the lone acciaccatura with flag, slash and stem up on a high
+note; the small beam of a group; the `Before` place; the *Nachschlag* mid-bar and at the bar's
+end; an accidental updating the bar's state, which fails when the update is removed). The oracle
+gains op 24 (a grace before or after an event): about 1 700 accepted in 5 000 cases. The
+continuous screenshot shows an acciaccatura, two beamed appoggiaturas and two *Nachschläge*.
+Not drawn yet: marks on graces (owner's choice), dots and ties on graces, seconds in grace chords.
+
 #### Compacting the cell (`Cell`, F2.19a2b)
 
 A cell never grows once engraved: an edit engraves it again from scratch. So every vector of a

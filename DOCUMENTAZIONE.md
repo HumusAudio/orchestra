@@ -3285,6 +3285,64 @@ due terzine nella battuta 5 del violoncello (una sotto una travatura, una con un
 pesante (il vettore vuoto `tuplets`: 24 byte). Istruzioni rispetto a F2.19a1: celle da +0,1% a
 +1,1%, la fila +1,7%, le partiture intere da +0,5% a +0,7%.
 
+#### Gli abbellimenti (`cell::grace`)
+
+Passo F2.19a3, con le scelte del proprietario. Un accordo di abbellimento non ha durata metrica:
+sta `Before` (prima) dell'evento che orna o `After` (dopo) quello che segue (il *Nachschlag*). Gli
+abbellimenti consecutivi di una voce a uno stesso scostamento e dalla stessa parte formano un
+gruppo, disegnato accanto a una colonna, mai come colonna a sé: ogni abbellimento di un gruppo sta
+in quella colonna, quindi anche la sua travatura si disegna nella cella (S1), non nella fila. Le
+regole sono la precisazione "Grace notes" di ADR-0056:
+
+| Domanda | Regola |
+|---|---|
+| Grandezza | 70% (`SMALL_SCALE`, quella di LilyPond e MuseScore): teste, alterazioni, bandierine, barretta, travature |
+| Gambi | sempre in su con una sola voce (Gould), 3,5 × 0,7 spazi |
+| Travatura | un gruppo di due o più abbellimenti con bandierina condivide una travatura piccola (`ItemKind::SmallBeam`, `BeamGroup::small`); un abbellimento solo ha una bandierina piccola |
+| Barretta | `graceNoteSlashStemUp` di Bravura, piccola, agli ancoraggi `graceNoteSlash` di una bandierina di croma sul (primo) gambo |
+| Alterazioni | secondo lo stato della battuta, che aggiornano (gli abbellimenti sono note nel tempo) |
+| Posto | `Before` a sinistra della colonna del suo evento; `After` a sinistra della colonna successiva, o a destra dell'ultima quando chiude la battuta |
+
+Un glifo piccolo è un normale elemento glifo con il byte libero a 1 (`Item::small_glyph`); gli
+elementi restano da 16 byte. `ui::record_items` disegna i glifi piccoli in una seconda sequenza di
+glifi al 70% della grandezza, e ogni travatura con lo spessore del suo tipo. `Item::bounds` scala
+il riquadro di un glifo piccolo.
+
+**Ordine nel tempo.** Gli abbellimenti vengono prima della loro nota nel tempo, quindi le loro
+alterazioni devono entrare per prime nello stato della battuta; ma il loro posto dipende dallo
+spazio della colonna, noto solo dopo le sue note. La cella quindi disegna ogni gruppo a x = 0
+prima degli eventi della colonna (`Extras::prepare`, che applica anche i cambi di armatura fin lì)
+e lo sposta al suo posto quando la colonna è completa (`place_left`): i gruppi `Before` più vicini
+alle note, quelli `After` oltre, poi i cambi di armatura e di chiave più fuori di tutti (così un
+cambio di chiave in quel punto vale anche per gli abbellimenti).
+
+```rust
+if !plain && (i == 0 || events.get(i - 1).is_some_and(|p| p.offset != e.offset)) {
+    extras.alone_before(&mut cell, e.offset); // changes and graces with no event of their own
+    pending = extras.prepare(e.offset);       // this offset's graces, before its notes
+}
+```
+
+**Costo.** La prima versione costava il 5,9% di istruzioni in più sulle celle senza abbellimenti
+(la contabilità girava a ogni colonna), oltre il 5% di ADR-0017: trovato nel profilo di Callgrind
+(`place_left`, `prepare`, `alone_before`). Ora una battuta senza cambi né abbellimenti (`plain`) la
+salta: +0,2%. La partitura di riferimento full, che ha abbellimenti da disegnare, +1,4%.
+
+**Un errore di F2.19a2 trovato qui.** L'oracolo, che ora inserisce anche abbellimenti, ha colpito
+un caso dei gruppi irregolari: la parentesi di una cella dipende dalle battute accanto (un gruppo
+oltre la stanghetta mostra solo la cifra), quindi una nota del gruppo inserita nella battuta dopo
+deve far incidere di nuovo questa battuta. Ora il motore incide di nuovo le battute vicine quando
+la battuta modificata contiene gruppi irregolari, prima o dopo la modifica; la modifica di una nota
+normale resta una battuta sola. Un test fisso in `tests/engine.rs` fallisce senza la correzione.
+
+**Test.** `tests/grace.rs` (5 test: l'acciaccatura sola con bandierina, barretta e gambo in su su
+una nota alta; la travatura piccola di un gruppo; il posto dei `Before`; il *Nachschlag* a metà
+battuta e alla fine; un'alterazione che aggiorna lo stato della battuta, che fallisce se si toglie
+l'aggiornamento). L'oracolo guadagna l'operazione 24 (un abbellimento prima o dopo un evento):
+circa 1 700 accettati su 5 000 casi. Lo screenshot continuo mostra un'acciaccatura, due
+appoggiature sotto travatura e due *Nachschläge*. Non ancora disegnati: segni sugli abbellimenti
+(scelta del proprietario), punti e legature sugli abbellimenti, seconde negli accordi di abbellimenti.
+
 #### La compattazione della cella (`Cell`, F2.19a2b)
 
 Una cella, una volta incisa, non cresce più: una modifica la incide di nuovo da zero. Quindi tutti

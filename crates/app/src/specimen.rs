@@ -35,13 +35,16 @@
 //! a bar (the cello's tenor clef in bar 6, the key back to C major in the middle of bar 8, then D
 //! major at bar 9). Since F2.19a2 it shows tuplets: two triplets of eighths in the cello's bar 5
 //! (one under a beam, its number alone; one with a rest, its bracket shown) and a triplet of
-//! quarters in the violin's bar 7, written as a ratio below the staff. It is the picture on which the provisional distances are tuned by eye.
+//! quarters in the violin's bar 7, written as a ratio below the staff. Since F2.19a3 it shows grace
+//! notes in the violin: an acciaccatura in bar 1, two beamed appoggiaturas in bar 3, a
+//! *Nachschlag* after the dotted half of bar 4 and one ending the last bar. It is the picture on which the provisional distances are tuned by eye.
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign,
-    Document, DocumentBuilder, EventId, Fermata, Interval, Key, Metronome, Mode, NoteValue,
-    Ornament, Pitch, Placement, RestValue, StaffId, Step, TempoMark, Tie, TraditionalKey,
-    TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber, VoiceId,
+    Document, DocumentBuilder, EventId, Fermata, Grace, GraceAttach, GraceKind, Interval, Key,
+    Metronome, Mode, NoteValue, Ornament, Pitch, Placement, RestValue, StaffId, Step, TempoMark,
+    Tie, TraditionalKey, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber,
+    VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_invariant::ok_or_bug;
@@ -406,6 +409,7 @@ fn demo_document() -> Option<(Document, [StaffId; 2])> {
     let events = fill_notes(&mut b, &bars, violin, cello)?;
     add_marks(&mut b, &events)?;
     add_tuplets(&mut b, &bars, violin, cello)?;
+    add_graces(&mut b, &bars, violin)?;
     ok_or_bug(b.add_rest(
         Placement::new(violin, *bars.get(5)?, Duration::ZERO),
         RestValue::WholeBar,
@@ -521,6 +525,54 @@ fn add_tuplets(
         let at = Placement::new(violin, bar, offset).in_tuplet(t);
         ok_or_bug(b.add_chord(at, quarter, &[pitch(step, 0, 5)?]))?;
     }
+    Some(())
+}
+
+/// Writes the grace notes of the demonstration (F2.19a3), all in the violin: an acciaccatura (a
+/// small eighth with its slash) before the A of bar 1; two appoggiaturas under a small beam before
+/// the C♯ of bar 3; a *Nachschlag* of two sixteenths after the dotted half of bar 4, just before
+/// the next note; and one ending the last bar, right of its last note. `None` only if a literal
+/// were invalid (loud in debug builds).
+fn add_graces(b: &mut DocumentBuilder, bars: &[BarId], violin: VoiceId) -> Option<()> {
+    let eighth = NoteValue::plain(BaseValue::Eighth);
+    let sixteenth = NoteValue::plain(BaseValue::Sixteenth);
+    let before = |kind| Grace {
+        kind,
+        attach: GraceAttach::Before,
+    };
+    let after = Grace {
+        kind: GraceKind::Appoggiatura,
+        attach: GraceAttach::After,
+    };
+    let grace = |b: &mut DocumentBuilder, bar: usize, at: Duration, g, value, step, o| {
+        let place = Placement::new(violin, *bars.get(bar)?, at);
+        ok_or_bug(b.add_grace_chord(place, g, value, &[pitch(step, 0, o)?]))
+    };
+    grace(
+        b,
+        0,
+        frac(1, 4)?,
+        before(GraceKind::Acciaccatura),
+        eighth,
+        Step::B,
+        4,
+    )?;
+    for (step, octave) in [(Step::D, 5), (Step::B, 4)] {
+        grace(
+            b,
+            2,
+            frac(3, 4)?,
+            before(GraceKind::Appoggiatura),
+            sixteenth,
+            step,
+            octave,
+        )?;
+    }
+    for (step, octave) in [(Step::C, 5), (Step::D, 5)] {
+        grace(b, 3, frac(3, 4)?, after, sixteenth, step, octave)?;
+    }
+    // The last bar is in 3/4: its dotted half ends the bar.
+    grace(b, 9, frac(3, 4)?, after, eighth, Step::C, 5)?;
     Some(())
 }
 

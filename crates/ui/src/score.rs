@@ -19,6 +19,7 @@
 //!   path: its outline, from `orchestra-text`, turned a quarter turn anticlockwise point by point.
 //!   The drawing layer has no rotation (ADR-0039: a transform is a scale and an offset), and
 //!   these glyphs are rare, so drawing their outline here is cheaper than a new kind of command.
+//! - Small glyphs (grace notes, F2.19a3) become a second run at [`SMALL_SCALE`] of the size.
 //! - All other **glyphs** of the call become one glyph run of Bravura, at a size of four staff spaces
 //!   per em (one em of a SMuFL font is four staff spaces). The run's bounds, which the display
 //!   list uses for damage and culling, come from the SMuFL boxes of the glyphs actually drawn,
@@ -32,7 +33,7 @@
 //! O(items): one cmap lookup per glyph (a binary search in Bravura's table), one line per
 //! line, no allocation beyond the display list's own arenas.
 
-use orchestra_notation_layout::item::{Item, ItemKind, Shape};
+use orchestra_notation_layout::item::{Item, SMALL_SCALE, Shape};
 use orchestra_text::{FaceId, Faces, GlyphBox, OutlineSink};
 
 use crate::draw::geometry::Point;
@@ -78,9 +79,10 @@ pub fn record_items(
     // Beams: a parallelogram around the centre line, half the beam's thickness above and below
     // (vertical sides, as engravers draw them). A path, not snapped to pixels: a sloped edge is
     // smooth only with anti-aliasing (ADR-0039 D7).
-    let half = ItemKind::Beam.thickness() / 2.0;
     for item in items {
         if let Shape::Beam { length, rise } = item.shape() {
+            // Each beam's own thickness: a grace note's is smaller (F2.19a3).
+            let half = item.kind().thickness() / 2.0;
             let (x, y) = (item.x(), item.y());
             let corners = [
                 at(x, y - half),
@@ -117,17 +119,40 @@ pub fn record_items(
         }
     }
 
-    // Then every glyph in one run. The run's box: the union of the SMuFL boxes of the glyphs
-    // drawn, relative to each origin (SMuFL's y is upwards, the text box's downwards).
+    // Then the glyphs in two runs: full size, and small (grace notes, F2.19a3) at their scale.
+    // Each run's box is the union of the SMuFL boxes of its glyphs, relative to each origin
+    // (SMuFL's y is upwards, the text box's downwards).
+    record_glyphs(recorder, faces, items, &at, staff_space, 1.0, paint);
+    record_glyphs(recorder, faces, items, &at, staff_space, SMALL_SCALE, paint);
+}
+
+/// Records the glyphs of `items` drawn at `scale` (1 or [`SMALL_SCALE`]) as one glyph run; nothing
+/// if there are none. One em of a SMuFL font is four staff spaces, times the scale.
+fn record_glyphs(
+    recorder: &mut Recorder<'_>,
+    faces: &Faces,
+    items: &[Item],
+    at: &dyn Fn(f32, f32) -> Point,
+    staff_space: f32,
+    scale: f32,
+    paint: impl Into<Paint> + Copy,
+) {
+    // Exact comparison: an item's scale is one of two constants, never computed.
+    #[expect(
+        clippy::float_cmp,
+        reason = "the scale is one of two literal constants"
+    )]
+    let of_scale = |item: &Item| item.scale() == scale;
+    let size = staff_space * scale;
     let mut extent: Option<GlyphBox> = None;
-    for item in items {
+    for item in items.iter().filter(|i| of_scale(i)) {
         if let Shape::Glyph(glyph) = item.shape() {
             let b = glyph.metrics().bbox;
             let this = GlyphBox {
-                left: b.sw.x * staff_space,
-                top: -b.ne.y * staff_space,
-                right: b.ne.x * staff_space,
-                bottom: -b.sw.y * staff_space,
+                left: b.sw.x * size,
+                top: -b.ne.y * size,
+                right: b.ne.x * size,
+                bottom: -b.sw.y * size,
             };
             extent = Some(match extent {
                 None => this,
@@ -143,15 +168,17 @@ pub fn record_items(
     let Some(face_box) = extent else {
         return;
     };
-    let glyphs = items.iter().filter_map(|item| match item.shape() {
-        Shape::Glyph(glyph) => {
-            let id = faces.glyph_for_char(FaceId::Bravura, glyph.code_point())?;
-            Some((id, at(item.x(), item.y())))
-        }
-        Shape::GlyphUpwards(_) | Shape::Line { .. } | Shape::Beam { .. } => None,
-    });
-    // One em of a SMuFL font is four staff spaces.
-    recorder.glyphs(FaceId::Bravura, 4.0 * staff_space, face_box, glyphs, paint);
+    let glyphs = items
+        .iter()
+        .filter(|i| of_scale(i))
+        .filter_map(|item| match item.shape() {
+            Shape::Glyph(glyph) => {
+                let id = faces.glyph_for_char(FaceId::Bravura, glyph.code_point())?;
+                Some((id, at(item.x(), item.y())))
+            }
+            Shape::GlyphUpwards(_) | Shape::Line { .. } | Shape::Beam { .. } => None,
+        });
+    recorder.glyphs(FaceId::Bravura, 4.0 * size, face_box, glyphs, paint);
 }
 
 /// An [`OutlineSink`] that turns a glyph's outline a quarter turn anticlockwise around its origin

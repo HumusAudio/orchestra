@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc b606e55a5d68e465fb49c55667be1f715c9fdace457ecb47122940678fe47554 # shrinks to (false, [(16, 7, 9)])
 cc e5c09b5a2888048f48900c88b80ba8533516d31041048a7998247c6bee06b09a # shrinks to (false, [(10, 16, 0), (15, 30, 18), (15, 14, 0), (16, 20, 0)])
+cc 9375fef154c5f5cff1423e54bd794c0b24524b910e9a21c543696c34053dd828 # shrinks to (false, [(10, 0, 37), (10, 18, 47), (20, 27, 0), (21, 0, 38), (21, 0, 36)])

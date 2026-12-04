@@ -50,6 +50,7 @@
 //! constant work per notehead (accidental state lookups are linear in the handful of altered
 //! pitches of a bar). Allocates the cell's vectors only.
 
+pub mod grace;
 pub mod marks;
 mod tuplets;
 
@@ -57,8 +58,8 @@ use std::num::NonZeroU64;
 use std::ops::Range;
 
 use orchestra_core_model::{
-    Alteration, BaseValue, Clef, ClefSign, Document, EventBody, Instrument, KeySignature, Pitch,
-    RestValue, StaffId, Step, Tie, TupletId, TupletNumber,
+    Alteration, BaseValue, Clef, ClefSign, Document, EventBody, GraceAttach, Instrument,
+    KeySignature, Pitch, RestValue, StaffId, Step, Tie, TupletId, TupletNumber,
 };
 use orchestra_core_time::{BarIndex, BarPosition, Duration, Meter, Rational};
 use orchestra_invariant::ok_or_bug;
@@ -151,6 +152,10 @@ pub struct BeamGroup {
     /// in [`Cell::items`], index of their stem in `stems`): placed by S1 beyond the default stem,
     /// moved by the row beyond the beam if the beam ends higher (F2.19a1). Usually empty.
     pub marks: Box<[(usize, usize)]>,
+    /// Grace notes' beams, drawn small and in the cell itself (F2.19a3): every stem of a grace
+    /// group stands in one column, so its x relative to the column is already final. Such a
+    /// group is never handed to the row.
+    pub small: bool,
 }
 
 /// A tuplet found by S1 and drawn by S4 (F2.19a2, `crate::tuplet`): its first and last notes on
@@ -427,23 +432,28 @@ struct Gathered {
     marks: Marks,
     /// The innermost tuplet it belongs to (F2.19a2).
     tuplet: Option<TupletId>,
+    /// What makes it a grace chord (F2.19a3); `None` for every other event.
+    grace: Option<orchestra_core_model::Grace>,
 }
 
 /// Collects the events of every voice of `instrument` drawn on `staff` in `bar`, sorted by offset
-/// (stable: voice order within an offset). Grace notes are skipped (F2.19).
+/// (stable: voice order within an offset), and apart from them the grace chords (F2.19a3), in
+/// the voices' own order at each offset (`After` graces before `Before` ones, as the model sorts
+/// them): (events, graces).
 fn gather(
     instrument: &Instrument,
     staff: StaffId,
     bar: BarIndex,
     bar_length: Duration,
     options: Options,
-) -> Vec<Gathered> {
+) -> (Vec<Gathered>, Vec<Gathered>) {
     let to_written = instrument.transposition().reversed();
     let mut out = Vec::new();
+    let mut graces = Vec::new();
     for (voice_index, voice) in instrument.voices().iter().enumerate() {
         for placed in voice.events_at(bar) {
             let event = placed.event();
-            if event.staff() != staff || event.grace().is_some() {
+            if event.staff() != staff {
                 continue;
             }
             let Some(length) = ok_or_bug(voice.metric_duration(event, bar_length)) else {
@@ -489,7 +499,7 @@ fn gather(
                     }
                 }
             };
-            out.push(Gathered {
+            let gathered = Gathered {
                 offset: placed.offset(),
                 voice: voice_index,
                 length,
@@ -500,11 +510,19 @@ fn gather(
                 whole_bar,
                 marks,
                 tuplet: event.tuplet(),
-            });
+                grace: event.grace(),
+            };
+            if gathered.grace.is_some() {
+                graces.push(gathered);
+            } else {
+                out.push(gathered);
+            }
         }
     }
     out.sort_by_key(|e| e.offset);
-    out
+    // Graces by offset; within an offset, `After` before `Before` (stable: voice order kept).
+    graces.sort_by_key(|g| (g.offset, g.grace.map(|x| x.attach == GraceAttach::Before)));
+    (out, graces)
 }
 
 /// The beat (by the bar's beat grouping, ADR-0019) an offset falls in, for beaming. A free bar
@@ -692,7 +710,9 @@ pub fn engrave(
     let Some((instrument, staff_ref)) = doc.staff(staff) else {
         return cell.finish();
     };
-    let events = gather(instrument, staff, bar, cell.context.bar_length, options);
+    let (events, graces) = gather(instrument, staff, bar, cell.context.bar_length, options);
+    // Grace groups: consecutive graces of one voice at one offset and side (F2.19a3).
+    let grace_groups = group_graces(&graces);
     // The clef in force at an offset (a clef may change inside the bar).
     let clef_at = |offset: Duration| {
         staff_ref
@@ -716,38 +736,39 @@ pub fn engrave(
         Vec::new()
     };
     // The accidental state of the bar: (diatonic index, alteration), carried-in first (S6).
-    let mut state: Vec<(i64, Alteration)> = cell.context.carried.to_vec();
+    let state: Vec<(i64, Alteration)> = cell.context.carried.to_vec();
     // The clef and key changes inside the bar, in offset order (F2.19a1).
     let changes = doc
         .bars()
         .id_at(bar)
         .map(|bar_id| changes_in_bar(doc, instrument, staff_ref, bar_id, &cell.context, options))
         .unwrap_or_default();
-    // The key in force for the next event, and the next change whose key is not applied yet.
-    let mut key = cell.context.key;
-    let mut next_key = 0;
-    // The next change not drawn yet.
-    let mut next_drawn = 0;
+    // Everything that is not an event: the changes and the grace groups, with the key in force
+    // and the bar's accidental state they share with the events.
+    let mut extras = Extras {
+        changes: &changes,
+        groups: &grace_groups,
+        graces: &graces,
+        clef_at: &clef_at,
+        next_key: 0,
+        next_drawn: 0,
+        next_grace: 0,
+        key: cell.context.key,
+        state,
+    };
+    // The graces of the column being engraved, drawn before its events (they come first in time)
+    // and placed when the column is complete.
+    let mut pending: Vec<Prepared> = Vec::new();
+    // The usual bar has neither changes nor graces: skip their bookkeeping at every column
+    // (measured: about 6 % of a cell otherwise, F2.19a3).
+    let plain = changes.is_empty() && grace_groups.is_empty();
 
     for (i, e) in events.iter().enumerate() {
-        // Changes before this offset with no event of their own: a column each.
-        while let Some(change) = changes.get(next_drawn)
-            && change.offset < e.offset
-        {
-            open_column(&mut cell, change.offset);
-            draw_change(&mut cell, change, &clef_at);
-            next_drawn += 1;
-        }
-        // The key in force at this event: every key change up to its offset applies, and each
-        // clears the bar's accidental state (the new signature restates every pitch).
-        while let Some(change) = changes.get(next_key)
-            && change.offset <= e.offset
-        {
-            if let Some(k) = change.key {
-                key = k.new;
-                state.clear();
-            }
-            next_key += 1;
+        if !plain && (i == 0 || events.get(i - 1).is_some_and(|p| p.offset != e.offset)) {
+            // Changes and graces before this offset with no event of their own: a column each.
+            extras.alone_before(&mut cell, e.offset);
+            // The key and the graces at this offset, before its events.
+            pending = extras.prepare(e.offset);
         }
         // Open a column when the offset changes.
         open_column(&mut cell, e.offset);
@@ -762,11 +783,12 @@ pub fn engrave(
         } else {
             let chord = ChordSetting {
                 clef: clef_at(e.offset),
-                key,
+                key: extras.key,
                 up: up.get(i).copied().unwrap_or(false),
                 beamed: group_of.get(i).copied().flatten().is_some(),
             };
-            let (left, right, stem, on_stem) = engrave_chord(&mut cell, e, chord, &mut state);
+            let (left, right, stem, on_stem) =
+                engrave_chord(&mut cell, e, chord, &mut extras.state);
             stem_marks.extend(on_stem.into_iter().map(|item| (i, item)));
             (left, right, stem)
         };
@@ -774,21 +796,20 @@ pub fn engrave(
             *slot = stem;
         }
         close_column(&mut cell, e, left, right);
-        // The column is complete when the next event starts elsewhere: draw the changes at its
-        // offset left of everything in it.
-        if events.get(i + 1).is_none_or(|next| next.offset != e.offset) {
-            while let Some(change) = changes.get(next_drawn)
-                && change.offset == e.offset
-            {
-                draw_change(&mut cell, change, &clef_at);
-                next_drawn += 1;
-            }
+        // The column is complete when the next event starts elsewhere: its graces, then its
+        // changes, left of everything in it.
+        if !plain && events.get(i + 1).is_none_or(|next| next.offset != e.offset) {
+            place_left(&mut cell, std::mem::take(&mut pending));
+            extras.draw_changes(&mut cell, e.offset);
         }
     }
-    // Changes after the last event: a column each.
-    for change in changes.get(next_drawn..).unwrap_or_default() {
-        open_column(&mut cell, change.offset);
-        draw_change(&mut cell, change, &clef_at);
+    // Changes and graces after the last event; graces that end the bar go right of its last
+    // column (the owner's choice for the *Nachschlag*).
+    if !plain {
+        let bar_length = cell.context.bar_length;
+        extras.alone_before(&mut cell, bar_length);
+        let at_end = extras.prepare(bar_length);
+        place_right(&mut cell, at_end);
     }
     // Tuplets, only when an event belongs to one (the usual cell skips this entirely).
     if has_tuplets {
@@ -806,6 +827,208 @@ pub fn engrave(
             .push(beam_group(members, &events, &stem_item, &stem_marks, &up));
     }
     cell.finish()
+}
+
+/// A group of consecutive grace chords of one voice at one offset and side (F2.19a3).
+#[derive(Debug, Clone)]
+struct GraceGroup {
+    /// Where the group stands.
+    offset: Duration,
+    /// Whether it follows the event before (`After`, the *Nachschlag*) rather than ornaments the
+    /// one at its offset.
+    after: bool,
+    /// Its graces, indices into the cell's graces, left to right.
+    members: Vec<usize>,
+}
+
+/// The grace groups of a cell: consecutive graces of one voice at one offset and side, in the
+/// graces' order (by offset, `After` first). O(g) for g graces.
+fn group_graces(graces: &[Gathered]) -> Vec<GraceGroup> {
+    let mut groups: Vec<GraceGroup> = Vec::new();
+    let mut voice_of: Vec<usize> = Vec::new();
+    for (i, g) in graces.iter().enumerate() {
+        let after = g.grace.is_some_and(|x| x.attach == GraceAttach::After);
+        match groups.last_mut() {
+            Some(last)
+                if last.offset == g.offset
+                    && last.after == after
+                    && voice_of.last() == Some(&g.voice) =>
+            {
+                last.members.push(i);
+            }
+            _ => {
+                groups.push(GraceGroup {
+                    offset: g.offset,
+                    after,
+                    members: vec![i],
+                });
+                voice_of.push(g.voice);
+            }
+        }
+    }
+    groups
+}
+
+/// A grace group drawn at x = 0, waiting for its column to be complete.
+struct Prepared {
+    /// Whether it follows the event before (placed farther from the column's notes).
+    after: bool,
+    /// Its items, x from 0.
+    items: Vec<Item>,
+    /// Its width.
+    width: f32,
+}
+
+/// What a cell draws besides its events, in time order with them: the clef and key changes inside
+/// the bar (F2.19a1) and the grace groups (F2.19a3), with the key in force and the bar's
+/// accidental state that they read and change.
+struct Extras<'a> {
+    /// The changes, by offset.
+    changes: &'a [Change],
+    /// The grace groups, by offset (`After` first at one offset).
+    groups: &'a [GraceGroup],
+    /// The graces the groups point into.
+    graces: &'a [Gathered],
+    /// The clef in force at an offset.
+    clef_at: &'a dyn Fn(Duration) -> Clef,
+    /// The next change whose key is not applied yet.
+    next_key: usize,
+    /// The next change not drawn yet.
+    next_drawn: usize,
+    /// The next grace group not drawn yet.
+    next_grace: usize,
+    /// The key in force.
+    key: KeySignature,
+    /// The bar's accidental state: (diatonic index, alteration).
+    state: Vec<(i64, Alteration)>,
+}
+
+impl Extras<'_> {
+    /// The offset of the next change or grace group not drawn yet.
+    fn next_offset(&self) -> Option<Duration> {
+        let change = self.changes.get(self.next_drawn).map(|c| c.offset);
+        let grace = self.groups.get(self.next_grace).map(|g| g.offset);
+        match (change, grace) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// Applies every key change up to `offset` (included): each clears the bar's accidental state,
+    /// the new signature restating every pitch.
+    fn apply_keys(&mut self, offset: Duration) {
+        while let Some(change) = self.changes.get(self.next_key)
+            && change.offset <= offset
+        {
+            if let Some(k) = change.key {
+                self.key = k.new;
+                self.state.clear();
+            }
+            self.next_key += 1;
+        }
+    }
+
+    /// The key at `offset`, then the grace groups standing there drawn at x = 0, in time order
+    /// (`After` then `Before`), each reading and updating the accidental state.
+    fn prepare(&mut self, offset: Duration) -> Vec<Prepared> {
+        self.apply_keys(offset);
+        let mut out = Vec::new();
+        while let Some(group) = self.groups.get(self.next_grace)
+            && group.offset <= offset
+        {
+            let members: Vec<&Gathered> = group
+                .members
+                .iter()
+                .filter_map(|&i| self.graces.get(i))
+                .collect();
+            let mut setting = grace::Setting {
+                clef: (self.clef_at)(group.offset),
+                key: self.key,
+                state: &mut self.state,
+            };
+            let mut items = Vec::new();
+            let width = grace::draw_group(&members, &mut setting, &mut items);
+            out.push(Prepared {
+                after: group.after,
+                items,
+                width,
+            });
+            self.next_grace += 1;
+        }
+        out
+    }
+
+    /// Draws the changes at `offset` into the last column, left of everything in it.
+    fn draw_changes(&mut self, cell: &mut Draft, offset: Duration) {
+        while let Some(change) = self.changes.get(self.next_drawn)
+            && change.offset == offset
+        {
+            draw_change(cell, change, self.clef_at);
+            self.next_drawn += 1;
+        }
+    }
+
+    /// Every change and grace group before `limit` (and inside the bar) gets a column of its own,
+    /// with its graces then its changes in it.
+    fn alone_before(&mut self, cell: &mut Draft, limit: Duration) {
+        while let Some(offset) = self.next_offset()
+            && offset < limit
+            && offset < cell.context.bar_length
+        {
+            let prepared = self.prepare(offset);
+            open_column(cell, offset);
+            place_left(cell, prepared);
+            self.draw_changes(cell, offset);
+        }
+    }
+}
+
+/// Places prepared grace groups left of the last column's notes: `Before` groups nearest, `After`
+/// ones (the previous event's *Nachschlag*) beyond them, each [`grace::GRACE_GAP`] from the last.
+fn place_left(cell: &mut Draft, prepared: Vec<Prepared>) {
+    if prepared.is_empty() {
+        return;
+    }
+    let (before, after): (Vec<Prepared>, Vec<Prepared>) =
+        prepared.into_iter().partition(|p| !p.after);
+    // Nearest the notes first: the last `Before` group, then the earlier ones, then the `After`.
+    for group in before.into_iter().rev().chain(after.into_iter().rev()) {
+        let Some(left) = cell.columns.last().map(|c| c.left) else {
+            return;
+        };
+        let dx = -(left + grace::GRACE_GAP) - group.width;
+        place(cell, group.items, dx);
+        if let Some(column) = cell.columns.last_mut() {
+            column.left = left + grace::GRACE_GAP + group.width;
+        }
+    }
+}
+
+/// Places prepared grace groups right of the last column (graces ending the bar).
+fn place_right(cell: &mut Draft, prepared: Vec<Prepared>) {
+    for group in prepared {
+        let Some(right) = cell.columns.last().map(|c| c.right) else {
+            return;
+        };
+        let dx = right + grace::GRACE_GAP;
+        place(cell, group.items, dx);
+        if let Some(column) = cell.columns.last_mut() {
+            column.right = right + grace::GRACE_GAP + group.width;
+        }
+    }
+}
+
+/// Moves `items` by `dx` into the last column, widening the cell's vertical extent.
+fn place(cell: &mut Draft, items: Vec<Item>, dx: f32) {
+    let (top, bottom) = grace::extent(&items);
+    cell.top = cell.top.min(top);
+    cell.bottom = cell.bottom.max(bottom);
+    cell.items
+        .extend(items.into_iter().map(|i| i.moved(dx, 0.0)));
+    let end = item_index(cell.items.len());
+    if let Some(column) = cell.columns.last_mut() {
+        column.items.end = end;
+    }
 }
 
 /// Opens a column at `offset` unless the last column is already there.
@@ -1085,6 +1308,7 @@ fn beam_group(
             .first()
             .and_then(|&i| up.get(i).copied())
             .unwrap_or(false),
+        small: false,
         beams: exact(
             members.len(),
             members

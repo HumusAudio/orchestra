@@ -35,7 +35,7 @@
 use std::num::NonZeroU64;
 
 use crate::cell::{BeamGroup, Cell};
-use crate::item::{Item, ItemKind, Shape};
+use crate::item::{Item, ItemKind, SMALL_SCALE, Shape};
 use crate::smufl::ENGRAVING_DEFAULTS;
 
 /// Stem lengths under a beam, by number of beams (1, 2, 3 or more), staff spaces from the
@@ -129,11 +129,14 @@ pub(crate) fn draw(
     // B3: the height. `outer(x)` is the beam's outer edge (where the stems end) at x; it starts
     // at `y0` on the first stem. Each stem asks the edge to be at least its beamed length away
     // from its root, on the beam's side.
+    // A grace notes' group is drawn at their scale (F2.19a3): stem lengths, thickness, gaps.
+    let scale = if group.small { SMALL_SCALE } else { 1.0 };
     let length_for = |beams: u8| {
-        BEAMED_LENGTHS
-            .get(usize::from(beams.saturating_sub(1)).min(2))
-            .copied()
-            .unwrap_or(3.5)
+        scale
+            * BEAMED_LENGTHS
+                .get(usize::from(beams.saturating_sub(1)).min(2))
+                .copied()
+                .unwrap_or(3.5)
     };
     let y0 = stems
         .iter()
@@ -155,27 +158,29 @@ pub(crate) fn draw(
     // The stems, from their roots into the primary beam, ending on its centre line: ending them
     // exactly on the outer edge left a corner of the stem outside a sloped beam once both were
     // rounded to pixels (seen by the owner, F2.18c1). Inside the beam the end is always covered.
-    let into_beam = if up { 1.0 } else { -1.0 } * ENGRAVING_DEFAULTS.beam_thickness / 2.0;
+    let into_beam = if up { 1.0 } else { -1.0 } * scale * ENGRAVING_DEFAULTS.beam_thickness / 2.0;
     for s in &stems {
         let edge = outer(s.x) + into_beam;
         let (top, bottom) = if up { (edge, s.root) } else { (s.root, edge) };
         out.push(Item::line(ItemKind::Stem, s.x, top, bottom - top, s.target));
     }
 
-    draw_levels(&stems, up, y0, slope, first.x, out);
+    draw_levels(&stems, up, (y0, slope, first.x), scale, out);
     if !group.marks.is_empty() {
         edges.extend(stems.iter().map(|s| outer(s.x)));
     }
 }
 
 /// Draws the beams of every level (B4) and the beamlets (B5) of a group whose outer edge starts at
-/// `y0` on the stem at `x0` and rises by `slope` per staff space.
-fn draw_levels(stems: &[Stem], up: bool, y0: f32, slope: f32, x0: f32, out: &mut Vec<Item>) {
+/// `y0` on the stem at `x0` and rises by `slope` per staff space (`line` is `(y0, slope, x0)`),
+/// at `scale` (1, or [`SMALL_SCALE`] for grace notes).
+fn draw_levels(stems: &[Stem], up: bool, line: (f32, f32, f32), scale: f32, out: &mut Vec<Item>) {
+    let (y0, slope, x0) = line;
     let outer = |x: f32| y0 + slope * (x - x0);
     // The beams, level by level. A beam covers its stems fully: from the left edge of
     // its first stem to the right edge of its last one.
-    let thickness = ENGRAVING_DEFAULTS.beam_thickness;
-    let level_step = thickness + ENGRAVING_DEFAULTS.beam_spacing;
+    let thickness = scale * ENGRAVING_DEFAULTS.beam_thickness;
+    let level_step = thickness + scale * ENGRAVING_DEFAULTS.beam_spacing;
     let half_stem = ItemKind::Stem.thickness() / 2.0;
     let towards_notes = if up { 1.0 } else { -1.0 };
     let levels = stems.iter().map(|s| s.beams).max().unwrap_or(1);
@@ -205,8 +210,8 @@ fn draw_levels(stems: &[Stem], up: bool, y0: f32, slope: f32, x0: f32, out: &mut
                 } else {
                     stems.get(k - 1)
                 };
-                let distance = neighbour.map_or(BEAMLET_LENGTH, |n| (n.x - s.x).abs());
-                let length = BEAMLET_LENGTH.min(BEAMLET_PROPORTION * distance);
+                let distance = neighbour.map_or(scale * BEAMLET_LENGTH, |n| (n.x - s.x).abs());
+                let length = (scale * BEAMLET_LENGTH).min(BEAMLET_PROPORTION * distance);
                 if k == 0 {
                     (s.x - half_stem, s.x + length)
                 } else {
@@ -215,7 +220,12 @@ fn draw_levels(stems: &[Stem], up: bool, y0: f32, slope: f32, x0: f32, out: &mut
             };
             let y_from = outer(from) + offset;
             let y_to = outer(to) + offset;
-            out.push(Item::beam(from, y_from, to - from, y_to - y_from, s.target));
+            let beam = if scale < 1.0 {
+                Item::small_beam(from, y_from, to - from, y_to - y_from, s.target)
+            } else {
+                Item::beam(from, y_from, to - from, y_to - y_from, s.target)
+            };
+            out.push(beam);
             k = end + 1;
         }
     }
