@@ -43,6 +43,7 @@ use crate::cell::{BeamGroup, Cell};
 use crate::column::BarColumns;
 use crate::item::{Item, Shape};
 use crate::primitive::{Barline, barline, clef, key_change, staff, time_signature};
+use crate::tie;
 use crate::tuplet;
 
 /// The provisional gaps of a bar's prefix, staff spaces (decision T4: tuned by eye on the
@@ -82,6 +83,9 @@ pub struct PlacedBar {
     pub x: f32,
     /// Its width, barline included, staff spaces.
     pub width: f32,
+    /// Where its prefix (clef, key, time signature) ends, bar-local: 0 without a prefix. A half
+    /// tie entering the row starts no earlier (F2.19b1).
+    pub prefix_end: f32,
     /// Its items, in bar-local coordinates.
     pub items: Vec<Item>,
 }
@@ -117,6 +121,8 @@ pub fn place(
     let mut column_x = Vec::new();
     // The beams' outer edges of the group being drawn, reused from group to group (F2.19a1).
     let mut edges = Vec::new();
+    // The ties starting in the row, drawn once every bar is placed (F2.19b1).
+    let mut ties: Vec<tie::Placed> = Vec::new();
     for (k, input) in bars.iter().enumerate() {
         let Some(bar_id) = doc.bars().id_at(input.bar) else {
             continue;
@@ -200,6 +206,7 @@ pub fn place(
                 clear_beam(group, &edges, &moved_marks, &mut items);
             }
             draw_tuplets(cell, &moved_anchors, staff_start, top, &mut items);
+            collect_ties(cell, &moved_anchors, out.len(), &mut ties);
         }
         // The barline at the end.
         let end = start + spacing_width;
@@ -216,23 +223,42 @@ pub fn place(
             bar: bar_id,
             x,
             width,
+            prefix_end: prefix,
             items,
         });
         x += width;
     }
+    // The ties, now that every bar of the row is placed (F2.19b1).
+    tie::draw_row(doc, staves, staff_tops, &ties, &mut out);
     out
 }
 
-/// The items of a cell that anchor its tuplets (each tuplet's first and last note), sorted for
-/// binary search. Empty, without allocating, for a cell without tuplets (F2.19a2).
+/// The items of a cell that anchor what the row draws after its bars: each tuplet's first and
+/// last note (F2.19a2) and the notes ties start from (F2.19b1), sorted for binary search. Empty,
+/// without allocating, for a cell with neither.
 fn tuplet_anchors(cell: &Cell) -> Vec<usize> {
     let mut anchors: Vec<usize> = cell
         .tuplets
         .iter()
         .flat_map(|t| [t.first as usize, t.last as usize])
+        .chain(cell.ties.iter().map(|t| t.item as usize))
         .collect();
     anchors.sort_unstable();
     anchors
+}
+
+/// Records the ties starting in `cell` (bar `bar` of the row) with their notehead already moved
+/// into the row (`moved`), for [`tie::draw_row`] once every bar is placed (F2.19b1).
+fn collect_ties(cell: &Cell, moved: &[(usize, Item)], bar: usize, ties: &mut Vec<tie::Placed>) {
+    for start in &cell.ties {
+        if let Some((_, head)) = moved.iter().find(|(i, _)| *i == start.item as usize) {
+            ties.push(tie::Placed {
+                bar,
+                head: *head,
+                start: *start,
+            });
+        }
+    }
 }
 
 /// Draws a cell's tuplets into `items` (F2.19a2), deepest first (the cell lists them outermost

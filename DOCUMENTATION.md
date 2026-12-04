@@ -3127,6 +3127,45 @@ gains op 24 (a grace before or after an event): about 1 700 accepted in 5 000 ca
 continuous screenshot shows an acciaccatura, two beamed appoggiaturas and two *Nachschläge*.
 Not drawn yet: marks on graces (owner's choice), dots and ties on graces, seconds in grace chords.
 
+#### Ties (`tie`)
+
+Step F2.19b1, with the owner's choices. A tie joins two noteheads, often across a barline, so
+the row (S4) draws it once all its bars are placed: the cell (S1) records each tie's start
+(`TieStart`: the notehead, the target note's ID, the side), and `tie::draw_row` finds the target
+notehead among the row's placed items by that ID (every notehead item's target is its note).
+The rules are ADR-0056's precision "Ties":
+
+| Question | Rule |
+|---|---|
+| Side | a single note opposite its stem; in a chord the notes above its middle above, those below below, the middle one opposite the stem (Gould, LilyPond) |
+| Ends | just right of the first notehead and just left of the second, 0.3 staff spaces off their centres |
+| Height | not stored: `item::tie_height(length)`, LilyPond's `limit · 2/π · atan(π/2 · ratio/limit · length)` with limit 1.0 and ratio 0.333 |
+| Laissez vibrer | a tie of 2 staff spaces to the right, tied to nothing |
+| A row's end (Gould) | a tie whose target is in a later row runs to the row's end; the row holding the target starts with a half tie after its prefix (`PlacedBar::prefix_end`) |
+
+A tie is one 16-byte item (`ItemKind::TieAbove`/`TieBelow`), stored like a beam: its start, its
+length, its rise; the height follows from the length, so nothing more is needed. `ui` fills it as
+a crescent between two cubic curves, with Bravura's tie thickness at its ends (0.1) and middle
+(0.22):
+
+```rust
+// A cubic's middle reaches 3/4 of its control points' offset.
+let controls = |extra: f32| 4.0 / 3.0 * (height + extra);
+```
+
+Systems arrive in F2.20; until then the rows are the continuous view's strips, and the index of
+drawn objects of ADR-0056 EG3 moves to F2.20 too (owner's choice: today S4 is not cached, so there
+is nothing to invalidate). An incoming half tie takes its side from the target notehead (above on
+or above its staff's middle line), a simplification for chords; a tie from a dotted note does not
+yet start after its dot.
+
+**Tests.** `tests/ties.rs` (6 tests: the height rule, a single note on each side, a chord split
+in two, a tie across a barline drawn in its first bar, a laissez-vibrer tie, two half ties across
+rows). The golden row gains its first tie. The continuous screenshot shows the violin's tie across
+bars 4–5, the cello's G across the end of the first strip and laissez-vibrer ties on its last
+chord. Memory per cell 1 173 / 1 121 bytes (the empty `ties` slice: 16 bytes); instructions within
+±1.5 %.
+
 #### Compacting the cell (`Cell`, F2.19a2b)
 
 A cell never grows once engraved: an edit engraves it again from scratch. So every vector of a

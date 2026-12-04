@@ -37,7 +37,9 @@
 //! (one under a beam, its number alone; one with a rest, its bracket shown) and a triplet of
 //! quarters in the violin's bar 7, written as a ratio below the staff. Since F2.19a3 it shows grace
 //! notes in the violin: an acciaccatura in bar 1, two beamed appoggiaturas in bar 3, a
-//! *Nachschlag* after the dotted half of bar 4 and one ending the last bar. It is the picture on which the provisional distances are tuned by eye.
+//! *Nachschlag* after the dotted half of bar 4 and one ending the last bar. Since F2.19b1 it shows
+//! ties: the violin's across bars 4–5, the cello's G across the end of the first strip (two half
+//! ties) and laissez-vibrer ties on the cello's last chord. It is the picture on which the provisional distances are tuned by eye.
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign,
@@ -508,11 +510,25 @@ fn add_tuplets(
             }
         }
     }
-    ok_or_bug(b.add_chord(
+    let half = ok_or_bug(b.add_chord(
         Placement::new(cello, bar, frac(1, 2)?),
         NoteValue::plain(BaseValue::Half),
         &[pitch(Step::G, 0, 2)?],
     ))?;
+    // That G ties into the G of bar 6, across the end of the first strip (F2.19b1): half a tie
+    // runs to the strip's end, another comes into the second strip.
+    let next = b
+        .document()
+        .voice(cello)?
+        .1
+        .events_at(BarIndex::new(5))
+        .first()?
+        .event()
+        .chord()?
+        .notes()
+        .next()?
+        .id();
+    ok_or_bug(b.set_tie(*half.notes.first()?, Tie::To(next)))?;
     // Violin, bar 7 (3/4): after the quarter on beat 1, a triplet of quarters (each 1/6).
     let bar = *bars.get(6)?;
     let t = ok_or_bug(b.add_tuplet(
@@ -618,6 +634,18 @@ fn add_marks(b: &mut DocumentBuilder, events: &Events) -> Option<()> {
     ok_or_bug(b.set_arpeggio(at(true, 8, 0)?, Some(Arpeggio::Up)))?;
     ok_or_bug(b.set_fermata(at(true, 8, 8)?, Some(Fermata::Normal)))?;
     ok_or_bug(b.set_arpeggio(at(false, 9, 0)?, Some(Arpeggio::Down)))?;
+    // The cello's last chord rings on (F2.19b1): two laissez-vibrer ties, split above and below.
+    let ring: Vec<_> = b
+        .document()
+        .event(at(false, 9, 0)?)?
+        .event()
+        .chord()?
+        .notes()
+        .map(orchestra_core_model::Note::id)
+        .collect();
+    for note in ring {
+        ok_or_bug(b.set_tie(note, Tie::LetRing))?;
+    }
     ok_or_bug(b.set_fermata(at(true, 9, 0)?, Some(Fermata::Normal)))?;
     Some(())
 }

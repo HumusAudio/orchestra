@@ -113,6 +113,24 @@ pub enum ItemKind {
     /// A small beam (grace notes, F2.19a3): like [`ItemKind::Beam`], [`SMALL_SCALE`] times as
     /// thick.
     SmallBeam,
+    /// A tie curving **upwards** (F2.19b1): from the item's point, `length` to the right and
+    /// `rise` down to its other end (as a beam stores them), bulging up by [`tie_height`] of its
+    /// length. `ui` fills it as a crescent, Bravura's tie thickness at its ends and middle.
+    TieAbove,
+    /// A tie curving downwards: as [`ItemKind::TieAbove`], bulging down.
+    TieBelow,
+}
+
+/// The height of a tie's curve, staff spaces, from its length (F2.19b1, owner's choice: the height
+/// is not stored, it follows from the length). LilyPond's rule for ties: `h = limit · 2/π ·
+/// atan(π/2 · ratio/limit · length)`, with its `height-limit` 1.0 and `ratio` 0.333: about a third
+/// of a short tie's length, never more than one staff space.
+#[must_use]
+pub fn tie_height(length: f32) -> f32 {
+    const LIMIT: f32 = 1.0;
+    const RATIO: f32 = 0.333;
+    let k = std::f32::consts::FRAC_PI_2 * RATIO / LIMIT;
+    LIMIT * std::f32::consts::FRAC_2_PI * (k * length.max(0.0)).atan()
 }
 
 impl ItemKind {
@@ -142,6 +160,8 @@ impl ItemKind {
                 ENGRAVING_DEFAULTS.tuplet_bracket_thickness
             }
             Self::SmallBeam => ENGRAVING_DEFAULTS.beam_thickness * SMALL_SCALE,
+            // A tie's thickness varies along it: its middle's, the widest.
+            Self::TieAbove | Self::TieBelow => ENGRAVING_DEFAULTS.tie_midpoint_thickness,
         }
     }
 }
@@ -154,6 +174,16 @@ pub enum Shape {
     /// A glyph turned a quarter turn anticlockwise around its origin, at the item's point (see
     /// [`ItemKind::GlyphUpwards`]).
     GlyphUpwards(Glyph),
+    /// A tie from the item's point, `length` to the right and `rise` down to its other end,
+    /// bulging up (`above`) or down by [`tie_height`] of its length (F2.19b1).
+    Tie {
+        /// Whether it curves upwards.
+        above: bool,
+        /// Horizontal length, staff spaces.
+        length: f32,
+        /// Vertical change from start to end, staff spaces, downwards.
+        rise: f32,
+    },
     /// A line of `kind`, `length` staff spaces long from the item's point (to the right for a
     /// horizontal kind, downwards for a vertical one).
     Line {
@@ -265,6 +295,27 @@ impl Item {
             extent,
             kind,
             rise: 0,
+        }
+    }
+
+    /// A tie from (`x`, `y`) to (`x + length`, `y + rise`) staff spaces, curving up (`above`) or
+    /// down; the rise is stored like a beam's (1/16 staff space, ±8 staff spaces).
+    #[must_use]
+    pub fn tie(
+        above: bool,
+        x: f32,
+        y: f32,
+        length: f32,
+        rise: f32,
+        target: Option<NonZeroU64>,
+    ) -> Self {
+        Self {
+            kind: if above {
+                ItemKind::TieAbove
+            } else {
+                ItemKind::TieBelow
+            },
+            ..Self::beam(x, y, length, rise, target)
         }
     }
 
@@ -384,6 +435,21 @@ impl Item {
                     (x - half, y, x + half, y + length)
                 }
             }
+            Shape::Tie {
+                above,
+                length,
+                rise,
+            } => {
+                // The ends, and the bulge beyond the higher (above) or lower end, with half the
+                // middle's thickness.
+                let bulge = tie_height(length) + ENGRAVING_DEFAULTS.tie_midpoint_thickness / 2.0;
+                let (low, high) = (y.min(y + rise), y.max(y + rise));
+                if above {
+                    (x, low - bulge, x + length, high)
+                } else {
+                    (x, low, x + length, high + bulge)
+                }
+            }
             Shape::Beam { length, rise } => {
                 let half = self.kind.thickness() / 2.0;
                 (
@@ -402,6 +468,11 @@ impl Item {
         match self.kind {
             ItemKind::Glyph => Shape::Glyph(self.glyph_of_extent()),
             ItemKind::GlyphUpwards => Shape::GlyphUpwards(self.glyph_of_extent()),
+            ItemKind::TieAbove | ItemKind::TieBelow => Shape::Tie {
+                above: matches!(self.kind, ItemKind::TieAbove),
+                length: f32::from(self.extent) / UNITS_PER_SPACE,
+                rise: f32::from(self.rise) / RISE_PER_SPACE,
+            },
             ItemKind::Beam | ItemKind::SmallBeam => Shape::Beam {
                 length: f32::from(self.extent) / UNITS_PER_SPACE,
                 rise: f32::from(self.rise) / RISE_PER_SPACE,
