@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.31, approvata dal proprietario il 2026-12-04.**
+> **Stato di questo documento: v1.32, approvata dal proprietario il 2026-12-04.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1294,9 +1294,10 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.19a2 | **Gruppi irregolari**: cifre e parentesi nella fila, dopo le travature; quelli oltre la stanghetta con la sola cifra fino a F2.19b | ✅ | 1 |
 | F2.19a2b | **Compattazione della cella**: i vettori quasi sempre vuoti (travature, gruppi irregolari, alterazioni portate) come sezioni fisse (`Box<[T]>`, 16 byte invece di 24), circa 32 byte per cella in meno; tetto della memoria riabbassato | ✅ | 0,5 |
 | F2.19a3 | **Abbellimenti**: note piccole (scala 0,7, segnate nel byte libero dell'elemento glifo), travature piccole, barretta dell'acciaccatura, spazio fisso prima della colonna (o dopo, per quelli dopo la nota) | ✅ | 1 |
-| F2.19b | **Legature di valore e di portamento**, anche attraverso le stanghette; prima marcatura estesa in S4 e indice degli oggetti disegnati (ADR-0056 EG3); la parentesi unica dei gruppi irregolari oltre la stanghetta (ADR-0056 R22) | ⬜ | 1–2 |
+| F2.19b1 | **Legature di valore**: dal lato opposto al gambo (accordi divisi), oltre la stanghetta, lascia vibrare, mezze legature agli a capo; un elemento per legatura (altezza dalla lunghezza) | ✅ | 1 |
+| F2.19b2 | **Legature di portamento** (forma che scavalca teste, gambi e travature) e **parentesi unica dei gruppi irregolari oltre la stanghetta** (ADR-0056 R22) | ⬜ | 1–2 |
 | F2.19c | **Dinamiche, forcelle, linee d'ottava** sull'indice di F2.19b | ⬜ | 1 |
-| F2.20 | **Più voci, più righi, accollature, sistemi e interruzioni di riga** (incrementali) | ⬜ | 3–4 |
+| F2.20 | **Più voci, più righi, accollature, sistemi e interruzioni di riga** (incrementali); con la cache di S3/S4 l'indice degli oggetti disegnati (ADR-0056 EG3, spostato da F2.19b) | ⬜ | 3–4 |
 | F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
 | F2.21 | **Vista notazione**: scorrimento, zoom, selezione, pagina bianca opzionale (ADR-0014) | ⬜ | 2–3 |
 | F2.22 | **Inserimento note da tastiera** (step input) e modifica → comandi, undo/redo | ⬜ | 3 |
@@ -1444,6 +1445,13 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   stato della battuta (come LilyPond; R26, modificabile). ADR-0056 R23–R26. Trovati: un costo fisso
   del 5,9% sulle celle senza abbellimenti (ora +0,2%) e un errore di F2.19a2 nel motore (le battute
   vicine a un gruppo irregolare), corretto con un test fisso.
+- **F2.19b1** **Fatto il 2026-12-04.** F2.19b diviso dal proprietario in b1 e b2. Scelte: altezza
+  della curva dalla lunghezza (regola di LilyPond, un elemento per legatura); lato opposto al gambo,
+  accordi divisi; mezze legature agli a capo già ora; indice EG3 spostato in F2.20 (oggi S4 non è in
+  cache). ADR-0056 R27–R29. Trovato a occhio: la mezza legatura entrante cominciava sopra
+  l'indicazione di metro (corretto con `PlacedBar::prefix_end`). Memoria 1 173 byte per cella.
+- **Limiti noti di F2.19b1**: una legatura da una nota puntata non comincia dopo il punto; la mezza
+  legatura entrante sceglie il lato dalla sola testa d'arrivo (approssimato per gli accordi).
 - **Limiti noti di F2.19a3** (da riprendere quando servono): segni, punti e legature sugli
   abbellimenti; le seconde negli accordi di abbellimenti (teste nella stessa colonna).
 - **Limiti noti di F2.19a1** (da riprendere quando servono): le chiavi d'ottava cambiate a metà
@@ -1835,3 +1843,4 @@ raccomandato.
 | 2026-12-04 | 1.29 | F2.19a2 diviso in F2.19a2 (gruppi irregolari) e F2.19a3 (abbellimenti); F2.19a2 fatto (ADR-0056 R20–R22); nuovo F2.19a2b (compattazione della cella); parentesi unica dei gruppi oltre la stanghetta in F2.19b; prossimo passo F2.19a2b | proprietario |
 | 2026-12-04 | 1.30 | F2.19a2b fatto (vettori della cella e dei gruppi di travatura come sezioni fisse; memoria 1 157 / 1 105 byte per cella, tetto 1 250); prossimo passo F2.19a3 | proprietario |
 | 2026-12-04 | 1.31 | F2.19a3 fatto (abbellimenti, ADR-0056 R23–R26; errore di F2.19a2 corretto nel motore); limiti noti degli abbellimenti annotati; prossimo passo F2.19b | proprietario |
+| 2026-12-04 | 1.32 | F2.19b diviso in F2.19b1 e F2.19b2; F2.19b1 fatto (legature di valore, ADR-0056 R27–R29); indice EG3 spostato in F2.20; limiti noti delle legature annotati; prossimo passo F2.19b2 | proprietario |
