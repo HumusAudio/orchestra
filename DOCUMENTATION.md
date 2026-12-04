@@ -2943,6 +2943,92 @@ test. The tests compare positions **exactly** (`assert_eq!` on `f32`, with an `#
 that says why): item coordinates are whole multiples of 1/256 staff space, so a position off by a
 single unit must fail, not pass within a tolerance.
 
+#### Marks on chords and changes inside a bar (`cell::marks`)
+
+Step F2.19a1, with the owner's choices: every mark the model keeps on a chord is drawn
+(articulations, ornaments, fermatas, single-note tremolos, arpeggios), placed by Gould's rules
+(*Behind Bars*), and clef and key changes inside a bar are drawn where they happen. The rules are
+written down in ADR-0056, precision "Chord marks"; the distances are provisional, tuned by eye on
+the continuous view like the spacing's.
+
+**Where each mark goes.** The *notehead side* is the side opposite the stem.
+
+| Mark | Place |
+|---|---|
+| staccato, staccatissimo, spiccato, tenuto, portato | notehead side, nearest the note, in the first **space** the notehead leaves free (one staff space beyond a note in a space, one and a half beyond a note on a line, whose adjacent space is half covered); outside the staff they stack beyond the staff and the noteheads |
+| accent, soft accent, stress, unstress | notehead side, outside the staff, after the close marks |
+| marcato, ornaments (with a trill's small auxiliary accidental: flat, natural or sharp; a double or microtonal one is not drawn yet, Bravura's small glyphs stop there), fermata | always above the staff, in that order outwards: the fermata outermost |
+| tremolo strokes | across the stem, between the noteheads and the stem's end |
+| arpeggio | a wavy line left of the chord and its accidentals, with its arrow at the top (up) or the bottom (down); the non-arpeggio sign is a thin square bracket |
+
+The rule for the close marks came from looking at the picture: the first version put a staccato
+in the space next to a note on a line, where it touched the notehead; a test now pins a G4 and a
+D5 to the right place.
+
+```rust
+let mut space = if extreme.rem_euclid(2) == 1 {
+    extreme + step                // a note in a space: the next space
+} else {
+    extreme + step + step / 2     // a note on a line: skip the half-covered space
+};
+```
+
+**Marks above a beam.** A mark above an up stem must clear the beam, but the beam's height is
+known only in the row (S4). The cell places it beyond the default stem and records it in the
+chord's `BeamGroup::marks`; `line::place` takes those items aside, draws the beam (`beam::draw`
+now writes the beam's outer edge at each stem into a vector the row reuses, only for a group
+with marks) and `clear_beam` moves the stem's marks up
+together if the beam ends higher, never down. A test with C5 E4 E4 C5 (a level beam high above
+the E4s' default stems) fails when the move is turned off.
+
+**Arpeggios without rotation.** SMuFL draws an arpeggio's segments horizontally, for the engraver
+to turn; our drawing layer has no rotation (ADR-0039). A new item kind, `ItemKind::GlyphUpwards`,
+says "this glyph turned a quarter turn anticlockwise", and `ui::record_items` draws it as a filled
+path: it asks `orchestra-text` for the glyph's outline and turns every point, (x, y) → (origin.x +
+y, origin.y − x). The segments are chained at their `repeatOffset` anchor, newly listed in
+`Anchor`. Two thin line kinds, `BracketHorizontal` and `BracketVertical` (Bravura's tuplet bracket
+thickness), draw the non-arpeggio bracket and will draw tuplet brackets in F2.19a2.
+
+**Changes inside a bar.** A clef change at an offset other than 0 is drawn left of that offset's
+column with SMuFL's smaller change clef (`primitive::clef_change`; the octave clefs keep their full
+size, SMuFL has no change form for them). A key change there draws the new signature, and from that
+offset the accidentals follow the new key with the bar's state cleared. `primitive::key_change`
+holds the owner's rule, also used now in a bar's prefix: **naturals only when the new signature
+shows no accidental** (a change to C major or A minor), otherwise the new signature alone. For the
+prefix, `line::place` takes the cells' `Options` (written or concert pitch), to read the key in
+force before the bar the same way.
+
+**The engine.** A key change's own bar is now engraved again (it may draw the change in its
+middle), and inside a key change's reach the bars holding a key change in their middle are
+engraved again outright: what they draw depends on the key before them, which the bar's context
+(read at its start) does not show. The property-based oracle found this case at once, with an
+instrument's own key returning to the score's in the middle of a bar; it now also changes events'
+marks at random (op 17).
+
+**Glyphs.** 42 glyphs more (articulations above and below, fermatas, ornaments, tremolos, the three
+change clefs, Bravura's small flat, natural and sharp, the arpeggio segments). Their code points
+were found by comparing each glyph's outline box in the font with `Bravura.json`'s box for the
+name, as `tests/smufl_font.rs` does. The generated table is now a `static` (one copy in the
+binary): at a hundred glyphs a `const` array is large enough for clippy's `large_const_arrays`.
+
+**Tests and measures.** `tests/marks.rs` checks every rule on one-bar documents (15 tests); the
+golden row gains one line (the fixed document's clef change in the middle of a bar is now drawn,
+nothing moves); the memory per cell is 1 226 bytes on the normal score and 1 168 on the heavy one
+(the empty `marks` vector of each beam group: 24 bytes, no allocation); `cells` and `full` are also
+measured on the **full** reference score, which has marks, and `tests/engine.rs` engraves that
+whole score in a debug build and follows an edit of a note's marks (the engine's ten tests take
+about 3 seconds in debug). On the plain scores, which
+have no marks, a cell costs 2.9 % more instructions than before: the first version cost 4.5 %,
+halved by two changes, a flat list of stem-side marks that stays empty without allocating
+(instead of one vector per event) and an early exit from `changes_in_bar` when the bar holds no
+change (three scans that stop at the first hit). The row of ten bars first measured +9.3 %,
+beyond ADR-0017's 5 % gate: the prefix read the key before every bar even when no key was shown,
+and `beam::draw` returned a new vector of edges for every group. Now the key is read only for a
+shown key, and the edges go into one vector reused by the row and filled only for a group with
+marks: +0.3 %. Against `main` (2026-12-04): cells +2.9 %, the heavy score opened +3.3 %, updates
+−0.1 % to +1.7 %, the row +0.3 %; the full normal score opens in 21.2 million instructions. The
+continuous screenshot shows one of each rule.
+
 #### The columns of a bar (`column`) and a row of bars (`line`)
 
 Step F2.18b1, stage S2 of ADR-0056. `BarColumns::build(cells, bar_length)` merges the cells of a

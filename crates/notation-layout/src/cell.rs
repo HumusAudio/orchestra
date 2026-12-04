@@ -33,14 +33,24 @@
 //!   centres it).
 //! - **Dots** go in a space: a note on a line gets its dot in the space above.
 //!
+//! - **Marks on chords** (F2.19a1): articulations, ornaments, fermatas, tremolos and arpeggios,
+//!   by the rules of the [`marks`] module.
+//! - **Changes inside the bar** (F2.19a1): a clef change at an offset other than 0 is drawn left
+//!   of that offset's column, with SMuFL's smaller change clef; a key change there draws the new
+//!   signature (naturals only when it shows no accidental, `primitive::key_change`), and from
+//!   that offset on the accidentals follow the new key, with the bar's state cleared (the new
+//!   signature restates every pitch). Changes at offset 0 belong to the bar's prefix (`line`).
+//!
 //! ## Not here
-//! Grace notes, tuplet brackets, ties and slurs (F2.19); several voices on a staff and their
-//! collisions (F2.20): every voice drawn on the staff is engraved as if it were alone.
+//! Grace notes and tuplet brackets (F2.19a2), ties and slurs (F2.19b); several voices on a staff
+//! and their collisions (F2.20): every voice drawn on the staff is engraved as if it were alone.
 //!
 //! ## Cost
 //! O(e log e + n) for e events and n noteheads of the cell: one sort of the events by offset, then
 //! constant work per notehead (accidental state lookups are linear in the handful of altered
 //! pitches of a bar). Allocates the cell's vectors only.
+
+pub mod marks;
 
 use std::num::NonZeroU64;
 use std::ops::Range;
@@ -52,7 +62,9 @@ use orchestra_core_model::{
 use orchestra_core_time::{BarIndex, BarPosition, Duration, Meter, Rational};
 use orchestra_invariant::ok_or_bug;
 
+use self::marks::Marks;
 use crate::item::{Item, ItemKind};
+use crate::primitive::{clef_change, key_change};
 use crate::smufl::{Anchor, ENGRAVING_DEFAULTS, Glyph, Point};
 
 // =================================================================================================
@@ -67,6 +79,10 @@ pub const DOT_GAP: f32 = 0.25;
 
 /// The gap between two dots.
 pub const DOT_SPACING: f32 = 0.2;
+
+/// The gap between a clef or key change inside the bar and the notes right of it, and between a
+/// clef change and a key change at the same offset, staff spaces. Provisional (F2.19a1).
+pub const CHANGE_GAP: f32 = 0.5;
 
 /// Stem lengths by flag count (0 = up to a 16th, then 32nd, 64th, 128th), staff spaces, measured
 /// from the notehead's centre: LilyPond's `Stem.details.lengths` (3.5 3.5 3.5 4.25 5.0 6.0).
@@ -130,6 +146,10 @@ pub struct BeamGroup {
     pub up: bool,
     /// The beam count of each stem (1 for an eighth, 2 for a 16th…), same order.
     pub beams: Vec<u8>,
+    /// The marks on the stems' side (marcato, ornaments, fermatas above up stems), as (item index
+    /// in [`Cell::items`], index of their stem in `stems`): placed by S1 beyond the default stem,
+    /// moved by the row beyond the beam if the beam ends higher (F2.19a1). Usually empty.
+    pub marks: Vec<(usize, usize)>,
 }
 
 /// An event's time span in its bar: it starts at its column's offset and lasts `length`.
@@ -339,6 +359,8 @@ struct Gathered {
     notes: Vec<(u64, Pitch, Tie)>,
     /// A whole-bar rest.
     whole_bar: bool,
+    /// The marks it carries (F2.19a1).
+    marks: Marks,
 }
 
 /// Collects the events of every voice of `instrument` drawn on `staff` in `bar`, sorted by offset
@@ -361,7 +383,7 @@ fn gather(
             let Some(length) = ok_or_bug(voice.metric_duration(event, bar_length)) else {
                 continue;
             };
-            let (base, dots, notes, whole_bar) = match event.body() {
+            let (base, dots, notes, whole_bar, marks) = match event.body() {
                 EventBody::Chord(chord) => {
                     let notes = chord
                         .notes()
@@ -376,12 +398,30 @@ fn gather(
                             (n.id().get(), shown, n.tie())
                         })
                         .collect();
-                    (chord.value().base(), chord.value().dots(), notes, false)
+                    let marks = Marks {
+                        articulations: chord.articulations(),
+                        ornament: chord.ornament(),
+                        fermata: chord.fermata(),
+                        arpeggio: chord.arpeggio(),
+                    };
+                    (
+                        chord.value().base(),
+                        chord.value().dots(),
+                        notes,
+                        false,
+                        marks,
+                    )
                 }
-                EventBody::Rest(rest) => match rest.value() {
-                    RestValue::Value(v) => (v.base(), v.dots(), Vec::new(), false),
-                    RestValue::WholeBar => (BaseValue::Whole, 0, Vec::new(), true),
-                },
+                EventBody::Rest(rest) => {
+                    let marks = Marks {
+                        fermata: rest.fermata(),
+                        ..Marks::default()
+                    };
+                    match rest.value() {
+                        RestValue::Value(v) => (v.base(), v.dots(), Vec::new(), false, marks),
+                        RestValue::WholeBar => (BaseValue::Whole, 0, Vec::new(), true, marks),
+                    }
+                }
             };
             out.push(Gathered {
                 offset: placed.offset(),
@@ -392,6 +432,7 @@ fn gather(
                 dots,
                 notes,
                 whole_bar,
+                marks,
             });
         }
     }
@@ -605,40 +646,84 @@ pub fn engrave(
     let (up, group_of) = directions(&events, &groups, &clef_at);
     // The stem item of each event, for the beam groups.
     let mut stem_item: Vec<Option<usize>> = vec![None; events.len()];
+    // The marks placed on the stem side of beamed stems (F2.19a1), as (event index, item index):
+    // a flat list that stays empty, without allocating, in the usual cell with no such mark.
+    let mut stem_marks: Vec<(usize, usize)> = Vec::new();
     // The accidental state of the bar: (diatonic index, alteration), carried-in first (S6).
     let mut state: Vec<(i64, Alteration)> = cell.context.carried.clone();
+    // The clef and key changes inside the bar, in offset order (F2.19a1).
+    let changes = doc
+        .bars()
+        .id_at(bar)
+        .map(|bar_id| changes_in_bar(doc, instrument, staff_ref, bar_id, &cell.context, options))
+        .unwrap_or_default();
+    // The key in force for the next event, and the next change whose key is not applied yet.
+    let mut key = cell.context.key;
+    let mut next_key = 0;
+    // The next change not drawn yet.
+    let mut next_drawn = 0;
 
     for (i, e) in events.iter().enumerate() {
-        // Open a column when the offset changes.
-        if cell.columns.last().is_none_or(|c| c.offset != e.offset) {
-            let start = item_index(cell.items.len());
-            cell.columns.push(Column {
-                offset: e.offset,
-                left: 0.0,
-                right: 0.0,
-                items: start..start,
-                centred: false,
-            });
+        // Changes before this offset with no event of their own: a column each.
+        while let Some(change) = changes.get(next_drawn)
+            && change.offset < e.offset
+        {
+            open_column(&mut cell, change.offset);
+            draw_change(&mut cell, change, &clef_at);
+            next_drawn += 1;
         }
+        // The key in force at this event: every key change up to its offset applies, and each
+        // clears the bar's accidental state (the new signature restates every pitch).
+        while let Some(change) = changes.get(next_key)
+            && change.offset <= e.offset
+        {
+            if let Some(k) = change.key {
+                key = k.new;
+                state.clear();
+            }
+            next_key += 1;
+        }
+        // Open a column when the offset changes.
+        open_column(&mut cell, e.offset);
+        let first_item = cell.items.len();
         let (left, right, stem) = if e.notes.is_empty() {
-            engrave_rest(&mut cell, e)
+            let drawn = engrave_rest(&mut cell, e);
+            marks::draw_on_rest(&mut cell, e.marks, first_item, e.event);
+            drawn
         } else {
             let chord = ChordSetting {
                 clef: clef_at(e.offset),
-                key: cell.context.key,
+                key,
                 up: up.get(i).copied().unwrap_or(false),
                 beamed: group_of.get(i).copied().flatten().is_some(),
             };
-            engrave_chord(&mut cell, e, chord, &mut state)
+            let (left, right, stem, on_stem) = engrave_chord(&mut cell, e, chord, &mut state);
+            stem_marks.extend(on_stem.into_iter().map(|item| (i, item)));
+            (left, right, stem)
         };
         if let Some(slot) = stem_item.get_mut(i) {
             *slot = stem;
         }
         close_column(&mut cell, e, left, right);
+        // The column is complete when the next event starts elsewhere: draw the changes at its
+        // offset left of everything in it.
+        if events.get(i + 1).is_none_or(|next| next.offset != e.offset) {
+            while let Some(change) = changes.get(next_drawn)
+                && change.offset == e.offset
+            {
+                draw_change(&mut cell, change, &clef_at);
+                next_drawn += 1;
+            }
+        }
+    }
+    // Changes after the last event: a column each.
+    for change in changes.get(next_drawn..).unwrap_or_default() {
+        open_column(&mut cell, change.offset);
+        draw_change(&mut cell, change, &clef_at);
     }
     for members in groups.iter().filter(|g| g.len() >= 2) {
         cell.beams
-            .push(beam_group(members, &events, &stem_item, &up));
+            .push(beam_group(members, &events, &stem_item, &stem_marks, &up));
     }
     // A cell is kept in the cache for as long as its bar does not change: give back the room the
     // vectors kept while growing (they double their capacity), so the cache holds what it uses
@@ -648,6 +733,183 @@ pub fn engrave(
     cell.spans.shrink_to_fit();
     cell.beams.shrink_to_fit();
     cell
+}
+
+/// Opens a column at `offset` unless the last column is already there.
+fn open_column(cell: &mut Cell, offset: Duration) {
+    if cell.columns.last().is_none_or(|c| c.offset != offset) {
+        let start = item_index(cell.items.len());
+        cell.columns.push(Column {
+            offset,
+            left: 0.0,
+            right: 0.0,
+            items: start..start,
+            centred: false,
+        });
+    }
+}
+
+/// A key change inside the bar, as the staff shows it.
+#[derive(Debug, Clone, Copy)]
+struct KeyChange {
+    /// The signature in force before (cancelled by naturals if `new` shows no accidental).
+    old: KeySignature,
+    /// The signature from the change on.
+    new: KeySignature,
+    /// The model mark it stands for, as the items' target.
+    id: u64,
+}
+
+/// What changes at one offset inside the bar (F2.19a1): a clef, a key, or both.
+#[derive(Debug, Clone, Copy)]
+struct Change {
+    /// The offset from the bar's start; never 0 (the bar's prefix draws those).
+    offset: Duration,
+    /// The new clef and its mark's ID.
+    clef: Option<(Clef, u64)>,
+    /// The key change.
+    key: Option<KeyChange>,
+}
+
+/// The clef changes of `staff` and the key changes its instrument shows inside the bar `bar_id`,
+/// at offsets other than 0, in offset order; key changes that show nothing new are left out.
+///
+/// O(c + k) for the c clef changes of the staff and the k key changes of the score and the
+/// instrument (each list scanned for the bar), plus a key lookup per changing offset.
+fn changes_in_bar(
+    doc: &Document,
+    instrument: &Instrument,
+    staff: &orchestra_core_model::Staff,
+    bar_id: orchestra_core_model::BarId,
+    context: &Context,
+    options: Options,
+) -> Vec<Change> {
+    let inside =
+        |b: orchestra_core_model::BarId, offset: Duration| b == bar_id && !offset.is_zero();
+    // The usual bar has no change inside it: find out with three scans that stop early, before
+    // building anything (measured: building the lists for every cell cost about 1.5 % of a cell).
+    let any_clef = staff
+        .clef_changes()
+        .as_slice()
+        .iter()
+        .any(|m| inside(m.bar(), m.offset()));
+    let any_key = doc
+        .key_changes()
+        .as_slice()
+        .iter()
+        .any(|m| inside(m.bar(), m.offset()))
+        || instrument
+            .key_overrides()
+            .as_slice()
+            .iter()
+            .any(|m| inside(m.bar(), m.offset()));
+    if !any_clef && !any_key {
+        return Vec::new();
+    }
+    let mut out: Vec<Change> = staff
+        .clef_changes()
+        .as_slice()
+        .iter()
+        .filter(|m| inside(m.bar(), m.offset()))
+        .map(|m| Change {
+            offset: m.offset(),
+            clef: Some((*m.value(), m.id().get())),
+            key: None,
+        })
+        .collect();
+    // Every offset where the score's key or the instrument's own key changes, with a mark's ID.
+    let mut key_points: Vec<(Duration, u64)> = doc
+        .key_changes()
+        .as_slice()
+        .iter()
+        .filter(|m| inside(m.bar(), m.offset()))
+        .map(|m| (m.offset(), m.id().get()))
+        .chain(
+            instrument
+                .key_overrides()
+                .as_slice()
+                .iter()
+                .filter(|m| inside(m.bar(), m.offset()))
+                .map(|m| (m.offset(), m.id().get())),
+        )
+        .collect();
+    key_points.sort_by_key(|(offset, _)| *offset);
+    key_points.dedup_by_key(|(offset, _)| *offset);
+    let mut old = context.key;
+    for (offset, id) in key_points {
+        let new = if options.concert_pitch {
+            doc.instrument_key_at(instrument.id(), bar_id, offset)
+        } else {
+            doc.written_key_at(instrument.id(), bar_id, offset)
+        };
+        let Some(new) = ok_or_bug(new) else {
+            continue;
+        };
+        if new == old {
+            continue;
+        }
+        let key = KeyChange { old, new, id };
+        old = new;
+        match out.iter_mut().find(|c| c.offset == offset) {
+            Some(change) => change.key = Some(key),
+            None => out.push(Change {
+                offset,
+                clef: None,
+                key: Some(key),
+            }),
+        }
+    }
+    out.sort_by_key(|c| c.offset);
+    out
+}
+
+/// Draws a change inside the bar into the last column, left of everything already in it: the key
+/// signature nearest the notes, the clef left of it (Gould: clef, then key), each `CHANGE_GAP`
+/// apart. The key change is drawn for the clef in force at its offset (after a clef change there).
+fn draw_change(cell: &mut Cell, change: &Change, clef_at: &dyn Fn(Duration) -> Clef) {
+    let Some(left) = cell.columns.last().map(|c| c.left) else {
+        return;
+    };
+    let mut edge = left + CHANGE_GAP;
+    if let Some(key) = change.key {
+        // Drawn at 0 into a scratch list to learn its width, then moved into place.
+        let mut drawn = Vec::new();
+        let width = key_change(
+            &mut drawn,
+            0.0,
+            key.old,
+            key.new,
+            clef_at(change.offset),
+            target(key.id),
+        );
+        if width > 0.0 {
+            let x = -edge - width;
+            cell.items
+                .extend(drawn.into_iter().map(|item| item.moved(x, 0.0)));
+            edge += width + CHANGE_GAP;
+        }
+    }
+    if let Some((clef, id)) = change.clef {
+        let mut drawn = Vec::new();
+        let width = clef_change(&mut drawn, 0.0, clef, target(id));
+        let x = -edge - width;
+        for item in drawn {
+            let item = item.moved(x, 0.0);
+            if let crate::item::Shape::Glyph(glyph) = item.shape() {
+                let (top, bottom) = glyph_span(glyph, item.y());
+                cell.top = cell.top.min(top);
+                cell.bottom = cell.bottom.max(bottom);
+            }
+            cell.items.push(item);
+        }
+        edge += width + CHANGE_GAP;
+    }
+    let end = item_index(cell.items.len());
+    if let Some(column) = cell.columns.last_mut() {
+        // The room left of the column's x now ends at the last change drawn (without its gap).
+        column.left = column.left.max(edge - CHANGE_GAP);
+        column.items.end = end;
+    }
 }
 
 /// An item index as stored in a column's range. A cell holds a few dozen items; the fallback is
@@ -693,9 +955,18 @@ fn beam_group(
     members: &[usize],
     events: &[Gathered],
     stem_item: &[Option<usize>],
+    stem_marks: &[(usize, usize)],
     up: &[bool],
 ) -> BeamGroup {
     BeamGroup {
+        // Each member's stem-side marks with the member's place among the stems. O(members ×
+        // marks), both a handful; nothing to do (and no allocation) without marks.
+        marks: stem_marks
+            .iter()
+            .filter_map(|&(event, item)| {
+                members.iter().position(|&m| m == event).map(|k| (item, k))
+            })
+            .collect(),
         stems: members
             .iter()
             .filter_map(|&i| stem_item.get(i).copied().flatten())
@@ -756,13 +1027,15 @@ struct Head {
     dx: f32,
 }
 
-/// Engraves a chord at the current column; returns (left, right, the stem item's index).
+/// Engraves a chord at the current column with its marks; returns (left, right, the stem item's
+/// index, the marks on the stem side of a beamed stem).
 fn engrave_chord(
     cell: &mut Cell,
     e: &Gathered,
     setting: ChordSetting,
     state: &mut Vec<(i64, Alteration)>,
-) -> (f32, f32, Option<usize>) {
+) -> (f32, f32, Option<usize>, Vec<usize>) {
+    let first_item = cell.items.len();
     let glyph = notehead(e.base);
     let heads = place_heads(e, setting, glyph);
     let leftmost = heads.iter().map(|h| h.dx).fold(0.0f32, f32::min);
@@ -776,7 +1049,20 @@ fn engrave_chord(
         stem = Some(index);
         right = right.max(flag_right);
     }
-    (left, right, stem)
+    let b = glyph.metrics().bbox;
+    let chord = marks::Chord {
+        event: e.event,
+        first_item,
+        centre: f32::midpoint(b.sw.x, b.ne.x),
+        lowest: heads.first().map_or(4, |h| h.position),
+        highest: heads.last().map_or(4, |h| h.position),
+        up: setting.up,
+        stem,
+        beamed: setting.beamed,
+        left,
+    };
+    let (left, on_stem) = marks::draw_on_chord(cell, e.marks, &chord);
+    (left, right, stem, on_stem)
 }
 
 /// The noteheads of a chord, bottom to top, with seconds moved to the other side of the stem

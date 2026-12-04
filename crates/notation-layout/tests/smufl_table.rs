@@ -147,11 +147,13 @@ fn generate() -> String {
          pub const BRAVURA_VERSION: &str = \"{version}\";\n"
     );
 
-    // One entry per glyph, in the order of `Glyph::ALL`.
+    // One entry per glyph, in the order of `Glyph::ALL`. A `static`, not a `const`: a constant
+    // array is copied wherever it is used, and at a hundred glyphs (F2.19a1) the table is large
+    // enough for clippy's `large_const_arrays`; a static is one copy in the binary.
     out.push_str(
         "/// One entry per [`Glyph`], in the order of `Glyph::ALL` (the index is the variant's\n\
-         /// discriminant).\n\
-         pub(super) const METRICS: [GlyphMetrics; Glyph::COUNT] = [\n",
+         /// discriminant). A `static`: one copy in the binary.\n\
+         pub(super) static METRICS: [GlyphMetrics; Glyph::COUNT] = [\n",
     );
     for glyph in Glyph::ALL {
         let name = glyph.name();

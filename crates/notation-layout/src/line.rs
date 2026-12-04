@@ -37,10 +37,12 @@ use orchestra_core_time::BarIndex;
 use orchestra_invariant::ok_or_bug;
 
 use crate::beam;
-use crate::cell::Cell;
+use crate::cell::Options;
+use crate::cell::marks::MARK_PADDING;
+use crate::cell::{BeamGroup, Cell};
 use crate::column::BarColumns;
-use crate::item::Item;
-use crate::primitive::{Barline, barline, clef, key_signature, staff, time_signature};
+use crate::item::{Item, Shape};
+use crate::primitive::{Barline, barline, clef, key_change, staff, time_signature};
 
 /// The provisional gaps of a bar's prefix, staff spaces (decision T4: tuned by eye on the
 /// continuous view, then fixed with the rest of the spacing).
@@ -97,6 +99,8 @@ pub struct BarInput<'a> {
 
 /// Lays out `bars` (consecutive) of `staves`, whose top lines are at `staff_tops` (y, staff
 /// spaces), under `force`; the first bar starts the line (full prefix). Returns one entry per bar.
+/// `options` are the cells' (written or concert pitch): a key change in a bar's prefix needs the
+/// key in force before it, read from the document the same way (F2.19a1).
 #[must_use]
 pub fn place(
     doc: &Document,
@@ -105,17 +109,25 @@ pub fn place(
     bars: &[BarInput<'_>],
     force: f32,
     gaps: PrefixGaps,
+    options: Options,
 ) -> Vec<PlacedBar> {
     let mut out = Vec::with_capacity(bars.len());
     let mut x = 0.0;
     let mut column_x = Vec::new();
+    // The beams' outer edges of the group being drawn, reused from group to group (F2.19a1).
+    let mut edges = Vec::new();
     for (k, input) in bars.iter().enumerate() {
         let Some(bar_id) = doc.bars().id_at(input.bar) else {
             continue;
         };
         let mut items = Vec::new();
         // The prefix, then the gap to the first note.
-        let prefix = draw_prefix(doc, staves, staff_tops, input, k == 0, gaps, &mut items);
+        let setting = PrefixSetting {
+            line_start: k == 0,
+            gaps,
+            options,
+        };
+        let prefix = draw_prefix(doc, staves, staff_tops, input, setting, &mut items);
         let mut start = if prefix > 0.0 {
             prefix + gaps.after
         } else {
@@ -135,6 +147,14 @@ pub fn place(
             // and keep them, moved, for the beams.
             let beamed = beam::beamed_stems(cell);
             let mut moved_stems: Vec<(usize, Item)> = Vec::with_capacity(beamed.len());
+            // Marks on the stem side of beamed stems wait for their beam (F2.19a1).
+            let mut stem_marks: Vec<usize> = cell
+                .beams
+                .iter()
+                .flat_map(|g| g.marks.iter().map(|(item, _)| *item))
+                .collect();
+            stem_marks.sort_unstable();
+            let mut moved_marks: Vec<(usize, Item)> = Vec::with_capacity(stem_marks.len());
             for column in &cell.columns {
                 // A whole-bar rest (the cell's only column) is centred in the bar's spacing width
                 // on its own staff, whatever the other staves play (R8).
@@ -152,6 +172,8 @@ pub fn place(
                     let placed = item.moved(base, top);
                     if beamed.binary_search(&index).is_ok() {
                         moved_stems.push((index, placed));
+                    } else if stem_marks.binary_search(&index).is_ok() {
+                        moved_marks.push((index, placed));
                     } else {
                         items.push(placed);
                     }
@@ -164,7 +186,8 @@ pub fn place(
                     .iter()
                     .filter_map(|i| moved_stems.iter().find(|(k, _)| k == i).map(|(_, it)| *it))
                     .collect();
-                beam::draw(group, &stems, &mut items);
+                beam::draw(group, &stems, &mut items, &mut edges);
+                clear_beam(group, &edges, &moved_marks, &mut items);
             }
         }
         // The barline at the end.
@@ -187,6 +210,39 @@ pub fn place(
         x += width;
     }
     out
+}
+
+/// Places the stem-side marks of a beam group (F2.19a1, owner's choice): the cell put them beyond
+/// the default stem; when the beam's outer edge `edges[k]` ends farther out than that, every mark
+/// of stem k moves out by the same amount, so they keep their order and gaps and clear the beam by
+/// `MARK_PADDING`. A mark already clear stays where the cell put it (moving it in could bring it
+/// into the staff). `marks` are the cell's items already moved into the row.
+///
+/// O(marks × marks of one stem): a handful.
+fn clear_beam(group: &BeamGroup, edges: &[f32], marks: &[(usize, Item)], out: &mut Vec<Item>) {
+    for (k, edge) in edges.iter().enumerate() {
+        let of_stem: Vec<Item> = group
+            .marks
+            .iter()
+            .filter(|(_, stem)| *stem == k)
+            .filter_map(|(index, _)| marks.iter().find(|(i, _)| i == index).map(|(_, it)| *it))
+            .collect();
+        // The lowest ink of the stem's marks (they are above an up stem: the beam is below them).
+        let lowest = of_stem
+            .iter()
+            .filter_map(|item| match item.shape() {
+                Shape::Glyph(glyph) => Some(item.y() - glyph.metrics().bbox.sw.y),
+                _ => None,
+            })
+            .fold(f32::MIN, f32::max);
+        let wanted = edge - MARK_PADDING;
+        let shift = if group.up && lowest > wanted {
+            wanted - lowest
+        } else {
+            0.0
+        };
+        out.extend(of_stem.into_iter().map(|item| item.moved(0.0, shift)));
+    }
 }
 
 /// The barline's target: the bar it ends, so selecting a barline selects its bar.
@@ -235,6 +291,17 @@ fn barline_after(doc: &Document, bar: BarIndex) -> Barline {
     }
 }
 
+/// How a bar's prefix is drawn besides the bar itself.
+#[derive(Debug, Clone, Copy)]
+struct PrefixSetting {
+    /// Whether the bar starts the line (the full prefix: clef, key and time on every staff).
+    line_start: bool,
+    /// The gaps between the prefix's sections.
+    gaps: PrefixGaps,
+    /// Written or concert pitch: the key before a key change is read the same way.
+    options: Options,
+}
+
 /// Draws a bar's prefix into `items` and returns its width (0 when there is none). Sections are
 /// aligned across staves.
 fn draw_prefix(
@@ -242,10 +309,14 @@ fn draw_prefix(
     staves: &[StaffId],
     staff_tops: &[f32],
     input: &BarInput<'_>,
-    line_start: bool,
-    gaps: PrefixGaps,
+    setting: PrefixSetting,
     items: &mut Vec<Item>,
 ) -> f32 {
+    let PrefixSetting {
+        line_start,
+        gaps,
+        options,
+    } = setting;
     let Some(bar_id) = doc.bars().id_at(input.bar) else {
         return 0.0;
     };
@@ -277,11 +348,20 @@ fn draw_prefix(
         .filter(|(s, _)| clef_shown(**s))
         .map(|(_, cell)| clef(&mut scratch, 0.0, cell.context.clef, None))
         .fold(0.0f32, f32::max);
+    // Read only when a key is shown: the lookups of the key before the bar are for a change.
+    let keys = if key_shown {
+        prefix_keys(doc, staves, input, line_start, options)
+    } else {
+        Vec::new()
+    };
     let key_width = if key_shown {
         input
             .cells
             .iter()
-            .map(|cell| key_width_of(cell))
+            .zip(&keys)
+            .map(|(cell, (old, new))| {
+                key_change(&mut Vec::new(), 0.0, *old, *new, cell.context.clef, None)
+            })
             .fold(0.0f32, f32::max)
     } else {
         0.0
@@ -310,12 +390,10 @@ fn draw_prefix(
         if any {
             x += gaps.clef_key;
         }
-        for (cell, &top) in input.cells.iter().zip(staff_tops) {
-            if let KeySignature::Key(key) = cell.context.key {
-                let mut one = Vec::new();
-                key_signature(&mut one, x, key, cell.context.clef, None);
-                items.extend(one.into_iter().map(|i| i.moved(0.0, top)));
-            }
+        for ((cell, &top), (old, new)) in input.cells.iter().zip(staff_tops).zip(&keys) {
+            let mut one = Vec::new();
+            key_change(&mut one, x, *old, *new, cell.context.clef, None);
+            items.extend(one.into_iter().map(|i| i.moved(0.0, top)));
         }
         x += key_width;
         any = true;
@@ -335,10 +413,50 @@ fn draw_prefix(
     if any { x } else { 0.0 }
 }
 
-/// The width of a cell's key signature (0 without one).
-fn key_width_of(cell: &Cell) -> f32 {
-    match cell.context.key {
-        KeySignature::Key(key) => key_signature(&mut Vec::new(), 0.0, key, cell.context.clef, None),
-        KeySignature::NoSignature => 0.0,
-    }
+/// Each staff's key section in a bar's prefix: (old, new). At the line's start the old key is the
+/// new one (the signature alone); at a change it is the key in force before the bar, so that a
+/// change to a signature without accidentals shows its naturals (F2.19a1, owner's choice).
+fn prefix_keys(
+    doc: &Document,
+    staves: &[StaffId],
+    input: &BarInput<'_>,
+    line_start: bool,
+    options: Options,
+) -> Vec<(KeySignature, KeySignature)> {
+    staves
+        .iter()
+        .zip(&input.cells)
+        .map(|(s, cell)| {
+            let new = cell.context.key;
+            let old = if line_start {
+                new
+            } else {
+                key_before(doc, *s, input.bar, options).unwrap_or(new)
+            };
+            (old, new)
+        })
+        .collect()
+}
+
+/// The key `staff` shows just before `bar` (at the end of the bar before it), written or at concert
+/// pitch as `options` say; `None` for the first bar or a lookup that cannot fail in a valid
+/// document. Two logarithmic lookups.
+fn key_before(
+    doc: &Document,
+    staff: StaffId,
+    bar: BarIndex,
+    options: Options,
+) -> Option<KeySignature> {
+    let previous = BarIndex::new(bar.get().checked_sub(1)?);
+    let previous_id = doc.bars().id_at(previous)?;
+    // Every mark of the previous bar lies before its length: the key in force at that offset is
+    // the last one of the bar.
+    let end = ok_or_bug(doc.meter_map().bar_length(previous))?;
+    let (instrument, _) = doc.staff(staff)?;
+    let key = if options.concert_pitch {
+        doc.instrument_key_at(instrument.id(), previous_id, end)
+    } else {
+        doc.written_key_at(instrument.id(), previous_id, end)
+    };
+    ok_or_bug(key)
 }

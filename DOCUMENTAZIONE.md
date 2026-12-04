@@ -3145,6 +3145,97 @@ posizioni **esattamente** (`assert_eq!` su `f32`, con un `#[expect(clippy::float
 perché): le coordinate degli elementi sono multipli interi di 1/256 di spazio, quindi una posizione
 sbagliata di una sola unità deve fallire, non passare entro una tolleranza.
 
+#### I segni sugli accordi e i cambi dentro la battuta (`cell::marks`)
+
+Passo F2.19a1, con le scelte del proprietario: si disegnano tutti i segni che il modello tiene su
+un accordo (articolazioni, ornamenti, corone, tremoli su nota singola, arpeggi), posti con le regole
+di Gould (*Behind Bars*), e i cambi di chiave e di armatura dentro una battuta si disegnano dove
+avvengono. Le regole sono scritte in ADR-0056, precisazione "Chord marks"; le distanze sono
+provvisorie, da tarare a occhio sulla vista continua come quelle della spaziatura.
+
+**Dove va ogni segno.** Il *lato della testa* è quello opposto al gambo.
+
+| Segno | Posto |
+|---|---|
+| staccato, staccatissimo, spiccato, tenuto, portato | lato della testa, il più vicino alla nota, nel primo **spazio** che la testa lascia libero (uno spazio oltre una nota in uno spazio, uno e mezzo oltre una nota su una linea, il cui spazio adiacente è coperto a metà); fuori dal rigo si impilano oltre il rigo e le teste |
+| accento, accento morbido, stress, unstress | lato della testa, fuori dal rigo, dopo i segni vicini |
+| marcato, ornamenti (con la piccola alterazione della nota ausiliaria di un trillo: bemolle, bequadro o diesis; una doppia o microtonale non si disegna ancora, i glifi piccoli di Bravura si fermano lì), corona | sempre sopra il rigo, in quest'ordine verso l'esterno: la corona più fuori di tutti |
+| tagli del tremolo | attraverso il gambo, fra le teste e la fine del gambo |
+| arpeggio | una linea ondulata a sinistra dell'accordo e delle sue alterazioni, con la freccia in alto (verso l'alto) o in basso (verso il basso); il segno di non arpeggio è una parentesi quadra sottile |
+
+La regola dei segni vicini è nata guardando l'immagine: la prima versione metteva uno staccato
+nello spazio accanto a una nota su una linea, dove toccava la testa; ora un test fissa un Sol4 e
+un Re5 al posto giusto.
+
+```rust
+let mut space = if extreme.rem_euclid(2) == 1 {
+    extreme + step                // a note in a space: the next space
+} else {
+    extreme + step + step / 2     // a note on a line: skip the half-covered space
+};
+```
+
+**Segni sopra una travatura.** Un segno sopra un gambo in su deve scavalcare la travatura, ma
+l'altezza della travatura si conosce solo nella fila (S4). La cella lo mette oltre il gambo di
+default e lo annota in `BeamGroup::marks` dell'accordo; `line::place` mette da parte quegli
+elementi, disegna la travatura (`beam::draw` ora scrive il bordo esterno della travatura a ogni
+gambo in un vettore che la fila riusa, solo per un gruppo con segni) e `clear_beam` sposta insieme in alto i segni del gambo se la travatura finisce più
+in alto, mai in basso. Un test con Do5 Mi4 Mi4 Do5 (una travatura orizzontale molto sopra i gambi
+di default dei Mi4) fallisce se lo spostamento viene spento.
+
+**Arpeggi senza rotazione.** SMuFL disegna i segmenti di un arpeggio in orizzontale, perché chi
+incide li ruoti; il nostro livello di disegno non ha rotazioni (ADR-0039). Un nuovo tipo di
+elemento, `ItemKind::GlyphUpwards`, dice "questo glifo ruotato di un quarto di giro in senso
+antiorario", e `ui::record_items` lo disegna come un tracciato pieno: chiede a `orchestra-text` il
+contorno del glifo e ne ruota ogni punto, (x, y) → (origin.x + y, origin.y − x). I segmenti si
+concatenano al loro ancoraggio `repeatOffset`, ora presente in `Anchor`. Due tipi di linea
+sottile, `BracketHorizontal` e `BracketVertical` (lo spessore delle parentesi dei gruppi irregolari
+di Bravura), disegnano la parentesi del non arpeggio e disegneranno le parentesi dei gruppi
+irregolari in F2.19a2.
+
+**Cambi dentro la battuta.** Un cambio di chiave a uno scostamento diverso da 0 si disegna a
+sinistra della colonna di quello scostamento, con la chiave di cambio più piccola di SMuFL
+(`primitive::clef_change`; le chiavi d'ottava restano a grandezza piena, SMuFL non ha per loro una
+forma di cambio). Un cambio di armatura lì disegna la nuova armatura, e da quello scostamento le
+alterazioni seguono la nuova tonalità, con lo stato della battuta azzerato. `primitive::key_change`
+contiene la regola del proprietario, usata ora anche nel prefisso di una battuta: **bequadri solo
+quando la nuova armatura non ha alterazioni** (un passaggio a Do maggiore o La minore), altrimenti
+solo la nuova armatura. Per il prefisso `line::place` riceve le `Options` delle celle (altezze
+scritte o reali), per leggere allo stesso modo l'armatura in vigore prima della battuta.
+
+**Il motore.** La battuta di un cambio di armatura ora si incide di nuovo (può disegnare il cambio
+a metà), e dentro la portata di un cambio di armatura le battute che contengono un cambio di
+armatura a metà si incidono di nuovo senz'altro: ciò che disegnano dipende dall'armatura prima di
+loro, che il contesto della battuta (letto al suo inizio) non mostra. L'oracolo a proprietà ha
+trovato subito questo caso, con l'armatura propria di uno strumento che torna a quella della
+partitura a metà battuta; ora cambia a caso anche i segni degli eventi (operazione 17).
+
+**Glifi.** 42 glifi in più (articolazioni sopra e sotto, corone, ornamenti, tremoli, le tre chiavi
+di cambio, il bemolle, il bequadro e il diesis piccoli di Bravura, i segmenti degli arpeggi). I loro
+codici sono stati trovati confrontando il riquadro del contorno di ogni glifo nel font con quello
+che `Bravura.json` dà per il nome, come fa `tests/smufl_font.rs`. La tabella generata ora è una
+`static` (una sola copia nel binario): con cento glifi un array `const` è abbastanza grande da far
+scattare `large_const_arrays` di clippy.
+
+**Test e misure.** `tests/marks.rs` verifica ogni regola su documenti di una battuta (15 test); la
+fila golden guadagna una riga (il cambio di chiave a metà battuta del documento fisso ora si
+disegna, niente si sposta); la memoria per cella è di 1 226 byte sulla partitura normale e 1 168
+sulla pesante (il vettore vuoto `marks` di ogni gruppo di travatura: 24 byte, nessuna allocazione);
+`cells` e `full` si misurano anche sulla partitura di riferimento **full**, che ha i segni, e
+`tests/engine.rs` incide quella partitura intera in una build di debug e segue una modifica dei
+segni di una nota (i dieci test del motore richiedono circa 3 secondi in debug). Sulle partiture plain, che non hanno segni, una cella costa il 2,9% di
+istruzioni in più di prima: la prima versione costava il 4,5%, dimezzato da due modifiche, una
+lista piatta dei segni dal lato del gambo che resta vuota senza allocare (invece di un vettore
+per evento) e un'uscita anticipata da `changes_in_bar` quando la battuta non ha cambi (tre
+ricerche che si fermano al primo risultato). La fila di dieci battute all'inizio misurava
++9,3%, oltre il limite del 5% di ADR-0017: il prefisso leggeva l'armatura precedente per ogni
+battuta anche quando non mostrava un'armatura, e `beam::draw` restituiva un vettore nuovo di
+bordi per ogni gruppo. Ora l'armatura si legge solo quando si mostra, e i bordi finiscono in un
+unico vettore riusato dalla fila e riempito solo per un gruppo con segni: +0,3%. Rispetto a
+`main` (2026-12-04): celle +2,9%, apertura della partitura pesante +3,3%, aggiornamenti da
+−0,1% a +1,7%, la fila +0,3%; la partitura full normale si apre in 21,2 milioni di istruzioni.
+Lo screenshot continuo mostra un caso per ogni regola.
+
 #### Le colonne di una battuta (`column`) e una fila di battute (`line`)
 
 Passo F2.18b1, stadio S2 dell'ADR-0056. `BarColumns::build(cells, bar_length)` fonde le celle dei

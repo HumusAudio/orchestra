@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.27, approvata dal proprietario il 2026-12-04.**
+> **Stato di questo documento: v1.28, approvata dal proprietario il 2026-12-04.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1290,7 +1290,10 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.18c2 | **Misure**: benchmark di cella, colonna e fila, memoria per cella, test dei numeri sulle tre piattaforme | ✅ | 1 |
 | F2.18b2a | **Motore incrementale e compattazione**: `Engraver` con celle e colonne per ID, aggiornamento dal `ChangeSet` con arresto anticipato, indice delle chiavi e armature disegnate; colonne e intervalli compattati | ✅ | 1 |
 | F2.18b2b | **Oracolo a proprietà e chiusura di F2.18**: test con comandi casuali, annulla e ripeti (incrementale = da zero), benchmark dell'aggiornamento | ✅ | 1 |
-| F2.19 | **Legature (di valore e di portamento), gruppi irregolari, abbellimenti, articolazioni, dinamiche, forcelle, linee d'ottava** (ADR-0024 C1) | ⬜ | 3–4 |
+| F2.19a1 | **Segni sugli accordi e cambi dentro la battuta**: articolazioni, ornamenti, corone, tremoli, arpeggi; cambi di chiave e di armatura a metà battuta, bequadri verso un'armatura senza alterazioni | ✅ | 1 |
+| F2.19a2 | **Abbellimenti e gruppi irregolari**: note piccole, spazio fisso prima della colonna, parentesi e cifre nella fila (ADR-0024 C1) | ⬜ | 1–2 |
+| F2.19b | **Legature di valore e di portamento**, anche attraverso le stanghette; prima marcatura estesa in S4 e indice degli oggetti disegnati (ADR-0056 EG3) | ⬜ | 1–2 |
+| F2.19c | **Dinamiche, forcelle, linee d'ottava** sull'indice di F2.19b | ⬜ | 1 |
 | F2.20 | **Più voci, più righi, accollature, sistemi e interruzioni di riga** (incrementali) | ⬜ | 3–4 |
 | F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
 | F2.21 | **Vista notazione**: scorrimento, zoom, selezione, pagina bianca opzionale (ADR-0014) | ⬜ | 2–3 |
@@ -1413,9 +1416,20 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   30 000 celle e 1 000 colonne, stimato ≈ 1,4 s, molto oltre i 16 ms (misurato: dieci battute dalla
   fine 12,1 milioni di istruzioni). ❓ Da decidere qui: incidere solo le battute in vista (EG6 esteso
   alle celle) oppure ottimizzare celle e colonne.
-- **F2.19/F2.20** Da F2.18b2b: un cambio di armatura a metà battuta non è ancora disegnato, e le
-  note che lo seguono nella stessa battuta prendono le alterazioni dall'armatura di inizio battuta
-  (la cella legge l'armatura solo all'inizio). Limite precedente a F2.18b2b.
+- **F2.19a1** **Fatto il 2026-12-04.** F2.19 diviso dal proprietario in a1, a2, b, c. Scelte:
+  tutti i segni che il modello tiene sugli accordi; posizioni di Gould (*Behind Bars*); bequadri
+  solo verso un'armatura senza alterazioni (anche nel prefisso); arpeggi come segmenti di Bravura
+  con il contorno ruotato in `ui` (ADR-0039 non ruota); segni dal lato del gambo delle travature in
+  su spostati dalla fila oltre la travatura vera. ADR-0056 R14–R19. Trovato a occhio: uno staccato
+  su una nota su una linea toccava la testa (corretto: primo spazio libero). Trovato dall'oracolo:
+  le battute con un cambio di armatura a metà dentro la portata di un cambio (corretto). Celle
+  +2,9% di istruzioni sulle partiture senza segni, fila +0,3%; memoria 1 226 byte per cella. Chiusa
+  la nota di F2.18b2b sull'armatura a metà battuta.
+- **Limiti noti di F2.19a1** (da riprendere quando servono): le chiavi d'ottava cambiate a metà
+  battuta restano a grandezza piena (SMuFL non ha la forma di cambio); il trillo non mostra
+  alterazioni doppie o microtonali della nota ausiliaria; i tagli del tremolo non allungano il
+  gambo quando sono molti; le distanze dei segni (0,25, 0,3, 0,5 spazi) sono provvisorie, da
+  tarare a occhio.
 - **F2.23** Da F2.18c2: una colonna costa ≈ 150 000 istruzioni (≈ 0,15 ms), dominate dai confronti
   fra durate esatte; da ottimizzare se le misure sul portatile di riferimento lo chiedono. Aprire la
   partitura pesante costa ≈ 1,3 miliardi di istruzioni (≈ 1,3 s, il caso di stress).
@@ -1796,3 +1810,4 @@ raccomandato.
 | 2026-12-03 | 1.25 | F2.18c2 fatto (benchmark, memoria per cella con tetto provvisorio di 1 500 byte, test dei numeri sulle tre piattaforme; scelte M1–M4); compattazione delle cache in F2.18b2; nota in F2.23 sul costo delle colonne; prossimo passo F2.18b2 | proprietario |
 | 2026-12-03 | 1.26 | F2.18b2 diviso in F2.18b2a e F2.18b2b; F2.18b2a fatto (motore incrementale `Engraver`, compattazione delle cache, tetto della memoria a 1 300 byte approvato dal proprietario; scelte E1–E6); nota sull'obiettivo di circa 1 KB per cella; prossimo passo F2.18b2b | proprietario |
 | 2026-12-04 | 1.27 | F2.18b2b fatto (oracolo a proprietà, tre errori del motore corretti: disposizione dei movimenti per battuta, chiave iniziale, portata dei cambi; ADR-0056 C1, C2; benchmark dell'aggiornamento); F2.18 completo; note in F2.23 (cambio di armatura sulla partitura pesante ≈ 1,4 s stimati) e in F2.19/F2.20 (armatura a metà battuta non disegnata); prossimo passo F2.19 | proprietario |
+| 2026-12-04 | 1.28 | F2.19 diviso in F2.19a1, F2.19a2, F2.19b, F2.19c; F2.19a1 fatto (segni sugli accordi e cambi dentro la battuta, ADR-0056 R14–R19); chiusa la nota sull'armatura a metà battuta; limiti noti annotati; prossimo passo F2.19a2 | proprietario |

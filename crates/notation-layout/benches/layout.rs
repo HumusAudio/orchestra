@@ -11,6 +11,9 @@
 //! - `row`: ten bars placed at the natural force with their prefixes, barlines and beams.
 //! - `full`: the whole score engraved from scratch, cells and columns: what opening a score costs
 //!   the engraving (1 000 cells normal, 30 000 heavy).
+//! - Since F2.19a1, `cells` and `full` also run on the **full** reference score (`full_normal`):
+//!   the plain one has no marks, the full one has articulations, ornaments, fermatas, arpeggios
+//!   and changes inside bars, which the cells now draw.
 //! - `update` (F2.18b2b): the incremental engine's [`Engraver::apply`] after one command, the
 //!   command already executed by the editor outside the measured region (the engine's own cost,
 //!   not the model's): one note's pitch, a clef in bar 40 of the last staff (that staff to the
@@ -64,6 +67,21 @@ fn score(size: Size) -> Scored {
     (doc, staves)
 }
 
+// The full reference score (F1.16b: marks, ornaments, arpeggios, changes inside bars, all the
+// model holds) with its staves: since F2.19a1 the cells draw its marks, so it is measured too.
+fn full_score(size: Size) -> Scored {
+    let doc = orchestra_test_scores::full(size);
+    let staves = engrave::staves(&doc);
+    (doc, staves)
+}
+
+// The full score with every cell already engraved.
+fn engraved_full(size: Size) -> Engraved {
+    let (doc, staves) = full_score(size);
+    let cells = engrave::cells(&doc, &staves);
+    (doc, staves, cells)
+}
+
 // A score with every cell already engraved.
 fn engraved(size: Size) -> Engraved {
     let (doc, staves) = score(size);
@@ -82,6 +100,7 @@ fn spaced(size: Size) -> Spaced {
 #[library_benchmark]
 #[bench::normal(engraved(Size::Normal))]
 #[bench::heavy(engraved(Size::Heavy))]
+#[bench::full_normal(engraved_full(Size::Normal))]
 fn cells(input: Engraved) -> (Engraved, Vec<Cell>) {
     let (doc, staves, previous) = input;
     let options = Options::default();
@@ -133,6 +152,7 @@ fn row(input: Spaced) -> (Spaced, Vec<PlacedBar>) {
         &inputs,
         1.0,
         PrefixGaps::default(),
+        Options::default(),
     );
     drop(inputs);
     black_box((input, placed))
@@ -142,6 +162,7 @@ fn row(input: Spaced) -> (Spaced, Vec<PlacedBar>) {
 #[library_benchmark]
 #[bench::normal(score(Size::Normal))]
 #[bench::heavy(score(Size::Heavy))]
+#[bench::full_normal(full_score(Size::Normal))]
 fn full(input: Scored) -> (Scored, (Vec<Vec<Cell>>, Vec<BarColumns>)) {
     let cells = engrave::cells(black_box(&input.0), &input.1);
     let columns = engrave::columns(&input.0, &cells);

@@ -304,7 +304,8 @@ fn a_key_hidden_by_an_override_is_found_after_it() {
 #[test]
 fn a_key_change_in_the_middle_of_a_bar_reaches_the_next_bar() {
     // A key change in the middle of bar 30 leaves bar 30's context (read at its start) unchanged:
-    // the walk must still go on to bar 31, where the new key is shown.
+    // the walk must still go on to bar 31, where the new key is shown; and bar 30 is engraved
+    // again because it draws the change (F2.19a1).
     let (mut editor, mut engraver) = setup();
     let half = Duration::from_rational(Rational::new(1, 2).expect("1/2"));
     let command = Command::AddMark(MarkSpec::Key {
@@ -317,6 +318,34 @@ fn a_key_change_in_the_middle_of_a_bar_reaches_the_next_bar() {
         &command,
         "key in the middle of 30",
     );
-    // Bars 31..99 on ten staves.
-    assert_eq!(update.cells, 690, "{update:?}");
+    // Bars 30..99 on ten staves: bar 30 itself draws the change in its middle (F2.19a1), the
+    // others show the new key.
+    assert_eq!(update.cells, 700, "{update:?}");
+}
+
+#[test]
+fn the_full_reference_score_engraves_and_follows_its_edits() {
+    // The full reference score (F1.16b) holds everything the model can: marks, arpeggios,
+    // ornaments, clef and key changes inside bars (F2.19a1 draws them all). In a debug build any
+    // impossible lookup is loud (`ok_or_bug`), so engraving it whole is itself a check; then one
+    // note's marks change and the engine must still equal a fresh engraving.
+    let mut editor = Editor::new(orchestra_test_scores::full(Size::Normal));
+    let mut engraver = Engraver::new(editor.document(), Options::default());
+    assert!(engraver.cell_count() > 0);
+    let (event, _) = first_chord(&editor, 10);
+    let command = Command::ChangeEvent {
+        event,
+        change: EventChange::Articulations(
+            orchestra_core_model::ArticulationSet::EMPTY
+                .with(orchestra_core_model::Articulation::Staccato)
+                .with(orchestra_core_model::Articulation::Accent),
+        ),
+    };
+    let update = run(
+        &mut engraver,
+        &mut editor,
+        &command,
+        "marks on a full-score note",
+    );
+    assert!(update.cells >= 1, "{update:?}");
 }

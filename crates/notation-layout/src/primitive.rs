@@ -19,7 +19,7 @@
 
 use std::num::NonZeroU64;
 
-use orchestra_core_model::{Clef, ClefSign, Key, Step};
+use orchestra_core_model::{Clef, ClefSign, Key, KeySignature, Step};
 use orchestra_core_time::{MAX_METER_GROUPS, Meter};
 
 use orchestra_invariant::some_or;
@@ -96,6 +96,32 @@ fn line_y(line: u8) -> f32 {
 /// clef's width (the right edge of its ink).
 pub fn clef(out: &mut Vec<Item>, x: f32, clef: Clef, target: Option<NonZeroU64>) -> f32 {
     let glyph = clef_glyph(clef);
+    let y = match clef.sign() {
+        ClefSign::Percussion => line_y(3),
+        _ => line_y(clef.line()),
+    };
+    out.push(Item::glyph(glyph, x, y, target));
+    glyph.metrics().bbox.ne.x
+}
+
+/// The glyph of a clef **change** inside a line (step F2.19a1): SMuFL's smaller change clefs
+/// for the plain G, F and C clefs (Gould, *Behind Bars*: a clef that changes inside a line is
+/// smaller than the clef at its start). The octave clefs and the percussion clef have no change
+/// form in SMuFL: they keep their full size, a known simplification recorded in the docs.
+#[must_use]
+pub const fn clef_change_glyph(clef: Clef) -> Glyph {
+    match (clef.sign(), clef.octave()) {
+        (ClefSign::G, 0) => Glyph::GClefChange,
+        (ClefSign::F, 0) => Glyph::FClefChange,
+        (ClefSign::C, _) => Glyph::CClefChange,
+        _ => clef_glyph(clef),
+    }
+}
+
+/// Draws a clef change at `x`, on the clef's line like [`clef`] (the change glyphs share the full
+/// clefs' origin: on the clef's line). Returns the width of its ink.
+pub fn clef_change(out: &mut Vec<Item>, x: f32, clef: Clef, target: Option<NonZeroU64>) -> f32 {
+    let glyph = clef_change_glyph(clef);
     let y = match clef.sign() {
         ClefSign::Percussion => line_y(3),
         _ => line_y(clef.line()),
@@ -318,6 +344,51 @@ pub fn key_signature(
         cursor += accidental.glyph.metrics().advance;
     }
     cursor - x
+}
+
+/// Whether a key signature shows no accidental (C major or A minor, or no signature at all).
+fn shows_nothing(key: KeySignature) -> bool {
+    match key {
+        KeySignature::Key(Key::Traditional(key)) => key.fifths() == 0,
+        KeySignature::NoSignature => true,
+    }
+}
+
+/// Draws a **change** of key signature at `x`, from `old` to `new` (step F2.19a1, owner's choice):
+/// the new signature, preceded by naturals cancelling the old one **only when the new one shows
+/// no accidental** (modern practice, Gould *Behind Bars*: a change to C major or A minor must say
+/// so; any other new signature replaces the old one by itself). The naturals stand where the old
+/// signature's accidentals stood, in the same order. Nothing on a percussion clef. Returns the
+/// width (0 when nothing is drawn).
+pub fn key_change(
+    out: &mut Vec<Item>,
+    x: f32,
+    old: KeySignature,
+    new: KeySignature,
+    clef: Clef,
+    target: Option<NonZeroU64>,
+) -> f32 {
+    if clef.sign() == ClefSign::Percussion {
+        return 0.0;
+    }
+    match (old, new) {
+        (KeySignature::Key(old), _) if shows_nothing(new) => {
+            // The old signature's accidentals, each replaced by a natural at its place.
+            let (accidentals, used) = key_accidentals(old, clef);
+            let mut cursor = x;
+            for (k, accidental) in accidentals.iter().take(used).enumerate() {
+                if k > 0 {
+                    cursor += KEY_SIGNATURE_GAP;
+                }
+                let y = BOTTOM_LINE - f32::from(accidental.position) / 2.0;
+                out.push(Item::glyph(Glyph::AccidentalNatural, cursor, y, target));
+                cursor += Glyph::AccidentalNatural.metrics().advance;
+            }
+            cursor - x
+        }
+        (_, KeySignature::Key(new)) => key_signature(out, x, new, clef, target),
+        (_, KeySignature::NoSignature) => 0.0,
+    }
 }
 
 // =================================================================================================
