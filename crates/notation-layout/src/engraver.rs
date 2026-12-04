@@ -11,12 +11,36 @@
 //! | `ChangeSet` entry | Recomputed |
 //! |---|---|
 //! | a (voice, bar) cell | the cells of every staff of the voice's instrument in that bar (an event may have changed staff), then that bar's columns |
-//! | a clef change (inserted, moved, removed) | that staff's cells from the bar of the change on, until the context a cell reads is unchanged (the **early cutoff**, EG2) |
-//! | a key change or a key override | the cells of every staff (of the instrument, for an override) from the change's bar on, with the early cutoff |
-//! | the initial key | every staff from the first bar, with the early cutoff |
-//! | `meter_from` | every staff from that bar, with the early cutoff |
+//! | a clef change (inserted, moved, removed) | that staff's cells from the bar of the change on: every context compared up to the staff's next clef change (the change's **reach**), then until a context is unchanged (the **early cutoff**, EG2) |
+//! | a staff's initial clef | the same, from the first bar |
+//! | a key change | every staff from the change's bar, reach up to the next key change of the score, then the early cutoff |
+//! | a key override | the instrument's staves from the override's bar, reach up to the instrument's next override, then the early cutoff |
+//! | the initial key | every staff from the first bar, reach up to the first key change, then the early cutoff |
+//! | `meter_from` | every bar from there compared with the **beat layout** kept per bar (length and [`BeatCounting`]); the bars that changed are engraved again on every staff |
 //! | bars inserted or removed | new cells engraved, removed ones dropped, contexts checked from the first moved bar |
 //! | tempo marks, form, dynamics, slurs | nothing in S1/S2 (barlines are placed in S4; spanners come with F2.19) |
+//!
+//! ## Why a reach before the early cutoff (F2.18b2b)
+//! The early cutoff stops at the first cell whose context is unchanged, assuming that nothing
+//! further on can then change. The property-based oracle disproved it: a change can be **hidden**
+//! in one bar and show again later. An instrument's own key (an override) hides a new initial key
+//! until the instrument follows the score's key again; a key change in the middle of a bar leaves
+//! that bar's context (read at its start) unchanged and changes the next one. So every clef or key
+//! change now has a **reach**, the bars where it can be in force: up to the next change of the
+//! same kind on the same staff, instrument or score. Inside the reach every context is compared;
+//! after it, the early cutoff works as before. Beyond the reach the change cannot be in force, so
+//! a later difference can only come from the chain of cells (accidentals carried by ties), which
+//! the early cutoff follows correctly. The extra cost is one context comparison per hidden bar.
+//!
+//! ## Why the beat layout is kept per bar (F2.18b2b)
+//! Beaming reads where the beats fall (the written meter, the beat counting, the shift of a pickup
+//! aligned at its end): a 3/4 bar rewritten as 6/8 keeps its length and its notes, yet every beam
+//! changes, and no cell is reported. A bar's own grouping or irregular length can also hide a
+//! section's change in one bar and not in the next. The engraver keeps, **once per bar**, the
+//! bar's length and [`BeatCounting`]: they are the same for every staff, so 72 bytes a bar (plus
+//! the hash map's slot) instead of 56 more bytes in every cell's context (the owner's choice).
+//! After a `meter_from` it compares every bar from there, O(bars · log m) cheap comparisons (m
+//! meter segments), and engraves again the cells of the bars that differ.
 //!
 //! A removed or moved clef or key change is named by ID alone in the `ChangeSet`, and the document
 //! no longer says where it was: the engraver keeps an **index of what it drew** (EG3), the bar of
@@ -30,12 +54,13 @@
 //! ## Cost
 //! One note: its instrument's cells in one bar (a handful), one column, plus one context check
 //! per staff of the instrument to see that the next bar is unaffected. A clef change: the cells of
-//! one staff up to the next clef change. Lookups are hash maps keyed by IDs: O(1) on average.
+//! one staff up to the next clef change. A meter change: one comparison per later bar, plus the
+//! cells of the bars whose beats moved. Lookups are hash maps keyed by IDs: O(1) on average.
 
 use orchestra_core_model::{
     BarId, ChangeSet, ClefId, Document, IdMap, IdSet, InstrumentId, KeyChangeId, ObjectRef, StaffId,
 };
-use orchestra_core_time::BarIndex;
+use orchestra_core_time::{BarIndex, BeatCounting, Duration};
 
 use crate::cell::{self, Cell, Options};
 use crate::column::BarColumns;
@@ -76,6 +101,19 @@ pub struct Engraver {
     clef_index: IdMap<ClefId, (StaffId, BarId)>,
     /// Where each key change or key override was: its bar, and the instrument for an override.
     key_index: IdMap<KeyChangeId, (BarId, Option<InstrumentId>)>,
+    /// The beat layout of every bar when last engraved: what beaming and the columns read from
+    /// the meter map. Kept once per bar, not in every cell's context (the same for every staff).
+    meters: IdMap<BarId, BarMeter>,
+}
+
+/// What a bar's cells read from the meter map besides the events: its actual length and where its
+/// beats fall. Two bars with equal values engrave alike (for the same events and context).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct BarMeter {
+    /// The bar's actual length.
+    length: Duration,
+    /// The written meter, the beat counting and the pickup's shift.
+    counting: BeatCounting,
 }
 
 impl Engraver {
@@ -91,6 +129,7 @@ impl Engraver {
             columns: IdMap::default(),
             clef_index: IdMap::default(),
             key_index: IdMap::default(),
+            meters: IdMap::default(),
         };
         engraver.rebuild(doc);
         engraver
@@ -146,6 +185,10 @@ impl Engraver {
         self.bars = doc.bars().ids().to_vec();
         self.cells.clear();
         self.columns.clear();
+        self.meters.clear();
+        // Fills the beat layout of every bar; what it reports changed does not matter here, since
+        // every cell is engraved below.
+        let _ = self.refresh_meters(doc, 0);
         for s in 0..self.staves.len() {
             for b in 0..self.bars.len() {
                 self.engrave_cell(doc, s, b);
@@ -210,11 +253,65 @@ impl Engraver {
         let length = doc
             .meter_map()
             .bar_length(Self::index(b))
-            .unwrap_or(orchestra_core_time::Duration::ZERO);
+            .unwrap_or(Duration::ZERO);
         let columns = BarColumns::build(&cells, length);
         let changed = self.columns.get(&bar) != Some(&columns);
         self.columns.insert(bar, columns);
         changed
+    }
+
+    /// The beat layout of bar `b` in `doc`, or `None` if the map has no such bar (never for a bar
+    /// of the document).
+    fn bar_meter(doc: &Document, b: usize) -> Option<BarMeter> {
+        let map = doc.meter_map();
+        Some(BarMeter {
+            length: map.bar_length(Self::index(b)).ok()?,
+            counting: map.beat_counting(Self::index(b)).ok()?,
+        })
+    }
+
+    /// Compares the beat layout of every bar from position `from` on with the one kept, stores the
+    /// new one, and returns the positions of the bars that differ (or had none: a new bar), in
+    /// ascending order.
+    ///
+    /// Every bar is compared, with no early stop: a bar's own grouping or irregular length can
+    /// hide a section's change in one bar and not in the next (see the module documentation).
+    ///
+    /// # Complexity
+    /// O((bars − from) · log m) for m meter segments; each comparison is a few integers.
+    fn refresh_meters(&mut self, doc: &Document, from: usize) -> Vec<usize> {
+        let mut changed = Vec::new();
+        for (b, bar) in self.bars.iter().enumerate().skip(from) {
+            let Some(now) = Self::bar_meter(doc, b) else {
+                continue;
+            };
+            // `insert` returns the value kept before: a differing or missing one means the bar's
+            // cells read something new from the meter map.
+            if self.meters.insert(*bar, now) != Some(now) {
+                changed.push(b);
+            }
+        }
+        changed
+    }
+
+    /// The end (exclusive) of the reach of a change at position `from`: one past the first bar
+    /// after `from` that holds a later change of the same kind (`later`, the positions of every
+    /// change of that kind), or the number of bars if there is none.
+    ///
+    /// # Why one **past** the next change?
+    /// Cells read clefs and keys at the start of their bar. A next change in the middle of its bar
+    /// leaves that bar's start still under `from`'s change, so that bar is inside the reach too.
+    /// Counting one bar more than needed only costs one comparison.
+    ///
+    /// # Complexity
+    /// O(changes of that kind).
+    fn reach_end(&self, from: usize, later: impl Iterator<Item = usize>) -> usize {
+        later
+            .filter(|&b| b > from)
+            .min()
+            .map_or(self.bars.len(), |b| {
+                b.saturating_add(1).min(self.bars.len())
+            })
     }
 
     /// Rebuilds the index of drawn clef and key changes from the document. O(staves + changes).
@@ -251,13 +348,23 @@ impl Engraver {
             return update;
         }
         let mut plan = Plan::new(self.staves.len());
-        let structural = self.follow_bars(doc, change, &mut plan);
+        // `first_moved`: the first position whose bar changed (inserted, removed or shifted), if
+        // bars moved at all.
+        let first_moved = self.follow_bars(doc, change, &mut plan);
+        let structural = first_moved.is_some();
         let position: IdMap<BarId, usize> =
             self.bars.iter().enumerate().map(|(i, b)| (*b, i)).collect();
         self.mark_cells(doc, change, &position, &mut plan);
-        let marks_touched = self.mark_marks(doc, change, &position, &mut plan);
-        if let Some(bar) = change.meter_from() {
-            plan.walk_all(usize::try_from(bar.get()).unwrap_or(usize::MAX));
+        let marks_touched = self.mark_marks(doc, change, &position, first_moved, &mut plan);
+        // The beat layout: from the first bar the meter map may have changed at, or from the
+        // first moved bar (bars that shift take another bar's place in the map).
+        let meter_from = change
+            .meter_from()
+            .map(|bar| usize::try_from(bar.get()).unwrap_or(usize::MAX));
+        if let Some(from) = [meter_from, first_moved].into_iter().flatten().min() {
+            for b in self.refresh_meters(doc, from) {
+                plan.dirty_all(b);
+            }
         }
         let column_dirty = self.walk(doc, plan, &mut update);
         self.update_columns(doc, &column_dirty, &mut update);
@@ -268,15 +375,21 @@ impl Engraver {
     }
 
     /// Follows bars inserted or removed: drops the removed bars' caches, plans the new bars'
-    /// cells, and plans context checks from the first moved bar. Returns whether bars moved.
-    fn follow_bars(&mut self, doc: &Document, change: &ChangeSet, plan: &mut Plan) -> bool {
+    /// cells, and plans context checks from the first moved bar. Returns that first moved
+    /// position, or `None` if no bar came or went.
+    fn follow_bars(
+        &mut self,
+        doc: &Document,
+        change: &ChangeSet,
+        plan: &mut Plan,
+    ) -> Option<usize> {
         let structural = change
             .inserted()
             .iter()
             .chain(change.removed())
             .any(|o| matches!(o, ObjectRef::Bar(_)));
         if !structural {
-            return false;
+            return None;
         }
         let old = std::mem::replace(&mut self.bars, doc.bars().ids().to_vec());
         let same = old
@@ -287,6 +400,7 @@ impl Engraver {
         let now: IdSet<BarId> = self.bars.iter().copied().collect();
         for bar in old.iter().filter(|b| !now.contains(*b)) {
             self.columns.remove(bar);
+            self.meters.remove(bar);
             for staff in &self.staves {
                 self.cells.remove(&(*staff, *bar));
             }
@@ -299,7 +413,7 @@ impl Engraver {
             }
         }
         plan.walk_all(same);
-        true
+        Some(same)
     }
 
     /// Plans the cells whose events changed: every staff of the voice's instrument in that bar.
@@ -323,14 +437,21 @@ impl Engraver {
     }
 
     /// Plans the walks caused by clef and key changes, from where they were (the index) and where
-    /// they are (the document). Returns whether any was touched (the index is then rebuilt).
+    /// they are (the document), each with its reach (see the module documentation). Returns
+    /// whether any was touched (the index is then rebuilt).
+    ///
+    /// A place whose bar is gone (removed together with its bar) is taken at `first_moved`, where
+    /// the bars after it now stand.
     fn mark_marks(
         &self,
         doc: &Document,
         change: &ChangeSet,
         position: &IdMap<BarId, usize>,
+        first_moved: Option<usize>,
         plan: &mut Plan,
     ) -> bool {
+        // The position of a bar now, or the first moved position for a bar that is gone.
+        let at = |bar: &BarId| position.get(bar).copied().or(first_moved);
         let mut touched = false;
         for object in change
             .inserted()
@@ -348,13 +469,22 @@ impl Engraver {
                         .into_iter()
                         .chain(Self::clef_place(doc, *id));
                     for (staff, bar) in places {
-                        if let (Some(s), Some(&b)) = (
-                            self.staves.iter().position(|x| *x == staff),
-                            position.get(&bar),
-                        ) {
+                        if let (Some(s), Some(b)) =
+                            (self.staves.iter().position(|x| *x == staff), at(&bar))
+                        {
+                            // The bar of the change itself is engraved again: a clef in the middle
+                            // of a bar changes the notes after it, not the bar's context.
                             plan.dirty(s, b);
-                            plan.walk_from(s, b);
+                            plan.walk(s, b, self.clef_reach(doc, staff, b, position));
                         }
+                    }
+                }
+                ObjectRef::InitialClef(staff) => {
+                    // A staff's first clef: that staff from bar 0, up to its first clef change.
+                    // It was missing before F2.18b2b: the oracle found it.
+                    touched = true;
+                    if let Some(s) = self.staves.iter().position(|x| x == staff) {
+                        plan.walk(s, 0, self.clef_reach(doc, *staff, 0, position));
                     }
                 }
                 ObjectRef::KeyChange(id) | ObjectRef::KeyOverride(id) => {
@@ -366,28 +496,79 @@ impl Engraver {
                         .into_iter()
                         .chain(Self::key_place(doc, *id));
                     for (bar, instrument) in places {
-                        let Some(&b) = position.get(&bar) else {
+                        let Some(b) = at(&bar) else {
                             continue;
                         };
-                        for (s, owner) in self.instruments.iter().enumerate() {
-                            if instrument.is_none_or(|i| i == *owner) {
-                                plan.walk_from(s, b);
-                            }
-                        }
+                        self.plan_key(doc, b, instrument, position, plan);
                     }
                 }
-                ObjectRef::InitialKey => plan.walk_all(0),
+                ObjectRef::InitialKey => self.plan_key(doc, 0, None, position, plan),
                 _ => {}
             }
         }
         touched
     }
 
+    /// The reach of a clef change of `staff` at position `b`: up to the staff's next clef change.
+    fn clef_reach(
+        &self,
+        doc: &Document,
+        staff: StaffId,
+        b: usize,
+        position: &IdMap<BarId, usize>,
+    ) -> usize {
+        let later = doc
+            .staff(staff)
+            .into_iter()
+            .flat_map(|(_, s)| s.clef_changes().as_slice())
+            .filter_map(|m| position.get(&m.bar()).copied());
+        self.reach_end(b, later)
+    }
+
+    /// Plans the walk of a key change at position `b`: of the score (`instrument` is `None`: every
+    /// staff, reach up to the score's next key change) or an instrument's override (its staves,
+    /// reach up to its next override).
+    fn plan_key(
+        &self,
+        doc: &Document,
+        b: usize,
+        instrument: Option<InstrumentId>,
+        position: &IdMap<BarId, usize>,
+        plan: &mut Plan,
+    ) {
+        let reach = match instrument {
+            None => {
+                let later = doc
+                    .key_changes()
+                    .as_slice()
+                    .iter()
+                    .filter_map(|m| position.get(&m.bar()).copied());
+                self.reach_end(b, later)
+            }
+            Some(id) => {
+                let later = doc
+                    .tracks()
+                    .iter()
+                    .map(orchestra_core_model::Track::instrument)
+                    .filter(|i| i.id() == id)
+                    .flat_map(|i| i.key_overrides().as_slice())
+                    .filter_map(|m| position.get(&m.bar()).copied());
+                self.reach_end(b, later)
+            }
+        };
+        for (s, owner) in self.instruments.iter().enumerate() {
+            if instrument.is_none_or(|i| i == *owner) {
+                plan.walk(s, b, reach);
+            }
+        }
+    }
+
     /// S1: engraves the planned cells of each staff, walking on while the next cell's context has
     /// changed (the early cutoff). Returns the bars whose cells were engraved again.
     fn walk(&mut self, doc: &Document, plan: Plan, update: &mut Update) -> Vec<usize> {
         let mut column_dirty: Vec<usize> = Vec::new();
-        for (s, (mut pending, walk)) in plan.dirty.into_iter().zip(plan.walk).enumerate() {
+        let staves = plan.dirty.into_iter().zip(plan.walk).zip(plan.reach);
+        for (s, ((mut pending, walk), reach)) in staves.enumerate() {
             pending.sort_unstable();
             pending.dedup();
             let start = match (pending.first().copied(), walk) {
@@ -415,8 +596,13 @@ impl Engraver {
                     update.cells += 1;
                     column_dirty.push(b);
                     b += 1;
+                } else if b + 1 < reach {
+                    // Inside a change's reach: an unchanged context here proves nothing about the
+                    // next bar (the change may be hidden here only), so compare that one too.
+                    b += 1;
                 } else if b >= last_pending {
-                    // Early cutoff: the context is unchanged and nothing later is pending.
+                    // Early cutoff: the context is unchanged, past every reach, and nothing later
+                    // is pending.
                     break;
                 } else {
                     // Jump to the next pending bar.
@@ -483,13 +669,16 @@ impl Engraver {
     }
 }
 
-/// The work one `apply` plans before doing it: per staff, the bars to engrave again and the first
-/// bar from which contexts must be checked.
+/// The work one `apply` plans before doing it: per staff, the bars to engrave again, the first
+/// bar from which contexts must be checked, and the end of the reach of the changes (contexts are
+/// compared without early cutoff before it).
 struct Plan {
     /// Bars to engrave again, per staff (unsorted, may repeat).
     dirty: Vec<Vec<usize>>,
     /// The first bar to check, per staff.
     walk: Vec<Option<usize>>,
+    /// Per staff, the end (exclusive) of the bars whose contexts are all compared; 0 for none.
+    reach: Vec<usize>,
 }
 
 impl Plan {
@@ -498,6 +687,7 @@ impl Plan {
         Self {
             dirty: vec![Vec::new(); staves],
             walk: vec![None; staves],
+            reach: vec![0; staves],
         }
     }
 
@@ -508,17 +698,30 @@ impl Plan {
         }
     }
 
-    /// Contexts of staff `s` must be checked from bar `b`.
-    fn walk_from(&mut self, s: usize, b: usize) {
-        if let Some(w) = self.walk.get_mut(s) {
-            *w = Some(w.map_or(b, |x| x.min(b)));
+    /// Bar `b` of every staff must be engraved again.
+    fn dirty_all(&mut self, b: usize) {
+        for d in &mut self.dirty {
+            d.push(b);
         }
     }
 
-    /// Contexts of every staff must be checked from bar `b`.
+    /// Contexts of staff `s` must be checked from bar `b`, each of them before `reach`.
+    ///
+    /// Two changes on one staff merge into one walk from the earliest bar to the furthest reach:
+    /// it may compare a few contexts more than two separate walks, never fewer.
+    fn walk(&mut self, s: usize, b: usize, reach: usize) {
+        if let Some(w) = self.walk.get_mut(s) {
+            *w = Some(w.map_or(b, |x| x.min(b)));
+        }
+        if let Some(r) = self.reach.get_mut(s) {
+            *r = (*r).max(reach);
+        }
+    }
+
+    /// Contexts of every staff must be checked from bar `b` (with the early cutoff at once).
     fn walk_all(&mut self, b: usize) {
         for s in 0..self.walk.len() {
-            self.walk_from(s, b);
+            self.walk(s, b, 0);
         }
     }
 }

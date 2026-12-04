@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.26, approvata dal proprietario il 2026-12-03.**
+> **Stato di questo documento: v1.27, approvata dal proprietario il 2026-12-04.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1289,7 +1289,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.18c1 | **Travature e taratura**: travature in S4 (prima di F2.18b2, opzione A del proprietario) e taratura a occhio della spaziatura sulla vista continua | ✅ | 1 |
 | F2.18c2 | **Misure**: benchmark di cella, colonna e fila, memoria per cella, test dei numeri sulle tre piattaforme | ✅ | 1 |
 | F2.18b2a | **Motore incrementale e compattazione**: `Engraver` con celle e colonne per ID, aggiornamento dal `ChangeSet` con arresto anticipato, indice delle chiavi e armature disegnate; colonne e intervalli compattati | ✅ | 1 |
-| F2.18b2b | **Oracolo a proprietà e chiusura di F2.18**: test con comandi casuali, annulla e ripeti (incrementale = da zero), benchmark dell'aggiornamento | ⬜ | 1 |
+| F2.18b2b | **Oracolo a proprietà e chiusura di F2.18**: test con comandi casuali, annulla e ripeti (incrementale = da zero), benchmark dell'aggiornamento | ✅ | 1 |
 | F2.19 | **Legature (di valore e di portamento), gruppi irregolari, abbellimenti, articolazioni, dinamiche, forcelle, linee d'ottava** (ADR-0024 C1) | ⬜ | 3–4 |
 | F2.20 | **Più voci, più righi, accollature, sistemi e interruzioni di riga** (incrementali) | ⬜ | 3–4 |
 | F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
@@ -1400,6 +1400,22 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   eventi (32 byte), che ripetono le stesse informazioni, verso circa 1 KB per cella (≈ 30 MB sulla
   partitura pesante, l'obiettivo di ADR-0056 EG9 con i sistemi fuori vista non tenuti), poi
   abbassare il tetto del test della memoria.
+- **F2.18b2b** **Fatto il 2026-12-04.** Oracolo a proprietà (`tests/oracle.rs`): comandi casuali
+  su eventi, chiavi, armature (anche a metà battuta e proprie di uno strumento), metri, battute
+  irregolari e raggruppamenti, battute inserite e tolte, annulla e ripeti; pianoforte e clarinetto
+  in Si♭, altezze scritte o reali. Ha trovato tre errori, corretti con le scelte del proprietario
+  (ADR-0056 C1, C2): travature non rifatte dopo un metro che lascia la battuta lunga uguale (la
+  disposizione dei movimenti ora è tenuta una volta per battuta, `MeterMap::beat_counting`), la
+  chiave iniziale di un rigo ignorata, l'arresto anticipato che si fermava su un cambio nascosto
+  (ora ogni cambio di chiave o armatura ha una **portata**). Ogni errore è anche un test fisso.
+  Benchmark `update`: una nota 0,13 / 0,71 milioni di istruzioni (normale / pesante). F2.18 completo.
+- **F2.23** Da F2.18b2b: un cambio di armatura vicino all'inizio della partitura pesante tocca circa
+  30 000 celle e 1 000 colonne, stimato ≈ 1,4 s, molto oltre i 16 ms (misurato: dieci battute dalla
+  fine 12,1 milioni di istruzioni). ❓ Da decidere qui: incidere solo le battute in vista (EG6 esteso
+  alle celle) oppure ottimizzare celle e colonne.
+- **F2.19/F2.20** Da F2.18b2b: un cambio di armatura a metà battuta non è ancora disegnato, e le
+  note che lo seguono nella stessa battuta prendono le alterazioni dall'armatura di inizio battuta
+  (la cella legge l'armatura solo all'inizio). Limite precedente a F2.18b2b.
 - **F2.23** Da F2.18c2: una colonna costa ≈ 150 000 istruzioni (≈ 0,15 ms), dominate dai confronti
   fra durate esatte; da ottimizzare se le misure sul portatile di riferimento lo chiedono. Aprire la
   partitura pesante costa ≈ 1,3 miliardi di istruzioni (≈ 1,3 s, il caso di stress).
@@ -1779,3 +1795,4 @@ raccomandato.
 | 2026-12-03 | 1.24 | F2.18c diviso in F2.18c1 e F2.18c2; F2.18c1 fatto (travature, scelte B1–B7; spaziatura tarata a occhio dal proprietario: s₀ 2,0, a 0,7, margine 0,45); nuovo F2.20b (spaziatura personalizzabile globale, per battuta e per passaggio, requisito del proprietario); nota su una formula di spaziatura alternativa; prossimo passo F2.18c2 | proprietario |
 | 2026-12-03 | 1.25 | F2.18c2 fatto (benchmark, memoria per cella con tetto provvisorio di 1 500 byte, test dei numeri sulle tre piattaforme; scelte M1–M4); compattazione delle cache in F2.18b2; nota in F2.23 sul costo delle colonne; prossimo passo F2.18b2 | proprietario |
 | 2026-12-03 | 1.26 | F2.18b2 diviso in F2.18b2a e F2.18b2b; F2.18b2a fatto (motore incrementale `Engraver`, compattazione delle cache, tetto della memoria a 1 300 byte approvato dal proprietario; scelte E1–E6); nota sull'obiettivo di circa 1 KB per cella; prossimo passo F2.18b2b | proprietario |
+| 2026-12-04 | 1.27 | F2.18b2b fatto (oracolo a proprietà, tre errori del motore corretti: disposizione dei movimenti per battuta, chiave iniziale, portata dei cambi; ADR-0056 C1, C2; benchmark dell'aggiornamento); F2.18 completo; note in F2.23 (cambio di armatura sulla partitura pesante ≈ 1,4 s stimati) e in F2.19/F2.20 (armatura a metà battuta non disegnata); prossimo passo F2.19 | proprietario |

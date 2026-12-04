@@ -32,6 +32,8 @@ orchestra-text.workspace = true
 orchestra-test-scores.workspace = true
 orchestra-test-support.workspace = true
 gungraun.workspace = true
+# Random sequences of commands for the engine's property-based oracle (F2.18b2b, ADR-0056 EG13).
+proptest.workspace = true
 
 [lints]
 workspace = true

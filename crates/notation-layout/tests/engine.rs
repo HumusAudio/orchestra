@@ -4,7 +4,8 @@
 //! reference score (100 bars × 10 staves), each followed by undo and redo. After every step the
 //! engraver's caches must equal a fresh engraving of the document, cell by cell and bar by bar,
 //! and the work it reports must stay local to the edit. The property-based version, with random
-//! commands, is F2.18b2b.
+//! commands, is F2.18b2b (`tests/oracle.rs`); the cases it found are fixed tests at the end of this
+//! file.
 
 #![expect(
     clippy::expect_used,
@@ -12,10 +13,10 @@
 )]
 
 use orchestra_core_model::{
-    Alteration, Clef, ClefSign, Command, Editor, EventChange, Key, MarkSpec, Mode, Pitch,
-    ScorePoint, Step,
+    Alteration, Clef, ClefSign, Command, Editor, EventChange, Initial, Key, KeyOverride,
+    KeySignature, MarkSpec, MeterMode, Mode, Pitch, ScorePoint, Step,
 };
-use orchestra_core_time::BarIndex;
+use orchestra_core_time::{BarIndex, BeatGrouping, Duration, Meter, MeterChange, Rational};
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::{Engraver, Update};
 use orchestra_test_scores::{Instruments, Size, plain};
@@ -186,4 +187,136 @@ fn bars_inserted_and_deleted_touch_only_the_new_bars_and_their_neighbours() {
     );
     // No cell is engraved again unless a context changed after the hole.
     assert!(update.cells <= 10, "{update:?}");
+}
+
+// =================================================================================================
+// Cases found by the property-based oracle (F2.18b2b, `tests/oracle.rs`), kept as fixed tests: a
+// saved `proptest` seed means another case as soon as the generator changes, these do not.
+// =================================================================================================
+
+/// The bar at position `bar` of the editor's document.
+fn bar_id(editor: &Editor, bar: u32) -> orchestra_core_model::BarId {
+    editor
+        .document()
+        .bars()
+        .id_at(BarIndex::new(bar))
+        .expect("bar")
+}
+
+#[test]
+fn a_meter_rewritten_with_the_same_length_engraves_its_bars_again() {
+    // 4/4 rewritten as 8/8 from bar 40: every bar keeps its length (a whole note) and its notes,
+    // so no cell is reported and every context (clef, key, length) is unchanged; but the beats
+    // are now eighths, so the beams change. The engine must see the new beat layout.
+    let (mut editor, mut engraver) = setup();
+    let command = Command::ChangeMeter {
+        bar: bar_id(&editor, 40),
+        change: Some(MeterChange::new(Meter::new(&[8], 8).expect("8/8"))),
+        mode: MeterMode::Rewrite,
+    };
+    // The section reaches the score's next meter change (the reference score has some), or its
+    // end: read it before the change.
+    let next = editor
+        .document()
+        .meter_map()
+        .meter_changes()
+        .iter()
+        .map(|(bar, _)| bar.get())
+        .find(|&b| b > 40)
+        .unwrap_or(100);
+    let update = run(&mut engraver, &mut editor, &command, "8/8 from bar 40");
+    // Bars 40..next on ten staves, nothing before or after.
+    let bars = usize::try_from(next - 40).expect("small");
+    assert_eq!(update.cells, 10 * bars, "{update:?}");
+    assert_eq!(update.widths_from, Some(BarIndex::new(40)), "{update:?}");
+}
+
+#[test]
+fn one_bar_regrouped_engraves_that_bar_only() {
+    // The beat layout is compared bar by bar: a grouping of one bar changes that bar alone.
+    let (mut editor, mut engraver) = setup();
+    let command = Command::SetBarGrouping {
+        bar: bar_id(&editor, 20),
+        grouping: Some(BeatGrouping::new(&[3, 1], 4).expect("3+1")),
+    };
+    let update = run(&mut engraver, &mut editor, &command, "bar 20 counted 3+1");
+    assert_eq!(update.cells, 10, "{update:?}");
+}
+
+#[test]
+fn a_staffs_initial_clef_walks_that_staff_from_the_first_bar() {
+    // `SetInitial(Clef)` was not followed at all before F2.18b2b.
+    let (mut editor, mut engraver) = setup();
+    let staff = editor
+        .document()
+        .tracks()
+        .last()
+        .expect("track")
+        .instrument()
+        .staves()[0]
+        .id();
+    let command = Command::SetInitial(Initial::Clef {
+        staff,
+        clef: Clef::new(ClefSign::C, 3, 0).expect("alto"),
+    });
+    let update = run(&mut engraver, &mut editor, &command, "initial alto clef");
+    // That staff's hundred bars, no other staff.
+    assert_eq!(update.cells, 100, "{update:?}");
+}
+
+#[test]
+fn a_key_hidden_by_an_override_is_found_after_it() {
+    // The first instrument shows its own key from bar 0 and follows the score again from bar 50.
+    // A new initial key leaves its bars 0..49 unchanged (the override hides it), so the early
+    // cutoff alone would stop at bar 1 and miss bars 50..99. The key's reach (the whole score:
+    // there is no later key change) makes the walk compare every bar.
+    let (mut editor, mut engraver) = setup();
+    let instrument = editor.document().tracks()[0].instrument();
+    let (id, staves) = (instrument.id(), instrument.staves().len());
+    let own = Command::AddMark(MarkSpec::KeyOverride {
+        instrument: id,
+        at: ScorePoint::start_of(bar_id(&editor, 0)),
+        key: KeyOverride::Signature(KeySignature::Key(
+            Key::traditional(2, Mode::Major).expect("D major"),
+        )),
+    });
+    run(&mut engraver, &mut editor, &own, "own key from bar 0");
+    let follow = Command::AddMark(MarkSpec::KeyOverride {
+        instrument: id,
+        at: ScorePoint::start_of(bar_id(&editor, 50)),
+        key: KeyOverride::FollowScore,
+    });
+    run(
+        &mut engraver,
+        &mut editor,
+        &follow,
+        "score's key from bar 50",
+    );
+    let initial = Command::SetInitial(Initial::Key(
+        Key::traditional(-3, Mode::Major).expect("E flat major"),
+    ));
+    let update = run(&mut engraver, &mut editor, &initial, "initial E flat");
+    // Every other staff from bar 0, the first instrument's staves from bar 50.
+    let expected = (10 - staves) * 100 + staves * 50;
+    assert_eq!(update.cells, expected, "{update:?}");
+}
+
+#[test]
+fn a_key_change_in_the_middle_of_a_bar_reaches_the_next_bar() {
+    // A key change in the middle of bar 30 leaves bar 30's context (read at its start) unchanged:
+    // the walk must still go on to bar 31, where the new key is shown.
+    let (mut editor, mut engraver) = setup();
+    let half = Duration::from_rational(Rational::new(1, 2).expect("1/2"));
+    let command = Command::AddMark(MarkSpec::Key {
+        at: ScorePoint::new(bar_id(&editor, 30), half),
+        key: Key::traditional(4, Mode::Major).expect("E major"),
+    });
+    let update = run(
+        &mut engraver,
+        &mut editor,
+        &command,
+        "key in the middle of 30",
+    );
+    // Bars 31..99 on ten staves.
+    assert_eq!(update.cells, 690, "{update:?}");
 }

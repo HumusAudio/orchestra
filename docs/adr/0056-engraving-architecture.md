@@ -2,7 +2,8 @@
 
 - **Status:** Accepted (owner, 2026-12-03, as drafted; precision of EG12 approved by the owner
   in F2.17a, 2026-12-03; engraving rules v0 approved by the owner in F2.18a, 2026-12-03; beams approved by the owner in
-  F2.18c1, 2026-12-03). The owner approved its content point by
+  F2.18c1, 2026-12-03; the reach of a change and the beat layout per bar approved by the owner
+  in F2.18b2b, 2026-12-04). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -362,3 +363,28 @@ rules, so the slope rule below is ours.
   eighths and sixteenths a little wider. Gourlay's formula adds the same space at every doubling,
   so the step from eighth to quarter and from quarter to half are equal: a wish for both a smaller
   first step and a larger second one needs another formula.
+
+## The early cutoff's reach and the beat layout per bar (F2.18b2b, approved by the owner on 2026-12-04)
+
+The property-based oracle of EG13 found that EG2's early cutoff, as first implemented, was not
+exact. Two precisions of EG2, chosen by the owner:
+
+- **C1 — A change's reach.** A context left unchanged by an edit does not prove that the next
+  ones are unchanged: a change can be **hidden** in some bars and in force again later (an
+  instrument's own key hides a new score key until the instrument follows the score again; a key
+  change in the middle of a bar leaves that bar's context, read at its start, unchanged and
+  changes the next one). Every clef or key change therefore has a **reach**, the bars where it can
+  be in force: up to the next change of the same kind on the same staff (clefs), instrument
+  (overrides) or score (keys), plus that bar, since a next change in the middle of its bar leaves
+  the bar's start under the first one. Inside the reach every context is compared; after it the
+  early cutoff applies as before. The cost is one comparison per hidden bar. Rejected: jumping
+  from an unchanged context to the next point that could reveal the change (less work, but more
+  code and more special cases to keep right).
+- **C2 — The beat layout, once per bar.** Beaming reads where the beats fall (the written meter,
+  the beat counting, the shift of an end-aligned pickup), which EG2 listed as context ("beat
+  grouping"). It is kept **once per bar** by the engine, not in every cell's context: it is the
+  same for every staff (72 bytes a bar instead of 56 more per cell, against EG9's target of about
+  1 KB per cell). After a meter edit the engine compares every bar from the edited one with
+  `MeterMap::beat_counting` (a new opaque, comparable reading of `core-time`), with no early stop
+  (a bar's own grouping can hide a section's change in that bar only), and engraves again the
+  cells of the bars that differ, on every staff.

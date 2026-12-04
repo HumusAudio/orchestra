@@ -1,0 +1,550 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The property-based oracle of the incremental engine (F2.18b2b, decisions O1–O5; ADR-0056
+//! EG13): for **any** sequence of commands, undos and redos, the engraver's caches updated from
+//! the editor's `ChangeSet`s equal a fresh engraving of the document, cell by cell and bar by bar.
+//!
+//! # How the commands are chosen (O1)
+//! Like `core-model`'s own property test: each step is three random numbers `(op, a, b)`, turned
+//! into a command built on the document **as it is now** (an existing voice, bar, event or mark is
+//! picked with `a` and `b`), so that most commands are valid. A command the editor refuses is
+//! skipped; the test counts the accepted ones and fails if fewer than half of all commands were
+//! accepted, so that a generator that only produces refusals cannot pass unnoticed. Two more
+//! ops undo and redo.
+//!
+//! The commands cover everything the cells and columns read (ADR-0056 EG2): events (enter,
+//! delete, pitch, value, staff, tie), clefs (added, removed, the initial one), keys (added,
+//! removed, the initial one, an instrument's own override), and the bars' **beat layout** (meter
+//! changes in both modes, additive meters, a section or a single bar regrouped, pickups aligned
+//! at either end, free bars), plus bars inserted and deleted. The beat layout is there because
+//! the oracle's first run found a bug in it: a 3/4 bar rewritten as 6/8 keeps its length, so no
+//! note moves, yet every beam changes; the cell's context now carries the bar's beat counting.
+//!
+//! # The document (O2)
+//! Eight bars of 4/4 in C major, a piano (two staves, a voice on each) and a B♭ clarinet (one
+//! staff, written a major second above its sound), with notes, chords and rests in every bar:
+//! varied enough for every rule of S1 and S2, small enough that a full engraving after every step
+//! stays cheap. The clarinet makes the written key differ from the concert key, and every case
+//! picks at random whether the score is engraved at written or at concert pitch.
+//!
+//! # How many cases
+//! 64 by default, so `cargo xtask check` stays fast; `PROPTEST_CASES=5000` (for example) runs
+//! more by hand when the engine changes.
+//!
+//! # Failures (O5)
+//! `proptest` shrinks a failure to a minimal sequence and saves its seed in
+//! `tests/oracle.proptest-regressions`, which is committed: the case then runs forever.
+
+#![expect(
+    clippy::expect_used,
+    reason = "test setup with known-valid inputs: a failure is a bug in the test"
+)]
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use orchestra_core_model::{
+    Alteration, BarId, BaseValue, Clef, ClefSign, Command, Document, DocumentBuilder, Editor,
+    EventChange, EventId, Initial, Interval, Key, KeyOverride, KeySignature, MarkSpec, MeterMode,
+    Metronome, Mode, NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Pitch, Placement, RestValue,
+    ScorePoint, StaffId, Step, TempoMark, Tie, VoiceId,
+};
+use orchestra_core_time::{
+    BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
+    Rational, Tempo,
+};
+use orchestra_notation_layout::cell::Options;
+use orchestra_notation_layout::engraver::Engraver;
+use proptest::prelude::*;
+use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
+
+/// How many kinds of step there are (see [`step`]): `0..UNDO` are commands, then undo and redo.
+const OPS: u8 = 19;
+
+/// The op that undoes the last command.
+const UNDO: u8 = 17;
+
+/// The op that redoes the last undone command.
+const REDO: u8 = 18;
+
+/// The number of cases when `PROPTEST_CASES` is not set: enough to cover every op many times in
+/// a run of `cargo xtask check` (about a second in release, a few in debug).
+const DEFAULT_CASES: u32 = 64;
+
+/// A whole-note fraction.
+fn d(num: i64, den: i64) -> Duration {
+    Duration::from_rational(Rational::new(num, den).expect("valid fraction"))
+}
+
+/// A pitch from a table of 21 (seven steps around C4–B5, flat, natural or sharp).
+fn pitch(k: usize) -> Pitch {
+    let steps = [
+        Step::C,
+        Step::D,
+        Step::E,
+        Step::F,
+        Step::G,
+        Step::A,
+        Step::B,
+    ];
+    let step = steps[k % 7];
+    let octave = if (k / 7).is_multiple_of(2) { 4 } else { 5 };
+    let semitones = i64::try_from(k % 3).expect("small") - 1;
+    Pitch::new(
+        step,
+        Alteration::chromatic(semitones).expect("valid"),
+        octave,
+    )
+}
+
+/// The starting document (O2).
+fn start() -> Document {
+    let meter = Meter::new(&[4], 4).expect("4/4");
+    let tempo = Tempo::new(d(1, 4), Rational::from_integer(100).expect("100")).expect("tempo");
+    let mut b = DocumentBuilder::new(
+        MeterMap::new(MeterChange::new(meter)).expect("map"),
+        TempoMark::immediate(None, Metronome::shown(tempo)).expect("tempo mark"),
+        Key::traditional(0, Mode::Major).expect("key"),
+    )
+    .expect("builder");
+    let bars: Vec<BarId> = (0..8).map(|_| b.add_bar().expect("bar")).collect();
+    let unison = Interval::new(0, Rational::ZERO);
+    let piano = b
+        .add_instrument_track("Piano", unison, &[Clef::TREBLE, Clef::BASS])
+        .expect("piano");
+    let clarinet = b
+        .add_instrument_track(
+            "Clarinet in B-flat",
+            // Written to sounding: a major second down (one diatonic step, two semitones).
+            Interval::new(-1, Rational::from_integer(-2).expect("-2")),
+            &[Clef::TREBLE],
+        )
+        .expect("clarinet");
+    let voices: Vec<VoiceId> = [piano, clarinet]
+        .iter()
+        .flat_map(|t| {
+            b.document()
+                .track(*t)
+                .expect("track")
+                .instrument()
+                .voices()
+                .iter()
+                .map(orchestra_core_model::Voice::id)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    for (bar_index, &bar) in bars.iter().enumerate() {
+        for (v, &voice) in voices.iter().enumerate() {
+            let k = bar_index * 3 + v;
+            // A quarter, two eighths, a half (or a rest for variety): a full 4/4 bar.
+            let mut at = |offset: Duration, value: BaseValue, pitches: &[Pitch]| {
+                let place = Placement::new(voice, bar, offset);
+                if pitches.is_empty() {
+                    b.add_rest(place, RestValue::Value(NoteValue::plain(value)))
+                        .expect("rest");
+                } else {
+                    b.add_chord(place, NoteValue::plain(value), pitches)
+                        .expect("chord");
+                }
+            };
+            let low = if v == 1 { 7 } else { 0 }; // the piano's left hand a little lower
+            at(d(0, 1), BaseValue::Quarter, &[pitch(k + low)]);
+            at(d(1, 4), BaseValue::Eighth, &[pitch(k + 2 + low)]);
+            at(d(3, 8), BaseValue::Eighth, &[pitch(k + 4 + low)]);
+            if k % 4 == 0 {
+                at(d(1, 2), BaseValue::Half, &[]);
+            } else {
+                at(
+                    d(1, 2),
+                    BaseValue::Half,
+                    &[pitch(k + low), pitch(k + 2 + low)],
+                );
+            }
+        }
+    }
+    b.build().expect("valid document")
+}
+
+/// Every event of the document: (voice, its staff, event, first note if a chord).
+fn events(doc: &Document) -> Vec<(VoiceId, StaffId, EventId, Option<NoteId>)> {
+    let mut out = Vec::new();
+    for track in doc.tracks() {
+        for voice in track.instrument().voices() {
+            for b in 0..doc.bars().len() {
+                let bar = BarIndex::new(u32::try_from(b).expect("small"));
+                for placed in voice.events_at(bar) {
+                    let event = placed.event();
+                    let note = event
+                        .chord()
+                        .and_then(|c| c.notes().next())
+                        .map(orchestra_core_model::Note::id);
+                    out.push((voice.id(), event.staff(), event.id(), note));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// One random step turned into a command on the current document, or `None` for an undo or a
+/// redo (handled by the caller: [`UNDO`] and [`REDO`]) or when nothing fits.
+///
+/// `a` and `b` pick what the command acts on (an event, a bar, a staff…) and its parameters, each
+/// modulo the number of choices, so every value is meaningful whatever the document holds.
+fn step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
+    // The bar the command acts on, for every kind of step.
+    let bars = doc.bars().ids();
+    let bar = *bars.get(b % bars.len())?;
+    match op {
+        0..=5 => event_step(doc, op, a, b, bar),
+        6..=9 | 15 | 16 => mark_step(doc, op, a, b, bar),
+        10..=14 => bar_step(doc, op, a, b, bar),
+        _ => None,
+    }
+}
+
+/// The steps on events (ops 0–5): enter, delete, pitch, value, staff, tie.
+fn event_step(doc: &Document, op: u8, a: usize, b: usize, bar: BarId) -> Option<Command> {
+    let voices: Vec<VoiceId> = doc
+        .tracks()
+        .iter()
+        .flat_map(|t| {
+            t.instrument()
+                .voices()
+                .iter()
+                .map(orchestra_core_model::Voice::id)
+        })
+        .collect();
+    let all = events(doc);
+    let event = all.get(a % all.len().max(1)).copied();
+    let values = [
+        BaseValue::Sixteenth,
+        BaseValue::Eighth,
+        BaseValue::Quarter,
+        BaseValue::Half,
+    ];
+    Some(match op {
+        0 => Command::EnterEvent(NewEvent {
+            at: Placement::new(
+                *voices.get(a % voices.len())?,
+                bar,
+                d(i64::try_from(a % 8).ok()?, 8),
+            ),
+            body: NewBody::Chord {
+                value: NoteValue::plain(values[b % 4]),
+                pitches: vec![pitch(a + b)],
+                grace: None,
+            },
+        }),
+        1 => Command::DeleteEvent(event?.2),
+        2 => Command::ChangeEvent {
+            event: event?.2,
+            change: EventChange::Pitch {
+                note: event?.3?,
+                pitch: pitch(b),
+            },
+        },
+        3 => Command::ChangeEvent {
+            event: event?.2,
+            change: EventChange::Value(NoteValue::plain(values[b % 4])),
+        },
+        4 => {
+            // Move a piano event to its other staff (cross-staff notation).
+            let (_, staff, id, _) = event?;
+            let piano = doc.tracks().first()?.instrument();
+            let other = piano
+                .staves()
+                .iter()
+                .map(orchestra_core_model::Staff::id)
+                .find(|s| *s != staff)?;
+            piano.staff(staff)?;
+            Command::ChangeEvent {
+                event: id,
+                change: EventChange::Staff(other),
+            }
+        }
+        5 => {
+            // Tie a note to the next event's first note in the same voice.
+            let (voice, _, id, note) = event?;
+            let next = all
+                .iter()
+                .skip_while(|e| e.2 != id)
+                .skip(1)
+                .find(|e| e.0 == voice)?;
+            Command::ChangeEvent {
+                event: id,
+                change: EventChange::Tie {
+                    note: note?,
+                    tie: Tie::To(next.3?),
+                },
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// The steps on clefs and keys (ops 6–9, 15, 16): added, removed, an instrument's own key, the
+/// initial key or clef.
+fn mark_step(doc: &Document, op: u8, a: usize, b: usize, bar: BarId) -> Option<Command> {
+    let staves: Vec<StaffId> = doc
+        .tracks()
+        .iter()
+        .flat_map(|t| {
+            t.instrument()
+                .staves()
+                .iter()
+                .map(orchestra_core_model::Staff::id)
+        })
+        .collect();
+    Some(match op {
+        6 => {
+            let clefs = [
+                Clef::TREBLE,
+                Clef::BASS,
+                Clef::new(ClefSign::C, 3, 0).ok()?,
+                Clef::new(ClefSign::C, 4, 0).ok()?,
+            ];
+            Command::AddMark(MarkSpec::Clef {
+                staff: *staves.get(a % staves.len())?,
+                at: ScorePoint::new(bar, d(i64::try_from(a % 2).ok()?, 2)),
+                clef: clefs[a % 4],
+            })
+        }
+        7 => {
+            let marks: Vec<ObjectRef> = doc
+                .tracks()
+                .iter()
+                .flat_map(|t| t.instrument().staves().iter())
+                .flat_map(|s| {
+                    s.clef_changes()
+                        .as_slice()
+                        .iter()
+                        .map(|m| ObjectRef::ClefChange(m.id()))
+                })
+                .collect();
+            Command::RemoveMark(*marks.get(a % marks.len().max(1))?)
+        }
+        8 => Command::AddMark(MarkSpec::Key {
+            // At the start of the bar or in its middle: a key change in the middle leaves its own
+            // bar's context (read at the start) unchanged and changes the next bar's.
+            at: ScorePoint::new(bar, d(i64::try_from(b % 2).ok()?, 2)),
+            key: Key::traditional(i8::try_from(a % 7).ok()? - 3, Mode::Major).ok()?,
+        }),
+        9 => {
+            let marks = doc.key_changes().as_slice();
+            Command::RemoveMark(ObjectRef::KeyChange(
+                marks.get(a % marks.len().max(1))?.id(),
+            ))
+        }
+        15 => {
+            // An instrument's own key from this bar (or back to the score's key).
+            let track = doc.tracks().get(a % doc.tracks().len())?;
+            let key = if a.is_multiple_of(3) {
+                KeyOverride::FollowScore
+            } else {
+                KeyOverride::Signature(KeySignature::Key(
+                    Key::traditional(i8::try_from(a % 5).ok()? - 2, Mode::Minor).ok()?,
+                ))
+            };
+            Command::AddMark(MarkSpec::KeyOverride {
+                instrument: track.instrument().id(),
+                at: ScorePoint::new(bar, d(i64::try_from(b % 2).ok()?, 4)),
+                key,
+            })
+        }
+        16 => {
+            // The key at the start of the score, or a staff's first clef.
+            if a.is_multiple_of(2) {
+                Command::SetInitial(Initial::Key(
+                    Key::traditional(i8::try_from(b % 9).ok()? - 4, Mode::Major).ok()?,
+                ))
+            } else {
+                Command::SetInitial(Initial::Clef {
+                    staff: *staves.get(b % staves.len())?,
+                    clef: if b.is_multiple_of(3) {
+                        Clef::BASS
+                    } else {
+                        Clef::TREBLE
+                    },
+                })
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// The steps on bars and their beats (ops 10–14): meters, bars inserted and deleted, one bar
+/// regrouped, irregular bars.
+fn bar_step(doc: &Document, op: u8, a: usize, b: usize, bar: BarId) -> Option<Command> {
+    let bars = doc.bars().ids();
+    Some(match op {
+        10 => {
+            // Simple, compound and additive meters; 3/4 and 6/8 have the same length but beats in
+            // different places, the case the first run of the oracle caught. 4/4 also comes
+            // counted [2, 2]/4 for the whole section (a grouping that changes no beat length but
+            // turns off the half-bar beaming of plain 4/4).
+            let change = match a % 6 {
+                0 => MeterChange::new(Meter::new(&[3], 4).ok()?),
+                1 => MeterChange::new(Meter::new(&[4], 4).ok()?),
+                2 => MeterChange::new(Meter::new(&[6], 8).ok()?),
+                3 => MeterChange::new(Meter::new(&[2], 4).ok()?),
+                4 => MeterChange::new(Meter::new(&[3, 2], 8).ok()?),
+                _ => MeterChange::with_grouping(
+                    Meter::new(&[4], 4).ok()?,
+                    BeatGrouping::new(&[2, 2], 4).ok()?,
+                ),
+            };
+            Command::ChangeMeter {
+                bar,
+                change: Some(change),
+                mode: if a.is_multiple_of(2) {
+                    MeterMode::Rewrite
+                } else {
+                    MeterMode::KeepBars
+                },
+            }
+        }
+        11 => Command::InsertBars {
+            at: BarIndex::new(u32::try_from(b % (bars.len() + 1)).ok()?),
+            count: 1,
+        },
+        12 if bars.len() > 2 => Command::DeleteBars {
+            at: BarIndex::new(u32::try_from(b % bars.len()).ok()?),
+            count: 1,
+        },
+        13 => {
+            // One bar regrouped (only the groupings that fit its meter are accepted; 4/4 is the
+            // most common meter here, so most of them are), or given back its section's counting.
+            let grouping = match a % 4 {
+                0 => Some(BeatGrouping::new(&[3, 1], 4).ok()?),
+                1 => Some(BeatGrouping::new(&[1, 3], 4).ok()?),
+                2 => Some(BeatGrouping::new(&[3, 3, 2], 8).ok()?),
+                _ => None,
+            };
+            Command::SetBarGrouping { bar, grouping }
+        }
+        14 => {
+            // An irregular bar: a pickup aligned at the end (the beats shift), the same length
+            // aligned at the start, a longer bar, a free bar; or a regular bar again.
+            let irregular = match a % 5 {
+                0 => Some(IrregularBar {
+                    length: d(3, 8),
+                    kind: BarKind::AlignEnd,
+                }),
+                1 => Some(IrregularBar {
+                    length: d(3, 8),
+                    kind: BarKind::AlignStart,
+                }),
+                2 => Some(IrregularBar {
+                    length: d(5, 4),
+                    kind: BarKind::AlignStart,
+                }),
+                3 => Some(IrregularBar {
+                    length: d(1, 1),
+                    kind: BarKind::Free,
+                }),
+                _ => None,
+            };
+            Command::SetIrregularBar {
+                bar,
+                irregular,
+                mode: if b.is_multiple_of(2) {
+                    MeterMode::Rewrite
+                } else {
+                    MeterMode::KeepBars
+                },
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// Checks the engraver against a fresh engraving of `doc` with the same options; `Err` with a
+/// description if they differ. O(cells): the fresh engraving dominates.
+fn check(engraver: &Engraver, doc: &Document) -> Result<(), String> {
+    let fresh = Engraver::new(doc, engraver.options());
+    if engraver.bars() != fresh.bars() {
+        return Err("bar order differs".to_owned());
+    }
+    for &bar in fresh.bars() {
+        for &staff in fresh.staves() {
+            if engraver.cell(staff, bar) != fresh.cell(staff, bar) {
+                return Err(format!("cell of staff {staff:?}, bar {bar:?} differs"));
+            }
+        }
+        if engraver.columns(bar) != fresh.columns(bar) {
+            return Err(format!("columns of bar {bar:?} differ"));
+        }
+    }
+    Ok(())
+}
+
+/// Commands tried and accepted over the whole run (O1).
+static TRIED: AtomicUsize = AtomicUsize::new(0);
+/// See [`TRIED`].
+static ACCEPTED: AtomicUsize = AtomicUsize::new(0);
+
+#[test]
+fn the_engine_always_equals_a_fresh_engraving() {
+    // `Config::default()` reads `PROPTEST_CASES`, but an explicit `cases` would override it: read
+    // the variable here so that a longer run by hand still works.
+    let cases = std::env::var("PROPTEST_CASES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(DEFAULT_CASES);
+    let config = Config {
+        cases,
+        failure_persistence: Some(Box::new(FileFailurePersistence::Direct(
+            "tests/oracle.proptest-regressions",
+        ))),
+        ..Config::default()
+    };
+    let mut runner = TestRunner::new(config);
+    // A case: written or concert pitch, then 1 to 19 steps of `(op, a, b)`.
+    let steps = (
+        any::<bool>(),
+        prop::collection::vec((0_u8..OPS, 0_usize..64, 0_usize..64), 1..20),
+    );
+    let result = runner.run(&steps, |(concert_pitch, steps)| {
+        let mut editor = Editor::new(start());
+        let options = Options { concert_pitch };
+        let mut engraver = Engraver::new(editor.document(), options);
+        for (op, a, b) in steps {
+            // The `ChangeSet` of the step, or `None` if nothing changed (a refused command, an
+            // undo with nothing to undo…): the engine is then left alone.
+            let change = match op {
+                UNDO => editor.undo().ok().flatten(),
+                REDO => editor.redo().ok().flatten(),
+                _ => {
+                    let Some(command) = step(editor.document(), op, a, b) else {
+                        continue;
+                    };
+                    TRIED.fetch_add(1, Ordering::Relaxed);
+                    let accepted = editor.execute(&command).ok();
+                    if accepted.is_some() {
+                        ACCEPTED.fetch_add(1, Ordering::Relaxed);
+                    }
+                    accepted
+                }
+            };
+            let Some(change) = change else {
+                continue;
+            };
+            engraver.apply(editor.document(), &change);
+            check(&engraver, editor.document())
+                .map_err(|e| TestCaseError::fail(format!("after op {op} ({a}, {b}): {e}")))?;
+        }
+        Ok(())
+    });
+    if let Err(error) = result {
+        panic!("{error}");
+    }
+    let (tried, accepted) = (
+        TRIED.load(Ordering::Relaxed),
+        ACCEPTED.load(Ordering::Relaxed),
+    );
+    println!("commands tried {tried}, accepted {accepted}");
+    assert!(
+        accepted * 2 >= tried,
+        "only {accepted} of {tried} commands were accepted: the generator mostly makes refusals"
+    );
+}

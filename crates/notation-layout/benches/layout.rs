@@ -11,6 +11,12 @@
 //! - `row`: ten bars placed at the natural force with their prefixes, barlines and beams.
 //! - `full`: the whole score engraved from scratch, cells and columns: what opening a score costs
 //!   the engraving (1 000 cells normal, 30 000 heavy).
+//! - `update` (F2.18b2b): the incremental engine's [`Engraver::apply`] after one command, the
+//!   command already executed by the editor outside the measured region (the engine's own cost,
+//!   not the model's): one note's pitch, a clef in bar 40 of the last staff (that staff to the
+//!   end), a key change near the end (every staff, its last bars), 8/8 from bar 40 (the beat
+//!   layout compared bar by bar, the section's bars engraved again). One note is the case that
+//!   matters while typing; the others are the bigger edits a user makes less often.
 //!
 //! # Budgets (CLAUDE.md §5, with the rule of F1.16c: about one instruction per nanosecond)
 //! Re-engraving after one note touches one cell, one column and the systems in view (ADR-0056
@@ -31,10 +37,14 @@ mod engrave;
 use std::hint::black_box;
 
 use gungraun::prelude::*;
-use orchestra_core_model::{Document, StaffId};
-use orchestra_core_time::BarIndex;
+use orchestra_core_model::{
+    Alteration, ChangeSet, Clef, ClefSign, Command, Document, Editor, EventChange, Key, MarkSpec,
+    MeterMode, Mode, Pitch, ScorePoint, StaffId, Step,
+};
+use orchestra_core_time::{BarIndex, Meter, MeterChange};
 use orchestra_notation_layout::cell::{self, Cell, Options};
 use orchestra_notation_layout::column::BarColumns;
+use orchestra_notation_layout::engraver::{Engraver, Update};
 use orchestra_notation_layout::line::{BarInput, PlacedBar, PrefixGaps, place};
 use orchestra_test_scores::{Instruments, Size, plain};
 
@@ -138,6 +148,94 @@ fn full(input: Scored) -> (Scored, (Vec<Vec<Cell>>, Vec<BarColumns>)) {
     black_box((input, (cells, columns)))
 }
 
-library_benchmark_group!(name = layout, benchmarks = [cells, columns, row, full]);
+// The input of an update: the editor (holding the document after the command), the engraver as it
+// was before the command, and the command's `ChangeSet`.
+type Edited = (Editor, Engraver, ChangeSet);
+
+// The edits measured by `update`.
+#[derive(Clone, Copy)]
+enum Edit {
+    // The pitch of the first chord of the last staff's voice in bar 50.
+    Note,
+    // An alto clef at the start of bar 40 on the last staff.
+    Clef,
+    // A key change of three flats at the start of the tenth bar from the end.
+    Key,
+    // 8/8 from bar 40, rewritten (same length, other beats).
+    Meter,
+}
+
+// Engraves `size` from scratch, then executes `edit` on the editor: the engraver is one command
+// behind, as it is when `apply` is called. A setup that cannot build the edit is a bug in the
+// benchmark: the empty `ChangeSet` it falls back on would then measure nothing, which the
+// instruction count shows at once.
+fn edited(size: Size, edit: Edit) -> Edited {
+    let mut editor = Editor::new(plain(size, Instruments::Plain));
+    let engraver = Engraver::new(editor.document(), Options::default());
+    let change = command(editor.document(), edit)
+        .and_then(|c| editor.execute(&c).ok())
+        .unwrap_or_default();
+    (editor, engraver, change)
+}
+
+// The command of `edit` on `doc`, or `None` if the score lacks what it needs.
+fn command(doc: &Document, edit: Edit) -> Option<Command> {
+    let bars = doc.bars();
+    let last = doc.tracks().last()?.instrument();
+    Some(match edit {
+        Edit::Note => {
+            let voice = last.voices().first()?;
+            let placed = voice.events_at(BarIndex::new(50));
+            let event = placed.iter().find_map(|p| {
+                let note = p.event().chord()?.notes().next()?;
+                Some((p.event().id(), note.id()))
+            })?;
+            Command::ChangeEvent {
+                event: event.0,
+                change: EventChange::Pitch {
+                    note: event.1,
+                    pitch: Pitch::new(Step::F, Alteration::chromatic(1).ok()?, 5),
+                },
+            }
+        }
+        Edit::Clef => Command::AddMark(MarkSpec::Clef {
+            staff: last.staves().first()?.id(),
+            at: ScorePoint::start_of(bars.id_at(BarIndex::new(40))?),
+            clef: Clef::new(ClefSign::C, 3, 0).ok()?,
+        }),
+        Edit::Key => {
+            let at = u32::try_from(bars.len().checked_sub(10)?).ok()?;
+            Command::AddMark(MarkSpec::Key {
+                at: ScorePoint::start_of(bars.id_at(BarIndex::new(at))?),
+                key: Key::traditional(-3, Mode::Major).ok()?,
+            })
+        }
+        Edit::Meter => Command::ChangeMeter {
+            bar: bars.id_at(BarIndex::new(40))?,
+            change: Some(MeterChange::new(Meter::new(&[8], 8).ok()?)),
+            mode: MeterMode::Rewrite,
+        },
+    })
+}
+
+// The engine's update after one command.
+#[library_benchmark]
+#[bench::note_normal(edited(Size::Normal, Edit::Note))]
+#[bench::note_heavy(edited(Size::Heavy, Edit::Note))]
+#[bench::clef_normal(edited(Size::Normal, Edit::Clef))]
+#[bench::key_normal(edited(Size::Normal, Edit::Key))]
+#[bench::key_heavy(edited(Size::Heavy, Edit::Key))]
+#[bench::meter_normal(edited(Size::Normal, Edit::Meter))]
+fn update(input: Edited) -> (Edited, Update) {
+    let (editor, mut engraver, change) = input;
+    let update = engraver.apply(black_box(editor.document()), &change);
+    // Everything is returned, so that dropping the score and the caches is not measured.
+    black_box(((editor, engraver, change), update))
+}
+
+library_benchmark_group!(
+    name = layout,
+    benchmarks = [cells, columns, row, full, update]
+);
 
 main!(library_benchmark_groups = layout);

@@ -97,6 +97,7 @@ fn lookups_do_not_allocate() {
             black_box(map.bar_length(bar)).ok();
             black_box(map.meter_at(bar)).ok();
             black_box(map.is_free(bar)).ok();
+            black_box(map.beat_counting(bar)).ok();
             black_box(map.beat_range(bar)).ok();
             black_box(map.display_number(bar)).ok();
             for offset in offsets {

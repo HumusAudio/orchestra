@@ -393,6 +393,33 @@ struct Segment {
     beat_shift: Duration,
 }
 
+/// Everything that decides **where the beats fall** inside one bar: the written meter, the beat
+/// counting in force (`None` for a free bar) and the shift of an end-aligned pickup.
+///
+/// # Why a value of its own?
+/// The engraving caches (ADR-0056 EG2) must know what every bar was engraved with, to engrave
+/// again only what an edit changed. Beaming groups notes by beat, so the beat layout is part of
+/// that: a meter change from 3/4 to 6/8 in "rewrite" mode leaves every bar as long as before (no
+/// note moves), yet every beam changes. The layout keeps this value once per bar and compares it
+/// after a meter edit: the exact, cheap way to see such a change, without copying the map's
+/// private rules about which grouping or alignment applies to a bar (F2.18b2b).
+///
+/// It is opaque on purpose: callers only compare two values (`==`) and never look inside, so the
+/// map's internal representation (uniform or grouped beats) stays free to change.
+///
+/// # Size
+/// 56 bytes (the written meter, the pattern and a `Duration`); `Copy`, no heap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BeatCounting {
+    /// The written meter (also during a free bar, where it is suspended): beaming also reads it
+    /// directly, e.g. the half-bar rule of plain 4/4.
+    meter: Meter,
+    /// The beat layout; `None` for a free bar.
+    beats: Option<BeatPattern>,
+    /// The shift of an `AlignEnd` pickup (see [`Segment::beat_shift`]); zero otherwise.
+    beat_shift: Duration,
+}
+
 /// The source data of the map: what the document stores and the commands edit.
 ///
 /// Every list is sorted by bar with at most one entry per bar; `meter_changes` always has an
@@ -1320,6 +1347,22 @@ impl MeterMap {
     /// None in practice.
     pub fn is_free(&self, bar: BarIndex) -> Result<bool, MeterMapError> {
         Ok(self.segment_for_bar(bar)?.beats.is_none())
+    }
+
+    /// The beat layout of `bar` (see [`BeatCounting`]): two bars with equal values place their
+    /// beats at the same offsets and have the same written meter. O(log n).
+    ///
+    /// # Errors
+    /// None in practice (the map always has a meter at bar 0).
+    pub fn beat_counting(&self, bar: BarIndex) -> Result<BeatCounting, MeterMapError> {
+        // Every field is copied from the bar's segment: a segment is, by construction, a run of
+        // bars with the same meter, length and beat counting, so the value is exact.
+        let segment = self.segment_for_bar(bar)?;
+        Ok(BeatCounting {
+            meter: segment.meter,
+            beats: segment.beats,
+            beat_shift: segment.beat_shift,
+        })
     }
 
     /// The position where `bar` starts: `segment start + (bar − first bar) · bar length`.
