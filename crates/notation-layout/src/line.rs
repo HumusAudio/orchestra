@@ -41,6 +41,7 @@ use crate::cell::Options;
 use crate::cell::marks::MARK_PADDING;
 use crate::cell::{BeamGroup, Cell};
 use crate::column::BarColumns;
+use crate::dynamics;
 use crate::item::{Item, Shape};
 use crate::primitive::{Barline, barline, clef, key_change, staff, time_signature};
 use crate::slur;
@@ -126,27 +127,20 @@ pub fn place(
     let mut ties: Vec<tie::Placed> = Vec::new();
     // The parts of tuplets crossing barlines, joined once every bar is placed (F2.19b2).
     let mut across: Vec<tuplet::Part> = Vec::new();
+    // Where each placed bar's spacing starts, for the dynamics (F2.19c1): same order as `out`.
+    let mut spots: Vec<dynamics::Spot<'_>> = Vec::with_capacity(bars.len());
     for (k, input) in bars.iter().enumerate() {
         let Some(bar_id) = doc.bars().id_at(input.bar) else {
             continue;
         };
         let mut items = Vec::new();
-        // The prefix, then the gap to the first note.
-        let setting = PrefixSetting {
-            line_start: k == 0,
-            gaps,
-            options,
-        };
-        let prefix = draw_prefix(doc, staves, staff_tops, input, setting, &mut items);
-        let mut start = if prefix > 0.0 {
-            prefix + gaps.after
-        } else {
-            gaps.bar_lead
-        };
-        if k == 0 && repeat_starts_at(doc, bar_id) {
-            start +=
-                barline(&mut items, start, Barline::RepeatStart, staff_tops, None) + gaps.bar_lead;
-        }
+        let (prefix, start) = bar_start(
+            doc,
+            (staves, staff_tops),
+            (input, bar_id),
+            (k == 0, gaps, options),
+            &mut items,
+        );
         // The columns, and the cells' items at them.
         let columns = input.columns;
         let spacing_width = columns.width(force);
@@ -216,13 +210,7 @@ pub fn place(
         let end = start + spacing_width;
         let kind = barline_after(doc, input.bar);
         let width = end + barline(&mut items, end, kind, staff_tops, bar_target(bar_id));
-        // The staff lines under everything (drawn first would need a second pass; the order of
-        // a display list's commands within one segment does not matter for opaque ink).
-        for &top in staff_tops {
-            let mut lines = Vec::new();
-            staff(&mut lines, 0.0, width, None);
-            items.extend(lines.into_iter().map(|i| i.moved(0.0, top)));
-        }
+        staff_lines(&mut items, width, staff_tops);
         out.push(PlacedBar {
             bar: bar_id,
             x,
@@ -230,25 +218,79 @@ pub fn place(
             prefix_end: prefix,
             items,
         });
+        spots.push(dynamics::Spot { input, start });
         x += width;
     }
-    finish_row(doc, (staves, staff_tops), (&across, &ties), &mut out);
+    finish_row(
+        doc,
+        (staves, staff_tops),
+        (&across, &ties),
+        (&spots, force),
+        &mut out,
+    );
     out
 }
 
+/// Draws a bar's prefix into `items` and returns where it ends and where the bar's spacing starts
+/// (bar-local, staff spaces): after the prefix and its gap, or after the bar's lead without one;
+/// a repeat starting at the line's first bar adds its sign after the prefix. `setting` is whether
+/// the bar starts the line, the prefix's gaps and the cells' options (see [`PrefixSetting`]).
+fn bar_start(
+    doc: &Document,
+    staves: (&[StaffId], &[f32]),
+    bar: (&BarInput<'_>, BarId),
+    setting: (bool, PrefixGaps, Options),
+    items: &mut Vec<Item>,
+) -> (f32, f32) {
+    let (staves, staff_tops) = staves;
+    let (input, bar_id) = bar;
+    let (line_start, gaps, options) = setting;
+    let setting = PrefixSetting {
+        line_start,
+        gaps,
+        options,
+    };
+    let prefix = draw_prefix(doc, staves, staff_tops, input, setting, items);
+    let mut start = if prefix > 0.0 {
+        prefix + gaps.after
+    } else {
+        gaps.bar_lead
+    };
+    if line_start && repeat_starts_at(doc, bar_id) {
+        start += barline(items, start, Barline::RepeatStart, staff_tops, None) + gaps.bar_lead;
+    }
+    (prefix, start)
+}
+
+/// Pushes the staff lines of a bar `width` staff spaces wide, one staff at each of `staff_tops`.
+/// They come last, under everything: drawn first would need a second pass, and the order of a
+/// display list's commands within one segment does not matter for opaque ink.
+fn staff_lines(items: &mut Vec<Item>, width: f32, staff_tops: &[f32]) {
+    for &top in staff_tops {
+        let mut lines = Vec::new();
+        staff(&mut lines, 0.0, width, None);
+        items.extend(lines.into_iter().map(|i| i.moved(0.0, top)));
+    }
+}
+
 /// What the row draws once every bar is placed: the tuplets crossing barlines (F2.19b2), the ties
-/// (F2.19b1), then the slurs, which arch over all of them (F2.19b2).
+/// (F2.19b1), the slurs, which arch over all of them (F2.19b2), then the dynamics and hairpins,
+/// which stand below everything of their staff (F2.19c1; `spots` and `force` tell them where
+/// each bar's columns are).
 fn finish_row(
     doc: &Document,
     staves: (&[StaffId], &[f32]),
     spanners: (&[tuplet::Part], &[tie::Placed]),
+    columns: (&[dynamics::Spot<'_>], f32),
     out: &mut [PlacedBar],
 ) {
-    let (staves, staff_tops) = staves;
+    let (staff_ids, staff_tops) = staves;
     let (across, ties) = spanners;
+    let (spots, force) = columns;
     tuplet::draw_across(across, staff_tops, out);
-    tie::draw_row(doc, staves, staff_tops, ties, out);
-    slur::draw_row(doc, staves, staff_tops, out);
+    tie::draw_row(doc, staff_ids, staff_tops, ties, out);
+    slur::draw_row(doc, staff_ids, staff_tops, out);
+    dynamics::draw_row(doc, staves, spots, force, out);
 }
 
 /// The items of a cell that anchor what the row draws after its bars: each tuplet's first and

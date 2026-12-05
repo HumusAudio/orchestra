@@ -128,6 +128,12 @@ pub enum ItemKind {
     /// The highest (or lowest) point of the slur before it: the middle of its centre line, at the
     /// item's point. Draws nothing by itself.
     SlurPeak,
+    /// One side of a hairpin (F2.19c1): a thin straight line from the item's point, `length` to
+    /// the right and `rise` down (negative: up), stored and drawn like a beam (a parallelogram
+    /// with vertical ends) but with Bravura's hairpin thickness. A hairpin is two of them per bar
+    /// it crosses: one line per bar keeps every length and every x far inside the item's range
+    /// however long the hairpin, and the lines of consecutive bars meet end to end.
+    HairpinLine,
 }
 
 /// The height of a tie's curve, staff spaces, from its length (F2.19b1, owner's choice: the height
@@ -169,6 +175,7 @@ impl ItemKind {
                 ENGRAVING_DEFAULTS.tuplet_bracket_thickness
             }
             Self::SmallBeam => ENGRAVING_DEFAULTS.beam_thickness * SMALL_SCALE,
+            Self::HairpinLine => ENGRAVING_DEFAULTS.hairpin_thickness,
             // A tie's or a slur's thickness varies along it: its middle's, the widest.
             Self::TieAbove | Self::TieBelow => ENGRAVING_DEFAULTS.tie_midpoint_thickness,
             Self::SlurAbove | Self::SlurBelow | Self::SlurPeak => {
@@ -217,7 +224,8 @@ pub enum Shape {
         length: f32,
     },
     /// A beam: its centre line from the item's point, `length` staff spaces to the right and
-    /// `rise` staff spaces down (negative: up); thickness [`ItemKind::Beam`]'s.
+    /// `rise` staff spaces down (negative: up); thickness its kind's ([`ItemKind::Beam`],
+    /// [`ItemKind::SmallBeam`], or [`ItemKind::HairpinLine`] for a hairpin's side).
     Beam {
         /// Horizontal length, staff spaces.
         length: f32,
@@ -239,8 +247,9 @@ pub struct Item {
     extent: u16,
     /// What the item is.
     kind: ItemKind,
-    /// A beam's rise in 1/16 staff space; for a glyph, 1 when it is drawn at [`SMALL_SCALE`]
-    /// (F2.19a3) and 0 otherwise; 0 for every other kind (it uses the last free byte).
+    /// A beam's, tie's, slur's or hairpin line's rise in 1/16 staff space; for a glyph, 1 when it
+    /// is drawn at [`SMALL_SCALE`] (F2.19a3) and 0 otherwise; 0 for every other kind (it uses the
+    /// last free byte).
     rise: i8,
 }
 
@@ -373,6 +382,24 @@ impl Item {
             rise: 0,
         };
         [curve, peak]
+    }
+
+    /// One side of a hairpin (F2.19c1), as [`Item::beam`] with the [`ItemKind::HairpinLine`]
+    /// thickness: from (`x`, `y`) to (`x + length`, `y + rise`) staff spaces, the rise rounded to
+    /// 1/16 of a staff space like a beam's (so the next bar's line starts from
+    /// [`Item::stored_rise`], and the two meet exactly).
+    #[must_use]
+    pub fn hairpin_line(
+        x: f32,
+        y: f32,
+        length: f32,
+        rise: f32,
+        target: Option<NonZeroU64>,
+    ) -> Self {
+        Self {
+            kind: ItemKind::HairpinLine,
+            ..Self::beam(x, y, length, rise, target)
+        }
     }
 
     /// A small beam (grace notes), as [`Item::beam`] with the [`ItemKind::SmallBeam`] thickness.
@@ -549,7 +576,9 @@ impl Item {
                 length: f32::from(self.extent) / UNITS_PER_SPACE,
                 rise: f32::from(self.rise) / RISE_PER_SPACE,
             },
-            ItemKind::Beam | ItemKind::SmallBeam => Shape::Beam {
+            // A hairpin's line is drawn like a beam: a parallelogram around its centre line, the
+            // kind giving its thickness (`ui` reads `kind().thickness()` for each one).
+            ItemKind::Beam | ItemKind::SmallBeam | ItemKind::HairpinLine => Shape::Beam {
                 length: f32::from(self.extent) / UNITS_PER_SPACE,
                 rise: f32::from(self.rise) / RISE_PER_SPACE,
             },

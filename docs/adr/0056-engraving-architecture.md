@@ -6,7 +6,8 @@
   in F2.18b2b, 2026-12-04; chord marks and changes inside a bar approved by the owner in
   F2.19a1, 2026-12-04; tuplets approved by the owner in F2.19a2, 2026-12-04; grace notes approved by the owner in
   F2.19a3, 2026-12-04; ties approved by the owner in F2.19b1, 2026-12-04; slurs and tuplets
-  across barlines approved by the owner in F2.19b2, 2026-12-04). The owner approved its content point by
+  across barlines approved by the owner in F2.19b2, 2026-12-04; dynamics and hairpins approved by
+  the owner in F2.19c1, 2026-12-05). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -476,3 +477,29 @@ reference, as the owner chose; the distances are provisional, tuned by eye.
   staff spaces the ends move out. A slur reaching beyond a row is drawn in two halves.
 - **R22 completed.** A tuplet crossing barlines is one bracket with one number in a row; at a
   row's end it is open (no hook), and only the piece holding its start shows the number.
+
+## Dynamics and hairpins (F2.19c1, approved by the owner on 2026-12-05)
+
+- **R33 — Where and what.** Dynamics and hairpins are read from the instruments once per row
+  (dynamics found by a binary search, the list being in score order) and drawn after the slurs;
+  the cells keep nothing for them. Every named dynamic is its precomposed SMuFL glyph; a free-text
+  dynamic made only of dynamic letters (p m f r s z n) is composed from the letters; any other
+  text, and the text style of hairpins (*cresc.*, *dim.*), wait for an italic text face (a later
+  step and a successor of ADR-0044).
+- **R34 — Horizontal.** A dynamic's **optical centre** (Bravura's `opticalCenter` anchor; the
+  middle of the box for composed letters) is centred on its staff's noteheads or rest at its point
+  (owner's choice over the middle of the box); a point between columns is placed by time. A
+  hairpin starts 0.5 staff spaces after the dynamic at its start point, or at its first notehead;
+  it ends 0.5 before the barline when its end is a bar's start, even with a dynamic there
+  (LilyPond's `to-barline`), else 0.5 before the dynamic or the notehead at its end point. With
+  *niente*, Bravura's circle stands at the closed end.
+- **R35 — Vertical: chains.** Always below the staff the model names (above for sung staves with
+  lyrics, between a piano's staves with F2.20). A dynamic and the hairpins touching its point form
+  a chain on one line: the hairpins' centre at half an *m*'s height above the letters' baseline,
+  the chain's ink at least 1.0 staff space below the bottom line and 0.5 below its staff's items
+  under its whole extent (a slur below counted by its curve). Opening 1.0. All provisional.
+- **R36 — Rows and items.** A hairpin crossing a row's end is half open at the break, at the end
+  of one row and after the next one's prefix; one crossing a whole row goes from 0.35 to 0.65 of
+  its opening (reversed for a diminuendo). A hairpin is two `HairpinLine` items (drawn like beams,
+  Bravura's hairpin thickness) **per bar it crosses**, so no item leaves its range however long the
+  hairpin; each bar's line starts where the previous one's stored rise ended.

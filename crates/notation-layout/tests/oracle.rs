@@ -18,7 +18,10 @@
 //! F2.19a3 grace notes before and after events), clefs (added, removed, the initial one), keys (added,
 //! removed, the initial one, an instrument's own override), and the bars' **beat layout** (meter
 //! changes in both modes, additive meters, a section or a single bar regrouped, pickups aligned
-//! at either end, free bars), plus bars inserted and deleted. The beat layout is there because
+//! at either end, free bars), plus bars inserted and deleted. Since F2.19c1 dynamics and
+//! hairpins too, and the check also places every bar in rows of three from both engines and
+//! compares the rows item for item, so what the row draws (beams, ties, slurs, tuplets, dynamics,
+//! hairpins) is covered as well. The beat layout is there because
 //! the oracle's first run found a bug in it: a 3/4 bar rewritten as 6/8 keeps its length, so no
 //! note moves, yet every beam changes; the cell's context now carries the bar's beat counting.
 //!
@@ -46,10 +49,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign, Command,
-    Document, DocumentBuilder, Editor, EventChange, EventId, Fermata, Grace, GraceAttach,
-    GraceKind, Initial, Interval, Key, KeyOverride, KeySignature, MarkSpec, MeterMode, Metronome,
-    Mode, NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Ornament, Pitch, Placement, RestValue,
-    ScorePoint, StaffId, Step, TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket,
+    Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, Editor, EventChange,
+    EventId, Fermata, Grace, GraceAttach, GraceKind, HairpinKind, HairpinShape, HairpinStyle,
+    Initial, Interval, Key, KeyOverride, KeySignature, MarkSpec, MeterMode, Metronome, Mode,
+    NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Ornament, OtherDynamic, Pitch, Placement,
+    RestValue, ScorePoint, StaffId, Step, TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket,
     TupletDisplay, TupletId, TupletNumber, VoiceId,
 };
 use orchestra_core_time::{
@@ -58,11 +62,12 @@ use orchestra_core_time::{
 };
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
+use orchestra_notation_layout::line::{BarInput, PlacedBar, PrefixGaps, place};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
 
 /// How many kinds of step there are (see [`step`]): `0..UNDO` are commands, then undo and redo.
-const OPS: u8 = 25;
+const OPS: u8 = 26;
 
 /// The op that undoes the last command.
 const UNDO: u8 = 18;
@@ -204,6 +209,7 @@ fn step(doc: &Document, op: u8, a: usize, b: usize, known: &[TupletId]) -> Optio
         17 => marks_step(doc, a, b),
         20..=23 => tuplet_step(doc, op, a, b, bar, known),
         24 => grace_step(doc, a, b, bar),
+        25 => dynamics_step(doc, a, b, bar),
         6..=9 | 15 | 16 => mark_step(doc, op, a, b, bar),
         10..=14 => bar_step(doc, op, a, b, bar),
         _ => None,
@@ -589,6 +595,70 @@ fn mark_step(doc: &Document, op: u8, a: usize, b: usize, bar: BarId) -> Option<C
     })
 }
 
+/// The dynamics and hairpins (op 25, F2.19c1): added (named dynamics, letters composed, free text;
+/// crescendos and diminuendos, some to or from niente, some across several bars and so across the
+/// rows `check` places) and removed. They live outside the cells, so the cells must not change;
+/// the rows compared by `check` draw them.
+fn dynamics_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Command> {
+    let track = doc.tracks().get(a % doc.tracks().len())?;
+    let instrument = track.instrument();
+    let staff = instrument.staves().get(b % instrument.staves().len())?.id();
+    let placement = DynamicPlacement::instrument(staff);
+    let quarter = |k: usize| d(i64::try_from(k % 4).unwrap_or(0), 4);
+    Some(match a % 4 {
+        0 => {
+            let mark = match b % 6 {
+                0 => DynamicMark::Level(DynamicLevel::P),
+                1 => DynamicMark::Level(DynamicLevel::Ff),
+                2 => DynamicMark::Sfz,
+                3 => DynamicMark::Fp,
+                4 => DynamicMark::Other(OtherDynamic::new("sfffz", None).ok()?),
+                _ => DynamicMark::Other(OtherDynamic::new("più f", None).ok()?),
+            };
+            Command::AddMark(MarkSpec::Dynamic {
+                instrument: instrument.id(),
+                at: ScorePoint::new(bar, quarter(b)),
+                placement,
+                mark,
+            })
+        }
+        1 => {
+            // From a quarter of this bar to a quarter of this bar or one up to three bars later.
+            let bars = doc.bars().ids();
+            let here = bars.iter().position(|x| *x == bar)?;
+            let later = (a / 4) % 4;
+            let end_bar = *bars.get((here + later).min(bars.len() - 1))?;
+            let (start, mut end) = (quarter(b), quarter(b + 1 + a / 16));
+            if end_bar == bar && end <= start {
+                end = d(1, 1);
+            }
+            Command::AddMark(MarkSpec::Hairpin {
+                instrument: instrument.id(),
+                start: ScorePoint::new(bar, start),
+                end: ScorePoint::new(end_bar, end),
+                placement,
+                shape: HairpinShape {
+                    kind: if b.is_multiple_of(2) {
+                        HairpinKind::Crescendo
+                    } else {
+                        HairpinKind::Diminuendo
+                    },
+                    style: HairpinStyle::Wedge,
+                    niente: a.is_multiple_of(5),
+                },
+            })
+        }
+        2 => {
+            let all = instrument.dynamics();
+            Command::RemoveMark(ObjectRef::Dynamic(all.get(b % all.len().max(1))?.id()))
+        }
+        _ => {
+            let all = instrument.hairpins();
+            Command::RemoveMark(ObjectRef::Hairpin(all.get(b % all.len().max(1))?.id()))
+        }
+    })
+}
+
 /// The steps on bars and their beats (ops 10–14): meters, bars inserted and deleted, one bar
 /// regrouped, irregular bars.
 fn bar_step(doc: &Document, op: u8, a: usize, b: usize, bar: BarId) -> Option<Command> {
@@ -692,7 +762,51 @@ fn check(engraver: &Engraver, doc: &Document) -> Result<(), String> {
             return Err(format!("columns of bar {bar:?} differ"));
         }
     }
+    // The rows (S4 seed): every bar in rows of three, so spanners cross rows. Built from both
+    // engines' caches, they must be identical item for item, dynamics and hairpins included
+    // (F2.19c1): a row reads only the cells, the columns and the document.
+    if rows(engraver, doc) != rows(&fresh, doc) {
+        return Err("a placed row differs".to_owned());
+    }
     Ok(())
+}
+
+/// Every bar of the document placed in rows of three by `engraver`'s cells and columns, its
+/// staves 10 staff spaces apart.
+fn rows(engraver: &Engraver, doc: &Document) -> Vec<Vec<PlacedBar>> {
+    let staves = engraver.staves();
+    #[expect(clippy::cast_precision_loss, reason = "a handful of staves")]
+    let tops: Vec<f32> = (0..staves.len()).map(|k| k as f32 * 10.0).collect();
+    engraver
+        .bars()
+        .chunks(3)
+        .enumerate()
+        .map(|(chunk, bars)| {
+            let inputs: Vec<BarInput<'_>> = bars
+                .iter()
+                .enumerate()
+                .filter_map(|(k, bar)| {
+                    Some(BarInput {
+                        bar: BarIndex::new(u32::try_from(chunk * 3 + k).ok()?),
+                        cells: staves
+                            .iter()
+                            .filter_map(|staff| engraver.cell(*staff, *bar))
+                            .collect(),
+                        columns: engraver.columns(*bar)?,
+                    })
+                })
+                .collect();
+            place(
+                doc,
+                staves,
+                &tops,
+                &inputs,
+                1.0,
+                PrefixGaps::default(),
+                engraver.options(),
+            )
+        })
+        .collect()
 }
 
 /// Commands tried and accepted over the whole run (O1).

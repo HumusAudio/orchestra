@@ -1058,6 +1058,276 @@ pub(super) static METRICS: [GlyphMetrics; Glyph::COUNT] = [
         },
         anchors(&[]),
     ),
+    // dynamicPiano
+    GlyphMetrics::new(
+        1.46,
+        BBox {
+            sw: Point::new(-0.356, -0.568),
+            ne: Point::new(1.464, 1.096),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.22, 0.0))]),
+    ),
+    // dynamicMezzo
+    GlyphMetrics::new(
+        1.748,
+        BBox {
+            sw: Point::new(-0.08, -0.04),
+            ne: Point::new(1.784, 1.096),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(0.872, 0.0))]),
+    ),
+    // dynamicForte
+    GlyphMetrics::new(
+        1.456,
+        BBox {
+            sw: Point::new(-0.564, -0.608),
+            ne: Point::new(1.456, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.256, 0.0))]),
+    ),
+    // dynamicRinforzando
+    GlyphMetrics::new(
+        1.108,
+        BBox {
+            sw: Point::new(-0.08, 0.0),
+            ne: Point::new(1.108, 1.096),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(0.612, 0.0))]),
+    ),
+    // dynamicSforzando
+    GlyphMetrics::new(
+        0.916,
+        BBox {
+            sw: Point::new(0.0, -0.04),
+            ne: Point::new(0.916, 1.092),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(0.444, 0.0))]),
+    ),
+    // dynamicZ
+    GlyphMetrics::new(
+        0.976,
+        BBox {
+            sw: Point::new(-0.12, -0.04),
+            ne: Point::new(0.976, 1.072),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(0.5, 0.0))]),
+    ),
+    // dynamicNiente
+    GlyphMetrics::new(
+        1.232,
+        BBox {
+            sw: Point::new(-0.092, -0.04),
+            ne: Point::new(1.232, 1.096),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(0.616, 0.0))]),
+    ),
+    // dynamicPPPPPP
+    GlyphMetrics::new(
+        8.496,
+        BBox {
+            sw: Point::new(-0.408, -0.568),
+            ne: Point::new(8.512, 1.096),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(4.248, 0.0))]),
+    ),
+    // dynamicPPPPP
+    GlyphMetrics::new(
+        7.104,
+        BBox {
+            sw: Point::new(-0.408, -0.568),
+            ne: Point::new(7.092, 1.096),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(3.552, 0.0))]),
+    ),
+    // dynamicPPPP
+    GlyphMetrics::new(
+        5.668,
+        BBox {
+            sw: Point::new(-0.408, -0.568),
+            ne: Point::new(5.672, 1.096),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(3.004, 0.0))]),
+    ),
+    // dynamicPPP
+    GlyphMetrics::new(
+        4.288,
+        BBox {
+            sw: Point::new(-0.368, -0.568),
+            ne: Point::new(4.292, 1.096),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(2.368, 0.0))]),
+    ),
+    // dynamicPP
+    GlyphMetrics::new(
+        2.908,
+        BBox {
+            sw: Point::new(-0.328, -0.568),
+            ne: Point::new(2.912, 1.096),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.708, 0.0))]),
+    ),
+    // dynamicMP
+    GlyphMetrics::new(
+        3.304,
+        BBox {
+            sw: Point::new(-0.08, -0.568),
+            ne: Point::new(3.3, 1.096),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.848, 0.0))]),
+    ),
+    // dynamicMF
+    GlyphMetrics::new(
+        3.188,
+        BBox {
+            sw: Point::new(-0.08, -0.66),
+            ne: Point::new(3.272, 1.724),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.796, 0.0))]),
+    ),
+    // dynamicPF
+    GlyphMetrics::new(
+        3.08,
+        BBox {
+            sw: Point::new(-0.288, -0.608),
+            ne: Point::new(3.08, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.68, 0.0))]),
+    ),
+    // dynamicFF
+    GlyphMetrics::new(
+        2.436,
+        BBox {
+            sw: Point::new(-0.54, -0.608),
+            ne: Point::new(2.44, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.852, 0.0))]),
+    ),
+    // dynamicFFF
+    GlyphMetrics::new(
+        3.324,
+        BBox {
+            sw: Point::new(-0.62, -0.608),
+            ne: Point::new(3.32, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(2.472, 0.0))]),
+    ),
+    // dynamicFFFF
+    GlyphMetrics::new(
+        4.28,
+        BBox {
+            sw: Point::new(-0.62, -0.608),
+            ne: Point::new(4.28, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(2.824, 0.0))]),
+    ),
+    // dynamicFFFFF
+    GlyphMetrics::new(
+        5.24,
+        BBox {
+            sw: Point::new(-0.62, -0.608),
+            ne: Point::new(5.24, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(2.976, 0.0))]),
+    ),
+    // dynamicFFFFFF
+    GlyphMetrics::new(
+        6.2,
+        BBox {
+            sw: Point::new(-0.62, -0.608),
+            ne: Point::new(6.2, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(3.504, 0.0))]),
+    ),
+    // dynamicFortePiano
+    GlyphMetrics::new(
+        2.476,
+        BBox {
+            sw: Point::new(-0.564, -0.608),
+            ne: Point::new(2.476, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.5, 0.0))]),
+    ),
+    // dynamicForzando
+    GlyphMetrics::new(
+        1.988,
+        BBox {
+            sw: Point::new(-0.564, -0.608),
+            ne: Point::new(1.988, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.352, 0.0))]),
+    ),
+    // dynamicSforzando1
+    GlyphMetrics::new(
+        2.416,
+        BBox {
+            sw: Point::new(0.0, -0.608),
+            ne: Point::new(2.416, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.3, 0.0))]),
+    ),
+    // dynamicSforzandoPiano
+    GlyphMetrics::new(
+        3.384,
+        BBox {
+            sw: Point::new(0.0, -0.608),
+            ne: Point::new(3.38, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.904, 0.0))]),
+    ),
+    // dynamicSforzandoPianissimo
+    GlyphMetrics::new(
+        4.792,
+        BBox {
+            sw: Point::new(0.0, -0.608),
+            ne: Point::new(4.796, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.972, 0.0))]),
+    ),
+    // dynamicSforzato
+    GlyphMetrics::new(
+        2.928,
+        BBox {
+            sw: Point::new(0.0, -0.608),
+            ne: Point::new(2.932, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.76, 0.0))]),
+    ),
+    // dynamicSforzatoFF
+    GlyphMetrics::new(
+        3.856,
+        BBox {
+            sw: Point::new(0.0, -0.608),
+            ne: Point::new(3.856, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(2.276, 0.0))]),
+    ),
+    // dynamicRinforzando1
+    GlyphMetrics::new(
+        2.5,
+        BBox {
+            sw: Point::new(-0.08, -0.608),
+            ne: Point::new(2.5, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(1.564, 0.0))]),
+    ),
+    // dynamicRinforzando2
+    GlyphMetrics::new(
+        2.976,
+        BBox {
+            sw: Point::new(-0.08, -0.608),
+            ne: Point::new(2.976, 1.776),
+        },
+        anchors(&[(Anchor::OpticalCenter, Point::new(2.084, 0.0))]),
+    ),
+    // dynamicNienteForHairpin
+    GlyphMetrics::new(
+        0.536,
+        BBox {
+            sw: Point::new(0.0, -0.268),
+            ne: Point::new(0.536, 0.268),
+        },
+        anchors(&[]),
+    ),
     // wiggleArpeggiatoUp
     GlyphMetrics::new(
         1.02,
