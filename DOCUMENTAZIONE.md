@@ -3425,7 +3425,21 @@ alta, metà dell'apertura della forcella). L'inchiostro dei righi si raccoglie u
 per **tutti** i righi in un solo passaggio, ogni elemento al rigo la cui linea centrale è più
 vicina (`nearest_staff`, una ricerca binaria): la prima versione lo raccoglieva una volta per ogni
 rigo con dinamiche, e sulla partitura completa di riferimento costava più dell'intera fila (7,8
-invece di 3,1 milioni di istruzioni nel benchmark `row`).
+invece di 3,1 milioni di istruzioni nel benchmark `row`). Ora legge solo le battute raggiunte da
+qualche dinamica o forcella, tiene solo i righi che ne hanno, distingue gli elementi dal loro tipo
+(letto direttamente) invece che dalla forma decodificata, ricorda la fascia dell'ultimo rigo
+(`Band`: gli elementi di una battuta arrivano rigo per rigo), e sposta in coordinate di fila il
+riquadro di un elemento come semplici numeri invece di spostare l'elemento, che arrotonda due
+coordinate.
+
+**Legature di portamento rese più economiche strada facendo.** Il controllo dei benchmark della
+CI (ADR-0017, 5%) ha fermato la prima versione a +16%; cercando il costo si è visto che
+`staff_items` delle legature spostava in coordinate di fila ogni elemento di ogni rigo delle
+battute coperte (due arrotondamenti ciascuno) prima di tenere solo quelli del proprio rigo, e
+trovava il rigo di ogni elemento scorrendo tutti i righi. Ora li separa prima, in coordinate di
+battuta, con `nearest_staff`, e sposta solo quelli del proprio rigo: le file della partitura
+completa sono identiche elemento per elemento (18 392 elementi confrontati, 648 di legature), e
+l'intera fila costa meno di prima delle dinamiche.
 
 Una forcella si disegna con un nuovo tipo di elemento, `ItemKind::HairpinLine`: una linea dritta
 sottile, salvata e disegnata come una travatura (un parallelogramma, lo spessore delle forcelle di
@@ -3453,7 +3467,8 @@ intera, il cerchietto del *niente*, le lettere composte e il testo lasciato fuor
 messo in proporzione al tempo, una legatura sotto evitata seguendo la curva); sei mutazioni delle
 regole (margine, curva della legatura, centro ottico, stanghetta, arrotondamento riportato,
 apertura alla rottura) vengono colte tutte. Il benchmark `row` sulla partitura completa: da 3,06 a
-3,56 milioni di istruzioni (+16%). Nessuna memoria in più per cella. Lo screenshot continuo mostra
+2,12 milioni di istruzioni (−31%, dinamiche e forcelle comprese, grazie alla correzione delle
+legature). Nessuna memoria in più per cella. Lo screenshot continuo mostra
 p < f, un diminuendo a mp, un crescendo a cavallo delle due strisce fino a ff, e nel violoncello
 mf, fp e un diminuendo al *niente*. Non ancora disegnati: il testo libero e *cresc.*/*dim.* (serve
 un font corsivo), le dinamiche che allargano la spaziatura (due dinamiche su note vicine possono

@@ -3202,7 +3202,19 @@ chain's own ink rises above its centre line (the tallest letter, half the hairpi
 staff's ink is collected once per row for **all** staves in one pass, each item going to the staff
 whose middle line is nearest (`nearest_staff`, a binary search): the first version collected it
 once per staff with dynamics, which on the full reference score cost more than the whole row
-(7.8 instead of 3.1 million instructions in the `row` benchmark).
+(7.8 instead of 3.1 million instructions in the `row` benchmark). It now reads only the bars some
+dynamic or hairpin reaches, keeps only the staves that have some, sorts items by their kind
+(read directly) rather than their decoded shape, remembers the last staff's band (`Band`: a bar's
+items come staff by staff), and moves an item's box into row coordinates as plain numbers
+instead of moving the item, which rounds two coordinates.
+
+**Slurs made cheaper on the way.** The CI's benchmark gate (ADR-0017, 5 %) stopped the first
+version at +16 %; looking for the cost showed that the slurs' `staff_items` moved every item of
+every staff of the bars a slur spans into row coordinates (two roundings each) before keeping
+only its own staff's, and found each item's staff by scanning every staff. It now sorts them out
+bar-local first, with `nearest_staff`, and moves only its own staff's items: the rows of the full
+score are identical item for item (18 392 items compared, 648 of them slurs), and the whole row
+costs less than before the dynamics.
 
 A hairpin is drawn with a new item kind, `ItemKind::HairpinLine`: a thin straight line stored and
 drawn like a beam (a parallelogram, Bravura's hairpin thickness 0.16), so `ui` needed no new code.
@@ -3226,7 +3238,8 @@ two lines per bar meeting end to end, the openings across rows and through a who
 *niente* circle, letters composed and text left out, a point placed by time, a slur below cleared
 by its curve); six mutations of the rules (padding, slur curve, optical centre, barline,
 rounding carried, opening at the break) are each caught. The `row` benchmark on the full score:
-3.06 → 3.56 million instructions (+16 %). No memory per cell. The continuous screenshot shows p <
+3.06 → 2.12 million instructions (−31 %, dynamics and hairpins included, thanks to the slurs'
+fix). No memory per cell. The continuous screenshot shows p <
 f, a diminuendo to mp, a crescendo across the strips to ff, and the cello's mf, fp and a diminuendo
 to *niente*. Not drawn yet: free text and *cresc.*/*dim.* (an italic face is needed), dynamics
 widening the spacing (two dynamics on close notes may touch).

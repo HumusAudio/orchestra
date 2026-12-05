@@ -94,6 +94,10 @@ pub const BREAK_OPENING: f32 = 0.5;
 /// (as a slur's, `slur::ROW_GAP`).
 const ROW_GAP: f32 = 0.3;
 
+/// How far beyond its objects a chain may reach, staff spaces, when choosing the bars whose ink is
+/// read: more than the gaps inside a chain ([`HAIRPIN_GAP`] beside a barline).
+const CHAIN_SLACK: f32 = 1.0;
+
 /// The shortest hairpin drawn, staff spaces: a shorter one (two dynamics too close for one, since
 /// dynamics do not widen the spacing yet) is left out rather than drawn as a dot.
 const MIN_HAIRPIN: f32 = 0.5;
@@ -249,7 +253,9 @@ pub(crate) fn draw_row(
         return;
     }
     // The ink of every staff, in one pass over the row's items, then each staff's chains.
-    let ink = staff_ink(row.out, staff_tops);
+    let wanted: Vec<bool> = by_staff.iter().map(|o| !o.is_empty()).collect();
+    let reached = reached_bars(row.out, &by_staff);
+    let ink = staff_ink(row.out, staff_tops, (&wanted, &reached));
     let mut drawn: Vec<(usize, Item)> = Vec::new();
     for (s, objects) in by_staff.iter().enumerate() {
         if objects.is_empty() {
@@ -266,6 +272,19 @@ pub(crate) fn draw_row(
             b.items.push(moved);
         }
     }
+}
+
+/// The bars of the row some object reaches (with [`CHAIN_SLACK`] on each side, so the small gaps
+/// inside a chain, between a hairpin and its dynamics, are covered too): only their items can
+/// stand above a chain. O(bars × objects), both small.
+fn reached_bars(out: &[PlacedBar], by_staff: &[Vec<Object>]) -> Vec<bool> {
+    out.iter()
+        .map(|bar| {
+            by_staff.iter().flatten().any(|o| {
+                o.span.0 - CHAIN_SLACK < bar.x + bar.width && o.span.1 + CHAIN_SLACK > bar.x
+            })
+        })
+        .collect()
 }
 
 /// What the row's layout functions share.
@@ -687,40 +706,68 @@ fn root(parent: &mut [usize], mut k: usize) -> usize {
 /// One pass over the row's items, O(i log s) for i items and s staves (the nearest staff by a
 /// binary search on the staves' tops). Computing it per staff instead would read every staff's
 /// items once for each staff with dynamics: on a full score, O(s × i), which the `row`
-/// benchmark of the full score measured at more than twice the whole row's cost.
-fn staff_ink(out: &[PlacedBar], staff_tops: &[f32]) -> Vec<Vec<(f32, f32, f32)>> {
+/// benchmark of the full score measured at more than twice the whole row's cost. Only the staves
+/// marked in `wanted` (those with dynamics or hairpins) keep their ink, and an item's box is moved
+/// into row coordinates as plain numbers rather than by moving the item (which rounds). Only the
+/// bars marked in `wanted.1` are read (those some dynamic or hairpin reaches).
+fn staff_ink(
+    out: &[PlacedBar],
+    staff_tops: &[f32],
+    wanted: (&[bool], &[bool]),
+) -> Vec<Vec<(f32, f32, f32)>> {
+    let (wanted, reached) = wanted;
     let mut ink: Vec<Vec<(f32, f32, f32)>> = vec![Vec::new(); staff_tops.len()];
-    for bar in out {
-        let mut items = bar.items.iter().map(|i| i.moved(bar.x, 0.0)).peekable();
+    // The staff an item at height `y` belongs to, if its ink is wanted (a staff with dynamics or
+    // hairpins): the items of the other staves are only sorted out, never stored. The band of
+    // the last staff found is remembered: a bar's items come staff by staff, so the binary search
+    // of `nearest_staff` is rarely needed.
+    let mut band = Band::default();
+    let mut wanted_staff = |y: f32| {
+        if !band.holds(y) {
+            band = Band::of(staff_tops, nearest_staff(staff_tops, y));
+        }
+        wanted
+            .get(band.staff)
+            .copied()
+            .unwrap_or(false)
+            .then_some(band.staff)
+    };
+    for (bar, _) in out.iter().zip(reached).filter(|(_, reached)| **reached) {
+        // Bar-local items, their boxes moved by the bar's x afterwards: moving each item first
+        // (`Item::moved`) rounds two coordinates per item, which on the full score was most of
+        // this function's cost.
+        let dx = bar.x;
+        let mut items = bar.items.iter().copied().peekable();
         while let Some(item) = items.next() {
-            match item.shape() {
+            // Sorted by kind, read directly from the item: decoding its shape first would decode
+            // it twice (`bounds` does it again).
+            match item.kind() {
                 // Staff lines and barlines are cleared by STAFF_GAP; a lone peak (its slur
                 // above, or already read with its curve) adds nothing.
-                Shape::Line {
-                    kind: ItemKind::StaffLine | ItemKind::ThinBarline | ItemKind::ThickBarline,
-                    ..
+                ItemKind::StaffLine
+                | ItemKind::ThinBarline
+                | ItemKind::ThickBarline
+                | ItemKind::SlurPeak => {}
+                ItemKind::SlurAbove => {
+                    let _ = items.next_if(|p| p.kind() == ItemKind::SlurPeak);
                 }
-                | Shape::SlurPeak => {}
-                Shape::Slur {
-                    above,
-                    length,
-                    rise,
-                } => {
+                ItemKind::SlurBelow => {
                     let Some(peak) = items.next_if(|p| p.kind() == ItemKind::SlurPeak) else {
                         continue;
                     };
-                    if above {
+                    let Shape::Slur { length, rise, .. } = item.shape() else {
                         continue;
-                    }
-                    if let Some(list) = ink.get_mut(nearest_staff(staff_tops, item.y())) {
-                        slur_ink(item, (length, rise), peak, list);
+                    };
+                    if let Some(list) = wanted_staff(item.y()).and_then(|k| ink.get_mut(k)) {
+                        slur_ink((item, peak, dx), (length, rise), list);
                     }
                 }
                 _ => {
                     let (l, t, r, b) = item.bounds();
-                    if let Some(list) = ink.get_mut(nearest_staff(staff_tops, f32::midpoint(t, b)))
+                    if let Some(list) =
+                        wanted_staff(f32::midpoint(t, b)).and_then(|k| ink.get_mut(k))
                     {
-                        list.push((l, r, b));
+                        list.push((l + dx, r + dx, b));
                     }
                 }
             }
@@ -729,10 +776,52 @@ fn staff_ink(out: &[PlacedBar], staff_tops: &[f32]) -> Vec<Vec<(f32, f32, f32)>>
     ink
 }
 
+/// The heights that belong to one staff: those nearer its middle line than any other staff's,
+/// `lo < y ≤ hi` (a height exactly halfway between two staves belongs to the upper one, as in
+/// [`nearest_staff`]). The default holds nothing, so the first lookup always searches.
+#[derive(Clone, Copy)]
+struct Band {
+    /// The staff's index in the row.
+    staff: usize,
+    /// The band's upper edge (excluded), staff spaces.
+    lo: f32,
+    /// The band's lower edge (included), staff spaces.
+    hi: f32,
+}
+
+impl Default for Band {
+    fn default() -> Self {
+        Self {
+            staff: 0,
+            lo: f32::MAX,
+            hi: f32::MIN,
+        }
+    }
+}
+
+impl Band {
+    /// The band of staff `k` among `staff_tops` (ascending). O(1).
+    fn of(staff_tops: &[f32], k: usize) -> Self {
+        let middle = |j: usize| staff_tops.get(j).map(|top| top + 2.0);
+        let here = middle(k).unwrap_or(0.0);
+        let lo = k
+            .checked_sub(1)
+            .and_then(middle)
+            .map_or(f32::MIN, |above| f32::midpoint(above, here));
+        let hi = middle(k + 1).map_or(f32::MAX, |below| f32::midpoint(here, below));
+        Self { staff: k, lo, hi }
+    }
+
+    /// Whether height `y` belongs to this band. O(1).
+    fn holds(&self, y: f32) -> bool {
+        y > self.lo && y <= self.hi
+    }
+}
+
 /// The index of the staff of `staff_tops` (top lines, ascending: top to bottom) whose middle line
 /// (two staff spaces below its top) is nearest `y`; the upper one when `y` is exactly halfway.
 /// O(log s).
-fn nearest_staff(staff_tops: &[f32], y: f32) -> usize {
+pub(crate) fn nearest_staff(staff_tops: &[f32], y: f32) -> usize {
     // The first staff whose middle line is at or below y; the nearest is it or the one above.
     let below = staff_tops.partition_point(|top| top + 2.0 < y);
     let distance = |k: usize| {
@@ -748,13 +837,15 @@ fn nearest_staff(staff_tops: &[f32], y: f32) -> usize {
 
 /// The lowest points of a slur below, one per stretch of about a staff space: its centre line is
 /// `chord(u) + 4·h·u·(1 − u)` (`slur` module), with `h` from its peak; half its middle thickness
-/// is added. O(length).
-fn slur_ink(curve: Item, size: (f32, f32), peak: Item, ink: &mut Vec<(f32, f32, f32)>) {
+/// is added. `slur` is the curve item, its peak and the x of their bar in the row (both items are
+/// bar-local). O(length).
+fn slur_ink(slur: (Item, Item, f32), size: (f32, f32), ink: &mut Vec<(f32, f32, f32)>) {
+    let (curve, peak, dx) = slur;
     let (length, rise) = size;
     if length <= 0.0 {
         return;
     }
-    let (x, y) = (curve.x(), curve.y());
+    let (x, y) = (curve.x() + dx, curve.y());
     let height = peak.y() - (y + rise / 2.0);
     let half = ENGRAVING_DEFAULTS.slur_midpoint_thickness / 2.0;
     #[expect(
@@ -887,6 +978,20 @@ mod tests {
         assert_eq!(nearest_staff(&tops, 7.1), 1);
         assert_eq!(nearest_staff(&tops, 40.0), 2);
         assert_eq!(nearest_staff(&[], 3.0), 0);
+    }
+
+    #[test]
+    fn a_staffs_band_agrees_with_the_nearest_staff() {
+        let tops = [0.0, 10.0, 25.0];
+        for step in -40..=160 {
+            #[expect(clippy::cast_precision_loss, reason = "small integers")]
+            let y = step as f32 * 0.25;
+            let k = nearest_staff(&tops, y);
+            assert!(Band::of(&tops, k).holds(y), "y {y} staff {k}");
+            for other in (0..tops.len()).filter(|j| *j != k) {
+                assert!(!Band::of(&tops, other).holds(y), "y {y} also in {other}");
+            }
+        }
     }
 
     #[test]

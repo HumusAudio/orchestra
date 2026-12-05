@@ -1461,8 +1461,10 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   e c2 (linee d'ottava, che il modello non ha). Scelte D1–D10 come raccomandate; D6 cambiata con
   l'ok del proprietario durante il passo: centro ottico (`opticalCenter` di Bravura) invece del
   centro del riquadro. Regola della stanghetta prima della dinamica (`to-barline` di LilyPond),
-  trovata a occhio. ADR-0056 R33–R36. Fila della partitura completa +16% di istruzioni; nessuna
-  memoria in più per cella. **D10** non fattibile come proposta (le legature di portamento sono
+  trovata a occhio. ADR-0056 R33–R36. Fila della partitura completa −31% di istruzioni (prima versione
+  +16%, fermata dal controllo dei benchmark; opzione 2 del proprietario: costo ridotto, anche
+  correggendo `staff_items` delle legature di portamento, con file identiche); nessuna memoria in
+  più per cella. **D10** non fattibile come proposta (le legature di portamento sono
   ordinate per ID, ADR-0024 §7): opzione 1 del proprietario, un indice per posizione nel motore con
   la cache di S4 (vedi la nota di F2.20).
 - **Limiti noti di F2.19c1**: due dinamiche su note vicine possono toccarsi (le dinamiche non
