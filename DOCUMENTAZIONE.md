@@ -3390,6 +3390,90 @@ anche sulla partitura di riferimento full (3,06 milioni di istruzioni per dieci 
 legature di portamento circa il 7%). La memoria per cella non cambia. Non ancora disegnate: una
 legatura che attraversa una fila intera, legature fra voci diverse o con abbellimenti.
 
+#### Le dinamiche e le forcelle (`dynamics`)
+
+Passo F2.19c1, con le scelte del proprietario. Una dinamica sta in un punto della partitura (una
+battuta e una distanza dal suo inizio), una forcella va da un punto a un altro; entrambe
+appartengono a uno strumento e si mostrano sul rigo indicato dal loro `DynamicPlacement`. Come le
+legature di portamento, la fila (S4) le legge dagli strumenti una volta per fila e le disegna per
+ultime, dopo legature di valore e di portamento: le celle non tengono nulla per loro. Le dinamiche
+di una fila si trovano con una ricerca binaria (il modello le tiene in ordine di partitura); le
+forcelle sono ordinate solo per inizio, quindi si scorrono quelle cominciate prima della fine della
+fila (una cominciata molto prima può arrivare fin qui).
+
+| Domanda | Regola (precisazione "Dinamiche e forcelle" di ADR-0056) |
+|---|---|
+| Lato | sempre sotto il rigo indicato dal modello (sopra per i righi cantati quando ci saranno le parole, fra i due righi del pianoforte con F2.20) |
+| Glifo | ogni dinamica con nome è un solo glifo SMuFL già composto (`dynamicMF`, `dynamicSforzato`…); un testo libero fatto solo delle lettere p m f r s z n si compone lettera per lettera; ogni altro testo (e le forcelle *cresc.*/*dim.*) aspetta un font corsivo |
+| Posizione orizzontale | il **centro ottico** del glifo (l'ancoraggio `opticalCenter` di Bravura: la pancia della p, non il centro del riquadro di mp) sulle teste o sulla pausa del suo rigo in quel punto; fra due colonne, in proporzione al tempo |
+| Estremi della forcella | 0,5 spazi dopo la dinamica d'inizio (o dalla prima testa); 0,5 prima della stanghetta quando finisce all'inizio di una battuta, anche se lì c'è una dinamica (il `to-barline` di LilyPond), altrimenti 0,5 prima della dinamica o della testa di fine; *niente*: il cerchietto di Bravura all'estremo chiuso |
+| Posizione verticale | **catene**: una dinamica e le forcelle che toccano il suo punto stanno su una sola linea, il centro delle forcelle a metà altezza di una *m*; l'inchiostro della catena almeno 1,0 spazi sotto l'ultima linea e 0,5 sotto tutto ciò che il suo rigo ha sopra (teste, tagli, gambi, travature, segni, legature di valore, legature di portamento contate con la loro curva) |
+| File | una forcella che attraversa la fine di una fila è aperta a metà alla rottura e riparte aperta a metà dopo il prefisso della fila seguente; una che attraversa una fila intera va da 0,35 a 0,65 della sua apertura |
+
+Le catene si trovano con una piccola union–find sugli oggetti di un rigo: due oggetti che
+condividono un punto (una dinamica e l'estremo di una forcella, due forcelle che si toccano) si
+uniscono. Poi ogni catena sale più che può:
+
+```rust
+let floor = (staff_top + STAFF_BOTTOM + STAFF_GAP).max(reach + PADDING);
+let centre = floor - top;
+```
+
+dove `reach` è il punto più basso dell'inchiostro del rigo sotto tutta l'estensione della catena e
+`top` quanto l'inchiostro della catena stessa sale sopra la sua linea centrale (la lettera più
+alta, metà dell'apertura della forcella). L'inchiostro dei righi si raccoglie una volta per fila
+per **tutti** i righi in un solo passaggio, ogni elemento al rigo la cui linea centrale è più
+vicina (`nearest_staff`, una ricerca binaria): la prima versione lo raccoglieva una volta per ogni
+rigo con dinamiche, e sulla partitura completa di riferimento costava più dell'intera fila (7,8
+invece di 3,1 milioni di istruzioni nel benchmark `row`). Ora legge solo le battute raggiunte da
+qualche dinamica o forcella, tiene solo i righi che ne hanno, distingue gli elementi dal loro tipo
+(letto direttamente) invece che dalla forma decodificata, ricorda la fascia dell'ultimo rigo
+(`Band`: gli elementi di una battuta arrivano rigo per rigo), e sposta in coordinate di fila il
+riquadro di un elemento come semplici numeri invece di spostare l'elemento, che arrotonda due
+coordinate.
+
+**Legature di portamento rese più economiche strada facendo.** Il controllo dei benchmark della
+CI (ADR-0017, 5%) ha fermato la prima versione a +16%; cercando il costo si è visto che
+`staff_items` delle legature spostava in coordinate di fila ogni elemento di ogni rigo delle
+battute coperte (due arrotondamenti ciascuno) prima di tenere solo quelli del proprio rigo, e
+trovava il rigo di ogni elemento scorrendo tutti i righi. Ora li separa prima, in coordinate di
+battuta, con `nearest_staff`, e sposta solo quelli del proprio rigo: le file della partitura
+completa sono identiche elemento per elemento (18 392 elementi confrontati, 648 di legature), e
+l'intera fila costa meno di prima delle dinamiche.
+
+Una forcella si disegna con un nuovo tipo di elemento, `ItemKind::HairpinLine`: una linea dritta
+sottile, salvata e disegnata come una travatura (un parallelogramma, lo spessore delle forcelle di
+Bravura, 0,16), quindi `ui` non ha avuto bisogno di codice nuovo. Una forcella è **due linee per
+ogni battuta che attraversa**, ciascuna nella sua battuta: la x di un elemento è un `i16` in
+1/256 di spazio, quindi un solo elemento per una forcella lunga molte battute potrebbe uscire
+dall'intervallo. La linea di ogni battuta comincia esattamente dove finiva la salita salvata
+(arrotondata) della precedente:
+
+```rust
+upper += Item::stored_rise(-grow);
+lower += Item::stored_rise(grow);
+```
+
+La tabella SMuFL ha guadagnato i 30 glifi delle dinamiche (code point verificati sul font da
+`tests/smufl_font.rs`) e l'ancoraggio `opticalCenter`. Trovato scrivendo i test: un diminuendo
+cominciava chiuso (le aperture erano scambiate invece che rovesciate); trovato a occhio sulla vista
+continua: una forcella che finiva sulla prima nota di una battuta attraversava la stanghetta per
+arrivare alla dinamica.
+
+**Test e costo.** `tests/dynamics.rs` (10 test: il centro ottico e la distanza dal rigo, una nota
+grave evitata, una catena su una sola linea fra p e f, la regola della stanghetta con e senza
+dinamica, due linee per battuta che si toccano, le aperture fra le file e attraverso una fila
+intera, il cerchietto del *niente*, le lettere composte e il testo lasciato fuori, un punto
+messo in proporzione al tempo, una legatura sotto evitata seguendo la curva); sei mutazioni delle
+regole (margine, curva della legatura, centro ottico, stanghetta, arrotondamento riportato,
+apertura alla rottura) vengono colte tutte. Il benchmark `row` sulla partitura completa: da 3,06 a
+2,12 milioni di istruzioni (−31%, dinamiche e forcelle comprese, grazie alla correzione delle
+legature). Nessuna memoria in più per cella. Lo screenshot continuo mostra
+p < f, un diminuendo a mp, un crescendo a cavallo delle due strisce fino a ff, e nel violoncello
+mf, fp e un diminuendo al *niente*. Non ancora disegnati: il testo libero e *cresc.*/*dim.* (serve
+un font corsivo), le dinamiche che allargano la spaziatura (due dinamiche su note vicine possono
+toccarsi).
+
 #### Le legature di valore (`tie`)
 
 Passo F2.19b1, con le scelte del proprietario. Una legatura di valore unisce due teste, spesso
@@ -3643,6 +3727,12 @@ proprietario:
 
 Spegnendo la portata falliscono i due test fissi dell'errore 3 e l'oracolo: la prova che lo
 sorvegliano davvero.
+
+Dal passo F2.19c1 l'oracolo aggiunge e toglie anche dinamiche e forcelle (op 25), e il controllo
+posa tutte le battute in file di tre da entrambi i motori e confronta le file elemento per
+elemento: anche ciò che disegna la fila (travature, legature, gruppi irregolari, dinamiche,
+forcelle) è ora coperto. 2 000 casi in release: 12 571 comandi accettati su 14 413, nessuna
+differenza.
 
 #### Misure: memoria, numeri sulle tre piattaforme, benchmark
 

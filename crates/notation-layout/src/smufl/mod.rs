@@ -300,6 +300,39 @@ glyphs! {
     RepeatDots = "repeatDots", '\u{E043}', "The two dots of a repeat barline, as one glyph.";
     RepeatDot = "repeatDot", '\u{E044}', "One repeat dot.";
     Repeat1Bar = "repeat1Bar", '\u{E500}', "One-bar repeat sign (%).";
+    // Dynamics (range "Dynamics", U+E520–U+E54F; F2.19c1). The single letters compose a dynamic
+    // the model holds as free text made only of dynamic letters ("sfffz"); every named dynamic of
+    // the model has a precomposed glyph, whose spacing and kerning Bravura's designer chose.
+    DynamicPiano = "dynamicPiano", '\u{E520}', "Dynamic letter p (piano).";
+    DynamicMezzo = "dynamicMezzo", '\u{E521}', "Dynamic letter m (mezzo); its height sets where a hairpin meets the letters.";
+    DynamicForte = "dynamicForte", '\u{E522}', "Dynamic letter f (forte).";
+    DynamicRinforzando = "dynamicRinforzando", '\u{E523}', "Dynamic letter r (rinforzando).";
+    DynamicSforzando = "dynamicSforzando", '\u{E524}', "Dynamic letter s (sforzando).";
+    DynamicZ = "dynamicZ", '\u{E525}', "Dynamic letter z.";
+    DynamicNiente = "dynamicNiente", '\u{E526}', "Dynamic letter n (niente).";
+    DynamicPPPPPP = "dynamicPPPPPP", '\u{E527}', "pppppp.";
+    DynamicPPPPP = "dynamicPPPPP", '\u{E528}', "ppppp.";
+    DynamicPPPP = "dynamicPPPP", '\u{E529}', "pppp.";
+    DynamicPPP = "dynamicPPP", '\u{E52A}', "ppp.";
+    DynamicPP = "dynamicPP", '\u{E52B}', "pp.";
+    DynamicMP = "dynamicMP", '\u{E52C}', "mp.";
+    DynamicMF = "dynamicMF", '\u{E52D}', "mf.";
+    DynamicPF = "dynamicPF", '\u{E52E}', "pf.";
+    DynamicFF = "dynamicFF", '\u{E52F}', "ff.";
+    DynamicFFF = "dynamicFFF", '\u{E530}', "fff.";
+    DynamicFFFF = "dynamicFFFF", '\u{E531}', "ffff.";
+    DynamicFFFFF = "dynamicFFFFF", '\u{E532}', "fffff.";
+    DynamicFFFFFF = "dynamicFFFFFF", '\u{E533}', "ffffff.";
+    DynamicFortePiano = "dynamicFortePiano", '\u{E534}', "fp (forte-piano).";
+    DynamicForzando = "dynamicForzando", '\u{E535}', "fz (forzando).";
+    DynamicSforzando1 = "dynamicSforzando1", '\u{E536}', "sf (sforzando).";
+    DynamicSforzandoPiano = "dynamicSforzandoPiano", '\u{E537}', "sfp.";
+    DynamicSforzandoPianissimo = "dynamicSforzandoPianissimo", '\u{E538}', "sfpp.";
+    DynamicSforzato = "dynamicSforzato", '\u{E539}', "sfz (sforzato).";
+    DynamicSforzatoFF = "dynamicSforzatoFF", '\u{E53B}', "sffz.";
+    DynamicRinforzando1 = "dynamicRinforzando1", '\u{E53C}', "rf (rinforzando).";
+    DynamicRinforzando2 = "dynamicRinforzando2", '\u{E53D}', "rfz (rinforzando).";
+    DynamicNienteForHairpin = "dynamicNienteForHairpin", '\u{E541}', "The small circle at the closed end of a hairpin to or from nothing (niente).";
     // Arpeggios (range "Multi-segment lines", U+EAA0–U+EB0F): horizontal segments, drawn rotated
     // a quarter turn anticlockwise so that the line runs upwards (`ItemKind::GlyphUpwards`).
     WiggleArpeggiatoUp = "wiggleArpeggiatoUp", '\u{EAA9}', "One segment of an arpeggio's wavy line.";
@@ -360,6 +393,7 @@ anchors! {
     GraceNoteSlashNw = "graceNoteSlashNW", "Top-left end of a grace-note slash on a down stem.";
     GraceNoteSlashSe = "graceNoteSlashSE", "Bottom-right end of a grace-note slash on a down stem.";
     RepeatOffset = "repeatOffset", "Where the next segment of a multi-segment line starts (an arpeggio's wavy line, before its rotation).";
+    OpticalCenter = "opticalCenter", "The point a dynamic is centred on under its note, chosen by the font's designer (F2.19c1): the bowl of a p, not the middle of an mp's box.";
 }
 
 /// Builds a glyph's anchor array from the few anchors it has: every other slot is `None`.

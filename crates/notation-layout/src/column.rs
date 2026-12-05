@@ -65,7 +65,7 @@ pub fn reference_duration() -> Duration {
 
 /// A duration in whole notes as an `f32`: the quotient of two integers, correctly rounded, so the
 /// same bits on every platform (ADR-0056 EG8).
-fn whole_notes(d: Duration) -> f32 {
+pub(crate) fn whole_notes(d: Duration) -> f32 {
     let r = d.as_rational();
     #[expect(
         clippy::cast_precision_loss,

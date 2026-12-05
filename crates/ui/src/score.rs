@@ -14,7 +14,8 @@
 //!   coordinate; the renderer rounds that width once to device pixels (ADR-0039 D7), so every line
 //!   of a kind has the same thickness on screen.
 //! - A **beam** becomes a filled parallelogram around its centre line (Bravura's beam thickness),
-//!   drawn as a path so its sloped edges are anti-aliased.
+//!   drawn as a path so its sloped edges are anti-aliased. A grace note's small beam and each line
+//!   of a **hairpin** (F2.19c1) are drawn the same way, with their own kind's thickness.
 //! - A glyph **turned upwards** (an arpeggio's wavy segments, step F2.19a1) becomes a filled
 //!   path: its outline, from `orchestra-text`, turned a quarter turn anticlockwise point by point.
 //!   The drawing layer has no rotation (ADR-0039: a transform is a scale and an offset), and
@@ -81,7 +82,8 @@ pub fn record_items(
         }
     }
 
-    // Beams: a parallelogram around the centre line, half the beam's thickness above and below
+    // Beams, and the lines of hairpins (F2.19c1, `Shape::Beam` too): a parallelogram around the
+    // centre line, half the kind's thickness above and below
     // (vertical sides, as engravers draw them). A path, not snapped to pixels: a sloped edge is
     // smooth only with anti-aliasing (ADR-0039 D7).
     for item in items {

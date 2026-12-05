@@ -3169,6 +3169,81 @@ barline and the split at a row's end. The `row` benchmark now also runs on the f
 score (3.06 million instructions for ten bars; the slurs about 7 % of it). Memory per cell
 unchanged. Not drawn yet: a slur crossing a whole row, slurs between voices or with grace notes.
 
+#### Dynamics and hairpins (`dynamics`)
+
+Step F2.19c1, with the owner's choices. A dynamic sits at a point of the score (a bar and an
+offset), a hairpin runs between two points; both belong to an instrument and are shown on the
+staff its `DynamicPlacement` names. Like slurs, the row (S4) reads them from the instruments once
+per row and draws them last, after ties and slurs: the cells keep nothing for them. The dynamics
+of a row are found with a binary search (the model keeps them in score order); the hairpins are
+sorted only by their start, so those started before the row's end are scanned (one that started
+long before may still reach this row).
+
+| Question | Rule (ADR-0056 precision "Dynamics and hairpins") |
+|---|---|
+| Side | always below the staff the model names (above for sung staves once lyrics exist, between a piano's staves with F2.20) |
+| Glyph | every named dynamic is one precomposed SMuFL glyph (`dynamicMF`, `dynamicSforzato`…); free text made only of the letters p m f r s z n is composed letter by letter; any other text (and *cresc.*/*dim.* hairpins) waits for an italic text face |
+| Horizontal place | the glyph's **optical centre** (Bravura's `opticalCenter` anchor: the bowl of a p, not the middle of an mp's box) on the noteheads or rest of its staff at its point; between columns, by time |
+| Hairpin ends | 0.5 staff spaces after the dynamic at its start (or from the first notehead); 0.5 before the barline when it ends at a bar's start, even with a dynamic there (LilyPond's `to-barline`), else 0.5 before the dynamic or the notehead at its end; *niente*: Bravura's circle at the closed end |
+| Vertical place | **chains**: a dynamic and the hairpins touching its point share one line, the hairpins' centre at half an *m*'s height; the chain's ink at least 1.0 staff space below the bottom line and 0.5 below everything of its staff under it (noteheads, ledger lines, stems, beams, marks, ties, slurs counted by their curve) |
+| Rows | a hairpin crossing a row's end is half open at the break and starts again half open after the next row's prefix; one crossing a whole row goes from 0.35 to 0.65 of its opening |
+
+Chains are found with a small union–find over the objects of one staff: two objects sharing a
+point (a dynamic and a hairpin's end, two hairpins meeting) join. Each chain then goes as high as
+it can:
+
+```rust
+let floor = (staff_top + STAFF_BOTTOM + STAFF_GAP).max(reach + PADDING);
+let centre = floor - top;
+```
+
+where `reach` is the lowest ink of the staff under the chain's whole extent and `top` how far the
+chain's own ink rises above its centre line (the tallest letter, half the hairpin's opening). The
+staff's ink is collected once per row for **all** staves in one pass, each item going to the staff
+whose middle line is nearest (`nearest_staff`, a binary search): the first version collected it
+once per staff with dynamics, which on the full reference score cost more than the whole row
+(7.8 instead of 3.1 million instructions in the `row` benchmark). It now reads only the bars some
+dynamic or hairpin reaches, keeps only the staves that have some, sorts items by their kind
+(read directly) rather than their decoded shape, remembers the last staff's band (`Band`: a bar's
+items come staff by staff), and moves an item's box into row coordinates as plain numbers
+instead of moving the item, which rounds two coordinates.
+
+**Slurs made cheaper on the way.** The CI's benchmark gate (ADR-0017, 5 %) stopped the first
+version at +16 %; looking for the cost showed that the slurs' `staff_items` moved every item of
+every staff of the bars a slur spans into row coordinates (two roundings each) before keeping
+only its own staff's, and found each item's staff by scanning every staff. It now sorts them out
+bar-local first, with `nearest_staff`, and moves only its own staff's items: the rows of the full
+score are identical item for item (18 392 items compared, 648 of them slurs), and the whole row
+costs less than before the dynamics.
+
+A hairpin is drawn with a new item kind, `ItemKind::HairpinLine`: a thin straight line stored and
+drawn like a beam (a parallelogram, Bravura's hairpin thickness 0.16), so `ui` needed no new code.
+A hairpin is **two lines per bar it crosses**, each in its own bar: an item's x is an `i16` of
+1/256 staff space, so one item for a hairpin over many bars could leave its range. Each bar's line
+starts exactly where the stored (rounded) rise of the previous one ended:
+
+```rust
+upper += Item::stored_rise(-grow);
+lower += Item::stored_rise(grow);
+```
+
+The SMuFL table gained the 30 dynamic glyphs (code points checked against the font by
+`tests/smufl_font.rs`) and the `opticalCenter` anchor. Found while writing the tests: a diminuendo
+started closed (its openings were swapped instead of mirrored); found by eye on the continuous
+view: a hairpin ending on a bar's first note crossed the barline to reach the dynamic there.
+
+**Tests and cost.** `tests/dynamics.rs` (10 tests: the optical centre and the staff gap, a low note
+cleared, a chain sharing one line between p and f, the barline rule with and without a dynamic,
+two lines per bar meeting end to end, the openings across rows and through a whole row, the
+*niente* circle, letters composed and text left out, a point placed by time, a slur below cleared
+by its curve); six mutations of the rules (padding, slur curve, optical centre, barline,
+rounding carried, opening at the break) are each caught. The `row` benchmark on the full score:
+3.06 → 2.12 million instructions (−31 %, dynamics and hairpins included, thanks to the slurs'
+fix). No memory per cell. The continuous screenshot shows p <
+f, a diminuendo to mp, a crescendo across the strips to ff, and the cello's mf, fp and a diminuendo
+to *niente*. Not drawn yet: free text and *cresc.*/*dim.* (an italic face is needed), dynamics
+widening the spacing (two dynamics on close notes may touch).
+
 #### Ties (`tie`)
 
 Step F2.19b1, with the owner's choices. A tie joins two noteheads, often across a barline, so
@@ -3402,6 +3477,11 @@ It found three real bugs, each shrunk to a few commands and fixed with the owner
 
 Turning the reach off makes the two fixed tests of bug 3 and the oracle fail, which shows that
 they really guard it.
+
+Since F2.19c1 the oracle also adds and removes dynamics and hairpins (op 25), and the check places
+every bar in rows of three from both engines and compares the rows item for item: what the row
+draws (beams, ties, slurs, tuplets, dynamics, hairpins) is now covered too. 2 000 cases in
+release: 12 571 commands accepted out of 14 413, no difference.
 
 #### Measures: memory, numbers on three platforms, benchmarks
 

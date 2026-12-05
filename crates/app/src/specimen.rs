@@ -41,14 +41,18 @@
 //! ties: the violin's across bars 4–5, the cello's G across the end of the first strip (two half
 //! ties) and laissez-vibrer ties on the cello's last chord. Since F2.19b2 it shows slurs: over mixed
 //! stems, on the noteheads' side of a beam in each direction, and across the end of the first
-//! strip. It is the picture on which the provisional distances are tuned by eye.
+//! strip. Since F2.19c1 it shows dynamics and hairpins: a chain p < f in the violin's first bars,
+//! a diminuendo to mp, a crescendo across the end of the first strip to ff, and in the cello mf,
+//! fp and a diminuendo to nothing (niente) with its circle. It is the picture on which the
+//! provisional distances are tuned by eye.
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign,
-    Document, DocumentBuilder, EventId, Fermata, Grace, GraceAttach, GraceKind, Interval, Key,
-    Metronome, Mode, NoteValue, Ornament, Pitch, Placement, RestValue, SlurPlacement, StaffId,
-    Step, TempoMark, Tie, TraditionalKey, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay,
-    TupletNumber, VoiceId,
+    Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, EventId, Fermata,
+    Grace, GraceAttach, GraceKind, HairpinShape, Interval, Key, Metronome, Mode, NoteValue,
+    Ornament, Pitch, Placement, RestValue, ScorePoint, SlurPlacement, StaffId, Step, TempoMark,
+    Tie, TraditionalKey, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber,
+    VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_invariant::ok_or_bug;
@@ -265,7 +269,9 @@ pub(crate) const CONTINUOUS_HEIGHT: f32 = 430.0;
 const CONTINUOUS_SPACE: f32 = 7.0;
 
 /// The top lines of the two staves of a strip, staff spaces from the strip's top.
-const STAFF_TOPS: [f32; 2] = [0.0, 10.0];
+/// Twelve staff spaces apart since F2.19c1: room for the violin's dynamics above the cello's
+/// high notes.
+const STAFF_TOPS: [f32; 2] = [0.0, 12.0];
 
 /// A whole-note fraction (literal values below are valid; `ok_or_bug` makes a mistake loud).
 fn frac(num: i64, den: i64) -> Option<Duration> {
@@ -414,6 +420,7 @@ fn demo_document() -> Option<(Document, [StaffId; 2])> {
     add_marks(&mut b, &events)?;
     add_tuplets(&mut b, &bars, violin, cello)?;
     add_graces(&mut b, &bars, violin)?;
+    add_dynamics(&mut b, &bars, [violin_staff, cello_staff])?;
     ok_or_bug(b.add_rest(
         Placement::new(violin, *bars.get(5)?, Duration::ZERO),
         RestValue::WholeBar,
@@ -667,6 +674,64 @@ fn add_marks(b: &mut DocumentBuilder, events: &Events) -> Option<()> {
     Some(())
 }
 
+/// Puts the dynamics and hairpins of the demonstration (F2.19c1): in the violin a chain p < f over
+/// bar 1 into bar 2, a diminuendo to mp over bar 3, and a crescendo from bar 5 across the end of
+/// the first strip to ff at bar 7; in the cello mf at the start, fp at bar 7 and a diminuendo to
+/// nothing (niente) under its last chords. `None` only if a literal were invalid (loud in debug
+/// builds).
+fn add_dynamics(b: &mut DocumentBuilder, bars: &[BarId], staves: [StaffId; 2]) -> Option<()> {
+    let point = |bar: usize, sixteenths: i64| -> Option<ScorePoint> {
+        Some(ScorePoint::new(*bars.get(bar)?, frac(sixteenths, 16)?))
+    };
+    for (k, staff) in staves.into_iter().enumerate() {
+        let instrument = b.document().staff(staff)?.0.id();
+        let placement = DynamicPlacement::instrument(staff);
+        let (dynamics, hairpins): (&[_], &[_]) = if k == 0 {
+            (
+                &[
+                    ((0, 0), DynamicMark::Level(DynamicLevel::P)),
+                    ((1, 0), DynamicMark::Level(DynamicLevel::F)),
+                    ((3, 0), DynamicMark::Level(DynamicLevel::Mp)),
+                    ((6, 0), DynamicMark::Level(DynamicLevel::Ff)),
+                ],
+                &[
+                    ((0, 0), (1, 0), HairpinShape::CRESCENDO),
+                    ((2, 0), (3, 0), HairpinShape::DIMINUENDO),
+                    ((4, 4), (6, 0), HairpinShape::CRESCENDO),
+                ],
+            )
+        } else {
+            (
+                &[
+                    ((0, 0), DynamicMark::Level(DynamicLevel::Mf)),
+                    ((6, 0), DynamicMark::Fp),
+                ],
+                &[(
+                    (8, 0),
+                    (9, 12),
+                    HairpinShape {
+                        niente: true,
+                        ..HairpinShape::DIMINUENDO
+                    },
+                )],
+            )
+        };
+        for ((bar, at), mark) in dynamics {
+            ok_or_bug(b.add_dynamic(instrument, point(*bar, *at)?, placement, mark.clone()))?;
+        }
+        for (from, to, shape) in hairpins {
+            ok_or_bug(b.add_hairpin(
+                instrument,
+                point(from.0, from.1)?,
+                point(to.0, to.1)?,
+                placement,
+                *shape,
+            ))?;
+        }
+    }
+    Some(())
+}
+
 /// Records the continuous scene: two strips of five bars, each placed at the natural force.
 pub(crate) fn record_engraving_continuous(
     bounds: Rect,
@@ -704,7 +769,7 @@ pub(crate) fn record_engraving_continuous(
             engraver.options(),
         );
         #[expect(clippy::cast_precision_loss, reason = "the strip number is 0 or 1")]
-        let top = MARGIN + 5.0 + strip as f32 * 26.0;
+        let top = MARGIN + 5.0 + strip as f32 * 28.0;
         placed.push((top, row));
     }
     list.record(SegmentId(1), |rec| {

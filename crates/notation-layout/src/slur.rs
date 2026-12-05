@@ -38,6 +38,7 @@ use std::num::NonZeroU64;
 use orchestra_core_model::{Document, EventId, Instrument, SlurPlacement, StaffId};
 use orchestra_core_time::BarIndex;
 
+use crate::dynamics::nearest_staff;
 use crate::item::{Item, ItemKind, Shape};
 use crate::line::PlacedBar;
 use crate::smufl::ENGRAVING_DEFAULTS;
@@ -207,32 +208,33 @@ fn staff_items(
     staff_top: f32,
     staff_tops: &[f32],
 ) -> Vec<Placed> {
-    let nearest = |y: f32| {
-        staff_tops
-            .iter()
-            .copied()
-            .min_by(|a, b| (a + 2.0 - y).abs().total_cmp(&(b + 2.0 - y).abs()))
-            .unwrap_or(0.0)
-    };
+    // The staff's index among `staff_tops` (exact comparison of two values read from the same
+    // list); an item belongs to it when its centre is nearest its middle line.
+    #[expect(clippy::float_cmp, reason = "both come from `staff_tops` unchanged")]
+    let staff = staff_tops.iter().position(|t| *t == staff_top);
     row.iter()
         .skip(first)
         .take(last.saturating_sub(first) + 1)
-        .flat_map(|bar| bar.items.iter().map(move |i| i.moved(bar.x, 0.0)))
-        .filter(|i| {
-            !matches!(
-                i.kind(),
-                ItemKind::StaffLine
-                    | ItemKind::ThinBarline
-                    | ItemKind::ThickBarline
-                    | ItemKind::SlurPeak
-            )
-        })
-        .filter(|i| {
-            let (_, top, _, bottom) = i.bounds();
-            // Exact comparison of two values read from the same list.
-            #[expect(clippy::float_cmp, reason = "both come from `staff_tops` unchanged")]
-            let mine = nearest(f32::midpoint(top, bottom)) == staff_top;
-            mine
+        .flat_map(|bar| {
+            // Sorted out bar-local, and only the staff's own items moved into row coordinates:
+            // moving every item of every staff first (it rounds two coordinates) was most of the
+            // row's cost on a full score (F2.19c1). An item's vertical box does not depend on its x.
+            bar.items
+                .iter()
+                .filter(|i| {
+                    !matches!(
+                        i.kind(),
+                        ItemKind::StaffLine
+                            | ItemKind::ThinBarline
+                            | ItemKind::ThickBarline
+                            | ItemKind::SlurPeak
+                    )
+                })
+                .filter(move |i| {
+                    let (_, top, _, bottom) = i.bounds();
+                    Some(nearest_staff(staff_tops, f32::midpoint(top, bottom))) == staff
+                })
+                .map(move |i| i.moved(bar.x, 0.0))
         })
         .map(|item| Placed { item })
         .collect()
