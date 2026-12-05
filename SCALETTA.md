@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.33, approvata dal proprietario il 2026-12-04.**
+> **Stato di questo documento: v1.34, approvata dal proprietario il 2026-12-05.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1296,7 +1296,9 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.19a3 | **Abbellimenti**: note piccole (scala 0,7, segnate nel byte libero dell'elemento glifo), travature piccole, barretta dell'acciaccatura, spazio fisso prima della colonna (o dopo, per quelli dopo la nota) | ✅ | 1 |
 | F2.19b1 | **Legature di valore**: dal lato opposto al gambo (accordi divisi), oltre la stanghetta, lascia vibrare, mezze legature agli a capo; un elemento per legatura (altezza dalla lunghezza) | ✅ | 1 |
 | F2.19b2 | **Legature di portamento** (forma che scavalca teste, gambi e travature) e **parentesi unica dei gruppi irregolari oltre la stanghetta** (ADR-0056 R22) | ✅ | 1 |
-| F2.19c | **Dinamiche, forcelle, linee d'ottava**, disegnate nella fila come le legature (l'indice degli oggetti disegnati è passato a F2.20) | ⬜ | 1 |
+| F2.19c1 | **Dinamiche e forcelle**, disegnate nella fila dopo le legature: centro ottico, catene su una linea, due linee per battuta, aperte a metà agli a capo (ADR-0056 R33–R36) | ✅ | 1 |
+| F2.19c2 | **Linee d'ottava**: prima il modello (tipo, comandi, effetto sul playback, nuova versione del formato del file con migrazione), poi l'incisione (la linea nella fila; le teste spostate di un'ottava nella cella) | ⬜ | 1–2 |
+| F2.19d | **Testi nella partitura**: un font corsivo nel programma (ADR che sostituisce una parte di ADR-0044), *cresc.*/*dim.* con i trattini, dinamiche a testo libero, espressioni | ⬜ | 1–2 |
 | F2.20 | **Più voci, più righi, accollature, sistemi e interruzioni di riga** (incrementali); con la cache di S3/S4 l'indice degli oggetti disegnati (ADR-0056 EG3, spostato da F2.19b) | ⬜ | 3–4 |
 | F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
 | F2.21 | **Vista notazione**: scorrimento, zoom, selezione, pagina bianca opzionale (ADR-0014) | ⬜ | 2–3 |
@@ -1455,6 +1457,18 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   ADR-0056 R30–R32, R22 completata. Trovato a occhio: gli estremi cadevano sugli staccati (ora
   scavalcano i segni della propria nota). Nessuna memoria in più per cella; nella fila della
   partitura full circa il 7% delle istruzioni.
+- **F2.19c1** **Fatto il 2026-12-05.** F2.19c diviso dal proprietario in c1 (dinamiche e forcelle)
+  e c2 (linee d'ottava, che il modello non ha). Scelte D1–D10 come raccomandate; D6 cambiata con
+  l'ok del proprietario durante il passo: centro ottico (`opticalCenter` di Bravura) invece del
+  centro del riquadro. Regola della stanghetta prima della dinamica (`to-barline` di LilyPond),
+  trovata a occhio. ADR-0056 R33–R36. Fila della partitura completa +16% di istruzioni; nessuna
+  memoria in più per cella. **D10** non fattibile come proposta (le legature di portamento sono
+  ordinate per ID, ADR-0024 §7): opzione 1 del proprietario, un indice per posizione nel motore con
+  la cache di S4 (vedi la nota di F2.20).
+- **Limiti noti di F2.19c1**: due dinamiche su note vicine possono toccarsi (le dinamiche non
+  allargano la spaziatura); dinamiche sopra il rigo per le voci cantate e fra i due righi del
+  pianoforte rimandate a F2.20; distanze provvisorie (1,0 dal rigo, margine 0,5, apertura 1,0,
+  distanza 0,5), da tarare a occhio.
 - **Limiti noti di F2.19b2**: legatura che attraversa una fila intera; legature fra voci diverse o
   con abbellimenti; accenti e marcati che con una legatura dovrebbero stare fuori dalla curva; la
   parentesi oltre la stanghetta non è nello screenshot (solo nei test).
@@ -1483,6 +1497,9 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   una potenza della durata minore di 1), se il proprietario vorrà semiminime vicine e minime larghe
   insieme: Gourlay aggiunge lo stesso spazio a ogni raddoppio. Sarebbe una precisazione di ADR-0056
   R1.
+- **F2.20** Da F2.19c1 (D10, opzione 1 del proprietario): con la cache di S4, un indice per
+  posizione delle legature di portamento nel motore, così una fila trova le sue con una ricerca
+  invece di scorrere tutta la lista di ogni strumento (oggi il modello le ordina per ID).
 - **F2.20** Da ADR-0056: S3, la vista a pagine e le interruzioni forzate, prima scelta di incisione
   dell'utente nel file (EG11: nuova versione del formato con migrazione, ADR-0029); nuove
   interruzioni dal sistema modificato in poi, **≤ 1 ms sulla partitura pesante** (EG5: forza di
@@ -1853,3 +1870,4 @@ raccomandato.
 | 2026-12-04 | 1.31 | F2.19a3 fatto (abbellimenti, ADR-0056 R23–R26; errore di F2.19a2 corretto nel motore); limiti noti degli abbellimenti annotati; prossimo passo F2.19b | proprietario |
 | 2026-12-04 | 1.32 | F2.19b diviso in F2.19b1 e F2.19b2; F2.19b1 fatto (legature di valore, ADR-0056 R27–R29); indice EG3 spostato in F2.20; limiti noti delle legature annotati; prossimo passo F2.19b2 | proprietario |
 | 2026-12-04 | 1.33 | F2.19b2 fatto (legature di portamento, parentesi dei gruppi oltre la stanghetta; ADR-0056 R30–R32); F2.19c senza l'indice (passato a F2.20); limiti noti annotati; prossimo passo F2.19c | proprietario |
+| 2026-12-05 | 1.34 | F2.19c diviso in F2.19c1 e F2.19c2; F2.19c1 fatto (dinamiche e forcelle, ADR-0056 R33–R36); nuovo F2.19d (testi nella partitura); D10: indice per posizione delle legature in F2.20 (opzione 1); limiti noti annotati; prossimo passo F2.19c2 | proprietario |
