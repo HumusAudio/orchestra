@@ -50,7 +50,9 @@ use orchestra_notation_layout::cell::{self, Cell, Options};
 use orchestra_notation_layout::column::BarColumns;
 use orchestra_notation_layout::engraver::{Engraver, Update};
 use orchestra_notation_layout::line::{BarInput, PlacedBar, PrefixGaps, place};
+use orchestra_notation_layout::text::Words;
 use orchestra_test_scores::{Instruments, Size, plain};
+use orchestra_text::Faces;
 
 // The bars measured in the batched cases: ten bars in the middle of the score.
 const FIRST: usize = 40;
@@ -59,7 +61,16 @@ const COUNT: usize = 10;
 // The inputs of the cases: a score with its staves, then with its cells, then with its columns.
 type Scored = (Document, Vec<StaffId>);
 type Engraved = (Document, Vec<StaffId>, Vec<Vec<Cell>>);
-type Spaced = (Document, Vec<StaffId>, Vec<Vec<Cell>>, Vec<BarColumns>);
+// The shaper of the score's words comes with them (F2.19d1, ADR-0057 ST2): created in the setup
+// and warmed by placing the measured row once, as a redraw finds it in the program (each word
+// already shaped by an earlier draw).
+type Spaced = (
+    Document,
+    Vec<StaffId>,
+    Vec<Vec<Cell>>,
+    Vec<BarColumns>,
+    Words,
+);
 
 // A score with its staves.
 fn score(size: Size) -> Scored {
@@ -95,14 +106,23 @@ fn engraved(size: Size) -> Engraved {
 fn spaced_full(size: Size) -> Spaced {
     let (doc, staves, cells) = engraved_full(size);
     let columns = engrave::columns(&doc, &cells);
-    (doc, staves, cells, columns)
+    warmed((doc, staves, cells, columns, Words::new(&faces())))
+}
+
+// The bundled faces (always parse: their bytes are inside the binary).
+#[expect(
+    clippy::expect_used,
+    reason = "benchmark setup with the bundled faces, which always parse; never measured"
+)]
+fn faces() -> Faces {
+    Faces::bundled().expect("the bundled faces parse")
 }
 
 // A score with every cell and column already built.
 fn spaced(size: Size) -> Spaced {
     let (doc, staves, cells) = engraved(size);
     let columns = engrave::columns(&doc, &cells);
-    (doc, staves, cells, columns)
+    warmed((doc, staves, cells, columns, Words::new(&faces())))
 }
 
 // Ten bars of every staff, each cell from the context its previous (already engraved) cell gives.
@@ -140,8 +160,20 @@ fn columns(input: Engraved) -> (Engraved, Vec<BarColumns>) {
 #[library_benchmark]
 #[bench::normal(spaced(Size::Normal))]
 #[bench::full_normal(spaced_full(Size::Normal))]
-fn row(input: Spaced) -> (Spaced, Vec<PlacedBar>) {
-    let (doc, staves, cells, columns) = &input;
+fn row(mut input: Spaced) -> (Spaced, Vec<PlacedBar>) {
+    let placed = place_row(&mut input);
+    black_box((input, placed))
+}
+
+// The inputs after placing the measured row once, so that its words are in the shaper's cache.
+fn warmed(mut input: Spaced) -> Spaced {
+    drop(place_row(&mut input));
+    input
+}
+
+// The ten measured bars of every staff placed in one row.
+fn place_row(input: &mut Spaced) -> Vec<PlacedBar> {
+    let (doc, staves, cells, columns, words) = input;
     // One staff every ten staff spaces (a few dozen staves: exact in f32).
     let tops: Vec<f32> = (0..staves.len())
         .map(|s| f32::from(u16::try_from(s).unwrap_or(0)) * 10.0)
@@ -157,15 +189,15 @@ fn row(input: Spaced) -> (Spaced, Vec<PlacedBar>) {
         .collect();
     let placed = place(
         black_box(doc),
-        staves,
-        &tops,
+        words,
+        (staves, &tops),
         &inputs,
         1.0,
         PrefixGaps::default(),
         Options::default(),
     );
     drop(inputs);
-    black_box((input, placed))
+    placed
 }
 
 // The whole score from scratch: every cell and every column.

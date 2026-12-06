@@ -1,7 +1,8 @@
 # ADR-0044 — Text: bundled fonts, shaping, measuring and a glyph cache
 
 - **Status:** Accepted (owner, 2026-11-12; outline TX1–TX12 approved first, then the text with
-  TX10's table of cases)
+  TX10's table of cases); the list of faces of TX3 superseded by
+  [ADR-0057](0057-score-text-face.md) (2026-12-06: the score text face added)
 - **Date:** 2026-11-12
 - **Implements:** ADR-0012 (bundled fonts, `harfrust` shaping, our own glyph cache), ADR-0006
   (same look everywhere, fonts inside the program), ADR-0036 B2–B3 (`skrifa` + `harfrust`, no

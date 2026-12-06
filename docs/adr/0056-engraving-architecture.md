@@ -7,7 +7,8 @@
   F2.19a1, 2026-12-04; tuplets approved by the owner in F2.19a2, 2026-12-04; grace notes approved by the owner in
   F2.19a3, 2026-12-04; ties approved by the owner in F2.19b1, 2026-12-04; slurs and tuplets
   across barlines approved by the owner in F2.19b2, 2026-12-04; dynamics and hairpins approved by
-  the owner in F2.19c1, 2026-12-05; ottava lines approved by the owner in F2.19c2b, 2026-12-06). The owner approved its content point by
+  the owner in F2.19c1, 2026-12-05; ottava lines approved by the owner in F2.19c2b, 2026-12-06;
+  the score's words approved by the owner in F2.19d1, 2026-12-06). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -535,3 +536,24 @@ ADR-0024 §14 (display only: they move where notes are drawn, never what they pl
   ottava commands (op 26). The lines do not widen the spacing nor the distance between staves
   (F2.20), and a tie from a note outside a line to one inside it joins two different written
   heights (a known limit: rare, and avoided by engravers).
+
+## The score's words (F2.19d1, approved by the owner on 2026-12-06)
+
+The owner's choices T1–T7, all as recommended; the face and the way words become items are
+ADR-0057's.
+
+- **R41 — Words as items.** A word is shaped by the row with `orchestra-text` in the score's text
+  face (Source Serif 4 Italic) at an em of 2.2 staff spaces, and each glyph is one `TextGlyph`
+  item: its glyph ID in `extent`, its advance in `rise` (1/16 of a staff space). Its box is its
+  advance across and the face's ascent and descent (0.88 and 0.25 em, checked against the font),
+  so collisions need no font. `line::place` takes the faces; a row without words creates no
+  shaper.
+- **R42 — Free-text dynamics.** Split into words: a word of dynamic letters is Bravura's letters,
+  any other word the text face, on one baseline, a space of the face apart. The first word of
+  letters has its optical centre on the noteheads; a text without one starts at the noteheads'
+  left edge.
+- **R43 — Hairpins as words.** The `Text` style keeps the wedge's ends and chain, and draws
+  *cresc.* or *dim.* (never translated) where the wedge would start, then `HairpinDash` items (0.5
+  every 1.5, Bravura's hairpin thickness) on the chain's centre line, 0.4 after the word, to where
+  the wedge would end; the dashes only in a row the hairpin comes into. *Niente* is not drawn in
+  this style yet. Words do not widen the spacing (as the dynamics, F2.20).

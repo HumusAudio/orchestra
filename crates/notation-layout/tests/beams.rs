@@ -70,8 +70,10 @@ fn engrave(doc: &Document, staff: StaffId) -> (Vec<(f32, f32, f32)>, Vec<(f32, f
     };
     let row = place(
         doc,
-        &[staff],
-        &[0.0],
+        &mut orchestra_notation_layout::text::Words::new(
+            &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
+        ),
+        (&[staff], &[0.0]),
         &[input],
         1.0,
         PrefixGaps::default(),

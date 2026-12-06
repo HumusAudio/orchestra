@@ -2933,27 +2933,29 @@ secondo layout della stessa dimensione libero da allocazioni.
 
 #### I font inclusi
 
-`src/face.rs`. Nel programma ci sono cinque font, inclusi con `include_bytes!` direttamente da
+`src/face.rs`. Nel programma ci sono sei font, inclusi con `include_bytes!` direttamente da
 `assets/fonts/`, mai modificati (l'OFL vieta copie modificate con i nomi dei font): Inter Regular,
 SemiBold e Bold per l'interfaccia, Bravura per i simboli musicali, JetBrains Mono Regular per il
-testo tipo codice. Circa 3,0 MB del binario. Inter Italic, Bravura Text e Source Serif restano solo
-per le guide (TX3).
+testo tipo codice e, da F2.19d1, Source Serif 4 Italic per le parole stampate nella partitura
+(*cresc.*, "dolce": ADR-0057, che sostituisce l'elenco dei font di ADR-0044 TX3). Circa 3,2 MB del
+binario. Inter Italic, Bravura Text e gli altri stili di Source Serif restano solo per le guide.
 
 Un font è un enum chiuso, `FaceId`, di un byte, `Copy`: starà in ogni sequenza di glifi e in ogni
-chiave di cache. `Faces::bundled()` li analizza tutti e cinque una volta; l'analisi legge solo
+chiave di cache. `Faces::bundled()` li analizza tutti e sei una volta; l'analisi legge solo
 l'indice delle tabelle di ogni file (le tabelle si leggono quando servono), quindi costa
 microsecondi. Non c'è stato globale: l'applicazione possiede il `Faces` e lo presta (scelta del
 proprietario TB2). Anche la ricerca di un font analizzato evita qualunque indice che possa andare in
 panico, destrutturando l'array:
 
 ```rust
-let [inter_regular, inter_semibold, inter_bold, bravura, mono] = &self.fonts;
+let [inter_regular, inter_semibold, inter_bold, bravura, mono, serif_italic] = &self.fonts;
 match face {
     FaceId::InterRegular => inter_regular,
     FaceId::InterSemiBold => inter_semibold,
     FaceId::InterBold => inter_bold,
     FaceId::Bravura => bravura,
     FaceId::JetBrainsMono => mono,
+    FaceId::SourceSerifItalic => serif_italic,
 }
 ```
 
@@ -3548,9 +3550,76 @@ apertura alla rottura) vengono colte tutte. Il benchmark `row` sulla partitura c
 2,12 milioni di istruzioni (−31%, dinamiche e forcelle comprese, grazie alla correzione delle
 legature). Nessuna memoria in più per cella. Lo screenshot continuo mostra
 p < f, un diminuendo a mp, un crescendo a cavallo delle due strisce fino a ff, e nel violoncello
-mf, fp e un diminuendo al *niente*. Non ancora disegnati: il testo libero e *cresc.*/*dim.* (serve
-un font corsivo), le dinamiche che allargano la spaziatura (due dinamiche su note vicine possono
+mf, fp e un diminuendo al *niente*. Non disegnati in F2.19c1: il testo libero e *cresc.*/*dim.* (sono
+arrivati con un font corsivo in F2.19d1, vedi *Le parole nella partitura* più sotto), le dinamiche che allargano la spaziatura (due dinamiche su note vicine possono
 toccarsi).
+
+#### Le parole nella partitura (`text`)
+
+Il passo F2.19d1 dà alla partitura le sue prime **parole**: *cresc.* e *dim.* prima dei loro
+trattini, e le parole di una dinamica scritta come testo libero ("più f", "subito p", "dolce"), con
+le scelte T1–T7 del proprietario e l'**ADR-0057**. Fino a ora tutto ciò che la partitura disegnava
+veniva da Bravura.
+
+**Il font.** Le partiture stampano queste parole in un corsivo con grazie. Il programma ora porta
+con sé Source Serif 4 Italic (`FaceId::SourceSerifItalic`), che era già nel repository per le guide,
+con la licenza verificata: circa 169 KB in più. Academico, il compagno di testo di Bravura, non ha
+una fonte pubblica ufficiale; Edwin di MuseScore era l'alternativa (la sua licenza resta da
+verificare). Le parole sono notazione, come *pp* o "8va", quindi non si traducono mai e non stanno
+in nessun catalogo Fluent (ADR-0057 ST4).
+
+**Composte dal motore di incisione.** `src/text.rs` compone una parola con `orchestra-text`
+(crenatura, legature tipografiche) con un corpo di `TEXT_EM` = 2,2 spazi del rigo, così la fila
+conosce la larghezza vera di ciò che piazza. Un elemento inciso ha ancora 16 byte e non contiene
+stringhe, quindi ogni glifo diventa un elemento di un tipo nuovo, `ItemKind::TextGlyph`: l'ID del
+glifo nel campo `extent` (16 bit, esattamente l'intervallo di un font) e il suo avanzamento nel byte
+`rise`, in sedicesimi di spazio. Il suo riquadro non ha bisogno del font: l'avanzamento in
+larghezza, e ascendente e discendente del font (`TEXT_ASCENT` 0,88 em, `TEXT_DESCENT` 0,25 em, che
+`tests/text.rs` verifica su ogni glifo delle parole che la partitura stampa). `ui` disegna questi
+elementi come una sola serie di glifi del font di testo (`score::record_text`). `line::place` riceve
+quindi un `&mut Words`, il compositore che il chiamante crea una volta e presta a ogni fila, e
+raggruppa i righi con le loro altezze, `(&[StaffId], &[f32])`, per restare a sette argomenti; ogni
+chiamante è cambiato nello stesso commit. `Words` tiene una **cache** delle parole già composte: la
+prima versione creava un compositore per fila, e il controllo dei benchmark l'ha fermata a +21% su
+una fila della partitura completa, il cui "dolce" e il cui *cresc.* venivano composti di nuovo a
+ogni fila (con i piani di harfrust ricostruiti ogni volta). Ora ogni parola distinta si compone una
+volta sola, un ridisegno paga una ricerca per parola, e una fila senza parole non tocca il
+compositore (opzione A del proprietario, una precisione di ADR-0057 ST2).
+
+**Dinamiche fatte di parole (T5).** Una dinamica a testo libero si divide in parole: una parola di
+lettere dinamiche si compone con le lettere di Bravura come prima, ogni altra parola si compone nel
+font di testo, sulla stessa linea di base, a uno spazio del font di distanza. La prima parola di
+lettere tiene il suo centro ottico sulle teste ("più **f**": la *f* sta dove starebbe una *f* da
+sola); un testo che non ne ha comincia dal bordo sinistro delle teste:
+
+```rust
+let x = match letters.and_then(|range| origins.get(range)) {
+    Some([(Piece::Symbol(glyph), dx)]) => centre - (dx + anchor),
+    Some(word) => centre - f32::midpoint(wl, wr),
+    None => left - l,
+};
+```
+
+**Forcelle fatte di parole (T4).** Una forcella in stile `Text` tiene gli estremi del cuneo, ma
+disegna "cresc." o "dim." dove il cuneo comincerebbe, poi i trattini (`ItemKind::HairpinDash`, 0,5
+ogni 1,5, lo spessore delle forcelle di Bravura) sulla linea centrale della catena, a 0,4 dalla
+parola, fino a dove il cuneo finirebbe. Dove un a capo la interrompe, la fila successiva disegna solo
+i trattini. Fa parte della sua catena come un cuneo, quindi ne condivide la linea con le dinamiche.
+
+**Test e costo.** `tests/text.rs` (3: i riquadri del font contro le costanti, uno spazio più stretto
+di una parola, una parola composta una volta e poi servita dalla cache); `tests/dynamics.rs` ne guadagna tre (parole e lettere sulla stessa linea di base con
+il centro ottico della lettera sulla nota, parole sole dal bordo della testa, cresc. e dim. con i
+trattini a cavallo di un a capo) al posto del vecchio "il testo aspetta un font"; due mutazioni (il
+testo centrato invece che dal bordo della testa, il riquadro della lettera invece del suo centro
+ottico) vengono colte. Rispetto a `main`, la `row` della partitura completa costa +10,3% (da 2,12 a
+2,34 milioni di istruzioni): le sue dieci battute ora disegnano un "dolce" e un *cresc.* che prima
+venivano saltati, due oggetti in più nelle loro catene e due righi in più di cui si legge
+l'inchiostro (solo `Item::bounds` da 0,32 a 0,46 milioni); le parole vengono dalla cache. Accettato
+dal proprietario con il trailer `Bench-regression: accepted` (ADR-0017 §6); una lettura più veloce
+dell'inchiostro delle dinamiche è annotata per F2.23. Tutto il resto resta entro lo 0,6%. Lo
+screenshot continuo mostra "dolce" nel violino, "subito p" e un
+*cresc.* a cavallo delle strisce nel violoncello. Non fatto: il *niente* nello stile testuale, le
+parole che allargano la spaziatura.
 
 #### Le linee d'ottava (`ottava`)
 

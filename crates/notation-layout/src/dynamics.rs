@@ -17,9 +17,17 @@
 //!   two columns is placed by time, between the columns' x (linear in whole notes), plus half a
 //!   black notehead, so that it lines up with the noteheads' centres around it.
 //! - **Glyphs.** Every named dynamic of the model has a precomposed SMuFL glyph. A dynamic the
-//!   model holds as free text (`DynamicMark::Other`) made only of dynamic letters (p m f r s z n)
-//!   is composed from the single letters, advance after advance, centred on its box; any other
-//!   text waits for the step that brings an italic text face (SCALETTA F2.19d; a known limit).
+//!   model holds as free text (`DynamicMark::Other`) is split into words (F2.19d1, choice T5): a
+//!   word made only of dynamic letters (p m f r s z n) is composed from Bravura's single letters,
+//!   advance after advance; any other word is set in the score's text face (ADR-0057, `text`),
+//!   on the same baseline, a space of that face between words ("più **f**", "subito **p**",
+//!   "dolce"). The first word of letters has its optical centre on the noteheads; a text without
+//!   one starts at the noteheads' left edge.
+//! - **Hairpins written as text** (F2.19d1, choice T4): *cresc.* or *dim.* (never translated:
+//!   ADR-0057 ST4) where the wedge would start, then dashes ([`TEXT_DASH`] every
+//!   [`TEXT_DASH_PERIOD`], `ItemKind::HairpinDash`) on the chain's centre line from [`WORD_GAP`]
+//!   after the word to where the wedge would end; a row it comes into from an earlier one has the
+//!   dashes only. *Niente* is not drawn in this style yet.
 //! - **Hairpins.** Two thin straight lines (`ItemKind::HairpinLine`), opening to
 //!   [`HAIRPIN_OPENING`]. A hairpin starts [`HAIRPIN_GAP`] after the dynamic at its start point,
 //!   or at its first notehead's left edge; it ends [`HAIRPIN_GAP`] before the barline when it ends
@@ -27,7 +35,7 @@
 //!   barline to reach the next bar's first note), else [`HAIRPIN_GAP`] before the dynamic at its
 //!   end point, else before the notehead there. With `niente`, Bravura's small circle
 //!   stands at the closed end and the lines start (or stop) at its edge.
-//! - **Rows.** A hairpin crossing the end of a row stops [`ROW_GAP`] before it at
+//! - **Rows.** A hairpin crossing the end of a row stops `ROW_GAP` before it at
 //!   [`BREAK_OPENING`] of its full opening, and the next row starts it again at the same opening
 //!   after its prefix. A hairpin crossing a whole row is drawn there too (common in long
 //!   crescendos), from 0.35 to 0.65 of its opening (0.65 to 0.35 for a diminuendo), so that it
@@ -69,6 +77,7 @@ use crate::column::{BarColumns, whole_notes};
 use crate::item::{Item, ItemKind, Shape};
 use crate::line::{BarInput, PlacedBar};
 use crate::smufl::{Anchor, ENGRAVING_DEFAULTS, Glyph};
+use crate::text::{CRESC, DIM, TEXT_ASCENT, TEXT_DESCENT, TEXT_EM, Words};
 
 /// The full opening of a hairpin at its open end, staff spaces (top line to bottom line, centre
 /// to centre). Provisional.
@@ -109,6 +118,81 @@ const THROUGH_OPENING: (f32, f32) = (0.35, 0.65);
 /// The bottom y of a staff's bottom line, from the staff's top line, staff spaces.
 const STAFF_BOTTOM: f32 = 4.0;
 
+/// The gap between *cresc.* (or *dim.*) and its first dash, staff spaces. Provisional (F2.19d1).
+pub const WORD_GAP: f32 = 0.4;
+
+/// The length of a dash after *cresc.* or *dim.*, staff spaces. Provisional (F2.19d1).
+pub const TEXT_DASH: f32 = 0.5;
+
+/// From the start of one dash after *cresc.* or *dim.* to the start of the next, staff spaces:
+/// wider than an ottava line's, as engravers space them. Provisional (F2.19d1).
+pub const TEXT_DASH_PERIOD: f32 = 1.5;
+
+/// One thing a dynamic draws: a SMuFL symbol of Bravura, or a glyph of the score's text face
+/// (F2.19d1, ADR-0057), with its advance (a text glyph's box needs it).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Piece {
+    /// A Bravura symbol: a dynamic letter or a precomposed dynamic.
+    Symbol(Glyph),
+    /// A glyph of the text face.
+    Text {
+        /// Its ID in the face.
+        id: u16,
+        /// Its advance, staff spaces.
+        advance: f32,
+    },
+}
+
+impl Piece {
+    /// The piece's box from its origin, staff spaces, SMuFL's axes (y up): (left, bottom, right,
+    /// top). A text glyph's covers its advance and the face's ascent and descent.
+    fn bbox(self) -> (f32, f32, f32, f32) {
+        match self {
+            Self::Symbol(glyph) => {
+                let b = glyph.metrics().bbox;
+                (b.sw.x, b.sw.y, b.ne.x, b.ne.y)
+            }
+            Self::Text { advance, .. } => {
+                (0.0, -TEXT_DESCENT * TEXT_EM, advance, TEXT_ASCENT * TEXT_EM)
+            }
+        }
+    }
+
+    /// The pen's move after the piece, staff spaces.
+    fn advance(self) -> f32 {
+        match self {
+            Self::Symbol(glyph) => glyph.metrics().advance,
+            Self::Text { advance, .. } => advance,
+        }
+    }
+
+    /// The piece's item with its origin at (`x`, `y`).
+    fn item(self, x: f32, y: f32, target: Option<NonZeroU64>) -> Item {
+        match self {
+            Self::Symbol(glyph) => Item::glyph(glyph, x, y, target),
+            Self::Text { id, advance } => Item::text_glyph(id, x, y, advance, target),
+        }
+    }
+}
+
+/// The pieces of `word` in the text face, each with its x from the word's start (from the
+/// shaper's cache when it was shaped before, ADR-0057 ST2). O(glyphs).
+fn word_pieces(words: &mut Words, word: &str) -> Vec<(Piece, f32)> {
+    words
+        .shape(word)
+        .iter()
+        .map(|g| {
+            (
+                Piece::Text {
+                    id: g.id,
+                    advance: g.advance,
+                },
+                g.x,
+            )
+        })
+        .collect()
+}
+
 /// Where the row placed one bar: what `line::place` knew about it, kept for the dynamics (same
 /// order and length as the row's `PlacedBar`s).
 #[derive(Clone, Copy)]
@@ -140,10 +224,11 @@ struct Object {
 
 /// What an [`Object`] draws.
 enum ObjectShape {
-    /// Glyphs with their SMuFL origins at (`x`, centre line + `baseline`).
+    /// Pieces (Bravura symbols and text glyphs) with their origins at (`x`, centre line +
+    /// `baseline`).
     Dynamic {
-        /// Each glyph and its origin's x in row coordinates.
-        glyphs: Vec<(Glyph, f32)>,
+        /// Each piece and its origin's x in row coordinates.
+        glyphs: Vec<(Piece, f32)>,
         /// Where the glyphs' baseline is below the centre line, staff spaces.
         baseline: f32,
     },
@@ -156,17 +241,28 @@ enum ObjectShape {
         /// The niente circle: its glyph origin's x, if any (centred on the centre line).
         circle: Option<f32>,
     },
+    /// A hairpin written as text (F2.19d1): *cresc.* or *dim.* (absent where the hairpin comes
+    /// from an earlier row), then dashes on the centre line.
+    TextHairpin {
+        /// The word's glyphs and their origins' x in row coordinates, on the baseline.
+        word: Vec<(Piece, f32)>,
+        /// Where the glyphs' baseline is below the centre line, staff spaces.
+        baseline: f32,
+        /// Where the dashes start and end, row coordinates (`end ≤ start`: no dashes).
+        dashes: (f32, f32),
+    },
 }
 
 /// Draws the dynamics and hairpins of the row's staves into the row (`out`, with `spots` the same
 /// bars as the row placed them, and `force` the row's spacing force).
 pub(crate) fn draw_row(
-    doc: &Document,
+    source: (&Document, &mut Words),
     staves: (&[StaffId], &[f32]),
     spots: &[Spot<'_>],
     force: f32,
     out: &mut [PlacedBar],
 ) {
+    let (doc, words) = source;
     let (staves, staff_tops) = staves;
     // The instruments of the row's staves, each once (a piano's two staves are one instrument).
     let mut instruments: Vec<&Instrument> = Vec::new();
@@ -210,7 +306,8 @@ pub(crate) fn draw_row(
             if dynamic.placement().staff != *staff {
                 continue;
             }
-            if let Some(object) = row.dynamic(s, at, dynamic.mark(), dynamic.id().get()) {
+            let id = dynamic.id().get();
+            if let Some(object) = row.dynamic(s, at, (dynamic.mark(), id), words) {
                 objects.push(object);
             }
         }
@@ -222,7 +319,7 @@ pub(crate) fn draw_row(
                 continue;
             }
             let ends = (key(hairpin.start()), key(hairpin.end()));
-            if let Some(object) = row.hairpin(s, ends, hairpin, &objects) {
+            if let Some(object) = row.hairpin(s, ends, hairpin, (&objects, words)) {
                 objects.push(object);
             }
         }
@@ -407,36 +504,55 @@ impl<'a, 'b> Row<'a, 'b> {
         x0 + fraction * (x1 - x0)
     }
 
-    /// The dynamic `mark` of staff `s` at `at`, laid out horizontally; `None` for one that cannot
-    /// be drawn yet (free text) or whose point is not in the row.
-    fn dynamic(&self, s: usize, at: Key, mark: &DynamicMark, id: u64) -> Option<Object> {
-        let glyphs = glyphs_of(mark)?;
+    /// The dynamic `mark` (with its model ID) of staff `s` at `at`, laid out horizontally; `None`
+    /// for an empty one or one whose point is not in the row.
+    ///
+    /// # Pieces (F2.19d1, owner's choice T5)
+    /// A named dynamic is its one Bravura glyph. A free text is split into words: a word made only
+    /// of dynamic letters (p m f r s z n) is composed from Bravura's letters, any other word is
+    /// shaped in the score's text face ("più **f**", "subito **p**", "dolce"), the words a space
+    /// of the text face apart. When a word of dynamic letters is there, the first one's optical
+    /// centre (its glyph's `opticalCenter`, or the middle of composed letters) stands on the
+    /// noteheads, as for any dynamic; a text without one starts at the noteheads' left edge.
+    fn dynamic(
+        &self,
+        s: usize,
+        at: Key,
+        mark: (&DynamicMark, u64),
+        words: &mut Words,
+    ) -> Option<Object> {
+        let (mark, id) = mark;
+        let (origins, letters) = pieces_of(mark, words)?;
         let (left, right) = self.heads(s, at)?;
         let centre = f32::midpoint(left, right);
-        // The glyphs' origins relative to the first's, advance after advance.
-        let mut origins = Vec::with_capacity(glyphs.len());
-        let mut pen = 0.0;
-        for glyph in &glyphs {
-            origins.push((*glyph, pen));
-            pen += glyph.metrics().advance;
-        }
-        // The box of all the glyphs, relative to the first origin and the baseline (y up).
+        // The box of all the pieces, relative to the first origin and the baseline (y up).
         let (mut l, mut r, mut top) = (f32::MAX, f32::MIN, f32::MIN);
-        for (glyph, dx) in &origins {
-            let b = glyph.metrics().bbox;
-            l = l.min(dx + b.sw.x);
-            r = r.max(dx + b.ne.x);
-            top = top.max(b.ne.y);
+        for (piece, dx) in &origins {
+            let (bl, _, br, bt) = piece.bbox();
+            l = l.min(dx + bl);
+            r = r.max(dx + br);
+            top = top.max(bt);
         }
-        // The optical centre: one glyph's anchor, or the middle of a composed dynamic's box.
-        let optical = match origins.as_slice() {
-            [(glyph, _)] => glyph
-                .metrics()
-                .anchor(Anchor::OpticalCenter)
-                .map_or(f32::midpoint(l, r), |p| p.x),
-            _ => f32::midpoint(l, r),
+        // The optical centre of the first word of dynamic letters (one glyph's anchor, or the
+        // middle of composed letters); without one, the text starts at the noteheads' left edge.
+        let x = match letters.and_then(|range| origins.get(range)) {
+            Some([(Piece::Symbol(glyph), dx)]) => {
+                let (bl, _, br, _) = Piece::Symbol(*glyph).bbox();
+                let anchor = glyph
+                    .metrics()
+                    .anchor(Anchor::OpticalCenter)
+                    .map_or(f32::midpoint(bl, br), |p| p.x);
+                centre - (dx + anchor)
+            }
+            Some(word) => {
+                let (wl, wr) = word.iter().fold((f32::MAX, f32::MIN), |(a, b), (p, dx)| {
+                    let (bl, _, br, _) = p.bbox();
+                    (a.min(dx + bl), b.max(dx + br))
+                });
+                centre - f32::midpoint(wl, wr)
+            }
+            None => left - l,
         };
-        let x = centre - optical;
         // The baseline stands half an m's height below the centre line.
         let baseline = Glyph::DynamicMezzo.metrics().bbox.ne.y / 2.0;
         Some(Object {
@@ -452,19 +568,18 @@ impl<'a, 'b> Row<'a, 'b> {
     }
 
     /// The hairpin of staff `s` between `ends`, laid out horizontally against the dynamics already
-    /// laid out (`dynamics`); `None` for a text-style hairpin (it waits for a text face), one too
-    /// short to draw, or one entirely outside the row.
+    /// laid out (`context.0`); `None` for one too short to draw or entirely outside the row. A
+    /// hairpin written as text becomes *cresc.* or *dim.* and dashes, between the same ends
+    /// (F2.19d1), its word shaped with `context.1`.
     fn hairpin(
         &self,
         s: usize,
         ends: (Key, Key),
         hairpin: &Hairpin,
-        dynamics: &[Object],
+        context: (&[Object], &mut Words),
     ) -> Option<Object> {
+        let (dynamics, words) = context;
         let shape = hairpin.shape();
-        if shape.style == HairpinStyle::Text {
-            return None;
-        }
         let (start, end) = ends;
         let first_bar = self.out.first()?;
         let last_bar = self.out.last()?;
@@ -509,6 +624,19 @@ impl<'a, 'b> Row<'a, 'b> {
         } else {
             last_bar.x + last_bar.width - ROW_GAP
         };
+        if shape.style == HairpinStyle::Text {
+            let word = match shape.kind {
+                HairpinKind::Crescendo => CRESC,
+                HairpinKind::Diminuendo => DIM,
+            };
+            return text_hairpin(
+                (x0, x1),
+                (start_in, end_in),
+                (start, end),
+                word_pieces(words, word),
+                NonZeroU64::new(hairpin.id().get()),
+            );
+        }
         // The openings at the two ends (see the module docs), for a crescendo.
         let full = HAIRPIN_OPENING;
         let (mut open0, mut open1) = match (start_in, end_in) {
@@ -579,6 +707,100 @@ const fn is_head_or_rest(glyph: Glyph) -> bool {
             | Glyph::Rest64th
             | Glyph::Rest128th
     )
+}
+
+/// A dynamic's pieces with their origins' x, and the range of its first word of dynamic letters.
+type Pieces = (Vec<(Piece, f32)>, Option<std::ops::Range<usize>>);
+
+/// The pieces of a dynamic with their origins' x from the first's, and the range of those of its
+/// first word of dynamic letters, if it has one (see [`Row::dynamic`]). `None` for a text with no
+/// word at all. O(n) in the text, plus shaping its words of text.
+fn pieces_of(mark: &DynamicMark, words: &mut Words) -> Option<Pieces> {
+    // Every named dynamic, and a free text made only of dynamic letters: Bravura alone.
+    if let Some(glyphs) = glyphs_of(mark) {
+        let mut out = Vec::with_capacity(glyphs.len());
+        let mut pen = 0.0;
+        for glyph in glyphs {
+            out.push((Piece::Symbol(glyph), pen));
+            pen += glyph.metrics().advance;
+        }
+        let range = (!out.is_empty()).then_some(0..out.len());
+        return Some((out, range));
+    }
+    let DynamicMark::Other(other) = mark else {
+        return None;
+    };
+    let space = words.space();
+    let mut out: Vec<(Piece, f32)> = Vec::new();
+    let mut letters = None;
+    let mut pen = 0.0;
+    for word in other.text().split_whitespace() {
+        if !out.is_empty() {
+            pen += space;
+        }
+        let start = out.len();
+        let symbols: Option<Vec<Glyph>> = word.chars().map(letter_glyph).collect();
+        if let Some(symbols) = symbols {
+            for glyph in symbols {
+                out.push((Piece::Symbol(glyph), pen));
+                pen += glyph.metrics().advance;
+            }
+            if letters.is_none() {
+                letters = Some(start..out.len());
+            }
+        } else {
+            let shaped = word_pieces(words, word);
+            let width = shaped.last().map_or(0.0, |(p, x)| x + p.advance());
+            out.extend(shaped.into_iter().map(|(p, x)| (p, pen + x)));
+            pen += width;
+        }
+    }
+    (!out.is_empty()).then_some((out, letters))
+}
+
+/// A hairpin written as text (F2.19d1) between `x` (its start and end, row coordinates, as a
+/// wedge's would be), whose ends are in the row or not (`inside`): *cresc.* or *dim.* (`word`,
+/// shaped) where it starts in the row, then dashes after [`WORD_GAP`] to its end; dashes only
+/// where it comes from an earlier row (owner's choice T4). `None` when nothing would be drawn.
+fn text_hairpin(
+    x: (f32, f32),
+    inside: (bool, bool),
+    points: (Key, Key),
+    word: Vec<(Piece, f32)>,
+    target: Option<NonZeroU64>,
+) -> Option<Object> {
+    let (x0, x1) = x;
+    let (start_in, end_in) = inside;
+    // The word's baseline: on the dynamics' baseline, half an m below the centre line.
+    let baseline = Glyph::DynamicMezzo.metrics().bbox.ne.y / 2.0;
+    let (word, dash_start) = if start_in {
+        let placed: Vec<(Piece, f32)> = word.into_iter().map(|(p, dx)| (p, x0 + dx)).collect();
+        let right = placed.last().map_or(x0, |(p, x)| x + p.advance());
+        (placed, right + WORD_GAP)
+    } else {
+        (Vec::new(), x0)
+    };
+    if word.is_empty() && x1 - dash_start < MIN_HAIRPIN {
+        return None;
+    }
+    let half_dash = ENGRAVING_DEFAULTS.hairpin_thickness / 2.0;
+    let top = if word.is_empty() {
+        -half_dash
+    } else {
+        (baseline - TEXT_ASCENT * TEXT_EM).min(-half_dash)
+    };
+    let right = x1.max(dash_start);
+    Some(Object {
+        shape: ObjectShape::TextHairpin {
+            word,
+            baseline,
+            dashes: (dash_start, x1),
+        },
+        points: [start_in.then_some(points.0), end_in.then_some(points.1)],
+        span: (x0, right),
+        top,
+        target,
+    })
 }
 
 /// The glyphs of a dynamic: one precomposed glyph for every named dynamic, the single letters for
@@ -905,13 +1127,34 @@ fn emit(out: &[PlacedBar], object: &Object, centre: f32, drawn: &mut Vec<(usize,
     };
     match &object.shape {
         ObjectShape::Dynamic { glyphs, baseline } => {
-            // All the glyphs of a dynamic go to the bar of its first: they stay together.
+            // All the pieces of a dynamic go to the bar of its first: they stay together.
             let bar = glyphs.first().map_or(0, |(_, x)| bar_at(*x));
-            for (glyph, x) in glyphs {
+            for (piece, x) in glyphs {
+                drawn.push((bar, piece.item(*x, centre + baseline, object.target)));
+            }
+        }
+        ObjectShape::TextHairpin {
+            word,
+            baseline,
+            dashes,
+        } => {
+            let bar = word.first().map_or(0, |(_, x)| bar_at(*x));
+            for (piece, x) in word {
+                drawn.push((bar, piece.item(*x, centre + baseline, object.target)));
+            }
+            // One dash item per dash, each in the bar holding its start (as an ottava line's).
+            let (start, end) = *dashes;
+            let mut x = start;
+            // A guard against a malformed span: at most one dash per period of the row.
+            let mut left = 4096_u32;
+            while x < end && left > 0 {
+                let length = TEXT_DASH.min(end - x);
                 drawn.push((
-                    bar,
-                    Item::glyph(*glyph, *x, centre + baseline, object.target),
+                    bar_at(x),
+                    Item::line(ItemKind::HairpinDash, x, centre, length, object.target),
                 ));
+                x += TEXT_DASH_PERIOD;
+                left -= 1;
             }
         }
         ObjectShape::Hairpin { x, opening, circle } => {

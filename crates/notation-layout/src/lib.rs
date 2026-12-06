@@ -49,5 +49,6 @@ pub mod ottava;
 pub mod primitive;
 pub mod slur;
 pub mod smufl;
+pub mod text;
 pub mod tie;
 pub mod tuplet;

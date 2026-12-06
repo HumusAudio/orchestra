@@ -470,8 +470,10 @@ fn a_mark_on_a_beamed_up_stem_clears_its_beam_in_the_row() {
     };
     let row = place(
         &doc,
-        &[staff],
-        &[0.0],
+        &mut orchestra_notation_layout::text::Words::new(
+            &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
+        ),
+        (&[staff], &[0.0]),
         &[input],
         1.0,
         PrefixGaps::default(),

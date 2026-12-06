@@ -143,6 +143,15 @@ pub enum ItemKind {
     /// downwards, Bravura's octave line thickness. For a line below the staff the item starts at
     /// the hook's upper end, so it is still drawn downwards.
     OttavaHook,
+    /// A glyph of the score's **text face** (ADR-0057: Source Serif 4 Italic), its origin (on the
+    /// baseline, at its left edge) at the item's point, at [`crate::text::TEXT_EM`] staff spaces
+    /// per em (F2.19d1). `extent` holds the glyph's ID in that face (a font has at most 65 535
+    /// glyphs: exactly the field's range) and `rise` its advance in 1/16 staff space, so its box is
+    /// known without the font ([`Item::bounds`]). Words are shaped by the row, one item per glyph.
+    TextGlyph,
+    /// One dash of the dashed line after a *cresc.* or *dim.* (F2.19d1): horizontal, from the
+    /// item's point to the right, Bravura's hairpin thickness.
+    HairpinDash,
 }
 
 /// The height of a tie's curve, staff spaces, from its length (F2.19b1, owner's choice: the height
@@ -163,7 +172,11 @@ impl ItemKind {
     pub const fn is_horizontal(self) -> bool {
         matches!(
             self,
-            Self::StaffLine | Self::LedgerLine | Self::BracketHorizontal | Self::OttavaDash
+            Self::StaffLine
+                | Self::LedgerLine
+                | Self::BracketHorizontal
+                | Self::OttavaDash
+                | Self::HairpinDash
         )
     }
 
@@ -173,7 +186,7 @@ impl ItemKind {
     #[must_use]
     pub const fn thickness(self) -> f32 {
         match self {
-            Self::Glyph | Self::GlyphUpwards => 0.0,
+            Self::Glyph | Self::GlyphUpwards | Self::TextGlyph => 0.0,
             Self::StaffLine => ENGRAVING_DEFAULTS.staff_line_thickness,
             Self::LedgerLine => ENGRAVING_DEFAULTS.leger_line_thickness,
             Self::Stem => ENGRAVING_DEFAULTS.stem_thickness,
@@ -184,7 +197,7 @@ impl ItemKind {
                 ENGRAVING_DEFAULTS.tuplet_bracket_thickness
             }
             Self::SmallBeam => ENGRAVING_DEFAULTS.beam_thickness * SMALL_SCALE,
-            Self::HairpinLine => ENGRAVING_DEFAULTS.hairpin_thickness,
+            Self::HairpinLine | Self::HairpinDash => ENGRAVING_DEFAULTS.hairpin_thickness,
             Self::OttavaDash | Self::OttavaHook => ENGRAVING_DEFAULTS.octave_line_thickness,
             // A tie's or a slur's thickness varies along it: its middle's, the widest.
             Self::TieAbove | Self::TieBelow => ENGRAVING_DEFAULTS.tie_midpoint_thickness,
@@ -233,6 +246,13 @@ pub enum Shape {
         /// Length, staff spaces.
         length: f32,
     },
+    /// A glyph of the score's text face (F2.19d1), its origin at the item's point.
+    TextGlyph {
+        /// The glyph's ID in the text face.
+        id: u16,
+        /// Its advance, staff spaces (rounded to 1/16).
+        advance: f32,
+    },
     /// A beam: its centre line from the item's point, `length` staff spaces to the right and
     /// `rise` staff spaces down (negative: up); thickness its kind's ([`ItemKind::Beam`],
     /// [`ItemKind::SmallBeam`], or [`ItemKind::HairpinLine`] for a hairpin's side).
@@ -258,8 +278,8 @@ pub struct Item {
     /// What the item is.
     kind: ItemKind,
     /// A beam's, tie's, slur's or hairpin line's rise in 1/16 staff space; for a glyph, 1 when it
-    /// is drawn at [`SMALL_SCALE`] (F2.19a3) and 0 otherwise; 0 for every other kind (it uses the
-    /// last free byte).
+    /// is drawn at [`SMALL_SCALE`] (F2.19a3) and 0 otherwise; a text glyph's advance in 1/16 staff
+    /// space (F2.19d1); 0 for every other kind (it uses the last free byte).
     rise: i8,
 }
 
@@ -298,6 +318,30 @@ impl Item {
             SMALL_SCALE
         } else {
             1.0
+        }
+    }
+
+    /// A glyph of the score's text face (F2.19d1): the glyph `id` of that face with its origin at
+    /// (`x`, `y`) staff spaces and an advance of `advance` staff spaces (rounded to 1/16 and
+    /// clamped to the byte's range, ±8 staff spaces: a glyph at [`crate::text::TEXT_EM`] is at
+    /// most about 2.5 wide).
+    #[must_use]
+    pub fn text_glyph(id: u16, x: f32, y: f32, advance: f32, target: Option<NonZeroU64>) -> Self {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "clamped to the i8 range first; the cast then only drops the fraction `round` \
+                      already removed"
+        )]
+        let rise = (advance * RISE_PER_SPACE)
+            .round()
+            .clamp(f32::from(i8::MIN), f32::from(i8::MAX)) as i8;
+        Self {
+            target,
+            x: to_units(x),
+            y: to_units(y),
+            extent: id,
+            kind: ItemKind::TextGlyph,
+            rise,
         }
     }
 
@@ -566,6 +610,14 @@ impl Item {
                     y.max(y + rise) + half,
                 )
             }
+            // A text glyph: its advance across, the text face's ascent and descent up and down
+            // (the same for every glyph: a box that is never too small, `crate::text`).
+            Shape::TextGlyph { advance, .. } => (
+                x,
+                y - crate::text::TEXT_ASCENT * crate::text::TEXT_EM,
+                x + advance,
+                y + crate::text::TEXT_DESCENT * crate::text::TEXT_EM,
+            ),
         }
     }
 
@@ -581,6 +633,10 @@ impl Item {
                 rise: f32::from(self.rise) / RISE_PER_SPACE,
             },
             ItemKind::SlurPeak => Shape::SlurPeak,
+            ItemKind::TextGlyph => Shape::TextGlyph {
+                id: self.extent,
+                advance: f32::from(self.rise) / RISE_PER_SPACE,
+            },
             ItemKind::TieAbove | ItemKind::TieBelow => Shape::Tie {
                 above: matches!(self.kind, ItemKind::TieAbove),
                 length: f32::from(self.extent) / UNITS_PER_SPACE,

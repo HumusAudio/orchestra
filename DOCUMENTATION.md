@@ -2742,26 +2742,28 @@ second layout of the same size free of allocations.
 
 #### The bundled faces
 
-`src/face.rs`. Five faces are inside the program, embedded with `include_bytes!` straight from
+`src/face.rs`. Six faces are inside the program, embedded with `include_bytes!` straight from
 `assets/fonts/`, never modified (the OFL forbids modified copies under the fonts' names): Inter
 Regular, SemiBold and Bold for the interface, Bravura for musical symbols, JetBrains Mono Regular
-for code-like text. About 3.0 MB of the binary. Inter Italic, Bravura Text and Source Serif stay
-for the guides only (TX3).
+for code-like text and, since F2.19d1, Source Serif 4 Italic for the words printed in the score
+(*cresc.*, "dolce": ADR-0057, which replaces ADR-0044 TX3's list of faces). About 3.2 MB of the
+binary. Inter Italic, Bravura Text and the other Source Serif styles stay for the guides only.
 
 A face is a closed enum, `FaceId`, one byte, `Copy`: it will sit in every glyph run and every cache
-key. `Faces::bundled()` parses all five once; parsing reads only each file's table directory
+key. `Faces::bundled()` parses all six once; parsing reads only each file's table directory
 (tables are read lazily), so it costs microseconds. There is no global state: the application owns
 the `Faces` and lends it (owner's choice TB2). Even the lookup of a parsed font avoids any index
 that could panic, by destructuring the array:
 
 ```rust
-let [inter_regular, inter_semibold, inter_bold, bravura, mono] = &self.fonts;
+let [inter_regular, inter_semibold, inter_bold, bravura, mono, serif_italic] = &self.fonts;
 match face {
     FaceId::InterRegular => inter_regular,
     FaceId::InterSemiBold => inter_semibold,
     FaceId::InterBold => inter_bold,
     FaceId::Bravura => bravura,
     FaceId::JetBrainsMono => mono,
+    FaceId::SourceSerifItalic => serif_italic,
 }
 ```
 
@@ -3312,8 +3314,69 @@ rounding carried, opening at the break) are each caught. The `row` benchmark on 
 3.06 → 2.12 million instructions (−31 %, dynamics and hairpins included, thanks to the slurs'
 fix). No memory per cell. The continuous screenshot shows p <
 f, a diminuendo to mp, a crescendo across the strips to ff, and the cello's mf, fp and a diminuendo
-to *niente*. Not drawn yet: free text and *cresc.*/*dim.* (an italic face is needed), dynamics
+to *niente*. Not drawn in F2.19c1: free text and *cresc.*/*dim.* (they came with an italic face in F2.19d1, see *Words in the score* below), dynamics
 widening the spacing (two dynamics on close notes may touch).
+
+#### Words in the score (`text`)
+
+Step F2.19d1 gives the score its first **words**: *cresc.* and *dim.* before their dashes, and the
+words of a dynamic written as free text ("più f", "subito p", "dolce"), with the owner's choices
+T1–T7 and **ADR-0057**. Until now everything the score drew came from Bravura.
+
+**The face.** Scores print these words in an italic serif. The program now carries Source Serif 4
+Italic (`FaceId::SourceSerifItalic`), which was already in the repository for the guides, with its
+license verified: about 169 KB more. Academico, Bravura's own text companion, has no official
+public source; MuseScore's Edwin was the alternative (its license still to be verified). The words
+are notation, like *pp* or "8va", so they are never translated and live in no Fluent catalogue
+(ADR-0057 ST4).
+
+**Shaped by the engraver.** `src/text.rs` shapes a word with `orchestra-text` (kerning, ligatures)
+at an em of `TEXT_EM` = 2.2 staff spaces, so the row knows the real width of what it places. An
+engraved item still has 16 bytes and holds no string, so each glyph becomes one item of a new kind,
+`ItemKind::TextGlyph`: its glyph ID in the `extent` field (16 bits, exactly a font's range) and
+its advance in the `rise` byte, in sixteenths of a staff space. Its box needs no font: the advance
+across, and the face's ascent and descent (`TEXT_ASCENT` 0.88 em, `TEXT_DESCENT` 0.25 em, which
+`tests/text.rs` checks against every glyph of the words the score prints). `ui` draws these items
+as one glyph run of the text face (`score::record_text`). `line::place` therefore takes a
+`&mut Words`, the shaper the caller creates once and lends to every row, and groups the staves with
+their heights, `(&[StaffId], &[f32])`, to stay at seven arguments; every caller changed in the same
+commit. `Words` keeps a **cache** of the words it has shaped: the first version made a shaper per
+row, and the benchmark gate stopped it at +21 % on a row of the full score, whose "dolce" and
+*cresc.* were shaped again at every row (with harfrust's plans rebuilt each time). Now each distinct
+word is shaped once, a redraw pays one lookup per word, and a row without words never touches the
+shaper (owner's option A, a precision of ADR-0057 ST2).
+
+**Dynamics as words (T5).** A free-text dynamic is split into words: a word of dynamic letters is
+composed from Bravura's letters as before, any other word is shaped in the text face, on the same
+baseline, a space of the face apart. The first word of letters keeps its optical centre on the
+noteheads ("più **f**": the *f* stands where a plain *f* would); a text without one starts at the
+noteheads' left edge:
+
+```rust
+let x = match letters.and_then(|range| origins.get(range)) {
+    Some([(Piece::Symbol(glyph), dx)]) => centre - (dx + anchor),
+    Some(word) => centre - f32::midpoint(wl, wr),
+    None => left - l,
+};
+```
+
+**Hairpins as words (T4).** A hairpin whose style is `Text` keeps the wedge's ends, but draws
+"cresc." or "dim." where the wedge would start, then dashes (`ItemKind::HairpinDash`, 0.5 every
+1.5, Bravura's hairpin thickness) on the chain's centre line, 0.4 after the word, to where the wedge
+would end. Where a row break cuts it, the next row draws the dashes only. It belongs to its chain
+like a wedge, so it shares the dynamics' line.
+
+**Tests and cost.** `tests/text.rs` (3: the face's boxes against the constants, a space narrower
+than a word, a word shaped once and then served from the cache); `tests/dynamics.rs` gains three (words and letters on one baseline with the letter's
+optical centre on the note, words alone at the notehead's edge, cresc. and dim. with their dashes
+across a row break) instead of the old "text waits for a face"; two mutations (text centred instead
+of starting at the notehead, the letter's box instead of its optical centre) are caught. Against `main`, the full score's `row` costs +10.3 % (2.12 → 2.34 million
+instructions): its ten bars now draw a "dolce" and a *cresc.* that were skipped before, two more
+objects in their chains and two more staves whose ink is read (`Item::bounds` alone 0.32 → 0.46
+million); the words themselves come from the cache. Accepted by the owner with the trailer
+`Bench-regression: accepted` (ADR-0017 §6); a faster ink reading of the dynamics is noted for
+F2.23. Everything else stays within 0.6 %. The continuous screenshot shows "dolce" in the violin, "subito p" and a *cresc.* across the strips
+in the cello. Not done: *niente* in the text style, words widening the spacing.
 
 #### Ottava lines (`ottava`)
 

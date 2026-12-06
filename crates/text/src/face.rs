@@ -34,11 +34,14 @@ pub enum FaceId {
     Bravura = 3,
     /// JetBrains Mono Regular: code-like text (paths, error details).
     JetBrainsMono = 4,
+    /// Source Serif 4 Italic: the score's text face (ADR-0057 ST1), for the words printed in the
+    /// score beside Bravura's symbols (*cresc.*, "più", expressions).
+    SourceSerifItalic = 5,
 }
 
 impl FaceId {
     /// How many faces there are.
-    pub const COUNT: usize = 5;
+    pub const COUNT: usize = 6;
 
     /// Every face, in discriminant order (so `FaceId::ALL[f.index()] == f`).
     pub const ALL: [Self; Self::COUNT] = [
@@ -47,6 +50,7 @@ impl FaceId {
         Self::InterBold,
         Self::Bravura,
         Self::JetBrainsMono,
+        Self::SourceSerifItalic,
     ];
 
     /// The face's position in [`FaceId::ALL`] and in the array of parsed fonts.
@@ -74,6 +78,9 @@ impl FaceId {
             Self::Bravura => include_bytes!("../../../assets/fonts/bravura/Bravura.otf"),
             Self::JetBrainsMono => {
                 include_bytes!("../../../assets/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf")
+            }
+            Self::SourceSerifItalic => {
+                include_bytes!("../../../assets/fonts/source-serif-4/SourceSerif4-It.otf")
             }
         }
     }
@@ -120,6 +127,7 @@ impl Faces {
                 parse(FaceId::InterBold)?,
                 parse(FaceId::Bravura)?,
                 parse(FaceId::JetBrainsMono)?,
+                parse(FaceId::SourceSerifItalic)?,
             ],
         })
     }
@@ -129,13 +137,21 @@ impl Faces {
         // Destructuring the array and matching every face is checked by the compiler on both
         // sides: the pattern must have exactly `COUNT` elements and the match must cover every
         // face. No index expression, so nothing here can panic; O(1).
-        let [inter_regular, inter_semibold, inter_bold, bravura, mono] = &self.fonts;
+        let [
+            inter_regular,
+            inter_semibold,
+            inter_bold,
+            bravura,
+            mono,
+            serif_italic,
+        ] = &self.fonts;
         match face {
             FaceId::InterRegular => inter_regular,
             FaceId::InterSemiBold => inter_semibold,
             FaceId::InterBold => inter_bold,
             FaceId::Bravura => bravura,
             FaceId::JetBrainsMono => mono,
+            FaceId::SourceSerifItalic => serif_italic,
         }
     }
 

@@ -155,8 +155,10 @@ fn engraved_text() -> String {
         .collect();
     let row = place(
         &doc,
-        &staves,
-        &[0.0],
+        &mut orchestra_notation_layout::text::Words::new(
+            &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
+        ),
+        (&staves, &[0.0]),
         &inputs,
         1.0,
         PrefixGaps::default(),
@@ -183,6 +185,7 @@ fn engraved_text() -> String {
                     rise,
                 } => format!("slur above {above} length {length:?} rise {rise:?}"),
                 Shape::SlurPeak => "slur peak".to_owned(),
+                Shape::TextGlyph { id, advance } => format!("text glyph {id} advance {advance:?}"),
             };
             let _ = writeln!(
                 out,
