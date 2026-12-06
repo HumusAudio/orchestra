@@ -19,6 +19,11 @@
 //! `main` before the move (`crates/core-model/tests/common/score.rs`, commit 02d7ec8), giving the
 //! same four results. That is the proof that the move of SCALETTA F1.16 changed nothing.
 //!
+//! Updated on 2026-12-06 (F2.19c2a) for the project file's **version 2**, not for the preset: the
+//! saved bytes now start with `"orchestra_format": 2`. The lengths are the same, and with that one
+//! byte set back to `1` the four hashes are exactly the old ones (`0xfd09_bbc1_911d_e245`,
+//! `0x5969_b934_d135_b9d9`, `0xf9ce_11b2_dd09_4128`, `0x6175_3e54_a2cb_4dc0`), checked that day.
+//!
 //! # Cost
 //! Linear in the size of the documents: the heavy ones take most of the time (about 7 seconds in
 //! a debug build on the development machine, generation and saving together).
@@ -40,13 +45,13 @@ fn the_normal_plain_score_is_unchanged() {
         Size::Normal,
         Instruments::Plain,
         836_643,
-        0xfd09_bbc1_911d_e245,
+        0x6e81_187f_bc38_656c,
     );
     assert_fingerprint(
         Size::Normal,
         Instruments::WithEditing,
         836_998,
-        0x5969_b934_d135_b9d9,
+        0x493d_77c6_00b6_d8e6,
     );
 }
 
@@ -57,13 +62,13 @@ fn the_heavy_plain_score_is_unchanged() {
         Size::Heavy,
         Instruments::Plain,
         25_361_550,
-        0xf9ce_11b2_dd09_4128,
+        0xd2bf_b83d_c69d_66f3,
     );
     assert_fingerprint(
         Size::Heavy,
         Instruments::WithEditing,
         25_361_910,
-        0x6175_3e54_a2cb_4dc0,
+        0xb5ce_5440_d9a1_8f7f,
     );
 }
 

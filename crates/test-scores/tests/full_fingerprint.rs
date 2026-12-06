@@ -18,6 +18,11 @@
 //! same results: 3 939 noteheads in the normal score, 77 225 in the heavy one (the density the
 //! owner chose that day, option A).
 //!
+//! Updated on 2026-12-06 (F2.19c2a) for the project file's **version 2**, not for the preset: the
+//! saved bytes now start with `"orchestra_format": 2`. The lengths are the same, and with that one
+//! byte set back to `1` the two hashes are exactly the old ones (`0x94a0_473a_ae4d_a774` and
+//! `0xdd40_1214_e95e_fdc3`), checked that day: the scores themselves did not change.
+//!
 //! # Cost
 //! Dominated by the heavy score: generation and saving take a few seconds in a debug build.
 
@@ -32,7 +37,7 @@ fn the_normal_full_score_is_unchanged() {
         "full(Normal)",
         &full(Size::Normal),
         509_739,
-        0x94a0_473a_ae4d_a774,
+        0x21a5_c18e_9523_7821,
     );
 }
 
@@ -43,6 +48,6 @@ fn the_heavy_full_score_is_unchanged() {
         "full(Heavy)",
         &full(Size::Heavy),
         11_997_030,
-        0xdd40_1214_e95e_fdc3,
+        0x48d4_5590_1efd_2938,
     );
 }
