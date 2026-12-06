@@ -22,7 +22,7 @@
 //!   the right edge of the **last notehead** under the line, where a vertical **hook** of
 //!   [`HOOK`] turns towards the staff. A line too short for dashes keeps its hook just after its
 //!   sign.
-//! - **Rows (P5).** A line going past the row's end stops [`ROW_GAP`] before it, without a hook;
+//! - **Rows (P5).** A line going past the row's end stops `ROW_GAP` before it, without a hook;
 //!   the next row starts it again after its prefix with "(8)".
 //! - **Dashes (P6).** [`DASH`] long every [`DASH_PERIOD`], Bravura's octave line thickness, the line
 //!   at half the height of the sign's number.

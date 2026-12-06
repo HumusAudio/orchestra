@@ -19,14 +19,14 @@ publish.workspace = true
 orchestra-invariant.workspace = true
 orchestra-core-time.workspace = true
 orchestra-core-model.workspace = true
+# The score's words (ADR-0057, F2.19d1): shaped here with the bundled text face, so the row
+# measures their real ink. Also used by the tests of the SMuFL table, for the font's outlines.
+orchestra-text.workspace = true
 
 [dev-dependencies]
 # The tests of the SMuFL table (F2.17a, ADR-0056 EG12): `serde_json` reads Bravura.json to generate
-# and check `src/smufl/table.rs` (the program never parses JSON: the numbers are compiled in);
-# `orchestra-text` gives the font's outlines, to check every code point of `Glyph` against the
-# box the metadata gives for its name. Both only in tests.
+# and check `src/smufl/table.rs` (the program never parses JSON: the numbers are compiled in).
 serde_json.workspace = true
-orchestra-text.workspace = true
 # The reference scores (ADR-0031) for the measurements of F2.18c2, the allocation counter for the
 # memory per cell (ADR-0016), Gungraun for the instruction counts (ADR-0017).
 orchestra-test-scores.workspace = true

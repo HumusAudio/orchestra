@@ -45,16 +45,18 @@
 //! a diminuendo to mp, a crescendo across the end of the first strip to ff, and in the cello mf,
 //! fp and a diminuendo to nothing (niente) with its circle. Since F2.19c2b it shows ottava lines:
 //! an 8va over the violin from the middle of bar 3 across the end of the first strip, going on with
-//! "(8)" in the second, and an 8vb under the cello's bars 1–2, outside its dynamics. It is the
+//! "(8)" in the second, and an 8vb under the cello's bars 1–2, outside its dynamics. Since F2.19d1
+//! it shows the score's words (ADR-0057): a "dolce" in the violin, a "subito p" and a *cresc.*
+//! with its dashes across the end of the first strip in the cello. It is the
 //! picture on which the provisional distances are tuned by eye.
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign,
     Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, EventId, Fermata,
-    Grace, GraceAttach, GraceKind, HairpinShape, Interval, Key, Metronome, Mode, NoteValue,
-    Ornament, OttavaKind, Pitch, Placement, RestValue, ScorePoint, SlurPlacement, StaffId, Step,
-    TempoMark, Tie, TraditionalKey, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay,
-    TupletNumber, VoiceId,
+    Grace, GraceAttach, GraceKind, HairpinKind, HairpinShape, HairpinStyle, Interval, Key,
+    Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind, Pitch, Placement, RestValue,
+    ScorePoint, SlurPlacement, StaffId, Step, TempoMark, Tie, TraditionalKey, TremoloStrokes,
+    Tuplet, TupletBracket, TupletDisplay, TupletNumber, VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_invariant::ok_or_bug;
@@ -65,6 +67,7 @@ use orchestra_notation_layout::line::{BarInput, PrefixGaps, place};
 use orchestra_notation_layout::primitive::{
     Barline, barline, clef, key_signature, staff, time_signature,
 };
+use orchestra_notation_layout::text::Words;
 use orchestra_ui::{ColorToken, DisplayList, Point, Rect, SegmentId, record_items};
 
 use crate::screenshots::SceneContext;
@@ -696,6 +699,11 @@ fn add_dynamics(b: &mut DocumentBuilder, bars: &[BarId], staves: [StaffId; 2]) -
                     ((1, 0), DynamicMark::Level(DynamicLevel::F)),
                     ((3, 0), DynamicMark::Level(DynamicLevel::Mp)),
                     ((6, 0), DynamicMark::Level(DynamicLevel::Ff)),
+                    // A free-text dynamic of words only (F2.19d1): set in the text face.
+                    (
+                        (8, 0),
+                        DynamicMark::Other(ok_or_bug(OtherDynamic::new("dolce", None))?),
+                    ),
                 ],
                 &[
                     ((0, 0), (1, 0), HairpinShape::CRESCENDO),
@@ -707,16 +715,37 @@ fn add_dynamics(b: &mut DocumentBuilder, bars: &[BarId], staves: [StaffId; 2]) -
             (
                 &[
                     ((0, 0), DynamicMark::Level(DynamicLevel::Mf)),
+                    // A word and a dynamic letter (F2.19d1): "subito" in the text face, the p
+                    // from Bravura, centred on the note.
+                    (
+                        (3, 0),
+                        DynamicMark::Other(ok_or_bug(OtherDynamic::new(
+                            "subito p",
+                            Some(DynamicLevel::P),
+                        ))?),
+                    ),
                     ((6, 0), DynamicMark::Fp),
                 ],
-                &[(
-                    (8, 0),
-                    (9, 12),
-                    HairpinShape {
-                        niente: true,
-                        ..HairpinShape::DIMINUENDO
-                    },
-                )],
+                &[
+                    // A crescendo written as text, across the end of the first strip (F2.19d1).
+                    (
+                        (3, 8),
+                        (6, 0),
+                        HairpinShape {
+                            kind: HairpinKind::Crescendo,
+                            style: HairpinStyle::Text,
+                            niente: false,
+                        },
+                    ),
+                    (
+                        (8, 0),
+                        (9, 12),
+                        HairpinShape {
+                            niente: true,
+                            ..HairpinShape::DIMINUENDO
+                        },
+                    ),
+                ],
             )
         };
         for ((bar, at), mark) in dynamics {
@@ -762,6 +791,8 @@ pub(crate) fn record_engraving_continuous(
     // scene only reads them.
     let engraver = Engraver::new(&doc, Options::default());
     let mut placed = Vec::new();
+    // The shaper of the score's words, shared by both strips (F2.19d1): each word shaped once.
+    let mut words = Words::new(&context.faces);
     for (strip, range) in [(0usize, 0..5usize), (1, 5..10)] {
         let inputs: Vec<BarInput<'_>> = range
             .filter_map(|b| {
@@ -778,8 +809,8 @@ pub(crate) fn record_engraving_continuous(
             .collect();
         let row = place(
             &doc,
-            &staves,
-            &STAFF_TOPS,
+            &mut words,
+            (&staves, &STAFF_TOPS),
             &inputs,
             1.0,
             PrefixGaps::default(),

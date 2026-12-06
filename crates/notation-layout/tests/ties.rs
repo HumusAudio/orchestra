@@ -128,8 +128,10 @@ fn place_row(doc: &Document, staff: StaffId, bars: &[usize]) -> Vec<PlacedBar> {
         .collect();
     place(
         doc,
-        &[staff],
-        &[0.0],
+        &mut orchestra_notation_layout::text::Words::new(
+            &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
+        ),
+        (&[staff], &[0.0]),
         &inputs,
         1.0,
         PrefixGaps::default(),

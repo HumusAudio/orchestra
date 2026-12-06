@@ -24,7 +24,7 @@ use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rati
 use orchestra_notation_layout::cell::{self, Cell, Options};
 use orchestra_notation_layout::column::BarColumns;
 use orchestra_notation_layout::dynamics::{
-    BREAK_OPENING, HAIRPIN_GAP, HAIRPIN_OPENING, PADDING, STAFF_GAP,
+    BREAK_OPENING, HAIRPIN_GAP, HAIRPIN_OPENING, PADDING, STAFF_GAP, TEXT_DASH, WORD_GAP,
 };
 use orchestra_notation_layout::item::{Item, ItemKind, Shape};
 use orchestra_notation_layout::line::{BarInput, PlacedBar, PrefixGaps, place};
@@ -173,8 +173,10 @@ impl Doc {
                     .collect();
                 place(
                     &doc,
-                    &[staff],
-                    &[0.0],
+                    &mut orchestra_notation_layout::text::Words::new(
+                        &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
+                    ),
+                    (&[staff], &[0.0]),
                     &inputs,
                     1.0,
                     PrefixGaps::default(),
@@ -466,8 +468,34 @@ fn niente_puts_a_circle_at_the_closed_end() {
     );
 }
 
+/// The text glyphs of a list of items: (x, y, advance).
+fn text_glyphs(items: &[Item]) -> Vec<(f32, f32, f32)> {
+    items
+        .iter()
+        .filter_map(|i| match i.shape() {
+            Shape::TextGlyph { advance, .. } => Some((i.x(), i.y(), advance)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The dashes after a cresc. or dim.: (x, y, length).
+fn dashes(items: &[Item]) -> Vec<(f32, f32, f32)> {
+    items
+        .iter()
+        .filter(|i| i.kind() == ItemKind::HairpinDash)
+        .filter_map(|i| match i.shape() {
+            Shape::Line { length, .. } => Some((i.x(), i.y(), length)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Free text (F2.19d1, choice T5): a word of dynamic letters is composed from Bravura's letters,
+/// advance after advance on one baseline; any other word is set in the score's text face, on the
+/// same baseline, and the letters' optical centre stands on the noteheads ("più **f**").
 #[test]
-fn letters_compose_free_text_and_other_text_waits_for_a_text_face() {
+fn letters_compose_free_text_and_words_use_the_text_face() {
     let mut doc = Doc::filled();
     let (first, third) = (doc.point(0, 0), doc.point(0, 2));
     let letters = doc.dynamic(
@@ -477,15 +505,6 @@ fn letters_compose_free_text_and_other_text_waits_for_a_text_face() {
     let text = doc.dynamic(
         third,
         DynamicMark::Other(OtherDynamic::new("più f", None).expect("text")),
-    );
-    let (from, to) = (doc.point(1, 0), doc.point(1, 3));
-    let text_hairpin = doc.hairpin(
-        from,
-        to,
-        HairpinShape {
-            style: HairpinStyle::Text,
-            ..CRESCENDO
-        },
     );
     let rows = doc.rows(&[&[0, 1]]);
     let composed = glyphs(&targeting(&rows[0], letters));
@@ -505,8 +524,104 @@ fn letters_compose_free_text_and_other_text_waits_for_a_text_face() {
         assert!((left + glyph.metrics().advance - pair[1].1).abs() < 0.01);
         assert!((baseline - pair[1].2).abs() < 0.001);
     }
-    assert_eq!(targeting(&rows[0], text), []);
-    assert_eq!(targeting(&rows[0], text_hairpin), []);
+    let items = targeting(&rows[0], text);
+    let words = text_glyphs(&items);
+    let f = glyphs(&items);
+    assert_eq!(words.len(), 3, "p, i, ù");
+    assert_eq!(f.len(), 1);
+    assert_eq!(f[0].0, Glyph::DynamicForte);
+    // One baseline; the word before the letter.
+    assert!(words.iter().all(|(_, y, _)| (y - f[0].2).abs() < 0.01));
+    assert!(words.iter().all(|(x, _, a)| x + a <= f[0].1 + 0.01));
+    // The f's optical centre on the third note.
+    let heads = noteheads(&rows[0]);
+    let centre = f32::midpoint(heads[2].0, heads[2].1);
+    let optical = Glyph::DynamicForte
+        .metrics()
+        .anchor(Anchor::OpticalCenter)
+        .expect("anchor")
+        .x;
+    assert!((f[0].1 + optical - centre).abs() < 0.01);
+}
+
+/// A free text without dynamic letters starts at the noteheads' left edge (choice T5).
+#[test]
+fn words_alone_start_at_the_notehead() {
+    let mut doc = Doc::filled();
+    let at = doc.point(0, 1);
+    let target = doc.dynamic(
+        at,
+        DynamicMark::Other(OtherDynamic::new("dolce", None).expect("text")),
+    );
+    let rows = doc.rows(&[&[0]]);
+    let words = text_glyphs(&targeting(&rows[0], target));
+    assert_eq!(words.len(), 5);
+    let heads = noteheads(&rows[0]);
+    assert!(
+        (words[0].0 - heads[1].0).abs() < 0.01,
+        "{} {}",
+        words[0].0,
+        heads[1].0
+    );
+}
+
+/// A hairpin written as text (choice T4): cresc. (dim. for a diminuendo) where the wedge would
+/// start, then dashes on the chain's centre line from `WORD_GAP` after the word to where the wedge
+/// would end; across a row break the next row has dashes only.
+#[test]
+fn text_hairpins_are_a_word_and_dashes() {
+    let mut doc = Doc::filled();
+    let (from, to) = (doc.point(0, 0), doc.point(0, 3));
+    let cresc = doc.hairpin(
+        from,
+        to,
+        HairpinShape {
+            style: HairpinStyle::Text,
+            ..CRESCENDO
+        },
+    );
+    let (from, to) = (doc.point(1, 1), doc.point(3, 2));
+    let dim = doc.hairpin(
+        from,
+        to,
+        HairpinShape {
+            kind: orchestra_core_model::HairpinKind::Diminuendo,
+            style: HairpinStyle::Text,
+            niente: false,
+        },
+    );
+    let rows = doc.rows(&[&[0, 1], &[2, 3]]);
+    let items = targeting(&rows[0], cresc);
+    let word = text_glyphs(&items);
+    assert_eq!(word.len(), 6, "c r e s c .");
+    let line = dashes(&items);
+    assert!(line.len() >= 2, "{}", line.len());
+    let word_end = word.last().map(|(x, _, a)| x + a).expect("glyphs");
+    // The stored advances are rounded to 1/16 of a staff space: up to 1/32 off per glyph's end.
+    assert!(
+        line[0].0 >= word_end + WORD_GAP - 0.05,
+        "{} {word_end}",
+        line[0].0
+    );
+    assert!(
+        line.iter()
+            .all(|(_, y, l)| (y - line[0].1).abs() < 0.01 && *l <= TEXT_DASH + 0.01)
+    );
+    // The line runs above the baseline, through the letters' middle.
+    assert!(line[0].1 < word[0].1);
+    let heads = noteheads(&rows[0]);
+    let last_dash_end = line.last().map(|(x, _, l)| x + l).expect("dashes");
+    assert!(
+        last_dash_end <= heads[3].0,
+        "{last_dash_end} {}",
+        heads[3].0
+    );
+    // The diminuendo: "dim." in the first row, dashes only in the second.
+    let first = targeting(&rows[0], dim);
+    assert_eq!(text_glyphs(&first).len(), 4, "d i m .");
+    let second = targeting(&rows[1], dim);
+    assert_eq!(text_glyphs(&second).len(), 0);
+    assert_ne!(dashes(&second), []);
 }
 
 #[test]

@@ -25,6 +25,9 @@
 //! - A **tie** (F2.19b1) becomes a filled crescent between two cubic curves, Bravura's tie
 //!   thickness at its ends and its middle.
 //! - Small glyphs (grace notes, F2.19a3) become a second run at [`SMALL_SCALE`] of the size.
+//! - **Text glyphs** (the score's words, F2.19d1, ADR-0057) become one glyph run of the score's
+//!   text face, Source Serif 4 Italic, at [`TEXT_EM`] staff spaces per em: the engraver shaped
+//!   them, so each item already holds its glyph ID and its origin.
 //! - All other **glyphs** of the call become one glyph run of Bravura, at a size of four staff spaces
 //!   per em (one em of a SMuFL font is four staff spaces). The run's bounds, which the display
 //!   list uses for damage and culling, come from the SMuFL boxes of the glyphs actually drawn,
@@ -40,7 +43,8 @@
 
 use orchestra_notation_layout::item::{Item, SMALL_SCALE, Shape, tie_height};
 use orchestra_notation_layout::smufl::ENGRAVING_DEFAULTS;
-use orchestra_text::{FaceId, Faces, GlyphBox, OutlineSink};
+use orchestra_notation_layout::text::{TEXT_ASCENT, TEXT_DESCENT, TEXT_EM};
+use orchestra_text::{FaceId, Faces, GlyphBox, GlyphId, OutlineSink};
 
 use crate::draw::geometry::Point;
 use crate::draw::list::{PathBuilder, Recorder};
@@ -135,6 +139,41 @@ pub fn record_items(
     // (SMuFL's y is upwards, the text box's downwards).
     record_glyphs(recorder, faces, items, &at, staff_space, 1.0, paint);
     record_glyphs(recorder, faces, items, &at, staff_space, SMALL_SCALE, paint);
+    record_text(recorder, items, &at, staff_space, paint);
+}
+
+/// Records the text glyphs of `items` (the score's words, F2.19d1) as one glyph run of the score's
+/// text face at [`TEXT_EM`] staff spaces per em. The run's box is the union of the glyphs' boxes
+/// relative to each origin: their advance across, the face's ascent and descent up and down (what
+/// the engraver uses for collisions too). Nothing is recorded for items without text. O(items).
+fn record_text(
+    recorder: &mut Recorder<'_>,
+    items: &[Item],
+    at: &dyn Fn(f32, f32) -> Point,
+    staff_space: f32,
+    paint: impl Into<Paint> + Copy,
+) {
+    let size = TEXT_EM * staff_space;
+    let mut right: Option<f32> = None;
+    for item in items {
+        if let Shape::TextGlyph { advance, .. } = item.shape() {
+            right = Some(right.map_or(advance, |r| r.max(advance)));
+        }
+    }
+    let Some(widest) = right else {
+        return;
+    };
+    let face_box = GlyphBox {
+        left: 0.0,
+        top: -TEXT_ASCENT * size,
+        right: widest * staff_space,
+        bottom: TEXT_DESCENT * size,
+    };
+    let glyphs = items.iter().filter_map(|item| match item.shape() {
+        Shape::TextGlyph { id, .. } => Some((GlyphId(u32::from(id)), at(item.x(), item.y()))),
+        _ => None,
+    });
+    recorder.glyphs(FaceId::SourceSerifItalic, size, face_box, glyphs, paint);
 }
 
 /// Records the ties (F2.19b1) and slurs (F2.19b2) of `items`, each a filled crescent.

@@ -9,7 +9,8 @@
 //!
 //! ## What it does
 //! - Holds the **bundled faces** ([`FaceId`], [`Faces`]): Inter Regular, SemiBold and Bold,
-//!   Bravura and JetBrains Mono, embedded in the binary (ADR-0044 TX3).
+//!   Bravura, JetBrains Mono and, for the words of the score, Source Serif 4 Italic, embedded in
+//!   the binary (ADR-0044 TX3, ADR-0057).
 //! - **Shapes** text with `harfrust` (kerning, ligatures, marks) and **wraps** it into lines at
 //!   the break opportunities of the Unicode line breaking algorithm, UAX #14, from
 //!   `icu_segmenter` ([`Shaper`], [`TextLayout`]; TX9, TX10).

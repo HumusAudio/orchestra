@@ -854,8 +854,10 @@ fn rows(engraver: &Engraver, doc: &Document) -> Vec<Vec<PlacedBar>> {
                 .collect();
             place(
                 doc,
-                staves,
-                &tops,
+                &mut orchestra_notation_layout::text::Words::new(
+                    &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
+                ),
+                (staves, &tops),
                 &inputs,
                 1.0,
                 PrefixGaps::default(),

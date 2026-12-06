@@ -32,6 +32,7 @@
 
 use std::num::NonZeroU64;
 
+use crate::text::Words;
 use orchestra_core_model::{BarId, Document, KeySignature, StaffId};
 use orchestra_core_time::BarIndex;
 use orchestra_invariant::ok_or_bug;
@@ -105,20 +106,24 @@ pub struct BarInput<'a> {
     pub columns: &'a BarColumns,
 }
 
-/// Lays out `bars` (consecutive) of `staves`, whose top lines are at `staff_tops` (y, staff
-/// spaces), under `force`; the first bar starts the line (full prefix). Returns one entry per bar.
-/// `options` are the cells' (written or concert pitch): a key change in a bar's prefix needs the
-/// key in force before it, read from the document the same way (F2.19a1).
+/// Lays out `bars` (consecutive) of the staves of `staves`, whose top lines are at the heights
+/// beside them (`staves.1`, y, staff spaces), under `force`; the first bar starts the line (full
+/// prefix). Returns one entry per bar. `options` are the cells' (written or concert pitch): a key
+/// change in a bar's prefix needs the key in force before it, read from the document the same way
+/// (F2.19a1). `words` is the shaper of the words the row prints (*cresc.*, a dynamic's words:
+/// F2.19d1, ADR-0057), created once by the caller and kept between rows, so each distinct word is
+/// shaped once; a row without words never touches it.
 #[must_use]
 pub fn place(
     doc: &Document,
-    staves: &[StaffId],
-    staff_tops: &[f32],
+    words: &mut Words,
+    staves: (&[StaffId], &[f32]),
     bars: &[BarInput<'_>],
     force: f32,
     gaps: PrefixGaps,
     options: Options,
 ) -> Vec<PlacedBar> {
+    let (staves, staff_tops) = staves;
     let mut out = Vec::with_capacity(bars.len());
     let mut x = 0.0;
     let mut column_x = Vec::new();
@@ -223,7 +228,7 @@ pub fn place(
         x += width;
     }
     finish_row(
-        doc,
+        (doc, words),
         (staves, staff_tops),
         (&across, &ties),
         (&spots, force),
@@ -280,19 +285,20 @@ fn staff_lines(items: &mut Vec<Item>, width: f32, staff_tops: &[f32]) {
 /// each bar's columns are), and last the ottava lines, outside everything of their staff, the
 /// dynamics included (F2.19c2b).
 fn finish_row(
-    doc: &Document,
+    source: (&Document, &mut Words),
     staves: (&[StaffId], &[f32]),
     spanners: (&[tuplet::Part], &[tie::Placed]),
     columns: (&[dynamics::Spot<'_>], f32),
     out: &mut [PlacedBar],
 ) {
+    let (doc, words) = source;
     let (staff_ids, staff_tops) = staves;
     let (across, ties) = spanners;
     let (spots, force) = columns;
     tuplet::draw_across(across, staff_tops, out);
     tie::draw_row(doc, staff_ids, staff_tops, ties, out);
     slur::draw_row(doc, staff_ids, staff_tops, out);
-    dynamics::draw_row(doc, staves, spots, force, out);
+    dynamics::draw_row((doc, words), staves, spots, force, out);
     ottava::draw_row(doc, staves, spots, force, out);
 }
 
