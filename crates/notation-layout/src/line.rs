@@ -43,6 +43,7 @@ use crate::cell::{BeamGroup, Cell};
 use crate::column::BarColumns;
 use crate::dynamics;
 use crate::item::{Item, Shape};
+use crate::ottava;
 use crate::primitive::{Barline, barline, clef, key_change, staff, time_signature};
 use crate::slur;
 use crate::tie;
@@ -276,7 +277,8 @@ fn staff_lines(items: &mut Vec<Item>, width: f32, staff_tops: &[f32]) {
 /// What the row draws once every bar is placed: the tuplets crossing barlines (F2.19b2), the ties
 /// (F2.19b1), the slurs, which arch over all of them (F2.19b2), then the dynamics and hairpins,
 /// which stand below everything of their staff (F2.19c1; `spots` and `force` tell them where
-/// each bar's columns are).
+/// each bar's columns are), and last the ottava lines, outside everything of their staff, the
+/// dynamics included (F2.19c2b).
 fn finish_row(
     doc: &Document,
     staves: (&[StaffId], &[f32]),
@@ -291,6 +293,7 @@ fn finish_row(
     tie::draw_row(doc, staff_ids, staff_tops, ties, out);
     slur::draw_row(doc, staff_ids, staff_tops, out);
     dynamics::draw_row(doc, staves, spots, force, out);
+    ottava::draw_row(doc, staves, spots, force, out);
 }
 
 /// The items of a cell that anchor what the row draws after its bars: each tuplet's first and

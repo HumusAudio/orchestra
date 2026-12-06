@@ -45,6 +45,7 @@ pub mod engraver;
 pub mod item;
 pub mod line;
 mod numeric;
+pub mod ottava;
 pub mod primitive;
 pub mod slur;
 pub mod smufl;

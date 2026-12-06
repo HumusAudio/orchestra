@@ -134,6 +134,15 @@ pub enum ItemKind {
     /// it crosses: one line per bar keeps every length and every x far inside the item's range
     /// however long the hairpin, and the lines of consecutive bars meet end to end.
     HairpinLine,
+    /// One dash of an ottava line's dashed line (F2.19c2b): horizontal, from the item's point to
+    /// the right, Bravura's octave line thickness. One item **per dash** (owner's choice P6): our
+    /// drawing layer has no dashed stroke, and placing every dash here keeps the pattern regular
+    /// across barlines and rows, while `ui` draws each one as any other line.
+    OttavaDash,
+    /// The hook at the end of an ottava line (F2.19c2b): vertical, from the item's point
+    /// downwards, Bravura's octave line thickness. For a line below the staff the item starts at
+    /// the hook's upper end, so it is still drawn downwards.
+    OttavaHook,
 }
 
 /// The height of a tie's curve, staff spaces, from its length (F2.19b1, owner's choice: the height
@@ -154,7 +163,7 @@ impl ItemKind {
     pub const fn is_horizontal(self) -> bool {
         matches!(
             self,
-            Self::StaffLine | Self::LedgerLine | Self::BracketHorizontal
+            Self::StaffLine | Self::LedgerLine | Self::BracketHorizontal | Self::OttavaDash
         )
     }
 
@@ -176,6 +185,7 @@ impl ItemKind {
             }
             Self::SmallBeam => ENGRAVING_DEFAULTS.beam_thickness * SMALL_SCALE,
             Self::HairpinLine => ENGRAVING_DEFAULTS.hairpin_thickness,
+            Self::OttavaDash | Self::OttavaHook => ENGRAVING_DEFAULTS.octave_line_thickness,
             // A tie's or a slur's thickness varies along it: its middle's, the widest.
             Self::TieAbove | Self::TieBelow => ENGRAVING_DEFAULTS.tie_midpoint_thickness,
             Self::SlurAbove | Self::SlurBelow | Self::SlurPeak => {

@@ -43,16 +43,18 @@
 //! stems, on the noteheads' side of a beam in each direction, and across the end of the first
 //! strip. Since F2.19c1 it shows dynamics and hairpins: a chain p < f in the violin's first bars,
 //! a diminuendo to mp, a crescendo across the end of the first strip to ff, and in the cello mf,
-//! fp and a diminuendo to nothing (niente) with its circle. It is the picture on which the
-//! provisional distances are tuned by eye.
+//! fp and a diminuendo to nothing (niente) with its circle. Since F2.19c2b it shows ottava lines:
+//! an 8va over the violin from the middle of bar 3 across the end of the first strip, going on with
+//! "(8)" in the second, and an 8vb under the cello's bars 1–2, outside its dynamics. It is the
+//! picture on which the provisional distances are tuned by eye.
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign,
     Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, EventId, Fermata,
     Grace, GraceAttach, GraceKind, HairpinShape, Interval, Key, Metronome, Mode, NoteValue,
-    Ornament, Pitch, Placement, RestValue, ScorePoint, SlurPlacement, StaffId, Step, TempoMark,
-    Tie, TraditionalKey, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber,
-    VoiceId,
+    Ornament, OttavaKind, Pitch, Placement, RestValue, ScorePoint, SlurPlacement, StaffId, Step,
+    TempoMark, Tie, TraditionalKey, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay,
+    TupletNumber, VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_invariant::ok_or_bug;
@@ -421,6 +423,7 @@ fn demo_document() -> Option<(Document, [StaffId; 2])> {
     add_tuplets(&mut b, &bars, violin, cello)?;
     add_graces(&mut b, &bars, violin)?;
     add_dynamics(&mut b, &bars, [violin_staff, cello_staff])?;
+    add_ottavas(&mut b, &bars, [violin_staff, cello_staff])?;
     ok_or_bug(b.add_rest(
         Placement::new(violin, *bars.get(5)?, Duration::ZERO),
         RestValue::WholeBar,
@@ -729,6 +732,20 @@ fn add_dynamics(b: &mut DocumentBuilder, bars: &[BarId], staves: [StaffId; 2]) -
             ))?;
         }
     }
+    Some(())
+}
+
+/// Puts the ottava lines of the demonstration (F2.19c2b): an 8va over the violin from the middle of
+/// bar 3 to the middle of bar 7, across the end of the first strip, and an 8vb under the cello's
+/// bars 1 and 2. The notes do not change: the lines only move where they are drawn. `None` only if
+/// a literal were invalid (loud in debug builds).
+fn add_ottavas(b: &mut DocumentBuilder, bars: &[BarId], staves: [StaffId; 2]) -> Option<()> {
+    let point = |bar: usize, sixteenths: i64| -> Option<ScorePoint> {
+        Some(ScorePoint::new(*bars.get(bar)?, frac(sixteenths, 16)?))
+    };
+    let [violin, cello] = staves;
+    ok_or_bug(b.add_ottava(violin, point(3, 8)?, point(7, 8)?, OttavaKind::OttavaAlta))?;
+    ok_or_bug(b.add_ottava(cello, point(1, 0)?, point(3, 0)?, OttavaKind::OttavaBassa))?;
     Some(())
 }
 

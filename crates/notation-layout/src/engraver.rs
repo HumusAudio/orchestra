@@ -18,6 +18,7 @@
 //! | the initial key | every staff from the first bar, reach up to the first key change, then the early cutoff |
 //! | `meter_from` | every bar from there compared with the **beat layout** kept per bar (length and [`BeatCounting`]); the bars that changed are engraved again on every staff |
 //! | bars inserted or removed | new cells engraved, removed ones dropped, contexts checked from the first moved bar |
+//! | an ottava line inserted, removed or moved (`ottavas_changed`) | the cells of its staff from the bar of its start to the bar of its end, before and after (F2.19c2b: the noteheads under it move) |
 //! | tempo marks, form, dynamics, slurs | nothing in S1/S2 (barlines are placed in S4; spanners come with F2.19) |
 //!
 //! ## Why a reach before the early cutoff (F2.18b2b)
@@ -355,6 +356,7 @@ impl Engraver {
         let position: IdMap<BarId, usize> =
             self.bars.iter().enumerate().map(|(i, b)| (*b, i)).collect();
         self.mark_cells(doc, change, &position, &mut plan);
+        self.mark_ottavas(change, &position, first_moved, &mut plan);
         let marks_touched = self.mark_marks(doc, change, &position, first_moved, &mut plan);
         // The beat layout: from the first bar the meter map may have changed at, or from the
         // first moved bar (bars that shift take another bar's place in the map).
@@ -464,6 +466,35 @@ impl Engraver {
                         plan.dirty(s, n);
                     }
                 }
+            }
+        }
+    }
+
+    /// Plans the cells under the ottava lines that changed (F2.19c2b): every bar of the staff from
+    /// the bar of each passage's start to the bar of its end (the change set gives the passage
+    /// before and after a move, so both are engraved again). A bar that is gone (removed with the
+    /// line's end in the same command) is taken at `first_moved`, where the bars after it now
+    /// stand; a passage whose bars are both unknown is skipped (its cells went with its bars).
+    /// O(bars of the passages).
+    fn mark_ottavas(
+        &self,
+        change: &ChangeSet,
+        position: &IdMap<BarId, usize>,
+        first_moved: Option<usize>,
+        plan: &mut Plan,
+    ) {
+        let last = self.bars.len().saturating_sub(1);
+        for reach in change.ottavas_changed() {
+            let Some(s) = self.staves.iter().position(|x| *x == reach.staff) else {
+                continue;
+            };
+            let at = |bar: &BarId| position.get(bar).copied().or(first_moved);
+            let (Some(a), Some(b)) = (at(&reach.first), at(&reach.last)) else {
+                continue;
+            };
+            let (from, to) = (a.min(b), a.max(b).min(last));
+            for bar in from..=to {
+                plan.dirty(s, bar);
             }
         }
     }

@@ -3315,6 +3315,70 @@ f, a diminuendo to mp, a crescendo across the strips to ff, and the cello's mf, 
 to *niente*. Not drawn yet: free text and *cresc.*/*dim.* (an italic face is needed), dynamics
 widening the spacing (two dynamics on close notes may touch).
 
+#### Ottava lines (`ottava`)
+
+Step F2.19c2b draws the ottava lines that F2.19c2a put in the model (ADR-0024 §14), with the
+owner's choices P1–P9 (ADR-0056 R37–R40). The work has two halves, and only the second is a new
+module.
+
+**The notes under a line, in the cell.** A C6 under an "8va" must be drawn where a C5 would be.
+The cell chooses the pitch it shows in one place, `gather` in `src/cell.rs`: the concert pitch,
+or the written pitch of a transposing instrument. The octaves are subtracted there, right after
+that choice, so everything downstream (stems, ledger lines, beams, dots, grace notes, and the bar's
+accidental state, which by choice P7 follows the written pitches) simply sees a lower note:
+
+```rust
+(n.id().get(), octaves_down(shown, octaves), n.tie())
+```
+
+Which line is in force is found by the engraver, not the model (P8). `ottava_stretches` gives the
+lines of the staff that reach the bar, as bar-local stretches `(from, to, octaves)`, and is empty
+(no allocation) in the usual bar. The instrument keeps its lines sorted by start, every staff
+mixed: a binary search finds the lines starting at or before the bar, then a walk back stops at
+the first line of this staff that ends before the bar, because lines of one staff never overlap
+and so end in the same order as they start. `ottava_at` then answers for each event by its offset.
+
+**The line, in the row.** `src/ottava.rs` draws the line after everything else of the row, dynamics
+included, as `dynamics` does for its objects (it borrows that module's `Row`, which knows where
+every column of the row stands). For each line reaching the row:
+
+- the **sign** (P1) is Bravura's 8va, 15ma, 22ma above the staff, 8vb, 15mb, 22mb below it;
+  where a line comes from the previous row it is the number between parentheses, "(8)" (P5),
+  after the row's prefix. It starts at the left edge of the first notehead under the line, grace
+  notes included: the continuous view showed the sign starting at the main note, right of its
+  graces, so `Row::heads_with` can now count the small noteheads too;
+- the **dashes** (P6) are 0.5 long every 1.0 staff space, from 0.25 after the sign to the right
+  edge of the last notehead under the line (`last_head_right`, walking back from the line's end
+  over the columns of its staff), or to 0.3 before the row's end when the line goes on;
+- the **hook** (P4), 1.0 long, turns towards the staff at the line's end, and only there;
+- the **height** (P3): sign and dashes share one line per row, half way up the number, at least
+  1.0 from the staff and 0.5 from everything of the staff under the line's extent (`staff_ink`
+  collects each item's box, a slur with its peak).
+
+Our drawing layer has no dashed stroke, so each dash is its own item, of a new kind
+`ItemKind::OttavaDash`, and the hook is an `ItemKind::OttavaHook`: both are plain lines with
+Bravura's octave line thickness (0.16), so `ui` draws them with the code it already had. The
+pattern stays regular across barlines, since the row places every dash itself.
+
+The engine (`engraver.rs`) reads `ChangeSet::ottavas_changed()`: for each passage (before and
+after a move) it engraves again the cells of its staff from the bar of its start to the bar of its
+end. The row is drawn again by whoever places it, as for the dynamics.
+
+**Tests and cost.** `tests/ottavas.rs` (12 tests: every kind moving the noteheads by its octaves, a
+line inside a bar, grace notes, the accidental state of written pitches, the 8va's sign, dashes and
+hook, the three bassa kinds below, the alta signs, the row break with "(8)", the line cleared of
+high notes, the 8vb outside a dynamic, the sign at the grace notes, nothing drawn without lines);
+four mutations (no octave shift, the ink ignored, the line drawn before the dynamics, graces left
+out of the sign's start) are each caught. The property-based oracle gains op 26 (lines added,
+moved, removed; 2 000 cases by hand, 12 264 of 14 036 commands accepted, no difference), and
+leaving out the engine's handling makes it fail at once. The SMuFL table gains the eleven octave
+glyphs. Against `main` (`cargo xtask bench --compare main`) the scores without lines pay one
+empty lookup per cell: `cells` +0.44 % (normal), +0.42 % (heavy), +0.37 % (full score); `row`
+−2.5 % on the plain score and −0.25 % on the full one; nothing else moves by more than 0.5 %. The
+continuous screenshot shows an 8va over the violin across the strips, going on
+with "(8)", and an 8vb under the cello. Not done: lines widening the spacing or the distance
+between staves (F2.20), and a tie into or out of a line joins two different written heights.
+
 #### Ties (`tie`)
 
 Step F2.19b1, with the owner's choices. A tie joins two noteheads, often across a barline, so

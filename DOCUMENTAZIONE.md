@@ -3552,6 +3552,75 @@ mf, fp e un diminuendo al *niente*. Non ancora disegnati: il testo libero e *cre
 un font corsivo), le dinamiche che allargano la spaziatura (due dinamiche su note vicine possono
 toccarsi).
 
+#### Le linee d'ottava (`ottava`)
+
+Il passo F2.19c2b disegna le linee d'ottava che F2.19c2a ha messo nel modello (ADR-0024 §14), con
+le scelte P1–P9 del proprietario (ADR-0056 R37–R40). Il lavoro ha due metà, e solo la seconda è un
+modulo nuovo.
+
+**Le note sotto una linea, nella cella.** Un Do6 sotto un "8va" va disegnato dove starebbe un Do5.
+La cella sceglie l'altezza da mostrare in un solo punto, `gather` in `src/cell.rs`: l'altezza
+reale, o quella scritta di uno strumento traspositore. Le ottave si tolgono lì, subito dopo quella
+scelta, così tutto ciò che viene dopo (gambi, tagli addizionali, travature, punti, abbellimenti, e
+lo stato delle alterazioni della battuta, che per la scelta P7 segue le altezze scritte) vede
+semplicemente una nota più bassa:
+
+```rust
+(n.id().get(), octaves_down(shown, octaves), n.tie())
+```
+
+Quale linea vale lo trova il motore di incisione, non il modello (P8). `ottava_stretches` dà le
+linee del rigo che arrivano alla battuta, come tratti locali alla battuta `(from, to, octaves)`, ed
+è vuota (nessuna allocazione) nella battuta normale. Lo strumento tiene le sue linee ordinate per
+inizio, tutti i righi mescolati: una ricerca binaria trova le linee che cominciano entro la
+battuta, poi un passo all'indietro si ferma alla prima linea di questo rigo che finisce prima della
+battuta, perché le linee di uno stesso rigo non si sovrappongono mai e quindi finiscono nello
+stesso ordine in cui cominciano. `ottava_at` risponde poi per ogni evento in base al suo offset.
+
+**La linea, nella fila.** `src/ottava.rs` disegna la linea dopo tutto il resto della fila,
+dinamiche comprese, come `dynamics` fa per i suoi oggetti (prende in prestito il `Row` di quel
+modulo, che sa dove sta ogni colonna della fila). Per ogni linea che arriva alla fila:
+
+- la **sigla** (P1) è l'8va, 15ma, 22ma di Bravura sopra il rigo, 8vb, 15mb, 22mb sotto; dove una
+  linea arriva dalla fila precedente è il numero tra parentesi, "(8)" (P5), dopo il prefisso della
+  fila. Comincia dal bordo sinistro della prima testa sotto la linea, abbellimenti compresi: la
+  vista continua mostrava la sigla che partiva dalla nota principale, a destra dei suoi
+  abbellimenti, quindi ora `Row::heads_with` può contare anche le teste piccole;
+- i **trattini** (P6) sono lunghi 0,5 ogni 1,0 spazio, da 0,25 dopo la sigla fino al bordo destro
+  dell'ultima testa sotto la linea (`last_head_right`, che risale dalla fine della linea sulle
+  colonne del suo rigo), oppure fino a 0,3 prima della fine della fila quando la linea continua;
+- il **gancio** (P4), lungo 1,0, si piega verso il rigo alla fine della linea, e solo lì;
+- l'**altezza** (P3): sigla e trattini stanno su una sola linea per fila, a metà altezza del
+  numero, ad almeno 1,0 dal rigo e 0,5 da tutto ciò che il rigo ha sotto l'estensione della linea
+  (`staff_ink` raccoglie il riquadro di ogni elemento, una legatura con il suo colmo).
+
+Il nostro strato di disegno non ha un tratto tratteggiato, quindi ogni trattino è un elemento a
+sé, di un tipo nuovo `ItemKind::OttavaDash`, e il gancio è un `ItemKind::OttavaHook`: entrambi sono
+linee semplici con lo spessore delle linee d'ottava di Bravura (0,16), quindi `ui` li disegna con
+il codice che aveva già. Il disegno resta regolare a cavallo delle stanghette, perché è la fila a
+mettere ogni trattino.
+
+Il motore (`engraver.rs`) legge `ChangeSet::ottavas_changed()`: per ogni passaggio (prima e dopo
+uno spostamento) incide di nuovo le celle del suo rigo dalla battuta dell'inizio a quella della
+fine. La fila la ridisegna chi la impagina, come per le dinamiche.
+
+**Test e costo.** `tests/ottavas.rs` (12 test: ogni tipo che sposta le teste delle sue ottave, una
+linea dentro una battuta, gli abbellimenti, lo stato delle alterazioni sulle altezze scritte, sigla,
+trattini e gancio dell'8va, i tre tipi "bassa" sotto, le sigle "alta", l'a capo con "(8)", la linea
+che evita le note acute, l'8vb fuori da una dinamica, la sigla dagli abbellimenti, niente disegnato
+senza linee); quattro mutazioni (nessuno spostamento d'ottava, l'inchiostro ignorato, la linea
+disegnata prima delle dinamiche, gli abbellimenti esclusi dall'inizio della sigla) vengono colte
+tutte. L'oracolo a proprietà guadagna l'operazione 26 (linee aggiunte, spostate, tolte; 2 000 casi
+a mano, 12 264 comandi accettati su 14 036, nessuna differenza), e togliere la gestione del motore
+lo fa fallire subito. La tabella SMuFL guadagna gli undici glifi delle ottave. Rispetto a `main` (`cargo xtask bench --compare main`) le partiture senza linee pagano una
+ricerca vuota per cella: `cells` +0,44% (normale), +0,42% (pesante), +0,37% (partitura completa);
+`row` −2,5% sulla partitura semplice e −0,25% su quella completa; nient'altro si sposta di più
+dello 0,5%. Lo screenshot
+continuo mostra un 8va sopra il violino a cavallo delle strisce, che continua con "(8)", e un 8vb
+sotto il violoncello. Non fatto: le linee che allargano la spaziatura o la distanza fra i righi
+(F2.20), e una legatura di valore che entra o esce da una linea unisce due altezze scritte
+diverse.
+
 #### Le legature di valore (`tie`)
 
 Passo F2.19b1, con le scelte del proprietario. Una legatura di valore unisce due teste, spesso

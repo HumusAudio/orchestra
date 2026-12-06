@@ -7,7 +7,7 @@
   F2.19a1, 2026-12-04; tuplets approved by the owner in F2.19a2, 2026-12-04; grace notes approved by the owner in
   F2.19a3, 2026-12-04; ties approved by the owner in F2.19b1, 2026-12-04; slurs and tuplets
   across barlines approved by the owner in F2.19b2, 2026-12-04; dynamics and hairpins approved by
-  the owner in F2.19c1, 2026-12-05). The owner approved its content point by
+  the owner in F2.19c1, 2026-12-05; ottava lines approved by the owner in F2.19c2b, 2026-12-06). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -503,3 +503,35 @@ reference, as the owner chose; the distances are provisional, tuned by eye.
   its opening (reversed for a diminuendo). A hairpin is two `HairpinLine` items (drawn like beams,
   Bravura's hairpin thickness) **per bar it crosses**, so no item leaves its range however long the
   hairpin; each bar's line starts where the previous one's stored rise ended.
+
+## Ottava lines (F2.19c2b, approved by the owner on 2026-12-06)
+
+The owner's choices P1–P9, all as recommended; the lines themselves are model objects of
+ADR-0024 §14 (display only: they move where notes are drawn, never what they play).
+
+- **R37 — The notes under a line.** A note whose start is under a line of its staff (start
+  included, end excluded) is written the line's octaves away, in the cell, at the one place where
+  the shown pitch is chosen (after the instrument's transposition, at written or concert pitch
+  alike): stems, ledger lines, beams, dots and grace notes follow. The bar's accidental state
+  follows the **written** pitches (P7). The lines reaching a bar are found by the engraver, not the
+  model (P8): a binary search in the instrument's list sorted by start, then a walk back stopped at
+  the first line of the staff ending before the bar.
+- **R38 — Signs and sides.** 8va, 15ma, 22ma above the staff; 8vb, 15mb, 22mb below (P1, P2:
+  Bravura's `ottavaAlta`, `ottavaBassaVb`, `quindicesimaBassaMb`…, MuseScore's defaults). Where a
+  row breaks a line, the next row starts it again after its prefix with the number between
+  parentheses, "(8)", and the first row's part stops 0.3 before the row's end without a hook (P5).
+- **R39 — Ends and height.** The sign starts at the left edge of the first notehead under the
+  line, grace notes included (found on the continuous view); dashes 0.5 long every 1.0 (P6) run
+  from 0.25 after the sign to the right edge of the last notehead under the line, where a hook of
+  1.0 turns towards the staff (P4). The dashed line runs at half the number's height. Line and sign
+  share one height per row, outside everything of the staff under their extent, the dynamics below
+  the staff included (P3: the lines are drawn last in the row), at least 1.0 from the staff and 0.5
+  from that ink. All provisional.
+- **R40 — Items and the engine.** One `OttavaDash` item per dash (our drawing layer has no dashed
+  stroke; the pattern stays regular across barlines) and one `OttavaHook`, both Bravura's octave
+  line thickness and drawn by `ui` as plain lines; the sign's glyphs as glyph items. The engine
+  engraves again the cells of a staff from the bar of each passage `ChangeSet::ottavas_changed`
+  reports to the bar of its end (before and after a move); the property-based oracle draws
+  ottava commands (op 26). The lines do not widen the spacing nor the distance between staves
+  (F2.20), and a tie from a note outside a line to one inside it joins two different written
+  heights (a known limit: rare, and avoided by engravers).

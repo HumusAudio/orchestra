@@ -300,6 +300,21 @@ glyphs! {
     RepeatDots = "repeatDots", '\u{E043}', "The two dots of a repeat barline, as one glyph.";
     RepeatDot = "repeatDot", '\u{E044}', "One repeat dot.";
     Repeat1Bar = "repeat1Bar", '\u{E500}', "One-bar repeat sign (%).";
+    // Octaves (range "Octaves", U+E510–U+E51F; F2.19c2b). The signs of ottava lines: the full
+    // sign at a line's start (8va above, 8vb below, as MuseScore writes them by default: owner's
+    // choice P1), and the number alone between parentheses where a line continues on a new row
+    // (P5, Dorico's and Gould's "(8)").
+    Ottava = "ottava", '\u{E510}', "8: the number alone, between parentheses at the start of a row an ottava line continues on.";
+    OttavaAlta = "ottavaAlta", '\u{E511}', "8va: the sign of an ottava alta (one octave higher).";
+    Quindicesima = "quindicesima", '\u{E514}', "15: the number alone, for a continued quindicesima.";
+    QuindicesimaAlta = "quindicesimaAlta", '\u{E515}', "15ma: two octaves higher.";
+    Ventiduesima = "ventiduesima", '\u{E517}', "22: the number alone, for a continued ventiduesima.";
+    VentiduesimaAlta = "ventiduesimaAlta", '\u{E518}', "22ma: three octaves higher.";
+    OctaveParensLeft = "octaveParensLeft", '\u{E51A}', "The left parenthesis around a continued octave sign.";
+    OctaveParensRight = "octaveParensRight", '\u{E51B}', "The right parenthesis around a continued octave sign.";
+    OttavaBassaVb = "ottavaBassaVb", '\u{E51C}', "8vb: one octave lower.";
+    QuindicesimaBassaMb = "quindicesimaBassaMb", '\u{E51D}', "15mb: two octaves lower.";
+    VentiduesimaBassaMb = "ventiduesimaBassaMb", '\u{E51E}', "22mb: three octaves lower.";
     // Dynamics (range "Dynamics", U+E520–U+E54F; F2.19c1). The single letters compose a dynamic
     // the model holds as free text made only of dynamic letters ("sfffz"); every named dynamic of
     // the model has a precomposed glyph, whose spacing and kerning Bravura's designer chose.
