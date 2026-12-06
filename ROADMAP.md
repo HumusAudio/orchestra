@@ -118,7 +118,8 @@ with the owner's choices P1–P9 as recommended (ADR-0056 R37–R40): the notehe
 written its octaves away in the cell (grace notes too, accidentals by the written pitches), the
 line in the row (8va/15ma/22ma above, 8vb/15mb/22mb below, "(8)" after a row break, dashes to the
 last notehead, a hook towards the staff, outside everything of the staff including the dynamics),
-the engine engraving again the cells under a changed line. **Next:** F2.19d (score text).
+the engine engraving again the cells under a changed line. SCALETTA v1.36 approved by the owner;
+PR #151. **Next:** F2.19d (score text).
 
 **Phase 1 summary (2026-11-08, F1.17).** Phases 0 and 1 are done. The workspace has the musical engine,
 with no interface yet:
