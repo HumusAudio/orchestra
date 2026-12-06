@@ -696,3 +696,47 @@ fn a_dynamic_under_a_slur_below_clears_its_curve() {
         peak.y()
     );
 }
+
+/// Expressions are free-text dynamics (ADR-0024 §15, F2.19d2): "espress." alone, without a level,
+/// is set in the text face from the noteheads' left edge, with no Bravura glyph; "p dolce" draws
+/// the p from Bravura, its optical centre on the notes, and "dolce" after it on the same baseline.
+#[test]
+fn expressions_are_free_text_dynamics() {
+    let mut doc = Doc::filled();
+    let (first, third) = (doc.point(0, 0), doc.point(0, 2));
+    let espress = doc.dynamic(
+        first,
+        DynamicMark::Other(OtherDynamic::new("espress.", None).expect("text")),
+    );
+    let p_dolce = doc.dynamic(
+        third,
+        DynamicMark::Other(OtherDynamic::new("p dolce", Some(DynamicLevel::P)).expect("text")),
+    );
+    let rows = doc.rows(&[&[0, 1]]);
+    let heads = noteheads(&rows[0]);
+    // "espress.": eight glyphs of the text face, none of Bravura, from the first note's left edge.
+    let alone = targeting(&rows[0], espress);
+    assert_eq!(glyphs(&alone), []);
+    let words = text_glyphs(&alone);
+    assert_eq!(words.len(), 8, "e s p r e s s .");
+    assert!((words[0].0 - heads[0].0).abs() < 0.01);
+    // "p dolce": the p first, centred on the third note, then the word on its baseline.
+    let both = targeting(&rows[0], p_dolce);
+    let p = glyphs(&both);
+    assert_eq!(p.len(), 1);
+    assert_eq!(p[0].0, Glyph::DynamicPiano);
+    let optical = Glyph::DynamicPiano
+        .metrics()
+        .anchor(Anchor::OpticalCenter)
+        .expect("anchor")
+        .x;
+    let centre = f32::midpoint(heads[2].0, heads[2].1);
+    assert!((p[0].1 + optical - centre).abs() < 0.01);
+    let dolce = text_glyphs(&both);
+    assert_eq!(dolce.len(), 5);
+    assert!(
+        dolce
+            .iter()
+            .all(|(x, y, _)| *x > p[0].1 && (y - p[0].2).abs() < 0.01)
+    );
+}

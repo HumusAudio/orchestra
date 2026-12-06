@@ -14,8 +14,8 @@
 use orchestra_core_model::{
     Alteration, Articulation, ArticulationSet, BarId, BaseValue, Clef, Document, DocumentBuilder,
     DynamicLevel, DynamicMark, DynamicPlacement, EventId, Grace, GraceAttach, GraceKind,
-    HairpinShape, InstrumentId, Interval, Key, Metronome, Mode, NoteValue, PerformanceOffsets,
-    Pitch, Placement, ScorePoint, StaffId, Step, TempoMark, VoiceId,
+    HairpinShape, InstrumentId, Interval, Key, Metronome, Mode, NoteValue, OtherDynamic,
+    PerformanceOffsets, Pitch, Placement, ScorePoint, StaffId, Step, TempoMark, VoiceId,
 };
 use orchestra_core_time::{Duration, Meter, MeterChange, MeterMap, Rational, Seconds, Tempo};
 use orchestra_playback::{INITIAL_VELOCITY, Performance, PlayedNote, Unrolled};
@@ -603,4 +603,20 @@ fn the_tuning_changes_the_profiles() {
         Performance::with_tuning(&doc, &path, &tuning).unwrap()
     );
     assert!(!performance.set_tuning(&doc, &path, &tuning).unwrap());
+}
+
+/// ADR-0024 §15 (F2.19d2): an expression is a free-text dynamic. Without a level ("dolce") the
+/// level in force goes on unchanged; with one ("più f", level *f*) it plays that level, like a
+/// written *f*.
+#[test]
+fn expressions_keep_or_set_the_level() {
+    let mut s = score(1);
+    s.quarters(1);
+    s.level(0, d(0, 1), DynamicLevel::P);
+    let dolce = OtherDynamic::new("dolce", None).unwrap();
+    s.dynamic(0, d(1, 4), DynamicMark::Other(dolce));
+    let piu_f = OtherDynamic::new("più f", Some(DynamicLevel::F)).unwrap();
+    s.dynamic(0, d(3, 4), DynamicMark::Other(piu_f));
+    let notes = s.played();
+    assert_eq!(attacks(&notes), [up(49), up(49), up(49), up(88)]);
 }
