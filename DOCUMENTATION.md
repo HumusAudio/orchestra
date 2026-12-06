@@ -3366,6 +3366,15 @@ let x = match letters.and_then(|range| origins.get(range)) {
 would end. Where a row break cuts it, the next row draws the dashes only. It belongs to its chain
 like a wedge, so it shares the dynamics' line.
 
+**Expressions (F2.19d2).** *dolce*, *espress.*, *sempre*, "p dolce" are not a separate object:
+they are free-text dynamics (ADR-0024 §15, the owner's option B). A second object for the same
+words would have given two ways to write "dolce", the duplication the project forbids; Dorico takes
+the same view, and MusicXML writes both as `<words>`. Without a level, an expression leaves the
+level in force (`tests/loudness_cases.rs`, `expressions_keep_or_set_the_level`: "dolce" after a *p*
+keeps it, "più f" with level *f* plays *f*); its engraving is the dynamics' (`tests/dynamics.rs`,
+`expressions_are_free_text_dynamics`). Texts that change how an instrument plays (*pizz.*,
+*arco*), above the staff, come with the playing techniques and their playback.
+
 **Tests and cost.** `tests/text.rs` (3: the face's boxes against the constants, a space narrower
 than a word, a word shaped once and then served from the cache); `tests/dynamics.rs` gains three (words and letters on one baseline with the letter's
 optical centre on the note, words alone at the notehead's edge, cresc. and dim. with their dashes

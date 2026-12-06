@@ -7,6 +7,8 @@
 - **Precision** §14 (ottava lines, SCALETTA F2.19c2a) approved by the owner on 2026-12-06,
   choices O1–O8 as recommended: it completes C1, which had left the ottavas to F2B as display
   only, and changes nothing of §1–§13.
+- **Precision** §15 (expressions are free-text dynamics, SCALETTA F2.19d2) approved by the owner
+  on 2026-12-06: option B of the analysis, no new object.
 - **Date:** 2026-11-02
 - **Refines:** ADR-0004 (the two layers, the hard cases), ADR-0022 §4 and §6 (events, chords,
   spanners: "the details of each kind belong to F1.09").
@@ -354,6 +356,30 @@ Ottava { id: OttavaId, start: (BarId, offset), end: (BarId, offset), staff: Staf
 A command that adds a line **and** moves the notes by its octaves, so that they keep their written
 place (what a Sibelius user expects), is not a model command: it is two existing commands in one
 transaction, for step input (F2.22).
+
+### 15. Expressions are free-text dynamics (precision of F2.19d2, approved by the owner on 2026-12-06)
+
+The owner chose option B of the analysis of F2.19d2 (A: a new "staff text" object; C: postpone).
+Expressive indications printed with the dynamics (*dolce*, *espress.*, *sempre*, *cantabile*,
+*poco a poco*, *morendo*, and their combinations with a level: "p dolce", "subito p", "più f") are
+**free-text dynamics**, `DynamicMark::Other` of §8: no other object of the model holds them.
+
+- **Why not a second object.** A "staff text" beside the dynamics would give two ways to write
+  "dolce", two lists to search and two paths to keep consistent: the duplication CLAUDE.md §1
+  forbids. Dorico takes the same view (expressive text belongs to its dynamics); MusicXML writes
+  both as a `<direction>` with `<words>`, so import and export lose nothing.
+- **Level.** An expression that does not change the loudness has **no level** (`level: None`):
+  playback keeps the level in force (ADR-0027 §4). One that does ("più f", "subito p") carries the
+  level it means, as §8 already allows.
+- **Engraving.** As any dynamic (ADR-0056 R33–R36, R41–R42): below the staff, in the chain of
+  dynamics and hairpins; words in the score's text face (ADR-0057), dynamic letters from Bravura,
+  the first word of letters centred on the notes, a text without one starting at the noteheads.
+- **What is not here.** Texts that change **how** an instrument plays (*pizz.*, *arco*,
+  *con sord.*, *sul pont.*), printed above the staff, are the playing techniques that C9 left for
+  later: they come with their own step and their playback, as a model object that changes the
+  sound. Texts above the staff for sung staves come with lyrics and F2.20 (ADR-0056 R35).
+- **Consequence.** No new object, no new command, no new format version: the project file stays at
+  version 2.
 
 ## Alternatives rejected
 

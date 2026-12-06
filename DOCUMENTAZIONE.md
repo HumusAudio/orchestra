@@ -3606,6 +3606,16 @@ ogni 1,5, lo spessore delle forcelle di Bravura) sulla linea centrale della cate
 parola, fino a dove il cuneo finirebbe. Dove un a capo la interrompe, la fila successiva disegna solo
 i trattini. Fa parte della sua catena come un cuneo, quindi ne condivide la linea con le dinamiche.
 
+**Espressioni (F2.19d2).** *dolce*, *espress.*, *sempre*, "p dolce" non sono un oggetto a sé:
+sono dinamiche a testo libero (ADR-0024 §15, opzione B del proprietario). Un secondo oggetto per le
+stesse parole avrebbe dato due modi di scrivere "dolce", il doppione che il progetto vieta; Dorico
+ragiona allo stesso modo, e MusicXML scrive entrambi come `<words>`. Senza livello, un'espressione
+lascia il livello in vigore (`tests/loudness_cases.rs`, `expressions_keep_or_set_the_level`:
+"dolce" dopo un *p* lo mantiene, "più f" con livello *f* suona *f*); la sua incisione è quella
+delle dinamiche (`tests/dynamics.rs`, `expressions_are_free_text_dynamics`). I testi che cambiano
+come si suona (*pizz.*, *arco*), sopra il rigo, arrivano con le tecniche esecutive e il loro
+playback.
+
 **Test e costo.** `tests/text.rs` (3: i riquadri del font contro le costanti, uno spazio più stretto
 di una parola, una parola composta una volta e poi servita dalla cache); `tests/dynamics.rs` ne guadagna tre (parole e lettere sulla stessa linea di base con
 il centro ottico della lettera sulla nota, parole sole dal bordo della testa, cresc. e dim. con i
