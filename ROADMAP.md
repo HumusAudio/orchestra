@@ -111,7 +111,7 @@ bar commands like hairpins, `ChangeSet::ottavas_changed()` for engraving. The SC
 of "an effect on playback": ADR-0024 C1 wins and the owner confirmed it, a line changes no sound
 (a playback test holds it). The project file is now **version 2** (first real migration, `v1 → v2`
 only raising the number; golden `v2/`). Precisions of ADR-0026 (§13) and ADR-0029 (version 2).
-Nothing visible to the user yet. **Next:** the PR and its CI, then F2.19c2b (the line drawn in the
+Nothing visible to the user yet. SCALETTA v1.35 approved by the owner (F2.19c2 split in c2a and c2b). PR #150. **Next:** F2.19c2b (the line drawn in the
 row, the noteheads moved by its octaves in the cell), then F2.19d.
 
 **Phase 1 summary (2026-11-08, F1.17).** Phases 0 and 1 are done. The workspace has the musical engine,
