@@ -130,7 +130,8 @@ the owner; PR #152, merged.
 
 **F2.19d2 written (2026-12-06, `feature/f2-19d2-expressions`):** the owner chose option B of the
 analysis: expressions are free-text dynamics, no new object, the file stays at version 2
-(ADR-0024 §15). Two tests fix the behaviour (engraving and playback). **Next:** F2.20.
+(ADR-0024 §15). Two tests fix the behaviour (engraving and playback). SCALETTA v1.38 approved
+by the owner (F2.19 done); PR #153. **Next:** F2.20.
 
 **Phase 1 summary (2026-11-08, F1.17).** Phases 0 and 1 are done. The workspace has the musical engine,
 with no interface yet:

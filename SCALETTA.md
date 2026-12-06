@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.37, approvata dal proprietario il 2026-12-06.**
+> **Stato di questo documento: v1.38, approvata dal proprietario il 2026-12-06.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1300,7 +1300,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.19c2a | **Linee d'ottava nel modello**: tipo, comandi, notifiche, versione 2 del file con migrazione; nessun effetto sul suono (ADR-0024 C1 e §14) | ✅ PR #150 | 1 |
 | F2.19c2b | **Incisione delle linee d'ottava**: la linea nella fila, le teste spostate delle sue ottave nella cella, la scritta dell'8vb (scelta di incisione), la linea in vigore in un punto, `ottavas_changed` nel motore | ✅ PR #151 | 1 |
 | F2.19d1 | **Parole nella partitura**: un font corsivo nel programma (ADR-0057, sostituisce l'elenco dei font di ADR-0044 TX3), *cresc.*/*dim.* con i trattini, dinamiche a testo libero | ✅ PR #152 | 1 |
-| F2.19d2 | **Espressioni** (*dolce*, *espress.*): prima il modello (oggetto, comandi, versione 3 del formato del file con migrazione), poi l'incisione | ⬜ | 1–2 |
+| F2.19d2 | **Espressioni come dinamiche a testo libero** (*dolce*, *espress.*, "p dolce"): nessun oggetto nuovo, nessun cambio di formato (ADR-0024 §15) | ✅ PR #153 | 0,5 |
 | F2.20 | **Più voci, più righi, accollature, sistemi e interruzioni di riga** (incrementali); con la cache di S3/S4 l'indice degli oggetti disegnati (ADR-0056 EG3, spostato da F2.19b) | ⬜ | 3–4 |
 | F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
 | F2.21 | **Vista notazione**: scorrimento, zoom, selezione, pagina bianca opzionale (ADR-0014) | ⬜ | 2–3 |
@@ -1490,6 +1490,11 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   per fila): opzione A del proprietario, `Words` tenuto dal chiamante con una cache delle parole
   (precisione di ADR-0057 ST2). Il +10,3% rimasto (due oggetti prima saltati, ora disegnati) è
   accettato con il trailer `Bench-regression: accepted` (ADR-0017 §6).
+- **F2.19d2** **Fatto il 2026-12-06.** Analisi di tre strade (A: un oggetto "testo del rigo" con
+  file v3; B: le espressioni sono dinamiche a testo libero, come in Dorico; C: rimandare): il
+  proprietario ha scelto **B** e approvato ADR-0024 §15. Nessuna modifica al codice: due test fissano
+  incisione e playback. Il file resta alla versione 2. Con F2.19d1, F2.19d e quindi tutto F2.19 sono
+  fatti.
 - **Limiti noti di F2.19d1**: il *niente* nello stile testuale non è disegnato; le parole non
   allargano la spaziatura; il corsivo, più sottile delle dinamiche di Bravura, è da valutare a
   occhio (alternativa: Edwin, licenza da verificare); distanze provvisorie (corpo 2,2, trattino 0,5
@@ -1707,7 +1712,9 @@ dinamiche come opzioni modificabili nella finestra Preferenze (F2.12), compresi 
 del profilo d'attacco di ADR-0027 §14.
 
 Da collocare (ADR-0024 C9): tremolo tra due note, testo cantato (sillabe, strofe, allineamento),
-sigle degli accordi, diteggiature e indicazioni di tecnica. Da ADR-0025: le ripetizioni di
+sigle degli accordi, diteggiature e indicazioni di tecnica (da F2.19d2, ADR-0024 §15: i testi di
+tecnica sopra il rigo, *pizz.*, *arco*, *con sord.*, arrivano come oggetto del modello con il loro
+playback, non come semplice testo; le espressioni sono già dinamiche a testo libero). Da ADR-0025: le ripetizioni di
 movimento (un segno che ripete un movimento) e più movimenti in un solo file ("l'inizio della
 partitura" dei salti diventerà allora "l'inizio del movimento").
 
@@ -1915,3 +1922,4 @@ raccomandato.
 | 2026-12-06 | 1.35 | F2.19c2 diviso in F2.19c2a e F2.19c2b; F2.19c2a fatto (linee d'ottava nel modello, formato del file versione 2; ADR-0024 §14, ADR-0026 §13, ADR-0029 versione 2); corretto l'"effetto sul playback" (nessuno, ADR-0024 C1); nota in F2.22 (8va che lascia le note scritte); prossimo passo F2.19c2b | proprietario |
 | 2026-12-06 | 1.36 | F2.19c2b fatto (linee d'ottava incise, ADR-0056 R37–R40), quindi F2.19c2 fatto; limiti noti annotati; nota in F2.20 (linee d'ottava nella distanza fra i righi); prossimo passo F2.19d | proprietario |
 | 2026-12-06 | 1.37 | F2.19d diviso in F2.19d1 e F2.19d2; F2.19d1 fatto (parole nella partitura, ADR-0057, ADR-0056 R41–R43); limiti noti annotati; nota in F2.23 (lettura più veloce dell'inchiostro delle dinamiche); prossimo passo F2.19d2 | proprietario |
+| 2026-12-06 | 1.38 | F2.19d2 fatto (espressioni come dinamiche a testo libero, strada B, ADR-0024 §15), quindi F2.19d e F2.19 fatti; nota in "Oltre" sui testi di tecnica; prossimo passo F2.20 | proprietario |
