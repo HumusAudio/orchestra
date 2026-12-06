@@ -35,6 +35,12 @@
 //!
 //! - **Marks on chords** (F2.19a1): articulations, ornaments, fermatas, tremolos and arpeggios,
 //!   by the rules of the [`marks`] module.
+//! - **Ottava lines** (F2.19c2b, ADR-0024 §14, ADR-0056 precision "Ottava lines"): a note whose
+//!   start is under a line of its staff is drawn the line's octaves away from its written pitch
+//!   (an 8va's C6 sits where a C5 would). Done once, where the shown pitch is chosen, so stems,
+//!   ledger lines, beams, dots and the bar's accidental state all follow the written place
+//!   (choice P7: an F♯ under an 8va and the same written F♯ outside it share the state). Grace
+//!   notes too. The line itself is drawn by the row (`ottava`).
 //! - **Changes inside the bar** (F2.19a1): a clef change at an offset other than 0 is drawn left
 //!   of that offset's column, with SMuFL's smaller change clef; a key change there draws the new
 //!   signature (naturals only when it shows no accidental, `primitive::key_change`), and from
@@ -58,7 +64,7 @@ use std::num::NonZeroU64;
 use std::ops::Range;
 
 use orchestra_core_model::{
-    Alteration, BaseValue, Clef, ClefSign, Document, EventBody, GraceAttach, Instrument,
+    Alteration, BaseValue, Clef, ClefSign, Document, EventBody, GraceAttach, Instrument, Interval,
     KeySignature, Pitch, RestValue, StaffId, Step, Tie, TupletId, TupletNumber,
 };
 use orchestra_core_time::{BarIndex, BarPosition, Duration, Meter, Rational};
@@ -472,17 +478,111 @@ struct Gathered {
     grace: Option<orchestra_core_model::Grace>,
 }
 
-/// Collects the events of every voice of `instrument` drawn on `staff` in `bar`, sorted by offset
-/// (stable: voice order within an offset), and apart from them the grace chords (F2.19a3), in
-/// the voices' own order at each offset (`After` graces before `Before` ones, as the model sorts
-/// them): (events, graces).
-fn gather(
+/// One ottava line's stretch inside one bar (F2.19c2b): the notes starting at or after `from` and
+/// before `to` (bar-local offsets) are written `octaves` octaves **below** where they sound (an
+/// 8va's +1 moves them down one octave on the page).
+#[derive(Debug, Clone, Copy)]
+struct OttavaStretch {
+    /// Where it starts in the bar (zero for a line that started in an earlier bar).
+    from: Duration,
+    /// Where it ends in the bar (excluded), or `None` for a line going on past the bar's end.
+    to: Option<Duration>,
+    /// The line's `OttavaKind::octaves`.
+    octaves: i8,
+}
+
+/// The stretches of the ottava lines of `staff` that reach `bar` (choice P8: a lookup of the
+/// engraver, not of the model). Empty, without allocating, for the usual bar.
+///
+/// # How
+/// The instrument keeps its lines sorted by start, every staff mixed (ADR-0024 §14). A binary
+/// search finds the lines starting at or before this bar; walking back from there, the lines of
+/// this staff are met latest first, and since two lines of one staff never overlap, their ends
+/// come in the same order: the first one of the staff that ends at or before the bar's start ends
+/// the search. Lines of other staves are stepped over.
+///
+/// # Complexity
+/// O(log n) bar lookups for the binary search over the n lines of the instrument, then O(k) for
+/// the k lines walked back (those of this staff reaching the bar, plus the other staves' lines
+/// interleaved with them: a handful).
+fn ottava_stretches(
+    doc: &Document,
     instrument: &Instrument,
     staff: StaffId,
     bar: BarIndex,
-    bar_length: Duration,
+) -> Vec<OttavaStretch> {
+    let lines = instrument.ottavas();
+    let mut out = Vec::new();
+    if lines.is_empty() {
+        return out;
+    }
+    // A bar ID's index; a bar that is missing (never, for a valid document) sorts last.
+    let index = |id| doc.bars().index_of(id).map_or(u32::MAX, BarIndex::get);
+    let until = lines.partition_point(|o| index(o.start().bar) <= bar.get());
+    for line in lines.iter().take(until).rev() {
+        if line.staff() != staff {
+            continue;
+        }
+        let end = (index(line.end().bar), line.end().offset);
+        if end <= (bar.get(), Duration::ZERO) {
+            break;
+        }
+        let from = if index(line.start().bar) == bar.get() {
+            line.start().offset
+        } else {
+            Duration::ZERO
+        };
+        let to = (end.0 == bar.get()).then_some(end.1);
+        out.push(OttavaStretch {
+            from,
+            to,
+            octaves: line.kind().octaves(),
+        });
+    }
+    out
+}
+
+/// The octaves the line in force at `offset` moves a note down on the page (0 outside every
+/// line). O(k) for the k stretches of the bar (zero or one, rarely two).
+fn ottava_at(stretches: &[OttavaStretch], offset: Duration) -> i8 {
+    stretches
+        .iter()
+        .find(|s| s.from <= offset && s.to.is_none_or(|to| offset < to))
+        .map_or(0, |s| s.octaves)
+}
+
+/// `pitch` written `octaves` octaves lower on the page (higher for a negative count): an exact
+/// transposition by whole octaves, keeping the spelling. A pitch the transposition cannot hold
+/// (beyond the model's octave range, never for a real score) stays where it was.
+fn octaves_down(pitch: Pitch, octaves: i8) -> Pitch {
+    if octaves == 0 {
+        return pitch;
+    }
+    let steps = -7 * i32::from(octaves);
+    let semitones = Rational::from_integer(-12 * i64::from(octaves));
+    semitones
+        .ok()
+        .and_then(|s| pitch.transposed(Interval::new(steps, s)).ok())
+        .unwrap_or(pitch)
+}
+
+/// Collects the events of every voice of `instrument` drawn on `staff` in `bar`, sorted by offset
+/// (stable: voice order within an offset), and apart from them the grace chords (F2.19a3), in
+/// the voices' own order at each offset (`After` graces before `Before` ones, as the model sorts
+/// them): (events, graces). Noteheads under an ottava line of the staff are written the line's
+/// octaves away (F2.19c2b). Nothing for a staff the document does not have.
+fn gather(
+    doc: &Document,
+    staff: StaffId,
+    bar: (BarIndex, Duration),
     options: Options,
 ) -> (Vec<Gathered>, Vec<Gathered>) {
+    let (bar, bar_length) = bar;
+    let Some((instrument, _)) = doc.staff(staff) else {
+        return (Vec::new(), Vec::new());
+    };
+    // The ottava lines of the staff reaching this bar (F2.19c2b): none in the usual bar.
+    let stretches = ottava_stretches(doc, instrument, staff, bar);
     let to_written = instrument.transposition().reversed();
     let mut out = Vec::new();
     let mut graces = Vec::new();
@@ -495,6 +595,8 @@ fn gather(
             let Some(length) = ok_or_bug(voice.metric_duration(event, bar_length)) else {
                 continue;
             };
+            // The octaves of the ottava line over this event, if any (F2.19c2b).
+            let octaves = ottava_at(&stretches, placed.offset());
             let (base, dots, notes, whole_bar, marks) = match event.body() {
                 EventBody::Chord(chord) => {
                     let notes = chord
@@ -507,7 +609,7 @@ fn gather(
                                 // concert pitch rather than nothing (ADR-0023 §7).
                                 n.pitch().transposed(to_written).unwrap_or(n.pitch())
                             };
-                            (n.id().get(), shown, n.tie())
+                            (n.id().get(), octaves_down(shown, octaves), n.tie())
                         })
                         .collect();
                     let marks = Marks {
@@ -746,7 +848,7 @@ pub fn engrave(
     let Some((instrument, staff_ref)) = doc.staff(staff) else {
         return cell.finish();
     };
-    let (events, graces) = gather(instrument, staff, bar, cell.context.bar_length, options);
+    let (events, graces) = gather(doc, staff, (bar, cell.context.bar_length), options);
     // Grace groups: consecutive graces of one voice at one offset and side (F2.19a3).
     let grace_groups = group_graces(&graces);
     // The clef in force at an offset (a clef may change inside the bar).

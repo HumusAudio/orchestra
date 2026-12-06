@@ -1058,6 +1058,105 @@ pub(super) static METRICS: [GlyphMetrics; Glyph::COUNT] = [
         },
         anchors(&[]),
     ),
+    // ottava
+    GlyphMetrics::new(
+        1.544,
+        BBox {
+            sw: Point::new(0.0, -0.04),
+            ne: Point::new(1.544, 1.852),
+        },
+        anchors(&[]),
+    ),
+    // ottavaAlta
+    GlyphMetrics::new(
+        3.54,
+        BBox {
+            sw: Point::new(0.0, -0.04),
+            ne: Point::new(3.54, 1.852),
+        },
+        anchors(&[]),
+    ),
+    // quindicesima
+    GlyphMetrics::new(
+        2.668,
+        BBox {
+            sw: Point::new(0.0, -0.04),
+            ne: Point::new(2.668, 1.844),
+        },
+        anchors(&[]),
+    ),
+    // quindicesimaAlta
+    GlyphMetrics::new(
+        5.26,
+        BBox {
+            sw: Point::new(0.0, -0.04),
+            ne: Point::new(5.26, 1.844),
+        },
+        anchors(&[]),
+    ),
+    // ventiduesima
+    GlyphMetrics::new(
+        3.0,
+        BBox {
+            sw: Point::new(0.016, -0.028),
+            ne: Point::new(3.0, 1.852),
+        },
+        anchors(&[]),
+    ),
+    // ventiduesimaAlta
+    GlyphMetrics::new(
+        5.712,
+        BBox {
+            sw: Point::new(0.016, -0.028),
+            ne: Point::new(5.712, 1.852),
+        },
+        anchors(&[]),
+    ),
+    // octaveParensLeft
+    GlyphMetrics::new(
+        0.548,
+        BBox {
+            sw: Point::new(0.0, -0.068),
+            ne: Point::new(0.652, 1.936),
+        },
+        anchors(&[]),
+    ),
+    // octaveParensRight
+    GlyphMetrics::new(
+        0.548,
+        BBox {
+            sw: Point::new(-0.104, -0.068),
+            ne: Point::new(0.548, 1.936),
+        },
+        anchors(&[]),
+    ),
+    // ottavaBassaVb
+    GlyphMetrics::new(
+        3.184,
+        BBox {
+            sw: Point::new(0.0, -0.04),
+            ne: Point::new(3.184, 1.852),
+        },
+        anchors(&[]),
+    ),
+    // quindicesimaBassaMb
+    GlyphMetrics::new(
+        4.924,
+        BBox {
+            sw: Point::new(0.0, -0.04),
+            ne: Point::new(4.928, 1.844),
+        },
+        anchors(&[]),
+    ),
+    // ventiduesimaBassaMb
+    GlyphMetrics::new(
+        5.34,
+        BBox {
+            sw: Point::new(0.016, -0.028),
+            ne: Point::new(5.34, 1.852),
+        },
+        anchors(&[]),
+    ),
     // dynamicPiano
     GlyphMetrics::new(
         1.46,

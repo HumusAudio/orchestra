@@ -21,7 +21,10 @@
 //! at either end, free bars), plus bars inserted and deleted. Since F2.19c1 dynamics and
 //! hairpins too, and the check also places every bar in rows of three from both engines and
 //! compares the rows item for item, so what the row draws (beams, ties, slurs, tuplets, dynamics,
-//! hairpins) is covered as well. The beat layout is there because
+//! hairpins) is covered as well. Since F2.19c2b ottava lines too (op 26): added on any staff, over
+//! a part of a bar or several bars (so across the rows), moved, given another kind and removed;
+//! the cells under them change (their noteheads move by the line's octaves) and the rows draw
+//! the lines. The beat layout is there because
 //! the oracle's first run found a bug in it: a 3/4 bar rewritten as 6/8 keeps its length, so no
 //! note moves, yet every beam changes; the cell's context now carries the bar's beat counting.
 //!
@@ -52,9 +55,9 @@ use orchestra_core_model::{
     Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, Editor, EventChange,
     EventId, Fermata, Grace, GraceAttach, GraceKind, HairpinKind, HairpinShape, HairpinStyle,
     Initial, Interval, Key, KeyOverride, KeySignature, MarkSpec, MeterMode, Metronome, Mode,
-    NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Ornament, OtherDynamic, Pitch, Placement,
-    RestValue, ScorePoint, StaffId, Step, TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket,
-    TupletDisplay, TupletId, TupletNumber, VoiceId,
+    NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Ornament, OtherDynamic, OttavaKind, Pitch,
+    Placement, RestValue, ScorePoint, StaffId, Step, TempoMark, Tie, TremoloStrokes, Tuplet,
+    TupletBracket, TupletDisplay, TupletId, TupletNumber, VoiceId,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -67,7 +70,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
 
 /// How many kinds of step there are (see [`step`]): `0..UNDO` are commands, then undo and redo.
-const OPS: u8 = 26;
+const OPS: u8 = 27;
 
 /// The op that undoes the last command.
 const UNDO: u8 = 18;
@@ -210,6 +213,7 @@ fn step(doc: &Document, op: u8, a: usize, b: usize, known: &[TupletId]) -> Optio
         20..=23 => tuplet_step(doc, op, a, b, bar, known),
         24 => grace_step(doc, a, b, bar),
         25 => dynamics_step(doc, a, b, bar),
+        26 => ottava_step(doc, a, b, bar),
         6..=9 | 15 | 16 => mark_step(doc, op, a, b, bar),
         10..=14 => bar_step(doc, op, a, b, bar),
         _ => None,
@@ -656,6 +660,58 @@ fn dynamics_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Comma
             let all = instrument.hairpins();
             Command::RemoveMark(ObjectRef::Hairpin(all.get(b % all.len().max(1))?.id()))
         }
+    })
+}
+
+/// The ottava lines (op 26, F2.19c2b): one added on any staff, from a quarter of this bar to a
+/// quarter of this bar or up to three bars later (across the rows of three `check` places), of
+/// any of the six kinds; one moved to another end and kind; one removed. Often refused (an
+/// overlap on the staff), which the acceptance count tolerates.
+fn ottava_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Command> {
+    let staves: Vec<StaffId> = doc
+        .tracks()
+        .iter()
+        .flat_map(|t| {
+            t.instrument()
+                .staves()
+                .iter()
+                .map(orchestra_core_model::Staff::id)
+        })
+        .collect();
+    let lines: Vec<_> = doc
+        .tracks()
+        .iter()
+        .flat_map(|t| t.instrument().ottavas().iter().copied())
+        .collect();
+    let bars = doc.bars().ids();
+    let here = bars.iter().position(|x| *x == bar)?;
+    let quarter = |k: usize| d(i64::try_from(k % 4).unwrap_or(0), 4);
+    let end_bar = *bars.get((here + (a / 4) % 4).min(bars.len() - 1))?;
+    let (start, mut end) = (quarter(b), quarter(b + 1 + a / 16));
+    if end_bar == bar && end <= start {
+        end = d(1, 1);
+    }
+    let kind = OttavaKind::ALL[(a / 3) % OttavaKind::ALL.len()];
+    Some(match a % 3 {
+        0 => Command::AddMark(MarkSpec::Ottava {
+            staff: *staves.get(b % staves.len())?,
+            start: ScorePoint::new(bar, start),
+            end: ScorePoint::new(end_bar, end),
+            kind,
+        }),
+        1 => {
+            let line = lines.get(b % lines.len().max(1))?;
+            Command::ChangeMark {
+                mark: ObjectRef::Ottava(line.id()),
+                to: MarkSpec::Ottava {
+                    staff: line.staff(),
+                    start: ScorePoint::new(bar, start),
+                    end: ScorePoint::new(end_bar, end),
+                    kind,
+                },
+            }
+        }
+        _ => Command::RemoveMark(ObjectRef::Ottava(lines.get(b % lines.len().max(1))?.id())),
     })
 }
 

@@ -121,7 +121,7 @@ pub(crate) struct Spot<'a> {
 
 /// A point of the score as the row sees it: the bar's index in the document and the offset.
 /// Ordered like the score (index, then offset).
-type Key = (u32, Duration);
+pub(crate) type Key = (u32, Duration);
 
 /// A dynamic or a hairpin of one staff, laid out horizontally and waiting for its chain's line.
 struct Object {
@@ -183,32 +183,11 @@ pub(crate) fn draw_row(
     {
         return;
     }
-    // The row's first and last bar indices: bars in a row are consecutive.
     let index_of = |bar: BarId| doc.bars().index_of(bar).map(BarIndex::get);
-    let (Some(first), Some(last)) = (
-        out.first().and_then(|b| index_of(b.bar)),
-        out.last().and_then(|b| index_of(b.bar)),
-    ) else {
+    let Some(row) = Row::new(doc, spots, force, out) else {
         return;
     };
-    // Every bar's column x under the row's force, once (a dynamic or a hairpin end reads them).
-    let xs = spots
-        .iter()
-        .map(|spot| {
-            let mut xs = Vec::new();
-            spot.input.columns.column_x(force, &mut xs);
-            xs
-        })
-        .collect();
-    let row = Row {
-        doc,
-        spots,
-        xs,
-        out,
-        first,
-        last,
-        force,
-    };
+    let (first, last) = (row.first, row.last);
     // A point's key; one whose bar is missing sorts after everything (never in the row).
     let key = |p: ScorePoint| -> Key { (index_of(p.bar).unwrap_or(u32::MAX), p.offset) };
     // Each staff's objects, laid out horizontally.
@@ -287,27 +266,61 @@ fn reached_bars(out: &[PlacedBar], by_staff: &[Vec<Object>]) -> Vec<bool> {
         .collect()
 }
 
-/// What the row's layout functions share.
-struct Row<'a, 'b> {
+/// What the row's layout functions share: where every bar and column of the row stands. Shared
+/// with the ottava lines (`crate::ottava`, F2.19c2b), which find noteheads the same way.
+pub(crate) struct Row<'a, 'b> {
     /// The document.
-    doc: &'a Document,
+    pub(crate) doc: &'a Document,
     /// The placed bars' cells, columns and spacing origins.
-    spots: &'a [Spot<'b>],
+    pub(crate) spots: &'a [Spot<'b>],
     /// Each bar's column x under the row's force, from its spacing origin (as `spots`).
     xs: Vec<Vec<f32>>,
     /// The placed bars.
-    out: &'a [PlacedBar],
+    pub(crate) out: &'a [PlacedBar],
     /// The index of the row's first bar.
-    first: u32,
+    pub(crate) first: u32,
     /// The index of the row's last bar.
-    last: u32,
+    pub(crate) last: u32,
     /// The row's spacing force.
     force: f32,
 }
 
-impl Row<'_, '_> {
+impl<'a, 'b> Row<'a, 'b> {
+    /// The row of the placed bars `out` (with `spots` the same bars as the row placed them, and
+    /// `force` the row's spacing force): every bar's column x computed once, since every object
+    /// reads them. `None` for an empty row, or one whose bars the document does not have.
+    /// O(columns of the row).
+    pub(crate) fn new(
+        doc: &'a Document,
+        spots: &'a [Spot<'b>],
+        force: f32,
+        out: &'a [PlacedBar],
+    ) -> Option<Self> {
+        // The row's first and last bar indices: bars in a row are consecutive.
+        let index_of = |bar: BarId| doc.bars().index_of(bar).map(BarIndex::get);
+        let first = out.first().and_then(|b| index_of(b.bar))?;
+        let last = out.last().and_then(|b| index_of(b.bar))?;
+        let xs = spots
+            .iter()
+            .map(|spot| {
+                let mut xs = Vec::new();
+                spot.input.columns.column_x(force, &mut xs);
+                xs
+            })
+            .collect();
+        Some(Self {
+            doc,
+            spots,
+            xs,
+            out,
+            first,
+            last,
+            force,
+        })
+    }
+
     /// The position in the row of the bar with index `bar`, if it is in the row.
-    fn position(&self, bar: u32) -> Option<usize> {
+    pub(crate) fn position(&self, bar: u32) -> Option<usize> {
         if bar < self.first || bar > self.last {
             return None;
         }
@@ -316,8 +329,15 @@ impl Row<'_, '_> {
 
     /// Where the noteheads (or the rest) of staff `s` at point `at` stand, in row coordinates:
     /// (left, right), or the place of a notehead if nothing of the staff starts there (a point
-    /// between columns, by time). `None` for a point outside the row.
-    fn heads(&self, staff: usize, at: Key) -> Option<(f32, f32)> {
+    /// between columns, by time). `None` for a point outside the row. Grace notes are left out.
+    pub(crate) fn heads(&self, staff: usize, at: Key) -> Option<(f32, f32)> {
+        self.heads_with(staff, at, false)
+    }
+
+    /// As [`heads`](Self::heads), with the small noteheads of the column's grace notes too when
+    /// `graces` is set: an ottava line starting at a point covers the graces there, so its sign
+    /// starts at the first of them (F2.19c2b, found on the continuous view).
+    pub(crate) fn heads_with(&self, staff: usize, at: Key, graces: bool) -> Option<(f32, f32)> {
         let pos = self.position(at.0)?;
         let spot = self.spots.get(pos)?;
         let bar = self.out.get(pos)?;
@@ -335,7 +355,7 @@ impl Row<'_, '_> {
                     continue;
                 };
                 if let Shape::Glyph(glyph) = item.shape()
-                    && item.scale() >= 1.0
+                    && (graces || item.scale() >= 1.0)
                     && is_head_or_rest(glyph)
                 {
                     let (left, _, right, _) = item.bounds();
