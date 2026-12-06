@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.36, approvata dal proprietario il 2026-12-06.**
+> **Stato di questo documento: v1.37, approvata dal proprietario il 2026-12-06.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1299,7 +1299,8 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.19c1 | **Dinamiche e forcelle**, disegnate nella fila dopo le legature: centro ottico, catene su una linea, due linee per battuta, aperte a metà agli a capo (ADR-0056 R33–R36) | ✅ | 1 |
 | F2.19c2a | **Linee d'ottava nel modello**: tipo, comandi, notifiche, versione 2 del file con migrazione; nessun effetto sul suono (ADR-0024 C1 e §14) | ✅ PR #150 | 1 |
 | F2.19c2b | **Incisione delle linee d'ottava**: la linea nella fila, le teste spostate delle sue ottave nella cella, la scritta dell'8vb (scelta di incisione), la linea in vigore in un punto, `ottavas_changed` nel motore | ✅ PR #151 | 1 |
-| F2.19d | **Testi nella partitura**: un font corsivo nel programma (ADR che sostituisce una parte di ADR-0044), *cresc.*/*dim.* con i trattini, dinamiche a testo libero, espressioni | ⬜ | 1–2 |
+| F2.19d1 | **Parole nella partitura**: un font corsivo nel programma (ADR-0057, sostituisce l'elenco dei font di ADR-0044 TX3), *cresc.*/*dim.* con i trattini, dinamiche a testo libero | ✅ PR #152 | 1 |
+| F2.19d2 | **Espressioni** (*dolce*, *espress.*): prima il modello (oggetto, comandi, versione 3 del formato del file con migrazione), poi l'incisione | ⬜ | 1–2 |
 | F2.20 | **Più voci, più righi, accollature, sistemi e interruzioni di riga** (incrementali); con la cache di S3/S4 l'indice degli oggetti disegnati (ADR-0056 EG3, spostato da F2.19b) | ⬜ | 3–4 |
 | F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
 | F2.21 | **Vista notazione**: scorrimento, zoom, selezione, pagina bianca opzionale (ADR-0014) | ⬜ | 2–3 |
@@ -1482,6 +1483,17 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   tutto compreso le dinamiche), il motore da `ottavas_changed`. Trovato a occhio: la sigla partiva
   dalla nota principale, a destra delle sue appoggiature (ora parte dalla prima). Celle +0,4%, fila
   da −0,25% a −2,5%. Con F2.19c2a, F2.19c2 è fatto.
+- **F2.19d1** **Fatto il 2026-12-06.** F2.19d diviso dal proprietario in d1 (parole) e d2
+  (espressioni). Scelte T1–T7 come raccomandate; ADR-0057 Accepted (Source Serif 4 Italic, una
+  parola composta dal motore, un elemento `TextGlyph` per glifo); ADR-0056 R41–R43. Il controllo dei
+  benchmark ha fermato la prima versione (+21% sulla fila della partitura completa, un compositore
+  per fila): opzione A del proprietario, `Words` tenuto dal chiamante con una cache delle parole
+  (precisione di ADR-0057 ST2). Il +10,3% rimasto (due oggetti prima saltati, ora disegnati) è
+  accettato con il trailer `Bench-regression: accepted` (ADR-0017 §6).
+- **Limiti noti di F2.19d1**: il *niente* nello stile testuale non è disegnato; le parole non
+  allargano la spaziatura; il corsivo, più sottile delle dinamiche di Bravura, è da valutare a
+  occhio (alternativa: Edwin, licenza da verificare); distanze provvisorie (corpo 2,2, trattino 0,5
+  ogni 1,5, 0,4 dopo la parola).
 - **Limiti noti di F2.19c2b**: le linee non allargano la spaziatura né la distanza fra i righi; una
   legatura di valore che entra o esce da una linea unisce due altezze scritte diverse; distanze
   provvisorie (1,0 dal rigo, margine 0,5, trattino 0,5 ogni 1,0, gancio 1,0), da tarare a occhio.
@@ -1501,6 +1513,10 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   alterazioni doppie o microtonali della nota ausiliaria; i tagli del tremolo non allungano il
   gambo quando sono molti; le distanze dei segni (0,25, 0,3, 0,5 spazi) sono provvisorie, da
   tarare a occhio.
+- **F2.23** Da F2.19d1 (scelta del proprietario): rendere più veloce la lettura dell'inchiostro
+  delle dinamiche (`dynamics::staff_ink`, che scorre tutti gli elementi delle battute raggiunte):
+  in F2.19d1 due oggetti in più nella fila della partitura completa sono costati +10,3% (solo
+  `Item::bounds` da 0,32 a 0,46 milioni di istruzioni), accettato con il trailer.
 - **F2.23** Da F2.18c2: una colonna costa ≈ 150 000 istruzioni (≈ 0,15 ms), dominate dai confronti
   fra durate esatte; da ottimizzare se le misure sul portatile di riferimento lo chiedono. Aprire la
   partitura pesante costa ≈ 1,3 miliardi di istruzioni (≈ 1,3 s, il caso di stress).
@@ -1898,3 +1914,4 @@ raccomandato.
 | 2026-12-05 | 1.34 | F2.19c diviso in F2.19c1 e F2.19c2; F2.19c1 fatto (dinamiche e forcelle, ADR-0056 R33–R36); nuovo F2.19d (testi nella partitura); D10: indice per posizione delle legature in F2.20 (opzione 1); limiti noti annotati; prossimo passo F2.19c2 | proprietario |
 | 2026-12-06 | 1.35 | F2.19c2 diviso in F2.19c2a e F2.19c2b; F2.19c2a fatto (linee d'ottava nel modello, formato del file versione 2; ADR-0024 §14, ADR-0026 §13, ADR-0029 versione 2); corretto l'"effetto sul playback" (nessuno, ADR-0024 C1); nota in F2.22 (8va che lascia le note scritte); prossimo passo F2.19c2b | proprietario |
 | 2026-12-06 | 1.36 | F2.19c2b fatto (linee d'ottava incise, ADR-0056 R37–R40), quindi F2.19c2 fatto; limiti noti annotati; nota in F2.20 (linee d'ottava nella distanza fra i righi); prossimo passo F2.19d | proprietario |
+| 2026-12-06 | 1.37 | F2.19d diviso in F2.19d1 e F2.19d2; F2.19d1 fatto (parole nella partitura, ADR-0057, ADR-0056 R41–R43); limiti noti annotati; nota in F2.23 (lettura più veloce dell'inchiostro delle dinamiche); prossimo passo F2.19d2 | proprietario |

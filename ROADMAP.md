@@ -125,7 +125,8 @@ PR #151, merged.
 (the score's words) and d2 (expressions: model, file version 3, engraving). **ADR-0057 Accepted**:
 Source Serif 4 Italic is the score's text face (+169 KB), words are shaped by the engraver and
 stored one `TextGlyph` item per glyph. Free-text dynamics as words and Bravura letters ("più **f**",
-"subito **p**", "dolce"), *cresc.*/*dim.* with dashes; ADR-0056 R41–R43. **Next:** F2.19d2.
+"subito **p**", "dolce"), *cresc.*/*dim.* with dashes; ADR-0056 R41–R43. SCALETTA v1.37 approved by
+the owner; PR #152. **Next:** F2.19d2.
 
 **Phase 1 summary (2026-11-08, F1.17).** Phases 0 and 1 are done. The workspace has the musical engine,
 with no interface yet:
