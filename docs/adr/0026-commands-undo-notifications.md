@@ -9,6 +9,8 @@
   and Y7 and Y8 when its property test found their cases; Z1–Z5 the same day before F1.11c part
   2a was written; R1–R11 before part 2b was written, and the budget note of R11 when it was
   measured; R12 on 2026-11-06, when the property test of the commands found its case.
+- **Precision** §13 (ottava lines, F2.19c2a) approved by the owner on 2026-12-06 with ADR-0024
+  §14 (choices O5 and O6).
 - **Date:** 2026-11-04
 - **Refines:** ADR-0003 §4–§6 (every modification is a reversible command, one history, caches
   invalidated by fine-grained notifications), ADR-0022 §1 and §8 (undo re-inserts objects with
@@ -354,6 +356,31 @@ only, dropping the shifted copy, and refuses a span whose first bar has another 
 (`BarSpanMismatch`); the `RemoveBars` edit of every bar (only undo does it) appends a copy of the
 first bar's meter past the last bar, which slides to the start as the bars go. The two stay exact
 inverses (§1). Test: `bars_inserted_into_a_document_without_bars_keep_it_valid`.
+
+### 13. Precision made in F2.19c2a: ottava lines (approved by the owner on 2026-12-06)
+
+The ottava lines of ADR-0024 §14 join the commands as one more kind of mark, with no new verb:
+
+- **Commands (O5).** `MarkSpec::Ottava { staff, start, end, kind }` through `AddMark`, `ChangeMark`
+  (keeping its ID and its kind, X5) and `RemoveMark`; the edits `Insert`, `Remove` and `Replace`
+  of `Object::Ottava`, whose staff names the instrument holding it (like a bar repeat). The edit
+  checks the structure (bars, staff, a line going forwards); the **local check** of the command
+  checks rule 6b on the lines of the instrument now holding the line (X3: a line overlapping
+  another of its staff is refused, nothing is shortened), as for hairpins (X10).
+- **Bars (W4, Y8, R7).** Deleting bars clips a line exactly like a hairpin, and removes it when
+  nothing is left; inserting bars inside a line lengthens it (its ends are bar IDs), and a line
+  whose exclusive end is the insertion point stays before the new bars, anchored to the start of
+  the first one (Y8: otherwise it could grow into a line of its staff starting there); rewriting
+  bars moves its ends with the music (R7). The bars carrying an end are busy for `RemoveBars`.
+- **Notifications (O6).** The `ChangeSet` gains `ottavas_changed()`: an `OttavaReach` (staff,
+  bar of the start, bar of the end) for each line inserted, removed or replaced, the old passage
+  included, read from the object while its edit is applied, like the loudness entries of
+  ADR-0027 H11. Engraving draws those cells again (F2.19c2b); playback reads nothing, since a line
+  changes no sound. The end's bar is reported even when the end lies at its start: one cell more,
+  in exchange for not asking the document (a removed line is no longer there).
+- **Tests and benchmarks (§8).** The property test of the commands draws ottava commands (its
+  `op` 23) on a rich document that holds a line; `add_ottava` joins the editor benchmarks
+  (≈ 7 800 instructions per command on the heavy score).
 
 ## Alternatives rejected
 

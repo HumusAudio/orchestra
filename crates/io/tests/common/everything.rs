@@ -14,6 +14,13 @@
 //! level, one per voice), hairpins (wedge and text with niente, one per voice); a slur; a repeat
 //! with two voltas, a pass rule, a segno, a Fine and a D.S. al Fine, a bar repeat; a pass-specific
 //! offset, a per-track tolerance and a non-default numbering style.
+//!
+//! # Two versions of it
+//! [`everything`] is the document of the **current** format version, with every object that
+//! version can save; `build(false)` is the same document without what later versions added (the
+//! ottava lines of version 2), the document of the version-1 golden file, which is never written
+//! again (`golden_docs::everything_v1`, kept there because only the golden test uses it). The
+//! objects of version 2 are added last, so the two share every ID up to them.
 
 #![expect(
     clippy::unwrap_used,
@@ -27,8 +34,8 @@ use orchestra_core_model::{
     Clef, Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, DynamicScope,
     Fermata, Grace, GraceAttach, GraceKind, GradualMark, HairpinKind, HairpinShape, HairpinStyle,
     Interval, JumpFires, JumpSpec, JumpTarget, Key, KeyOverride, KeySignature, MarkerKind,
-    Metronome, Mode, NoteValue, Ornament, OtherDynamic, PassSet, PerformanceOffsets, Pitch,
-    Placement, RepeatsAfterJump, RestValue, ScorePoint, SlurPlacement, Step, TempoMark,
+    Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind, PassSet, PerformanceOffsets,
+    Pitch, Placement, RepeatsAfterJump, RestValue, ScorePoint, SlurPlacement, Step, TempoMark,
     TempoMarkChange, Tie, Tolerance, TremoloStrokes, Tuplet,
 };
 use orchestra_core_time::{
@@ -88,8 +95,13 @@ fn meters() -> MeterMap {
     m
 }
 
-/// The document (see the module documentation).
+/// The document of the current format version (see the module documentation).
 pub(crate) fn everything() -> Document {
+    build(true)
+}
+
+/// The document, with the objects of version 2 or without them.
+pub(crate) fn build(version_2: bool) -> Document {
     let initial = TempoMark::immediate(Some("Andante"), Metronome::shown(tempo(72))).unwrap();
     let mut b = DocumentBuilder::new(
         meters(),
@@ -460,5 +472,32 @@ pub(crate) fn everything() -> Document {
     // Settings: the flute's own tolerance.
     b.set_tolerance(Some(flute), Some(Tolerance::Millis(25)))
         .unwrap();
+
+    // Version 2: ottava lines on both piano staves (an 8va over the right hand, a 15mb under the
+    // left hand, overlapping in time but on different staves) and a 22ma on the flute, ending at
+    // a barline.
+    if version_2 {
+        b.add_ottava(
+            upper,
+            ScorePoint::start_of(bars[5]),
+            ScorePoint::new(bars[6], d(1, 2)),
+            OttavaKind::OttavaAlta,
+        )
+        .unwrap();
+        b.add_ottava(
+            lower,
+            ScorePoint::new(bars[5], d(1, 4)),
+            ScorePoint::start_of(bars[7]),
+            OttavaKind::QuindicesimaBassa,
+        )
+        .unwrap();
+        b.add_ottava(
+            fl_staff,
+            ScorePoint::start_of(bars[9]),
+            ScorePoint::start_of(bars[10]),
+            OttavaKind::VentiduesimaAlta,
+        )
+        .unwrap();
+    }
     b.build().unwrap()
 }

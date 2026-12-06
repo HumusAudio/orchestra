@@ -20,13 +20,14 @@ use crate::event::{
 use crate::form::{BarNumbering, Form, PassSet, RepeatEnd, RepeatStart, Volta};
 use crate::id::{
     BarId, BarRepeatId, ClefId, DynamicId, EventId, HairpinId, IdCounter, IdMap, InstrumentId,
-    JumpId, KeyChangeId, MarkerId, NoteId, PassRuleId, RepeatId, SlurId, StaffId, TempoMarkId,
-    TrackId, TupletId, VoiceId, VoltaId,
+    JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId, StaffId,
+    TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
 };
 use crate::jump::{Jump, JumpSpec, Marker, MarkerKind};
 use crate::mark_command::check_text;
 use crate::marking::{Arpeggio, ArticulationSet, Fermata, Grace, Ornament, PerformanceOffsets};
 use crate::marks::{Clef, KeyOverride, Mark, MarkList, ScorePoint};
+use crate::ottava::{Ottava, OttavaKind};
 use crate::pass_offsets::PassOffsets;
 use crate::pitch::{Interval, Key, Pitch};
 use crate::slur::{Slur, SlurPlacement};
@@ -297,6 +298,7 @@ impl DocumentBuilder {
                 slurs: Vec::new(),
                 dynamics: Vec::new(),
                 hairpins: Vec::new(),
+                ottavas: Vec::new(),
                 bar_repeats: Vec::new(),
                 pass_rules: Vec::new(),
                 pass_offsets: PassOffsets::default(),
@@ -937,6 +939,39 @@ impl DocumentBuilder {
             })
         })?;
         Ok(HairpinId::from_counter(raw))
+    }
+
+    /// Adds an ottava line to a staff, from `start` (included) to `end` (excluded), and returns
+    /// its ID (ADR-0024 §14). The line goes into the list of the instrument owning `staff`. That
+    /// it does not overlap another line of the same staff is checked by [`build`](Self::build),
+    /// which sees all of them (rule 6b of [`Document::validate`]): adding two overlapping lines
+    /// one after the other is allowed here, only the finished document must be valid.
+    ///
+    /// # Complexity
+    /// O(staves of the document) to find the staff, O(log n) to find the place in the n lines of
+    /// the instrument, O(n) to shift the later ones.
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownStaff`], [`DocumentError::UnknownBar`] or
+    /// [`DocumentError::NegativeOffset`] for either end, [`DocumentError::OttavaNotForward`],
+    /// [`DocumentError::IdsExhausted`]. The builder is unchanged on error.
+    pub fn add_ottava(
+        &mut self,
+        staff: StaffId,
+        start: ScorePoint,
+        end: ScorePoint,
+        kind: OttavaKind,
+    ) -> Result<OttavaId, DocumentError> {
+        let raw = self.insert_new(|raw| {
+            Ok(Object::Ottava(Ottava::new(
+                OttavaId::from_counter(raw),
+                start,
+                end,
+                staff,
+                kind,
+            )))
+        })?;
+        Ok(OttavaId::from_counter(raw))
     }
 
     /// Adds a start repeat (‖:) at the start of `bar` and returns its ID (ADR-0025 §2). How it

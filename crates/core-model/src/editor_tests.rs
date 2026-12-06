@@ -46,6 +46,7 @@ use crate::id::{BarId, EventId, TupletId};
 use crate::jump::{JumpFires, JumpSpec, JumpTarget, MarkerKind, RepeatsAfterJump};
 use crate::marking::{Fermata, Grace, GraceAttach, GraceKind};
 use crate::marks::{Clef, KeyOverride, KeySignature, Mark, ScorePoint};
+use crate::ottava::OttavaKind;
 use crate::pitch::{Alteration, Interval, Key, Mode, Pitch, Step};
 use crate::tempo_mark::{GradualMark, Metronome, TempoMark, TempoMarkChange};
 use crate::test_util::d;
@@ -188,6 +189,15 @@ pub(crate) fn rich() -> Document {
         HairpinShape::CRESCENDO,
     )
     .unwrap();
+    // An ottava bassa under the left hand from bar 3 to the middle of bar 4 (F2.19c2a), so that
+    // every command and edit of the property tests meets one: clipped, moved, anchored, removed.
+    b.add_ottava(
+        lh_staff,
+        ScorePoint::start_of(bars[3]),
+        ScorePoint::new(bars[4], d(1, 2)),
+        OttavaKind::OttavaBassa,
+    )
+    .unwrap();
     // Tempo: a change at bar 4, a gradual change from bar 5 to bar 6.
     b.add_tempo_mark(
         ScorePoint::start_of(bars[4]),
@@ -277,6 +287,12 @@ fn removable(doc: &Document) -> Vec<ObjectRef> {
                 .hairpins()
                 .iter()
                 .map(|x| ObjectRef::Hairpin(x.id())),
+        );
+        all.extend(
+            instrument
+                .ottavas()
+                .iter()
+                .map(|x| ObjectRef::Ottava(x.id())),
         );
         all.extend(
             instrument

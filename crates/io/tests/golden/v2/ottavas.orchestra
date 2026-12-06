@@ -1,0 +1,104 @@
+{
+  "orchestra_format": 2,
+  "written_by": "Orchestra 0.0.0",
+  "next_id": 28,
+  "document": {
+    "meter": {
+      "initial": {
+        "meter": "4/4"
+      }
+    },
+    "bars": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "tempo": {
+      "id": 1,
+      "change": {
+        "immediate": {
+          "unit": "1/4",
+          "bpm": "100",
+          "shown": true
+        }
+      }
+    },
+    "key": {
+      "fifths": 0,
+      "mode": "major"
+    },
+    "numbering": "continue"
+  },
+  "tracks": [
+    {
+      "id": 10,
+      "instrument": 11,
+      "name": "Flute",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 12,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 13,
+          "home_staff": 12
+        }
+      ],
+      "ottavas": [
+        {"id":20,"bar":2,"at":"1/2","end_bar":3,"end_at":"1/4","staff":12,"kind":"8va"},
+        {"id":21,"bar":3,"at":"1/4","end_bar":4,"end_at":"0","staff":12,"kind":"8vb"},
+        {"id":22,"bar":4,"at":"1/2","end_bar":5,"end_at":"0","staff":12,"kind":"15ma"},
+        {"id":23,"bar":5,"at":"1/2","end_bar":6,"end_at":"0","staff":12,"kind":"15mb"},
+        {"id":24,"bar":6,"at":"1/2","end_bar":7,"end_at":"0","staff":12,"kind":"22ma"},
+        {"id":25,"bar":7,"at":"1/2","end_bar":8,"end_at":"0","staff":12,"kind":"22mb"}
+      ]
+    },
+    {
+      "id": 14,
+      "instrument": 15,
+      "name": "Piano",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 16,
+          "clef": "G2"
+        },
+        {
+          "id": 17,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 18,
+          "home_staff": 16
+        },
+        {
+          "id": 19,
+          "home_staff": 17
+        }
+      ],
+      "ottavas": [
+        {"id":26,"bar":8,"at":"0","end_bar":9,"end_at":"0","staff":16,"kind":"8va"},
+        {"id":27,"bar":8,"at":"0","end_bar":9,"end_at":"0","staff":17,"kind":"8vb"}
+      ]
+    }
+  ],
+  "settings": {
+    "tolerance": "1/32"
+  }
+}

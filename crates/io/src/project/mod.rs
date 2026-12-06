@@ -4,9 +4,9 @@
 //! `.orchestra` file and loading it back.
 //!
 //! # The format, in short
-//! Version 1 is one plain UTF-8 JSON file (ADR-0029 S1, ADR-0029 S2), written deterministically
-//! with one record per line (ADR-0029 S3, ADR-0029 I9). Its first member is `"orchestra_format": 1`
-//! (ADR-0029 S5); bars, events and marks are named by their saved IDs (ADR-0029 S7, ADR-0029 I6);
+//! The file is one plain UTF-8 JSON file (ADR-0029 S1, ADR-0029 S2), written deterministically
+//! with one record per line (ADR-0029 S3, ADR-0029 I9). Its first member is the format version,
+//! `"orchestra_format": 2` today (ADR-0029 S5; [`FORMAT_VERSION`]); bars, events and marks are named by their saved IDs (ADR-0029 S7, ADR-0029 I6);
 //! exact values are canonical strings (ADR-0029 S6, ADR-0029 I4, ADR-0029 I5). The schema is
 //! `schema`, separate from the model's memory layout (ADR-0029 S4); `convert` maps it to and from
 //! the model's `DocumentParts`, and `Document::from_parts` checks the result as the builder checks
@@ -16,14 +16,14 @@
 //! 1. The size: more than [`MAX_FILE_BYTES`] is refused before anything is read (ADR-0029 S9).
 //! 2. The version, from the first bytes (`header`): newer → [`LoadError::NewerFormat`], a
 //!    compressed container too; not a project → [`LoadError::NotAProject`].
-//! 3. The JSON into the version-1 schema, strictly: unknown fields, wrong types, non-canonical
+//! 3. The JSON into the current schema (version 2), strictly: unknown fields, wrong types, non-canonical
 //!    values are refused with their line and column (ADR-0029 S8).
 //! 4. The schema into `DocumentParts` (`convert`), then `Document::from_parts`.
 //!
 //! Nothing is ever partially loaded: every step either succeeds or the whole load fails. A file
 //! of an older version takes a slower path at step 3: the generic JSON tree, the chain of
-//! migrations (`migrate`), then the current schema (ADR-0029 S11). Version 1 is the first, so the
-//! chain is empty for now.
+//! migrations (`migrate`), then the current schema (ADR-0029 S11). The chain has one step today,
+//! `v1 → v2` (F2.19c2a: the ottava lines, which a version-1 file cannot hold).
 //!
 //! # Saving (`save`)
 //! The bytes are written to a temporary file in the target's directory, synced, then renamed over
@@ -48,7 +48,13 @@ use crate::versioned::ReadFailure;
 pub use migrate::MigrationError;
 
 /// The format version this program writes and the newest it reads (ADR-0010 §1).
-pub const FORMAT_VERSION: u32 = 1;
+///
+/// # History
+/// - **1** (F1.15, ADR-0029): the first.
+/// - **2** (F2.19c2a, ADR-0024 §14): the ottava lines of each track. Every addition is a new version
+///   (ADR-0029 S8), even an optional list: an older Orchestra then says "made with a newer
+///   version" instead of refusing an unknown field as a damaged file.
+pub const FORMAT_VERSION: u32 = 2;
 
 /// The extension of a project file, without the dot (ADR-0029 S14): `Name.orchestra`. The file
 /// choosers' filter uses it (ADR-0050 DG4, F2.12a5a), so the program has one spelling of it.

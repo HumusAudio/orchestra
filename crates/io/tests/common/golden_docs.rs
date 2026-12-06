@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The documents of the golden files of version 1 (ADR-0029 S12, ADR-0010 §3; SCALETTA F1.15c):
-//! one small document per kind of saved object, plus the "everything" document of
-//! `everything.rs`. Each golden file `tests/golden/v1/<name>.orchestra` was written once from the
-//! document built here and is **never regenerated**: the test loads it and compares the result
+//! The documents of the golden files (ADR-0029 S12, ADR-0010 §3; SCALETTA F1.15c, F2.19c2a):
+//! for version 1, one small document per kind of saved object, plus the "everything" document of
+//! `everything.rs` as version 1 knew it; for version 2, one document of the ottava lines it added,
+//! plus the "everything" document of today. Each golden file `tests/golden/vN/<name>.orchestra`
+//! was written once from the document built here and is **never regenerated**: the test loads it and compares the result
 //! with the document built by this code, IDs included. If the model, the builder or the writer
 //! ever change what these documents are or how version 1 is read, the golden test fails: that is
 //! the compatibility contract.
@@ -25,16 +26,23 @@ use orchestra_core_model::{
     DynamicPlacement, DynamicScope, Fermata, Grace, GraceAttach, GraceKind, GradualMark,
     HairpinKind, HairpinShape, HairpinStyle, InstrumentId, Interval, JumpFires, JumpSpec,
     JumpTarget, Key, KeyOverride, KeySignature, MarkerKind, Metronome, Mode, NoteValue, Ornament,
-    OtherDynamic, PassSet, PerformanceOffsets, Pitch, Placement, RepeatsAfterJump, RestValue,
-    ScorePoint, SlurPlacement, StaffId, Step, TempoMark, TempoMarkChange, Tie, Tolerance, TrackId,
-    TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber, VoiceId,
+    OtherDynamic, OttavaKind, PassSet, PerformanceOffsets, Pitch, Placement, RepeatsAfterJump,
+    RestValue, ScorePoint, SlurPlacement, StaffId, Step, TempoMark, TempoMarkChange, Tie,
+    Tolerance, TrackId, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber,
+    VoiceId,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
     Rational, Tempo,
 };
 
-use super::everything::everything;
+use super::everything::{build, everything};
+
+/// The document of the version-1 golden file "everything": today's without the ottava lines
+/// that version 2 added.
+fn everything_v1() -> Document {
+    build(false)
+}
 
 /// A golden file's name and the function that builds its document.
 pub(crate) type Golden = (&'static str, fn() -> Document);
@@ -56,8 +64,15 @@ pub(crate) const GOLDEN_V1: [Golden; 15] = [
     ("form", form),
     ("bar_repeats_and_pass_rules", bar_repeats_and_pass_rules),
     ("settings_and_counter", settings_and_counter),
-    ("everything", everything),
+    ("everything", everything_v1),
 ];
+
+/// The golden documents of version 2 (F2.19c2a), by file name, in the order the files were
+/// written: the ottava lines version 2 added, and the "everything" document with them.
+pub(crate) const GOLDEN_V2: [Golden; 2] = [("ottavas", ottavas), ("everything", everything)];
+
+/// The golden documents of every version, by version: what the golden test walks.
+pub(crate) const GOLDEN: [(u32, &[Golden]); 2] = [(1, &GOLDEN_V1), (2, &GOLDEN_V2)];
 
 /// The duration `n/den` of a whole note.
 fn d(n: i64, den: i64) -> Duration {
@@ -902,6 +917,49 @@ fn bar_repeats_and_pass_rules() -> Document {
         Some("tacet last time"),
     )
     .unwrap();
+    s.b.build().unwrap()
+}
+
+/// Ottava lines (version 2): the six kinds, one after the other on the flute's staff, starting
+/// mid-bar and ending at a barline or mid-bar, two of them touching (the end is exclusive); and a
+/// line on each staff of a piano at the same time (two staves, independent lines).
+fn ottavas() -> Document {
+    let mut s = base(8);
+    let piano =
+        s.b.add_instrument_track(
+            "Piano",
+            Interval::new(0, Rational::ZERO),
+            &[Clef::TREBLE, Clef::BASS],
+        )
+        .unwrap();
+    let (upper, lower) = {
+        let i = s.b.document().track(piano).unwrap().instrument();
+        (i.staves()[0].id(), i.staves()[1].id())
+    };
+    let b = &mut s.b;
+    for (k, kind) in OttavaKind::ALL.into_iter().enumerate() {
+        let bar = s.bars[k];
+        // Touching: the first line ends where the second starts, at the second beat of bar 1.
+        let start = if k == 1 {
+            ScorePoint::new(bar, d(1, 4))
+        } else {
+            ScorePoint::new(bar, d(1, 2))
+        };
+        let end = if k == 0 {
+            ScorePoint::new(s.bars[1], d(1, 4))
+        } else {
+            ScorePoint::start_of(s.bars[k + 1])
+        };
+        b.add_ottava(s.staff, start, end, kind).unwrap();
+    }
+    let (from, to) = (
+        ScorePoint::start_of(s.bars[6]),
+        ScorePoint::start_of(s.bars[7]),
+    );
+    b.add_ottava(upper, from, to, OttavaKind::OttavaAlta)
+        .unwrap();
+    b.add_ottava(lower, from, to, OttavaKind::OttavaBassa)
+        .unwrap();
     s.b.build().unwrap()
 }
 

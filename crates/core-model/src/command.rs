@@ -1358,8 +1358,8 @@ fn change_pitch(tx: &mut Transaction<'_>, note: NoteId, pitch: Pitch) -> Result<
 /// first. Ranges whose ends are on both sides of the point grow, because their ends are `BarId`s.
 ///
 /// # Ends at the insertion point (ADR-0026 Y8)
-/// A hairpin, a pass rule or a gradual tempo change that ends exactly at the start of bar `at`
-/// (its end is exclusive) does not span the point: it keeps ending there, before the new bars,
+/// A hairpin, an ottava line, a pass rule or a gradual tempo change that ends exactly at the start
+/// of bar `at` (its end is exclusive) does not span the point: it keeps ending there, before the new bars,
 /// anchored to the start of the first new bar (owner's choice, 2026-11-05).
 ///
 /// # Between two voltas of a group (ADR-0026 X11)
@@ -1473,12 +1473,13 @@ fn insert_bars(tx: &mut Transaction<'_>, at: BarIndex, count: u32) -> Result<(),
 
 /// The edits that keep the exclusive ends lying exactly at `point` (the start of the bar before
 /// which bars are inserted) where they are, before the new bars, by anchoring them to `to` (the
-/// start of the first new bar) (ADR-0026 Y8): hairpins, pass rules and gradual tempo changes "up
-/// to" that barline do not span the insertion point, so they must not grow over the new bars.
-/// Otherwise a pass rule could reach out of its repeated section.
+/// start of the first new bar) (ADR-0026 Y8): hairpins, ottava lines, pass rules and gradual
+/// tempo changes "up to" that barline do not span the insertion point, so they must not grow over
+/// the new bars. Otherwise a pass rule could reach out of its repeated section, and an ottava line
+/// could reach a line of its staff that starts there (the overlap ADR-0024 §14 forbids).
 ///
 /// # Complexity
-/// O(hairpins + pass rules + tempo marks).
+/// O(hairpins + ottava lines + pass rules + tempo marks).
 ///
 /// # Errors
 /// [`DocumentError::EmptyTempoMark`] cannot happen (a gradual mark keeps its change), but the
@@ -1491,6 +1492,9 @@ fn ends_at(doc: &Document, point: ScorePoint, to: ScorePoint) -> Result<Vec<Edit
                 instrument: instrument.id(),
                 hairpin: h.with_points(h.start(), to),
             }));
+        }
+        for o in instrument.ottavas().iter().filter(|o| o.end() == point) {
+            edits.push(Edit::Replace(Object::Ottava(o.with_points(o.start(), to))));
         }
         for r in instrument.pass_rules().iter().filter(|r| r.end() == point) {
             edits.push(Edit::Replace(Object::PassRule {
@@ -1553,7 +1557,8 @@ impl Cut {
 /// order, each with ordinary edits, so that the final [`Edit::RemoveBars`] finds the bars empty:
 ///
 /// 1. the events of the run, as [`Command::DeleteEvent`] does (ADR-0026 V6);
-/// 2. the dynamics on the run (ADR-0026 U10); hairpins and pass rules clipped or deleted;
+/// 2. the dynamics on the run (ADR-0026 U10); hairpins, ottava lines and pass rules clipped or
+///    deleted;
 /// 3. voltas and bar repeats clipped or deleted (a bar repeat whose source loses a bar is
 ///    deleted; one that loses repeated bars keeps a multiple of its span, ADR-0026 W5);
 /// 4. the repeat barlines, markers and jumps on the run;
@@ -1629,8 +1634,9 @@ fn delete_bars(tx: &mut Transaction<'_>, at: BarIndex, count: u32) -> Result<(),
     cascade(tx)
 }
 
-/// Step 2 of [`delete_bars`]: dynamics on the run deleted; hairpins and pass rules clipped,
-/// deleted when nothing of them is left. O(dynamics + hairpins + pass rules).
+/// Step 2 of [`delete_bars`]: dynamics on the run deleted; hairpins, ottava lines and pass rules
+/// clipped, deleted when nothing of them is left. O(dynamics + hairpins + ottava lines + pass
+/// rules).
 fn clip_spanners(tx: &mut Transaction<'_>, cut: &Cut) -> Result<(), CommandError> {
     let doc = tx.document();
     let bars = doc.bars();
@@ -1650,6 +1656,18 @@ fn clip_spanners(tx: &mut Transaction<'_>, cut: &Cut) -> Result<(), CommandError
                     instrument: instrument.id(),
                     hairpin: hairpin.with_points(start, end),
                 }));
+            }
+        }
+        // Ottava lines exactly like hairpins (ADR-0024 §14, owner's choice O5 of F2.19c2a): the
+        // part of the line outside the run stays, a line wholly inside it goes.
+        for ottava in instrument.ottavas() {
+            let (start, end) = (cut.clip(ottava.start()), cut.clip(ottava.end()));
+            if point_key(bars, end) <= point_key(bars, start) {
+                edits.push(Edit::Remove(ObjectRef::Ottava(ottava.id())));
+            } else if (start, end) != (ottava.start(), ottava.end()) {
+                edits.push(Edit::Replace(Object::Ottava(
+                    ottava.with_points(start, end),
+                )));
             }
         }
         for rule in instrument.pass_rules() {

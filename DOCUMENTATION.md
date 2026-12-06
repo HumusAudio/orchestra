@@ -2395,6 +2395,77 @@ snapshot (Document::clone, F2.14a)     512 694       2 239 626 instructions
 The normal score (100 bars) is rebuilt in a few milliseconds, far below the 1 s of ADR-0007 for
 opening it, which also includes parsing the file (F1.15b part 2).
 
+#### Ottava lines
+
+`src/ottava.rs` (step F2.19c2a, ADR-0024 §14, the owner's choices O1–O8 of 2026-12-06) adds the
+lines "8va", "8vb", "15ma"… to the model. The first thing to know is what they do **not** do: they
+never change the sound. Orchestra stores every pitch as it **sounds** (ADR-0004), so a C6 under an
+"8va" is still a C6; the line only says that it is **written** an octave lower, to spare ledger
+lines. Adding, moving or removing a line therefore leaves playback and the MIDI export untouched,
+and no note keeps a copy of the line it is under: engraving (F2.19c2b) will ask which line is in
+force at a note and draw its head an octave away. Sibelius does the opposite (the stored pitch is
+the written one and the line transposes the sound); ADR-0024 C1 had already ruled that out,
+because the DAW view, which shows the sound, would have to apply every line backwards.
+
+A line is a small value:
+
+```rust
+pub struct Ottava {
+    id: OttavaId,       // from the document's one counter
+    start: ScorePoint,  // (bar, offset), included
+    end: ScorePoint,    // (bar, offset), excluded, as for hairpins
+    staff: StaffId,     // the staff it belongs to; it also names the instrument
+    kind: OttavaKind,   // OttavaAlta, OttavaBassa, Quindicesima…, Ventiduesima…
+}
+```
+
+`OttavaKind::octaves()` gives +1 for "8va", −1 for "8vb", ±2 and ±3 for the others: how far the
+notes **sound** from where they are written, the one number engraving will read. A line belongs to
+**one staff** and applies to every voice drawn there (an "8vb" under a piano's left hand leaves the
+right hand alone, as in MusicXML and Dorico). The lines of all the staves of an instrument live in
+one list, `Instrument::ottavas()`, sorted by (start point, ID), next to the hairpins: a handful per
+score, so one list costs less than one per staff. The builder has `add_ottava(staff, start, end,
+kind)`, and a saved document carries them in `TrackParts::ottavas`.
+
+**The rules.** A line must end after it starts (the edit refuses it with
+`DocumentError::OttavaNotForward`), and two lines of one staff never overlap: rule **6b** of
+`validate` (`Violation::OttavaOverlap`), checked in one pass over the sorted list remembering the
+last end per staff, exactly as rule 6 does for hairpins per scope. Lines that touch (one ends
+where the next starts) are fine, and so are lines of different staves at the same time.
+
+**The commands.** No new verb: a line is one more kind of mark, `MarkSpec::Ottava { staff, start,
+end, kind }`, added with `Command::AddMark`, changed with `ChangeMark` (it keeps its ID and stays a
+line) and removed with `RemoveMark`, all with undo. A command that would overlap another line of the
+staff is refused by the local check; nothing is shortened behind the user's back (that is a choice
+for the interface). The bar commands treat a line like a hairpin: deleting bars clips it (or
+removes it when nothing is left), inserting bars inside it lengthens it, and bars inserted exactly
+at its exclusive end leave it before them (ADR-0026 Y8), so that it never grows into a line of its
+staff that starts there; rewriting bars after a meter change moves its ends with the music.
+
+**What the change set says.** Engraving must draw again the notes under a line that came, went or
+moved, but a removed line is no longer in the document to say where it was. So every edit that
+inserts, removes or replaces a line records an `OttavaReach { staff, first, last }`, read from the
+line itself (the bar of its start and the bar of its end), before and after a move;
+`ChangeSet::ottavas_changed()` lists them, sorted. The end's bar is included even when the end
+lies at its very start: one cell more to look at, in exchange for never asking the document.
+Playback reads nothing there, and reports nothing either: `dynamics_changed()` stays empty.
+
+**Tests.** `src/ottava_tests.rs` (5 cases: overlaps refused on one staff for every kind, touching
+and other staves accepted, a stretch into an overlap refused; a line going backwards, into another
+kind of mark or on an unknown staff refused; the passages of an addition, a move, a removal and its
+undo; bars deleted clipping and then removing a line; bars inserted inside a line and at its end).
+Two injected bugs (no overlap check, no anchoring at the end) were both caught. The rich document of
+the command tests now holds an "8vb", and the property test of the commands draws a 24th kind of
+command, adding, moving or removing random lines (3 000 cases run once by hand, no failure). In
+`orchestra-playback`, `tests/ottava_cases.rs` holds playback to "no sound": on 24 random scores
+with every extra, every addition, move and removal of lines of all six kinds, and every undo and
+redo, leaves the performance computed from scratch identical; and the incremental update from an
+ottava command's change set rebuilds nothing and changes nothing.
+
+**Cost.** `add_ottava` in `benches/editor.rs` adds 64 lines one per transaction: about 7 800
+instructions per command on the heavy score (the sorted insertion, rule 6b over the instrument's
+lines, the change set).
+
 ### orchestra-playback
 
 Derives what is played from what is written: unrolled repeats and jumps, merged ties, dynamics
@@ -3575,8 +3646,8 @@ so both draw the same views.
 
 #### The project file
 
-`crates/io/src/project/` implements version 1 of the project file (ADR-0029, with the owner's
-choices I1–I10 of 2026-11-06): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
+`crates/io/src/project/` implements the project file, today in **version 2** (ADR-0029, with the
+owner's choices I1–I10 of 2026-11-06; version 2 added the ottava lines in F2.19c2a): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
 `serde_json`, which only this crate uses (the model has no serialisation dependency, S4). The
 public API is four functions:
 
@@ -3601,7 +3672,7 @@ object with full names.
 
 ```json
 {
-  "orchestra_format": 1,
+  "orchestra_format": 2,
   "written_by": "Orchestra 0.0.0",
   "next_id": 94,
   "document": {
@@ -3652,7 +3723,11 @@ object with full names.
 - `codec.rs`: the text forms, each a newtype with a strict reader (one value, one spelling), and
   the named enumerations (`named!`), each name spelled out so that renaming a Rust variant never
   changes the file.
-- `schema.rs`: the serde structs of version 1, all with `deny_unknown_fields`; structural absences
+- `schema.rs`: the serde structs of the current version, all with `deny_unknown_fields`. A
+  record's suffix is the version in which **its own fields** last changed: version 2 added the
+  `ottavas` list to a track, so only `TrackV2` and the new `OttavaV2` (`{"id", "bar", "at",
+  "end_bar", "end_at", "staff", "kind"}`, the kind written as the printed sign, `"8va"` to
+  `"22mb"`) carry a 2, and every other record keeps its `V1` name; structural absences
   (no dots, no tie, zero offsets, empty lists) are omitted, settings (the tolerance, the numbering
   style, a tuplet's bracket and number, a hairpin's style) always written (S6). The counter's
   `next_id` is a newtype, so that a missing field is an error and `null` means "exhausted".
@@ -3691,8 +3766,12 @@ of saved object (`minimal`, `meter`, `instruments`, `events`, `tuplets`, `graces
 `ties_and_offsets`, `slurs`, `dynamics`, `tempo_and_keys`, `form`, `bar_repeats_and_pass_rules`,
 `settings_and_counter`, the last with an exhausted counter, `"next_id": null`) and `everything`.
 `tests/common/golden_docs.rs` builds the document of each by code; `tests/golden.rs` loads every
-file and compares it with its document, IDs and counter included, and, while version 1 is the
-current one, checks that saving the document gives the file's very bytes. It also checks that
+file and compares it with its document, IDs and counter included, and, for the current version,
+checks that saving the document gives the file's very bytes. Since F2.19c2a `tests/golden/v2/`
+holds two more: `ottavas` (the six kinds on one staff, two lines that touch, a line on each staff
+of a piano at once) and today's `everything`, whose code adds three lines at the very end, so
+that the version-1 `everything` is the same document without them (`build(false)`) and shares
+every ID. The table `GOLDEN` gives each version its documents, and the test walks all of them. It also checks that
 every file of every `vN/` directory loads, that every truncation of every golden file is refused,
 and that random JSON values put anywhere in the `everything` file never panic. The files are
 written by an ignored test that never overwrites an existing file:
@@ -3705,14 +3784,23 @@ A file of an older version takes a slower path when it is loaded: the generic JS
 chain of migrations of `src/project/migrate.rs` (`MIGRATIONS[k]` migrates version `k + 1` to
 `k + 2`, each a pure function on the tree; the engine, `src/migration.rs`, shared with the settings
 file since F2.12a2, sets `orchestra_format` after each step),
-then the current schema. The chain is empty while version 1 is the only one; the machinery is
+then the current schema. The chain has one step, `v1 → v2`, which changes nothing but the version
+number (a version-1 file has no ottava lines, and its tree is already a valid version-2 tree); it
+is still a function, so that the chain's length is checked against `FORMAT_VERSION` and a forgotten
+step is an error. Why a new version for an optional list at all: a version-1 reader refuses
+unknown fields (S8), so an older Orchestra would call the file damaged; with the bump it says the
+file was made with a newer version. The machinery is also
 tested with a test-only chain of two steps (a renamed field, an added one), and a failing or
 missing step is `LoadError::Migration { from, reason }`, with `reason` a typed `MigrationError`
 (`MissingStep`, `NotAnObject`, `MissingField(path)`, `WrongType(path)`, the paths being
 `&'static str` written by the migration), as ADR-0029 S11 prescribes, so that the interface can
-map each case to a Fluent key. The first format change adds its
-function to the chain and a `tests/golden/v2/` directory; the files of `v1/` stay as they are and
-must keep loading into the same documents.
+map each case to a Fluent key. Each format change adds its
+function to the chain and a `tests/golden/vN/` directory; the files of the older versions stay as
+they are and must keep loading into the same documents, as those of `v1/` do through `v1 → v2`.
+`tests/project_cases.rs` reads the ottava lines strictly: an unknown sign or a missing staff is a
+schema error with its line, a line going backwards or overlapping another of its staff is the
+model's error, and a line listed under the wrong track is not the description the model would
+write (`NotCanonical`).
 
 **Saving safely** (S13; the steps live in `src/safe_write.rs`, shared with the MIDI export). `save` writes a temporary file `.<name>.<process id>.<serial>.tmp` in the
 target's directory, syncs it, renames it over the target, then syncs the directory where the platform needs
@@ -8185,6 +8273,11 @@ with and without the editing instrument) with `orchestra_io::to_bytes` and check
 64-bit FNV-1a hash of the bytes. The values were computed both with the new crate and with the old
 file on `main`, and they match. A change to the preset must therefore be deliberate (ADR-0031 §7):
 it fails this test until the constants are updated, in its own commit.
+Since the bytes are those of the project file, a new **format version** changes them too, without
+any change to the scores: on 2026-12-06 (F2.19c2a, version 2) all six fingerprints, the two full
+ones included, changed only because the file now starts with `"orchestra_format": 2`. The lengths
+stayed the same, and with that one byte set back to `1` the old hashes came back exactly; the new
+constants carry that note beside them.
 
 The random choices come from a three-line xorshift written in the crate, not from `rand`: the only
 requirement is that the same seed gives the same score forever, on every platform and Rust

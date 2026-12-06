@@ -781,6 +781,16 @@ fn move_marks(tx: &mut Transaction<'_>, region: &Region) -> Result<(), CommandEr
                 hairpin: h.with_points(region.moved(doc, h.start())?, region.moved(doc, h.end())?),
             });
         }
+        for o in instrument
+            .ottavas()
+            .iter()
+            .filter(|o| touches(o.start()) || touches(o.end()))
+        {
+            moved.push(Object::Ottava(o.with_points(
+                region.moved(doc, o.start())?,
+                region.moved(doc, o.end())?,
+            )));
+        }
         for r in instrument
             .pass_rules()
             .iter()

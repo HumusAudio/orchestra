@@ -41,8 +41,8 @@
 //! its markers do.
 //!
 //! # Sort orders that do not depend on history
-//! Where a list may hold several objects at one point (dynamics, hairpins, voltas, bar repeats,
-//! pass rules), they are sorted by (point, ID). The builder already produced that order (IDs only
+//! Where a list may hold several objects at one point (dynamics, hairpins, ottava lines, voltas,
+//! bar repeats, pass rules), they are sorted by (point, ID). The builder already produced that order (IDs only
 //! grow), and keeping it for edits means a list is a pure function of its objects: removing an
 //! object and inserting it back gives an identical list, as undo needs. Events are the exception,
 //! because their order at one (offset, slot) is musical (three grace notes in a row): a removed
@@ -56,7 +56,7 @@ use orchestra_core_time::{
 };
 
 use crate::bar_repeat::{BarRepeat, PassRule};
-use crate::change::ChangeSet;
+use crate::change::{ChangeSet, OttavaReach};
 use crate::content::Chunk;
 use crate::document::{
     Document, DocumentError, EventLocation, index_slur, index_tie, unindex_slur, unindex_tie,
@@ -66,12 +66,13 @@ use crate::event::{Chord, MAX_TUPLET_DEPTH, Note, PlacedEvent, Tie, Tuplet};
 use crate::form::{BarNumbering, MAX_PLAYS, RepeatEnd, RepeatStart, Volta};
 use crate::id::{
     BarId, BarRepeatId, ClefId, DynamicId, EventId, HairpinId, IdSet, InstrumentId, JumpId,
-    KeyChangeId, MarkerId, NoteId, PassRuleId, RepeatId, SlurId, StaffId, TempoMarkId, TrackId,
-    TupletId, VoiceId, VoltaId,
+    KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId, StaffId, TempoMarkId,
+    TrackId, TupletId, VoiceId, VoltaId,
 };
 use crate::jump::{Jump, Marker};
 use crate::marking::PerformanceOffsets;
 use crate::marks::{Clef, KeyOverride, Mark, ScorePoint, point_key};
+use crate::ottava::Ottava;
 use crate::pitch::Key;
 use crate::slur::Slur;
 use crate::tempo_mark::{TempoMark, TempoMarkChange};
@@ -100,6 +101,8 @@ pub enum ObjectRef {
     Dynamic(DynamicId),
     /// A hairpin of an instrument.
     Hairpin(HairpinId),
+    /// An ottava line of a staff.
+    Ottava(OttavaId),
     /// A tempo mark after the start of the score.
     TempoMark(TempoMarkId),
     /// A clef change of a staff.
@@ -162,6 +165,7 @@ impl ObjectRef {
             Self::Slur(id) => Some(id.get()),
             Self::Dynamic(id) => Some(id.get()),
             Self::Hairpin(id) => Some(id.get()),
+            Self::Ottava(id) => Some(id.get()),
             Self::TempoMark(id) => Some(id.get()),
             Self::ClefChange(id) => Some(id.get()),
             // A key change and a key override share the ID type (ADR-0023 §5), as do the two ends
@@ -228,6 +232,8 @@ pub enum Object {
         /// The hairpin.
         hairpin: Hairpin,
     },
+    /// An ottava line; its staff names its instrument, as for a bar repeat.
+    Ottava(Ottava),
     /// A tempo mark of the document.
     TempoMark(Mark<TempoMarkId, TempoMark>),
     /// A clef change of `staff`.
@@ -277,6 +283,7 @@ impl Object {
             Self::Slur { slur, .. } => ObjectRef::Slur(slur.id()),
             Self::Dynamic { dynamic, .. } => ObjectRef::Dynamic(dynamic.id()),
             Self::Hairpin { hairpin, .. } => ObjectRef::Hairpin(hairpin.id()),
+            Self::Ottava(ottava) => ObjectRef::Ottava(ottava.id()),
             Self::TempoMark(mark) => ObjectRef::TempoMark(mark.id()),
             Self::ClefChange { mark, .. } => ObjectRef::ClefChange(mark.id()),
             Self::KeyChange(mark) => ObjectRef::KeyChange(mark.id()),
@@ -301,6 +308,22 @@ impl Object {
             Self::Dynamic { instrument, .. } | Self::Hairpin { instrument, .. } => {
                 Some(*instrument)
             }
+            _ => None,
+        }
+    }
+
+    /// The passage of a staff this object covers, if it is an ottava line: inserting, removing or
+    /// moving it changes how the notes there are drawn, which the change set reports so that
+    /// engraving draws those cells again (ADR-0024 §14, F2.19c2a O6). Read from the object itself,
+    /// like [`loudness_instrument`](Self::loudness_instrument), because a removed line is no
+    /// longer in the document. O(1).
+    const fn ottava_reach(&self) -> Option<OttavaReach> {
+        match self {
+            Self::Ottava(ottava) => Some(OttavaReach {
+                staff: ottava.staff(),
+                first: ottava.start().bar,
+                last: ottava.end().bar,
+            }),
             _ => None,
         }
     }
@@ -669,6 +692,9 @@ impl Document {
             ObjectRef::Hairpin(id) => self
                 .find_in_instruments(|i| i.hairpins.iter().position(|h| h.id() == id))
                 .is_some(),
+            ObjectRef::Ottava(id) => self
+                .find_in_instruments(|i| i.ottavas.iter().position(|o| o.id() == id))
+                .is_some(),
             ObjectRef::TempoMark(id) => {
                 self.initial_tempo.0 == id
                     || self.tempo_marks.as_slice().iter().any(|m| m.id() == id)
@@ -775,6 +801,8 @@ impl Document {
         // The instrument whose loudness changes, for playback (ADR-0027 §14 H11): read before the
         // object is moved into the document.
         let loudness = object.loudness_instrument();
+        // The passage of an ottava line, for engraving (F2.19c2a O6), read for the same reason.
+        let reach = object.ottava_reach();
         match object {
             Object::Event {
                 voice,
@@ -792,6 +820,7 @@ impl Document {
                 instrument,
                 hairpin,
             } => self.place_hairpin(instrument, hairpin)?,
+            Object::Ottava(ottava) => self.place_ottava(ottava)?,
             Object::TempoMark(mark) => self.place_tempo_mark(mark)?,
             Object::ClefChange { staff, mark } => self.place_clef_change(staff, mark)?,
             Object::KeyChange(mark) => self.place_key_change(mark)?,
@@ -808,6 +837,9 @@ impl Document {
         }
         if let Some(instrument) = loudness {
             changes.dynamics(instrument);
+        }
+        if let Some(reach) = reach {
+            changes.ottava(reach);
         }
         changes.insert(name);
         Ok(())
@@ -923,6 +955,33 @@ impl Document {
             .instrument
             .hairpins;
         insert_sorted(list, hairpin, |h| (point_key(bars, h.start()), h.id()));
+        Ok(())
+    }
+
+    /// Places an ottava line in the list of the instrument owning its staff; it must go forwards
+    /// in score order. That it does not overlap another line of its staff is a musical rule,
+    /// checked by the local check of the command and by `validate` (rule 6b), not here: a
+    /// transaction may pass through an overlap (two lines moved one after the other), see the
+    /// module documentation. Part of [`place_object`](Self::place_object). O(staves of the
+    /// document) to find the staff, O(log n) to find the place in the n lines of the instrument,
+    /// O(n) to shift the later ones.
+    ///
+    /// # Errors
+    /// As [`place_object`](Self::place_object); on error nothing changed.
+    fn place_ottava(&mut self, ottava: Ottava) -> Result<(), DocumentError> {
+        self.check_point(ottava.start())?;
+        self.check_point(ottava.end())?;
+        if point_key(&self.bars, ottava.end()) <= point_key(&self.bars, ottava.start()) {
+            return Err(DocumentError::OttavaNotForward);
+        }
+        let (t, _) = self.position_of_staff(ottava.staff())?;
+        let Self { bars, tracks, .. } = self;
+        let list = &mut tracks
+            .get_mut(t)
+            .ok_or(DocumentError::UnknownStaff(ottava.staff()))?
+            .instrument
+            .ottavas;
+        insert_sorted(list, ottava, |o| (point_key(bars, o.start()), o.id()));
         Ok(())
     }
 
@@ -1339,6 +1398,12 @@ impl Document {
                     hairpin: instrument.hairpins.remove(i),
                 }
             }
+            ObjectRef::Ottava(id) => {
+                let (t, i) = self
+                    .find_in_instruments(|ins| ins.ottavas.iter().position(|o| o.id() == id))
+                    .ok_or(unknown)?;
+                Object::Ottava(self.track_at_mut(t)?.instrument.ottavas.remove(i))
+            }
             ObjectRef::TempoMark(id) => {
                 Object::TempoMark(self.tempo_marks.remove(id).ok_or(unknown)?)
             }
@@ -1456,6 +1521,9 @@ impl Document {
         };
         if let Some(instrument) = object.loudness_instrument() {
             changes.dynamics(instrument);
+        }
+        if let Some(reach) = object.ottava_reach() {
+            changes.ottava(reach);
         }
         changes.remove(name);
         Ok(object)
@@ -1930,6 +1998,10 @@ impl Document {
             for hairpin in &instrument.hairpins {
                 busy(hairpin.start().bar)?;
                 busy(hairpin.end().bar)?;
+            }
+            for ottava in &instrument.ottavas {
+                busy(ottava.start().bar)?;
+                busy(ottava.end().bar)?;
             }
             for repeat in &instrument.bar_repeats {
                 busy(repeat.first())?;

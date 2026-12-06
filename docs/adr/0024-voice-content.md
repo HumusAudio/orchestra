@@ -4,6 +4,9 @@
   (fermatas and ornaments in, lyrics in a later step of their own), asked for the options on tempo
   text and on tuplets across barlines, then approved every recommendation of §12 (C1–C9) as
   written.
+- **Precision** §14 (ottava lines, SCALETTA F2.19c2a) approved by the owner on 2026-12-06,
+  choices O1–O8 as recommended: it completes C1, which had left the ottavas to F2B as display
+  only, and changes nothing of §1–§13.
 - **Date:** 2026-11-02
 - **Refines:** ADR-0004 (the two layers, the hard cases), ADR-0022 §4 and §6 (events, chords,
   spanners: "the details of each kind belong to F1.09").
@@ -323,6 +326,35 @@ Every test runs against an oracle that shares no code with the library (ADR-0016
 allocation-free, and the derived duration and the clef/key lookups get batch benchmarks
 (ADR-0017 §4).
 
+### 14. Ottava lines (precision of F2.19c2a, approved by the owner on 2026-12-06)
+
+C1 left the ottava lines to F2B because they are **display only**: pitches are stored at concert
+pitch, as they sound (ADR-0004, ADR-0023). F2.19c2a adds them to the model, with the owner's
+choices O1–O8 (all as recommended). The SCALETTA entry of the step spoke of "an effect on
+playback"; the owner confirmed C1 instead: a line changes **where a note is drawn, never what it
+plays**, so the performance and the MIDI export ignore the lines (a test holds playback to it).
+
+```text
+Ottava { id: OttavaId, start: (BarId, offset), end: (BarId, offset), staff: StaffId,
+         kind: OttavaAlta | OttavaBassa | QuindicesimaAlta | QuindicesimaBassa
+             | VentiduesimaAlta | VentiduesimaBassa }
+```
+
+| # | Question | Chosen |
+|---|---|---|
+| O1 | Where a line lives | Position-anchored (ADR-0022 §6), in **one list per instrument** sorted by (start point, ID), every staff mixed; it belongs to **one staff** and applies to every voice drawn there. No voice scope (rare; added when someone needs it). The staff names the instrument, as for a bar repeat |
+| O2 | Its shape | The record above: an ID from the document's counter, the end **exclusive** as for hairpins. A note is under a line when its start is at or after the line's start and strictly before its end |
+| O3 | The kinds | Six: 8va, 8vb, 15ma, 15mb, 22ma, 22mb (SMuFL's names; Bravura has every glyph). `OttavaKind::octaves()` gives +1, −1, +2, −2, +3, −3: how far the notes **sound** from where they are written. How an 8vb is printed ("8vb", "8va bassa", "8") is an engraving choice (F2.19c2b) |
+| O4 | Overlaps | Two lines of one **staff** never overlap (rule 6b of `validate`, `Violation::OttavaOverlap`); a command that would make one is refused, nothing is shortened or replaced by the model (that is the interface's job). A line must end after it starts (`DocumentError::OttavaNotForward`). Lines of different staves are independent |
+| O5 | Commands | `MarkSpec::Ottava` through `AddMark`, `ChangeMark` and `RemoveMark`, with undo. Deleting bars clips a line like a hairpin (removed when nothing is left); inserting bars inside a line lengthens it; at its exclusive end the line stays before the new bars (ADR-0026 Y8); rewriting bars moves it (ADR-0026 R7). The property test of the commands draws ottava commands too |
+| O6 | Notifications | The `ChangeSet` lists the line's ID and, in `ottavas_changed`, an `OttavaReach` (staff, first bar, bar of the end) for every line inserted, removed or replaced, before and after: engraving draws those cells again, and a removed line is no longer in the document to say where it was. The end's bar is included even when the end is at its start (one cell more, without asking the document). Playback reads nothing here |
+| O7 | The file | Format **version 2** (ADR-0029 precision of 2026-12-06): an `ottavas` list per track, omitted when empty; the migration `v1 → v2` only raises the version. Golden files `v2/` |
+| O8 | Where it is written | Here (a precision of this ADR, which had already placed the ottavas), with precisions of ADR-0026 and ADR-0029; no new ADR |
+
+A command that adds a line **and** moves the notes by its octaves, so that they keep their written
+place (what a Sibelius user expects), is not a model command: it is two existing commands in one
+transaction, for step input (F2.22).
+
 ## Alternatives rejected
 
 - **Storing the metric duration next to the note value** (or only the number, MusicXML's
@@ -350,5 +382,5 @@ allocation-free, and the derived duration and the clef/key lookups get batch ben
 - Memory per note grows by the inline offsets (≈ 40 bytes); measured in F1.09c against ADR-0007's
   RAM budget on the heavy score of `spikes/model/`.
 - Deferred, recorded in SCALETTA: two-note tremolos, lyrics, chord symbols, fingerings and
-  techniques, ottavas (F2B), pedal and glissandi (with their playback rules), pass-specific
+  techniques, ottavas (F2B: added to the model by F2.19c2a, §14), pedal and glissandi (with their playback rules), pass-specific
   offsets (F1.12), per-note controller data (F3), per-staff key signatures.

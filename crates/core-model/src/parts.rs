@@ -56,6 +56,7 @@ use crate::id::{
 use crate::jump::{Jump, Marker};
 use crate::marking::ArticulationSet;
 use crate::marks::{Clef, KeyOverride, Mark, ScorePoint};
+use crate::ottava::Ottava;
 use crate::pass_offsets::PassOffset;
 use crate::pitch::{Interval, Key};
 use crate::slur::Slur;
@@ -128,6 +129,8 @@ pub struct TrackParts {
     pub dynamics: Vec<Dynamic>,
     /// The hairpins, by (point, ID).
     pub hairpins: Vec<Hairpin>,
+    /// The ottava lines of the instrument's staves, by (point, ID) (ADR-0024 §14).
+    pub ottavas: Vec<Ottava>,
     /// The bar repeats, by (point, ID).
     pub bar_repeats: Vec<BarRepeat>,
     /// The pass rules, by (point, ID).
@@ -252,6 +255,7 @@ impl Document {
             slurs: instrument.slurs.clone(),
             dynamics: instrument.dynamics.clone(),
             hairpins: instrument.hairpins.clone(),
+            ottavas: instrument.ottavas.clone(),
             bar_repeats: instrument.bar_repeats.clone(),
             pass_rules: instrument.pass_rules.clone(),
             pass_offsets: instrument.pass_offsets.entries().to_vec(),
@@ -494,7 +498,7 @@ impl Loader {
     }
 
     /// What links events once they all exist: ties, performance offsets, slurs, dynamics,
-    /// hairpins, bar repeats, pass rules, pass-specific offsets and the tolerance settings.
+    /// hairpins, ottava lines, bar repeats, pass rules, pass-specific offsets and the tolerance settings.
     /// O(links), each as in the builder.
     fn links(&mut self, parts: &DocumentParts) -> Result<(), DocumentError> {
         for track in &parts.tracks {
@@ -537,6 +541,11 @@ impl Loader {
                         hairpin.placement(),
                         hairpin.shape(),
                     )
+                })?;
+            }
+            for ottava in &track.ottavas {
+                self.call(&[ottava.id().get()], |b| {
+                    b.add_ottava(ottava.staff(), ottava.start(), ottava.end(), ottava.kind())
                 })?;
             }
             for entry in &track.pass_offsets {

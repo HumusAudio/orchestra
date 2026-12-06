@@ -22,7 +22,7 @@ mod everything;
 // The plain preset of the reference scores (ADR-0031): `plain(size, instruments)`.
 use orchestra_test_scores::{Instruments, Size, plain};
 
-use orchestra_core_model::Document;
+use orchestra_core_model::{Document, DocumentError, OttavaId, Violation};
 use orchestra_io::{FORMAT_VERSION, LoadError, from_bytes, load, save, to_bytes};
 
 /// Saves and loads a document, checking that nothing changes: same bytes after a second save,
@@ -128,14 +128,16 @@ fn foreign_and_newer_files_are_refused() {
     assert_eq!(refused("hello"), LoadError::NotAProject);
     assert_eq!(refused("{\"written_by\": \"x\"}"), LoadError::NotAProject);
     let text = everything_text();
+    // One version past the current one, whatever the current one is.
+    let newer = FORMAT_VERSION + 1;
     assert_eq!(
         refused(&edit(
             &text,
-            "\"orchestra_format\": 1",
-            "\"orchestra_format\": 2"
+            &format!("\"orchestra_format\": {FORMAT_VERSION}"),
+            &format!("\"orchestra_format\": {newer}")
         )),
         LoadError::NewerFormat {
-            found: Some(2),
+            found: Some(u64::from(newer)),
             supported: FORMAT_VERSION
         }
     );
@@ -237,6 +239,78 @@ fn an_invalid_document_is_refused() {
     assert!(matches!(error, LoadError::Document(_)), "{error:?}");
     // The document's error is the source of the load error: the chain is not cut.
     assert!(std::error::Error::source(&error).is_some());
+}
+
+/// Ottava lines (version 2, F2.19c2a): an unknown sign or a missing field is a schema error with
+/// its line; a line ending before it starts and two overlapping lines of one staff are refused by
+/// the model; the same overlap moved to another staff loads. In the "everything" file the piano's
+/// upper staff (16) has an 8va from bar 7 to the middle of bar 8, its lower staff (17) a 15mb.
+#[test]
+fn ottava_lines_are_read_strictly() {
+    let text = everything_text();
+    let line = "{\"id\":94,\"bar\":7,\"at\":\"0\",\"end_bar\":8,\"end_at\":\"1/2\",\"staff\":16,\"kind\":\"8va\"}";
+    assert!(text.contains(line), "the file changed: update the test");
+    for (from, to) in [
+        ("\"kind\":\"8va\"", "\"kind\":\"9va\""),
+        ("\"kind\":\"8va\"", "\"kind\":\"8VA\""),
+        (",\"staff\":16,\"kind\":\"8va\"", ",\"kind\":\"8va\""),
+    ] {
+        let error = refused(&edit(&text, from, to));
+        assert!(
+            matches!(error, LoadError::Schema { line: Some(_), .. }),
+            "{to}: {error:?}"
+        );
+    }
+    // Backwards: from the middle of bar 8 to the start of bar 7.
+    let backwards = line.replace(
+        "\"bar\":7,\"at\":\"0\",\"end_bar\":8,\"end_at\":\"1/2\"",
+        "\"bar\":8,\"at\":\"1/2\",\"end_bar\":7,\"end_at\":\"0\"",
+    );
+    // A second line on staff 16 inside the first (a fresh ID past the counter is refused, so it
+    // takes the counter's next value, raised by one).
+    let overlapping = format!(
+        "{line},\n        {}",
+        line.replace("\"id\":94", "\"id\":97")
+            .replace("\"at\":\"0\"", "\"at\":\"1/4\"")
+    );
+    let modified = edit(&text, line, &backwards);
+    assert_eq!(
+        refused(&modified),
+        LoadError::Document(DocumentError::OttavaNotForward)
+    );
+    let modified = edit(&text, line, &overlapping).replace("\"next_id\": 97", "\"next_id\": 98");
+    assert_eq!(
+        refused(&modified),
+        LoadError::Document(DocumentError::Invalid(Violation::OttavaOverlap(
+            OttavaId::from_raw(97).unwrap()
+        )))
+    );
+    // A line listed under the piano but drawn on the flute's staff (22): the model keeps lines in
+    // their staff's instrument, so the description is not the one it would write.
+    let foreign = format!(
+        "{line},\n        {}",
+        line.replace("\"id\":94", "\"id\":97")
+            .replace("\"staff\":16", "\"staff\":22")
+    );
+    let modified = edit(&text, line, &foreign).replace("\"next_id\": 97", "\"next_id\": 98");
+    assert_eq!(
+        refused(&modified),
+        LoadError::Document(DocumentError::NotCanonical)
+    );
+    // A second line on staff 16 that only touches the first (it starts where the first ends,
+    // the end being exclusive): it loads. It goes after the lower staff's 15mb, which starts
+    // earlier: the list is sorted by start (and ID), as the model writes it.
+    let lower = "{\"id\":95,\"bar\":7,\"at\":\"1/4\",\"end_bar\":9,\"end_at\":\"0\",\"staff\":17,\"kind\":\"15mb\"}";
+    let touching = format!(
+        "{lower},\n        {}",
+        line.replace("\"id\":94", "\"id\":97").replace(
+            "\"bar\":7,\"at\":\"0\",\"end_bar\":8,\"end_at\":\"1/2\"",
+            "\"bar\":8,\"at\":\"1/2\",\"end_bar\":9,\"end_at\":\"0\""
+        )
+    );
+    let modified = edit(&text, lower, &touching).replace("\"next_id\": 97", "\"next_id\": 98");
+    let doc = from_bytes(modified.as_bytes()).unwrap();
+    assert_eq!(doc.tracks()[0].instrument().ottavas().len(), 3);
 }
 
 /// Saving over an existing file replaces it, leaves no temporary file, and loads back.

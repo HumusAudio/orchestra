@@ -13,10 +13,17 @@
 //! changes what its version changed; it checks that the chain covers every step between the file's
 //! version and the current one.
 //!
-//! # Today
-//! Version 1 is the first, so the chain is empty and no file takes this path yet. The machinery is
-//! tested with a test-only chain (the unit tests below), as ADR-0029 S11 asks, so that the first
-//! real format change only has to add its function to [`MIGRATIONS`].
+//! # The chain
+//! - **`v1 → v2`** (F2.19c2a, ADR-0024 §14): version 2 adds the ottava lines of each track, as a
+//!   list omitted when empty. A version-1 file has no lines, and its tree is already a valid
+//!   version-2 tree without them, so the step changes nothing but the version number, which the
+//!   machinery sets ([`v1_to_v2`]). It still exists as a function, rather than as a rule "missing
+//!   steps are identities", so that the chain's length is checked against `FORMAT_VERSION` and a
+//!   forgotten step of a later version is an error, never a silent pass.
+//!
+//! The golden files of version 1 (`tests/golden/v1/`) are read through it in the tests, those of
+//! version 2 (`tests/golden/v2/`) directly. The machinery itself is also tested with a test-only
+//! chain below (ADR-0029 S11).
 //!
 //! # Cost
 //! The tree path measured about 3× slower than reading the typed schema directly (the spike of
@@ -29,9 +36,28 @@ use super::LoadError;
 use crate::migration::Migration;
 pub use crate::migration::MigrationError;
 
-/// The chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Empty while version 1 is the
-/// only one; its length is always `FORMAT_VERSION - 1` (checked by a unit test).
-pub(crate) const MIGRATIONS: [Migration; 0] = [];
+/// The chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Its length is always
+/// `FORMAT_VERSION - 1` (checked by a unit test).
+pub(crate) const MIGRATIONS: [Migration; 1] = [v1_to_v2];
+
+/// `v1 → v2` (F2.19c2a): nothing to change. Version 2 only added the optional `ottavas` list of a
+/// track, which a version-1 file never has; the machinery then sets `orchestra_format` to 2.
+/// O(1).
+///
+/// A version-1 file that already has an `ottavas` list (written by hand: version 1 never had one)
+/// is not touched here either: the version-2 schema reads it like any version-2 list, with the
+/// same strict checks, so nothing invalid can come in this way.
+///
+/// # Errors
+/// [`MigrationError::NotAnObject`] if the tree is not an object: the only thing the machinery
+/// would not catch by itself before reading the schema.
+fn v1_to_v2(tree: Value) -> Result<Value, MigrationError> {
+    if tree.is_object() {
+        Ok(tree)
+    } else {
+        Err(MigrationError::NotAnObject)
+    }
+}
 
 /// The key of the format version, which every step updates (ADR-0029 S5).
 const VERSION_KEY: &str = "orchestra_format";
@@ -79,6 +105,21 @@ mod tests {
 
     /// The chain of the tests.
     const CHAIN: [Migration; 2] = [rename_writer, add_title];
+
+    /// `v1 → v2` keeps everything and raises the version; a tree that is not an object is refused
+    /// with the version it stopped at.
+    #[test]
+    fn version_1_becomes_version_2() {
+        let v1 = json!({"orchestra_format": 1, "written_by": "x", "tracks": [{"id": 3}]});
+        assert_eq!(
+            migrate_with(v1, 1, 2, &MIGRATIONS).ok(),
+            Some(json!({"orchestra_format": 2, "written_by": "x", "tracks": [{"id": 3}]}))
+        );
+        assert!(matches!(
+            migrate_with(json!([1]), 1, 2, &MIGRATIONS),
+            Err(LoadError::Migration { from: 1, .. })
+        ));
+    }
 
     /// The real chain covers every version step up to the current one.
     #[test]
