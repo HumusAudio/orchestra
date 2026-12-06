@@ -21,7 +21,34 @@
 use orchestra_core_time::{BarIndex, Position};
 
 use crate::edit::ObjectRef;
-use crate::id::{BarId, InstrumentId, NoteId, VoiceId};
+use crate::id::{BarId, InstrumentId, NoteId, StaffId, VoiceId};
+
+/// The passage of one staff that an ottava line covered or covers, as a change set reports it
+/// (ADR-0024 §14; SCALETTA F2.19c2a, owner's choice O6).
+///
+/// # Why a passage and not only the line's ID
+/// A line changes how the notes under it are **drawn** (an octave away from where they sound),
+/// so engraving must draw again the cells of that staff in those bars. A removed line is no longer
+/// in the document to say where it was, and a moved one no longer says where it was before: the
+/// change set therefore carries the passage itself, read from the object while the edit applies
+/// it (both the old and the new passage of a moved line). The ID is still listed in the object
+/// lists, like every other object.
+///
+/// # Bars by ID, conservative at the end
+/// `first` is the bar of the line's start and `last` the bar of its end point. The end is
+/// exclusive, so a line ending at (bar 9, 0) reports bar 9 although no note of bar 9 is under it:
+/// one cell more to look at, in exchange for not needing the document to decide. A bar named here
+/// may have been removed since (a line clipped and then its bars deleted, in one command): a
+/// consumer skips the bars it cannot find, as it does for the cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct OttavaReach {
+    /// The staff the line belongs to.
+    pub staff: StaffId,
+    /// The bar of the line's start.
+    pub first: BarId,
+    /// The bar of the line's (exclusive) end.
+    pub last: BarId,
+}
 
 /// What one transaction (or one undo, or one redo) changed in the document (ADR-0026 §5).
 ///
@@ -53,6 +80,10 @@ pub struct ChangeSet {
     /// lists name a removed dynamic by ID alone, and the document no longer holds it to say whose
     /// it was.
     dynamics: Vec<InstrumentId>,
+    /// The passages of the staves whose ottava lines were inserted, removed or replaced, before
+    /// and after (ADR-0024 §14, F2.19c2a O6): engraving draws those cells again. Playback reads
+    /// nothing here: a line changes no sound.
+    ottavas: Vec<OttavaReach>,
     /// Whether the tolerance thresholds of the DAW move changed (ADR-0028 §1): nothing derived
     /// depends on them today, but the DAW view shows them.
     tolerance: bool,
@@ -116,6 +147,13 @@ impl ChangeSet {
         &self.dynamics
     }
 
+    /// The passages whose ottava lines changed (before and after), sorted, without duplicates
+    /// (ADR-0024 §14). O(1).
+    #[must_use]
+    pub fn ottavas_changed(&self) -> &[OttavaReach] {
+        &self.ottavas
+    }
+
     /// Whether the tolerance thresholds changed (ADR-0028 §1). O(1).
     #[must_use]
     pub const fn tolerance_changed(&self) -> bool {
@@ -133,6 +171,7 @@ impl ChangeSet {
             && self.tempo_from.is_none()
             && !self.form
             && self.dynamics.is_empty()
+            && self.ottavas.is_empty()
             && !self.tolerance
     }
 
@@ -155,6 +194,7 @@ impl ChangeSet {
             tempo_from,
             form,
             dynamics,
+            ottavas,
             tolerance,
             tempo_dirty,
             notes_gone,
@@ -167,6 +207,7 @@ impl ChangeSet {
         *tempo_from = None;
         *form = false;
         dynamics.clear();
+        ottavas.clear();
         *tolerance = false;
         *tempo_dirty = false;
         notes_gone.clear();
@@ -192,6 +233,14 @@ impl ChangeSet {
     pub(crate) fn dynamics(&mut self, instrument: InstrumentId) {
         if self.dynamics.last() != Some(&instrument) {
             self.dynamics.push(instrument);
+        }
+    }
+
+    /// Records the passage of an ottava line inserted, removed or replaced. O(1) amortised; a
+    /// repeat of the last entry is dropped at once, the rest when the lists are tidied.
+    pub(crate) fn ottava(&mut self, reach: OttavaReach) {
+        if self.ottavas.last() != Some(&reach) {
+            self.ottavas.push(reach);
         }
     }
 
@@ -261,6 +310,9 @@ impl ChangeSet {
         for instrument in other.dynamics {
             self.dynamics(instrument);
         }
+        for reach in other.ottavas {
+            self.ottava(reach);
+        }
         self.tempo_dirty |= other.tempo_dirty;
         self.notes_gone.extend(other.notes_gone);
     }
@@ -301,6 +353,7 @@ impl ChangeSet {
         tidy(&mut self.removed);
         tidy(&mut self.replaced);
         tidy(&mut self.dynamics);
+        tidy(&mut self.ottavas);
         tidy(&mut self.notes_gone);
     }
 }

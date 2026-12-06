@@ -31,12 +31,12 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0021](0021-tempo-map-time-grid.md) | Tempo map: boundary times on a fixed grid, rounded positions inside gradual changes | Accepted |
 | [0022](0022-model-architecture.md) | Model architecture: stable IDs, bar-relative events in per-bar chunks, voices per instrument | Accepted (precision: `MAX_BARS`, seventh review) |
 | [0023](0023-pitch-spelling-intervals-keys.md) | Pitch with spelling, intervals, key signatures, transposition | Accepted |
-| [0024](0024-voice-content.md) | What a voice contains: events, note values, tuplets, ties, grace notes, markings, offsets | Accepted |
+| [0024](0024-voice-content.md) | What a voice contains: events, note values, tuplets, ties, grace notes, markings, offsets | Accepted (precision §14: ottava lines, F2.19c2a) |
 | [0025](0025-form.md) | The form: repeats, voltas, jumps, bar repeats and pass-specific playing | Accepted |
-| [0026](0026-commands-undo-notifications.md) | Commands, one undo history, fine-grained change notifications | Accepted (precision §12, F2.12a5b) |
+| [0026](0026-commands-undo-notifications.md) | Commands, one undo history, fine-grained change notifications | Accepted (precisions §12, F2.12a5b; §13, F2.19c2a) |
 | [0027](0027-playback-rules-v0.md) | Playback rules v0: from the written intent to the played notes | Accepted (precision §16, 2026-11-23; §17, F2.12a4b2) |
 | [0028](0028-daw-move-tolerance-threshold.md) | Moving a note from the DAW side: tolerance threshold, performance-only edits, pass offsets | Accepted |
-| [0029](0029-project-file-format-v1.md) | Project file format v1: plain JSON, a schema of its own, strict loading | Accepted |
+| [0029](0029-project-file-format-v1.md) | Project file format v1: plain JSON, a schema of its own, strict loading | Accepted (precision: version 2, F2.19c2a) |
 | [0030](0030-macos-ci-not-blocking-merges.md) | macOS CI no longer blocks merges; it still decides when work is done | Accepted |
 | [0031](0031-test-scores-crate.md) | A test-only crate for the reference scores | Accepted |
 | [0032](0032-midi-file-export-v0.md) | MIDI file export v0: Standard MIDI File 1.0, written by us | Accepted (E9 amended by ADR-0033) |

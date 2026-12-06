@@ -12,6 +12,10 @@
 //!
 //! - `enter_note`: a quarter note entered into free space, its own transaction (step input).
 //! - `add_dynamic`: a dynamic added, its own transaction (the commonest mark command).
+//! - `add_ottava` (F2.19c2a, ADR-0024 §14): an ottava line added over the first beats of a bar of
+//!   the editing staff, its own transaction: the edit's sorted insertion, the local check of rule
+//!   6b over the instrument's lines (which grow to 64 during the batch) and the passage in the
+//!   change set.
 //! - `undo_paste`: the undo of a transaction of 200 notes (a paste).
 //! - `insert_bar` and `delete_bar`: one bar in the middle of the score (O(bars × voices) pointer
 //!   moves, the meter map, the tempo map; deletion also clips, carries and cascades).
@@ -60,7 +64,7 @@ use gungraun::prelude::*;
 use orchestra_core_model::{
     Alteration, BaseValue, Command, Document, DynamicLevel, DynamicMark, DynamicPlacement, Editor,
     EventChange, EventId, MarkSpec, MeterMode, MoveMode, MovePlayed, NewBody, NewEvent, NoteId,
-    NoteValue, Pitch, Placement, ResizePlayed, ScorePoint, Step, Tie,
+    NoteValue, OttavaKind, Pitch, Placement, ResizePlayed, ScorePoint, Step, Tie,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, Duration, IrregularBar, Meter, MeterChange, Rational,
@@ -159,6 +163,29 @@ fn dynamics(size: Size) -> (Editor, Vec<Command>) {
     (editor, commands)
 }
 
+// 64 ottava lines on the editing staff, spread as the notes: each from its spot to the end of the
+// bar's third beat (every bar has three, see `spot`), so that no two overlap; with the editor.
+fn ottavas(size: Size) -> (Editor, Vec<Command>) {
+    let editor = editor(size);
+    let doc = editor.document();
+    let staff = doc.tracks().last().unwrap().instrument().staves()[0].id();
+    let commands: Vec<Command> = (0..BATCH)
+        .map(|i| {
+            let (bar, beat) = spot(size, i);
+            let bar = doc.bars().id_at(BarIndex::new(bar)).unwrap();
+            let quarters = |n| Duration::from_rational(Rational::new(n, 4).unwrap());
+            Command::AddMark(MarkSpec::Ottava {
+                staff,
+                start: ScorePoint::new(bar, quarters(beat)),
+                end: ScorePoint::new(bar, quarters(3)),
+                kind: OttavaKind::OttavaAlta,
+            })
+        })
+        .collect();
+    all_succeed(&editor, &commands);
+    (editor, commands)
+}
+
 // An editor whose last step is a paste of 200 notes (four per bar, from bar 10).
 fn pasted(size: Size) -> Editor {
     let mut editor = editor(size);
@@ -198,6 +225,17 @@ fn enter_note(input: (Editor, Vec<Command>)) -> (Editor, Vec<Command>) {
 #[bench::normal(dynamics(Size::Normal))]
 #[bench::heavy(dynamics(Size::Heavy))]
 fn add_dynamic(input: (Editor, Vec<Command>)) -> (Editor, Vec<Command>) {
+    let (mut editor, commands) = input;
+    for command in black_box(&commands) {
+        let _ = black_box(editor.execute(command));
+    }
+    (editor, commands)
+}
+
+#[library_benchmark]
+#[bench::normal(ottavas(Size::Normal))]
+#[bench::heavy(ottavas(Size::Heavy))]
+fn add_ottava(input: (Editor, Vec<Command>)) -> (Editor, Vec<Command>) {
     let (mut editor, commands) = input;
     for command in black_box(&commands) {
         let _ = black_box(editor.execute(command));
@@ -435,6 +473,7 @@ library_benchmark_group!(
     benchmarks = [
         enter_note,
         add_dynamic,
+        add_ottava,
         undo_paste,
         insert_bar,
         delete_bar,

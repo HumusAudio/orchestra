@@ -2561,6 +2561,84 @@ snapshot (Document::clone, F2.14a)     512 694       2 239 626 instructions
 La partitura normale (100 battute) si ricostruisce in pochi millisecondi, molto sotto il secondo
 di ADR-0007 per aprirla, che comprende anche la lettura del file (F1.15b parte 2).
 
+#### Linee d'ottava
+
+`src/ottava.rs` (passo F2.19c2a, ADR-0024 §14, scelte O1–O8 del proprietario del 2026-12-06)
+aggiunge al modello le linee "8va", "8vb", "15ma"… La prima cosa da sapere è che cosa **non**
+fanno: non cambiano mai il suono. Orchestra salva ogni altezza come **suona** (ADR-0004), quindi un
+Do6 sotto un "8va" resta un Do6; la linea dice solo che è **scritto** un'ottava sotto, per
+risparmiare tagli addizionali. Aggiungere, spostare o togliere una linea lascia quindi intatti
+la riproduzione e l'esportazione MIDI, e nessuna nota tiene una copia della linea sotto cui sta:
+l'incisione (F2.19c2b) chiederà quale linea vale in quel punto e disegnerà la testa un'ottava più
+in là. Sibelius fa il contrario (l'altezza salvata è quella scritta e la linea traspone il
+suono); l'ADR-0024 C1 l'aveva già escluso, perché la vista DAW, che mostra il suono, dovrebbe
+applicare ogni linea al contrario.
+
+Una linea è un valore piccolo:
+
+```rust
+pub struct Ottava {
+    id: OttavaId,       // from the document's one counter
+    start: ScorePoint,  // (bar, offset), included
+    end: ScorePoint,    // (bar, offset), excluded, as for hairpins
+    staff: StaffId,     // the staff it belongs to; it also names the instrument
+    kind: OttavaKind,   // OttavaAlta, OttavaBassa, Quindicesima…, Ventiduesima…
+}
+```
+
+`OttavaKind::octaves()` dà +1 per "8va", −1 per "8vb", ±2 e ±3 per le altre: di quanto le note
+**suonano** lontano da dove sono scritte, l'unico numero che l'incisione leggerà. Una linea
+appartiene a **un rigo** e vale per tutte le voci disegnate lì (un "8vb" sotto la mano sinistra del
+pianoforte lascia stare la destra, come in MusicXML e in Dorico). Le linee di tutti i righi di uno
+strumento stanno in un solo elenco, `Instrument::ottavas()`, ordinato per (punto d'inizio, ID),
+accanto alle forcelle: poche per partitura, quindi un elenco costa meno di uno per rigo. Il
+builder ha `add_ottava(staff, start, end, kind)`, e un documento salvato le porta in
+`TrackParts::ottavas`.
+
+**Le regole.** Una linea deve finire dopo l'inizio (l'edit la rifiuta con
+`DocumentError::OttavaNotForward`), e due linee dello stesso rigo non si sovrappongono mai: è la
+regola **6b** di `validate` (`Violation::OttavaOverlap`), controllata in un solo passaggio
+sull'elenco ordinato ricordando l'ultima fine per rigo, esattamente come la regola 6 fa per le
+forcelle per ambito. Linee che si toccano (una finisce dove comincia la successiva) vanno bene, e
+così linee di righi diversi nello stesso momento.
+
+**I comandi.** Nessun verbo nuovo: una linea è un tipo di segno in più, `MarkSpec::Ottava { staff,
+start, end, kind }`, aggiunto con `Command::AddMark`, cambiato con `ChangeMark` (tiene il suo ID e
+resta una linea) e tolto con `RemoveMark`, tutti con l'annullamento. Un comando che sovrapporrebbe
+un'altra linea del rigo viene rifiutato dal controllo locale; nulla viene accorciato alle spalle
+dell'utente (è una scelta dell'interfaccia). I comandi sulle battute trattano una linea come una
+forcella: cancellare battute la taglia (o la toglie se non ne resta nulla), inserire battute al
+suo interno la allunga, e battute inserite proprio alla sua fine esclusa la lasciano prima di loro
+(ADR-0026 Y8), così non cresce mai fino a una linea del suo rigo che comincia lì; la riscrittura
+delle battute dopo un cambio di metro sposta le sue estremità con la musica.
+
+**Che cosa dice il change set.** L'incisione deve ridisegnare le note sotto una linea arrivata,
+tolta o spostata, ma una linea tolta non è più nel documento per dire dov'era. Così ogni edit che
+inserisce, toglie o sostituisce una linea registra un `OttavaReach { staff, first, last }`, letto
+dalla linea stessa (la battuta dell'inizio e quella della fine), prima e dopo uno spostamento;
+`ChangeSet::ottavas_changed()` li elenca, ordinati. La battuta della fine è compresa anche quando
+la fine cade proprio al suo inizio: una cella in più da guardare, in cambio di non dover mai
+chiedere al documento. La riproduzione non legge nulla lì, e non segnala nulla: `dynamics_changed()`
+resta vuoto.
+
+**Test.** `src/ottava_tests.rs` (5 casi: sovrapposizioni rifiutate sullo stesso rigo per ogni
+tipo, linee che si toccano e altri righi accettati, un allungamento che sovrappone rifiutato; una
+linea all'indietro, trasformata in un altro tipo di segno o su un rigo sconosciuto rifiutata; i
+passaggi di un'aggiunta, di uno spostamento, di una rimozione e del suo annullamento; battute
+cancellate che tagliano e poi tolgono una linea; battute inserite dentro una linea e alla sua
+fine). Due bug iniettati (nessun controllo delle sovrapposizioni, nessun ancoraggio alla fine)
+sono stati presi entrambi. Il documento ricco dei test dei comandi ora contiene un "8vb", e il
+test di proprietà dei comandi estrae un ventiquattresimo tipo di comando, che aggiunge, sposta o
+toglie linee a caso (3 000 casi eseguiti una volta a mano, nessun errore). In `orchestra-playback`,
+`tests/ottava_cases.rs` tiene la riproduzione al "nessun suono": su 24 partiture casuali con tutti
+gli extra, ogni aggiunta, spostamento e rimozione di linee dei sei tipi, e ogni annullamento e
+ripristino, lascia identica l'esecuzione calcolata da zero; e l'aggiornamento incrementale dal
+change set di un comando d'ottava non ricostruisce nulla e non cambia nulla.
+
+**Costo.** `add_ottava` in `benches/editor.rs` aggiunge 64 linee, una per transazione: circa 7 800
+istruzioni per comando sulla partitura pesante (l'inserimento ordinato, la regola 6b sulle linee
+dello strumento, il change set).
+
 ### orchestra-playback
 
 Ricava ciò che si suona da ciò che è scritto: ritornelli e salti srotolati, legature di valore
@@ -3832,8 +3910,9 @@ gli altri; da F2.05 è una libreria più due binari, `orchestra` e lo strumento 
 
 #### Il file di progetto
 
-`crates/io/src/project/` realizza la versione 1 del file di progetto (ADR-0029, con le scelte
-I1–I10 del proprietario del 2026-11-06): un solo file JSON UTF-8, `.orchestra`, scritto con
+`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 2** (ADR-0029, con le
+scelte I1–I10 del proprietario del 2026-11-06; la versione 2 ha aggiunto le linee d'ottava in
+F2.19c2a): un solo file JSON UTF-8, `.orchestra`, scritto con
 `serde` e `serde_json`, che usa solo questo crate (il modello non ha dipendenze di
 serializzazione, S4). L'API pubblica è fatta di quattro funzioni:
 
@@ -3858,7 +3937,7 @@ ornamenti `"trill[1]"`, `"tremolo[3]"`; tutto ciò che è raro è un oggetto con
 
 ```json
 {
-  "orchestra_format": 1,
+  "orchestra_format": 2,
   "written_by": "Orchestra 0.0.0",
   "next_id": 94,
   "document": {
@@ -3909,7 +3988,12 @@ ornamenti `"trill[1]"`, `"tremolo[3]"`; tutto ciò che è raro è un oggetto con
 - `codec.rs`: le forme testuali, ognuna un newtype con un lettore rigido (un valore, una grafia),
   e le enumerazioni con nome (`named!`), ogni nome scritto per esteso così che rinominare una
   variante Rust non cambi mai il file.
-- `schema.rs`: le struct serde della versione 1, tutte con `deny_unknown_fields`; le assenze
+- `schema.rs`: le struct serde della versione corrente, tutte con `deny_unknown_fields`. Il
+  suffisso di un record è la versione in cui sono cambiati per l'ultima volta **i suoi campi**: la
+  versione 2 ha aggiunto l'elenco `ottavas` a una traccia, quindi solo `TrackV2` e il nuovo
+  `OttavaV2` (`{"id", "bar", "at", "end_bar", "end_at", "staff", "kind"}`, il tipo scritto come
+  il segno stampato, da `"8va"` a `"22mb"`) portano un 2, e ogni altro record tiene il suo nome
+  `V1`; le assenze
   strutturali (nessun punto, nessuna legatura, scostamenti a zero, elenchi vuoti) si omettono, le
   impostazioni (la tolleranza, lo stile di numerazione, parentesi e numero di un gruppo
   irregolare, lo stile di una forcella) si scrivono sempre (S6). Il `next_id` del contatore è un
@@ -3954,8 +4038,12 @@ ogni tipo di oggetto salvato (`minimal`, `meter`, `instruments`, `events`, `tupl
 `bar_repeats_and_pass_rules`, `settings_and_counter`, quest'ultimo con il contatore esaurito,
 `"next_id": null`) e `everything`. `tests/common/golden_docs.rs` costruisce da codice il documento
 di ciascuno; `tests/golden.rs` carica ogni file e lo confronta con il suo documento, ID e
-contatore compresi, e, finché la versione 1 è quella corrente, controlla che salvare il documento
-dia esattamente i byte del file. Controlla anche che ogni file di ogni cartella `vN/` si carichi,
+contatore compresi, e, per la versione corrente, controlla che salvare il documento dia
+esattamente i byte del file. Da F2.19c2a `tests/golden/v2/` ne contiene altri due: `ottavas` (i
+sei tipi su un rigo, due linee che si toccano, una linea su ciascun rigo di un pianoforte nello
+stesso momento) e l'`everything` di oggi, il cui codice aggiunge tre linee proprio alla fine, così
+l'`everything` della versione 1 è lo stesso documento senza di esse (`build(false)`) e ne condivide
+ogni ID. La tabella `GOLDEN` dà a ogni versione i suoi documenti, e il test le percorre tutte. Controlla anche che ogni file di ogni cartella `vN/` si carichi,
 che ogni troncamento di ogni file golden venga rifiutato, e che valori JSON casuali messi in un
 punto qualunque del file `everything` non causino mai un panico. I file li scrive un test ignorato
 che non sovrascrive mai un file esistente:
@@ -3968,15 +4056,25 @@ Un file di una versione più vecchia segue una strada più lenta quando viene ca
 generico, la catena delle migrazioni di `src/project/migrate.rs` (`MIGRATIONS[k]` migra dalla
 versione `k + 1` alla `k + 2`, ognuna una funzione pura sull'albero; il motore,
 `src/migration.rs`, in comune con il file delle impostazioni da F2.12a2, imposta `orchestra_format`
-dopo ogni passo), poi lo schema corrente. La catena è vuota finché la versione 1
-è l'unica; il meccanismo è provato con una catena di due passi solo per i test (un campo
+dopo ogni passo), poi lo schema corrente. La catena ha un passo, `v1 → v2`, che non cambia nulla
+tranne il numero di versione (un file della versione 1 non ha linee d'ottava, e il suo albero è già
+un albero valido della versione 2); è comunque una funzione, così la lunghezza della catena si
+controlla contro `FORMAT_VERSION` e un passo dimenticato è un errore. Perché una versione nuova
+per un elenco facoltativo: un lettore della versione 1 rifiuta i campi sconosciuti (S8), quindi un
+Orchestra più vecchio direbbe che il file è danneggiato; con il cambio di versione dice invece che
+il file è stato fatto con una versione più nuova. Il meccanismo è provato anche con una catena di
+due passi solo per i test (un campo
 rinominato, uno aggiunto), e un passo che fallisce o che manca dà `LoadError::Migration { from,
 reason }`, dove `reason` è un `MigrationError` tipizzato (`MissingStep`, `NotAnObject`,
 `MissingField(percorso)`, `WrongType(percorso)`, con percorsi `&'static str` scritti dalla
 migrazione), come prescrive l'ADR-0029 S11, così l'interfaccia può associare ogni caso a una
-chiave Fluent. Il primo cambio di formato aggiungerà la sua funzione alla catena e una cartella
-`tests/golden/v2/`; i file di `v1/` restano come sono e devono continuare a caricarsi negli stessi
-documenti.
+chiave Fluent. Ogni cambio di formato aggiunge la sua funzione alla catena e una cartella
+`tests/golden/vN/`; i file delle versioni più vecchie restano come sono e devono continuare a
+caricarsi negli stessi documenti, come fanno quelli di `v1/` attraverso `v1 → v2`.
+`tests/project_cases.rs` legge le linee d'ottava in modo rigoroso: un segno sconosciuto o un rigo
+mancante è un errore di schema con la sua riga, una linea all'indietro o sovrapposta a un'altra del
+suo rigo è un errore del modello, e una linea elencata sotto la traccia sbagliata non è la
+descrizione che il modello scriverebbe (`NotCanonical`).
 
 **Salvare in modo sicuro** (S13; i passi stanno in `src/safe_write.rs`, condiviso con l'esportazione MIDI). `save` scrive un file temporaneo
 `.<nome>.<id del processo>.<numero progressivo>.tmp` nella cartella di destinazione, lo sincronizza, lo rinomina sopra il file di destinazione, poi
@@ -8739,6 +8837,11 @@ taglie, con e senza lo strumento di lavoro) con `orchestra_io::to_bytes` e contr
 hash FNV-1a a 64 bit dei byte. I valori sono stati calcolati sia con il nuovo crate sia con il vecchio
 file su `main`, e coincidono. Un cambiamento del preset deve quindi essere voluto (ADR-0031 §7): fa
 fallire questo test finché le costanti non vengono aggiornate, in un commit a sé.
+Poiché i byte sono quelli del file di progetto, anche una nuova **versione del formato** li cambia,
+senza che le partiture cambino: il 2026-12-06 (F2.19c2a, versione 2) tutte e sei le impronte, le due
+"full" comprese, sono cambiate solo perché il file ora comincia con `"orchestra_format": 2`. Le
+lunghezze sono rimaste uguali, e rimettendo quel byte a `1` si ritrovano esattamente i vecchi hash;
+le nuove costanti portano questa nota accanto.
 
 Le scelte casuali vengono da uno xorshift di tre righe scritto nel crate, non da `rand`: l'unico
 requisito è che lo stesso seme dia la stessa partitura per sempre, su ogni piattaforma e versione di

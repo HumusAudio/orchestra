@@ -28,6 +28,10 @@
 //!    same scope of one instrument never overlap (the end is exclusive, so touching is fine). A
 //!    hairpin of the whole instrument and one of a single voice may overlap: which one a voice
 //!    follows is a playback rule (F1.13), like for dynamics.
+//!
+//!    **6b. Ottava lines** (ADR-0024 §14, F2.19c2a): each ends strictly after it starts, and two
+//!    lines of one **staff** never overlap (again touching is fine). Lines of different staves of
+//!    the same instrument are independent: a piano's two hands each have their own.
 //! 7. **Tempo marks** (ADR-0024 §11): a gradual change ends strictly after it starts, and no
 //!    other tempo change starts strictly inside it, both in score order (`crate::tempo_mark`).
 //! 8. **Repeats** (ADR-0025 §2): sections do not nest or overlap; an end repeat without a start
@@ -62,8 +66,8 @@ use crate::document::{Document, DocumentError, Instrument, Voice, is_whole_bar_r
 use crate::dynamic::DynamicScope;
 use crate::event::{EventBody, Note, PlacedEvent, Tie};
 use crate::id::{
-    BarRepeatId, EventId, HairpinId, IdMap, InstrumentId, JumpId, NoteId, PassRuleId, RepeatId,
-    SlurId, TempoMarkId, TrackId, VoiceId, VoltaId,
+    BarRepeatId, EventId, HairpinId, IdMap, InstrumentId, JumpId, NoteId, OttavaId, PassRuleId,
+    RepeatId, SlurId, StaffId, TempoMarkId, TrackId, VoiceId, VoltaId,
 };
 use crate::marking::GraceAttach;
 use crate::marks::point_key;
@@ -100,6 +104,10 @@ pub enum Violation {
     HairpinNotForward(HairpinId),
     /// This hairpin starts before the previous hairpin of the same scope has ended.
     HairpinOverlap(HairpinId),
+    /// The end of this ottava line does not come after its start in score order.
+    OttavaNotForward(OttavaId),
+    /// This ottava line starts before the previous line of the same staff has ended.
+    OttavaOverlap(OttavaId),
     /// The end of this gradual tempo change does not come after its start in score order.
     GradualTempoNotForward(TempoMarkId),
     /// This tempo change starts strictly inside a gradual tempo change.
@@ -213,6 +221,16 @@ impl fmt::Display for Violation {
                 "hairpin {} starts before the previous hairpin of its scope ends",
                 id.get()
             ),
+            Self::OttavaNotForward(id) => write!(
+                f,
+                "ottava line {} does not end after it starts in score order",
+                id.get()
+            ),
+            Self::OttavaOverlap(id) => write!(
+                f,
+                "ottava line {} starts before the previous line of its staff ends",
+                id.get()
+            ),
             Self::GradualTempoNotForward(id) => write!(
                 f,
                 "gradual tempo change {} does not end after it starts in score order",
@@ -324,9 +342,10 @@ impl Document {
     /// # Complexity
     /// O(n log m) for n events and m meter changes: every event is visited once, and every tie and
     /// every slur costs two event lookups and two bar starts. Hairpins cost O(h · s) for h
-    /// hairpins and s scopes in use in their instrument (one or a few), tempo marks O(t log m). It
-    /// allocates one small map from voices to instruments (a few hundred entries at most), sized
-    /// up front, and, if there are hairpins, one list of their scopes, reused by every
+    /// hairpins and s scopes in use in their instrument (one or a few), ottava lines O(o · s) for o
+    /// lines and s staves of their instrument, tempo marks O(t log m). It allocates one small map
+    /// from voices to instruments (a few hundred entries at most), sized up front, and, if there
+    /// are hairpins or ottava lines, one list of their scopes or staves, reused by every
     /// instrument.
     ///
     /// # Errors
@@ -346,6 +365,8 @@ impl Document {
 
         // Rule 6: the end of the last hairpin seen in each scope, reused by every instrument.
         let mut hairpin_ends: Vec<(DynamicScope, (u32, Duration))> = Vec::new();
+        // Rule 6b: the same for ottava lines, keyed by staff.
+        let mut ottava_ends: Vec<(StaffId, (u32, Duration))> = Vec::new();
 
         for instrument in self.instruments() {
             for voice in instrument.voices() {
@@ -362,6 +383,8 @@ impl Document {
             }
             // Rule 6, for every hairpin of the instrument.
             self.check_hairpins(instrument, &mut hairpin_ends)?;
+            // Rule 6b, for every ottava line of the instrument.
+            self.check_ottavas(instrument, &mut ottava_ends)?;
         }
         // Rules 8 and 9 (the form) come before the rules that look sections up.
         self.check_form()?;
@@ -515,6 +538,40 @@ impl Document {
                 }
                 Some((_, previous)) => *previous = end,
                 None => ends.push((scope, end)),
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks the ottava lines of one instrument (rule 6b). `ends` is scratch space, emptied first.
+    ///
+    /// The same one pass as [`check_hairpins`](Self::check_hairpins), with the staff in place of
+    /// the scope: the lines are sorted by start, so within one staff they do not overlap exactly
+    /// when each starts at or after the end of the previous one of that staff. O(n · s) for n
+    /// lines and s staves of the instrument (at most 16, usually one or two), plus two O(1) bar
+    /// lookups per line; no allocation once `ends` has room for the staves.
+    fn check_ottavas(
+        &self,
+        instrument: &Instrument,
+        ends: &mut Vec<(StaffId, (u32, Duration))>,
+    ) -> Result<(), DocumentError> {
+        ends.clear();
+        for ottava in instrument.ottavas() {
+            let start = point_key(self.bars(), ottava.start());
+            let end = point_key(self.bars(), ottava.end());
+            if end <= start {
+                return Err(DocumentError::Invalid(Violation::OttavaNotForward(
+                    ottava.id(),
+                )));
+            }
+            match ends.iter_mut().find(|(s, _)| *s == ottava.staff()) {
+                Some((_, previous)) if start < *previous => {
+                    return Err(DocumentError::Invalid(Violation::OttavaOverlap(
+                        ottava.id(),
+                    )));
+                }
+                Some((_, previous)) => *previous = end,
+                None => ends.push((ottava.staff(), end)),
             }
         }
         Ok(())
@@ -694,6 +751,8 @@ impl Document {
     /// - **Slurs** (rule 5): the ends of each slur inserted or replaced.
     /// - **Hairpins** (rule 6): the hairpins of the instrument now holding each one inserted or
     ///   replaced.
+    /// - **Ottava lines** (rule 6b): the lines of the instrument now holding each one inserted or
+    ///   replaced, for the same reason (no index from a line's ID to its instrument).
     /// - **Tempo marks** (rule 7): the walk over the tempo marks, once, if any tempo mark (or the
     ///   initial one) was inserted or replaced.
     /// - **The form** (rules 8–11): the form checks, once, if any form marking was inserted or
@@ -714,7 +773,7 @@ impl Document {
     /// # Complexity
     /// O(entries of the change set), plus the checks above when they apply: O(t) for the t tempo
     /// marks, O(f) for the f form markings plus O(events of the bar-repeat bars). Never O(score)
-    /// for a dynamic, a slur or a hairpin.
+    /// for a dynamic, a slur, a hairpin or an ottava line.
     ///
     /// # Errors
     /// [`DocumentError::Invalid`] with the first violation found.
@@ -726,6 +785,7 @@ impl Document {
         let mut tempo = false;
         let mut form = false;
         let mut ends: Vec<(DynamicScope, (u32, Duration))> = Vec::new();
+        let mut ottava_ends: Vec<(StaffId, (u32, Duration))> = Vec::new();
         for &name in changes.inserted().iter().chain(changes.replaced()) {
             match name {
                 ObjectRef::Slur(id) => {
@@ -740,6 +800,14 @@ impl Document {
                         .find(|i| i.hairpins().iter().any(|h| h.id() == id))
                     {
                         self.check_hairpins(instrument, &mut ends)?;
+                    }
+                }
+                ObjectRef::Ottava(id) => {
+                    if let Some(instrument) = self
+                        .instruments()
+                        .find(|i| i.ottavas().iter().any(|o| o.id() == id))
+                    {
+                        self.check_ottavas(instrument, &mut ottava_ends)?;
                     }
                 }
                 ObjectRef::TempoMark(_) | ObjectRef::InitialTempo => tempo = true,

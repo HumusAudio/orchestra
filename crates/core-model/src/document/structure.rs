@@ -14,6 +14,7 @@ use crate::id::{
     BarId, ClefId, IdMap, InstrumentId, KeyChangeId, SlurId, StaffId, TrackId, TupletId, VoiceId,
 };
 use crate::marks::{Clef, KeyOverride, MarkList};
+use crate::ottava::Ottava;
 use crate::pass_offsets::PassOffsets;
 use crate::pitch::Interval;
 use crate::slur::Slur;
@@ -144,6 +145,10 @@ pub struct Instrument {
     pub(crate) dynamics: Vec<Dynamic>,
     /// The instrument's hairpins (ADR-0024 §8), sorted like `dynamics` by their start point.
     pub(crate) hairpins: Vec<Hairpin>,
+    /// The ottava lines of the instrument's staves (ADR-0024 §14), sorted like `hairpins` by
+    /// (start point, ID), every staff mixed in one list: a handful per score, so a list per staff
+    /// would cost more in empty vectors than it saves in filtering.
+    pub(crate) ottavas: Vec<Ottava>,
     /// The bar repeats (%) on the instrument's staves (ADR-0025 §6), sorted by first bar.
     pub(crate) bar_repeats: Vec<BarRepeat>,
     /// The instrument's pass rules (ADR-0025 §7), sorted by start point.
@@ -208,6 +213,12 @@ impl Instrument {
     /// order). O(1).
     pub fn hairpins(&self) -> &[Hairpin] {
         &self.hairpins
+    }
+
+    /// The ottava lines of the instrument's staves, in score order of their starts (at one point,
+    /// in creation order), every staff mixed: filter by [`Ottava::staff`]. O(1).
+    pub fn ottavas(&self) -> &[Ottava] {
+        &self.ottavas
     }
 
     /// The bar repeats on the instrument's staves, in score order of their first bars. O(1).

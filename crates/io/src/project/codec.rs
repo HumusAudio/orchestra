@@ -26,8 +26,8 @@ use std::fmt;
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, BarNumbering, BarRepeatSpan, BaseValue, Clef, ClefSign,
     DynamicLevel, Fermata, GraceAttach, GraceKind, HairpinKind, HairpinStyle, MarkerKind, Mode,
-    NoteValue, Ornament, Pitch, RepeatsAfterJump, RestValue, SlurPlacement, Step, Tolerance,
-    TremoloStrokes, TupletBracket, TupletNumber,
+    NoteValue, Ornament, OttavaKind, Pitch, RepeatsAfterJump, RestValue, SlurPlacement, Step,
+    Tolerance, TremoloStrokes, TupletBracket, TupletNumber,
 };
 use orchestra_core_time::{BarKind, BeatGrouping, Duration, Meter, Rational};
 use serde::de::{self, Deserializer, Visitor};
@@ -646,6 +646,15 @@ named!(
     /// A hairpin's look.
     HairpinStyleName(HairpinStyle), "\"wedge\" or \"text\"", {
         HairpinStyle::Wedge => "wedge", HairpinStyle::Text => "text",
+    }
+);
+named!(
+    /// An ottava line's kind (format version 2, ADR-0024 §14): the sign printed in the score, so
+    /// that the file reads as the music does.
+    OttavaKindName(OttavaKind), "\"8va\", \"8vb\", \"15ma\", \"15mb\", \"22ma\" or \"22mb\"", {
+        OttavaKind::OttavaAlta => "8va", OttavaKind::OttavaBassa => "8vb",
+        OttavaKind::QuindicesimaAlta => "15ma", OttavaKind::QuindicesimaBassa => "15mb",
+        OttavaKind::VentiduesimaAlta => "22ma", OttavaKind::VentiduesimaBassa => "22mb",
     }
 );
 named!(

@@ -104,6 +104,8 @@ pub enum DocumentError {
     InitialTempoNotImmediate,
     /// A hairpin does not end after it starts in score order.
     HairpinNotForward,
+    /// An ottava line does not end after it starts in score order (ADR-0024 §14).
+    OttavaNotForward,
     /// A pass number outside 1–[`MAX_PLAYS`] (ADR-0025 F10).
     PassOutOfRange(u8),
     /// A repeat's number of plays outside 2–[`MAX_PLAYS`] (ADR-0025 §2).
@@ -296,6 +298,9 @@ impl fmt::Display for DocumentError {
             }
             Self::HairpinNotForward => {
                 f.write_str("a hairpin must end after it starts in score order")
+            }
+            Self::OttavaNotForward => {
+                f.write_str("an ottava line must end after it starts in score order")
             }
             Self::PassOutOfRange(p) => write!(f, "pass {p} is outside 1 to {MAX_PLAYS}"),
             Self::PlaysOutOfRange(n) => {

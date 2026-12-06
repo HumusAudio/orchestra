@@ -10,7 +10,8 @@
 //!   [`BarId`], since F1.09b [`EventId`], [`NoteId`], [`TupletId`], [`ClefId`],
 //!   [`KeyChangeId`], and since F1.09c [`SlurId`]): the compiler rejects a `StaffId` where a
 //!   `VoiceId` is expected, although both are plain `u64` values underneath. The rest of F1.09c
-//!   adds the IDs of dynamics, hairpins and tempo marks (ADR-0024).
+//!   adds the IDs of dynamics, hairpins and tempo marks (ADR-0024), F2.19c2a those of ottava
+//!   lines ([`OttavaId`]).
 //! - `IdMap` (crate-private): a hash map keyed by IDs with a cheap hasher, for the derived indices
 //!   (`ID → where the object is`, ADR-0022 §1).
 //!
@@ -298,6 +299,10 @@ define_id!(
 define_id!(
     /// The identity of a hairpin of an instrument (ADR-0024 §8).
     HairpinId
+);
+define_id!(
+    /// The identity of an ottava line of a staff, kept in its instrument's list (ADR-0024 §14).
+    OttavaId
 );
 define_id!(
     /// The identity of a tempo mark of the document (ADR-0024 §11). Unlike the initial clef and

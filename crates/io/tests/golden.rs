@@ -4,17 +4,20 @@
 //! SCALETTA F1.15c).
 //!
 //! `tests/golden/vN/` holds files of version N, written **once** and never regenerated. For every
-//! version this test checks that every file still loads; for version 1 it also checks each file
-//! against the document built by `common/golden_docs.rs`, IDs included, and, while version 1 is
-//! the current one, that saving that document gives the file's very bytes.
+//! version this test checks that every file still loads, and checks each file against the
+//! document built by `common/golden_docs.rs` for its version (`GOLDEN`), IDs included; for the
+//! current version it also checks that saving that document gives the file's very bytes.
 //!
-//! When the format changes (a version 2), the version-1 files stay as they are and must still
-//! load through the migrations, giving the same documents; the new files go in `v2/`.
+//! When the format changes, the files of the older versions stay as they are and must still load
+//! through the migrations, giving the same documents; the new files go in a new `vN/`. Version 2
+//! (F2.19c2a, the ottava lines) is the first such change: the version-1 files are now read through
+//! `v1 → v2`, and `v2/` holds the ottava lines and today's "everything".
 //!
 //! # Writing the files
 //! `write_missing_golden_files` (ignored, run by hand with `cargo test -p orchestra-io --test
-//! golden -- --ignored`) writes the files of version 1 that do not exist yet and never touches an
-//! existing one. Each new file must then be reviewed by eye before it is committed.
+//! golden -- --ignored`) writes the files of the **current** version that do not exist yet and
+//! never touches an existing one (the program can no longer write an older version). Each new file
+//! must then be reviewed by eye before it is committed.
 //!
 //! # Robustness (ADR-0029 S12)
 //! Every truncation of every golden file is refused; random JSON values put anywhere in the
@@ -46,9 +49,9 @@ fn dir(version: u32) -> PathBuf {
         .join(format!("v{version}"))
 }
 
-/// The bytes of a golden file of version 1.
-fn golden(name: &str) -> Vec<u8> {
-    let path = dir(1).join(format!("{name}.orchestra"));
+/// The bytes of a golden file of `version`.
+fn golden(version: u32, name: &str) -> Vec<u8> {
+    let path = dir(version).join(format!("{name}.orchestra"));
     std::fs::read(&path).unwrap_or_else(|e| {
         panic!(
             "{} is missing ({e}): write it with `cargo test -p orchestra-io --test golden -- \
@@ -58,29 +61,44 @@ fn golden(name: &str) -> Vec<u8> {
     })
 }
 
-/// Every golden file of version 1 loads into the document its code builds, IDs and counter
-/// included; while version 1 is current, saving that document gives the file's bytes.
+/// Every golden file of every version loads into the document its code builds, IDs and counter
+/// included (an older file through the migrations); for the current version, saving that document
+/// gives the file's bytes.
 #[test]
-fn version_1_files_match_their_documents() {
-    for (name, build) in golden_docs::GOLDEN_V1 {
-        let bytes = golden(name);
-        let loaded = from_bytes(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let built = build();
-        assert_eq!(
-            loaded.to_parts(),
-            built.to_parts(),
-            "{name}: the document differs"
-        );
-        if FORMAT_VERSION == 1 {
-            assert!(
-                to_bytes(&built).unwrap() == bytes,
-                "{name}: saving the document no longer gives the golden file"
+fn golden_files_match_their_documents() {
+    for (version, documents) in golden_docs::GOLDEN {
+        for (name, build) in documents {
+            let bytes = golden(version, name);
+            let loaded = from_bytes(&bytes).unwrap_or_else(|e| panic!("v{version} {name}: {e}"));
+            let built = build();
+            assert_eq!(
+                loaded.to_parts(),
+                built.to_parts(),
+                "v{version} {name}: the document differs"
             );
+            if version == FORMAT_VERSION {
+                assert!(
+                    to_bytes(&built).unwrap() == bytes,
+                    "v{version} {name}: saving the document no longer gives the golden file"
+                );
+            }
         }
     }
 }
 
-/// Every file of every version directory loads, and version 1 has no file without its document.
+/// The current version has golden files: a format version written without its own would test
+/// its migration but never its schema.
+#[test]
+fn the_current_version_has_golden_files() {
+    assert!(
+        golden_docs::GOLDEN
+            .iter()
+            .any(|(version, documents)| *version == FORMAT_VERSION && !documents.is_empty())
+    );
+}
+
+/// Every file of every version directory loads, and no file of a known version lacks its
+/// document.
 #[test]
 fn every_golden_file_loads() {
     let root = dir(1).parent().unwrap().to_path_buf();
@@ -110,41 +128,51 @@ fn every_golden_file_loads() {
                 "{} does not load",
                 path.display()
             );
-            if version_dir.ends_with("v1") {
-                let stem = path.file_stem().unwrap().to_str().unwrap();
+            let stem = path.file_stem().unwrap().to_str().unwrap();
+            let documents = golden_docs::GOLDEN
+                .iter()
+                .find(|(v, _)| version_dir.ends_with(format!("v{v}")))
+                .map(|(_, documents)| *documents);
+            if let Some(documents) = documents {
                 assert!(
-                    golden_docs::GOLDEN_V1.iter().any(|(n, _)| *n == stem),
+                    documents.iter().any(|(n, _)| *n == stem),
                     "{} has no document in golden_docs.rs",
                     path.display()
                 );
             }
         }
     }
-    assert!(versions >= 1);
+    assert!(versions >= usize::try_from(FORMAT_VERSION).unwrap());
 }
 
 /// Every truncation of every golden file is refused, none panics.
 #[test]
 fn every_truncation_of_every_golden_file_is_refused() {
-    for (name, _) in golden_docs::GOLDEN_V1 {
-        let bytes = golden(name);
-        for len in 0..bytes.len().saturating_sub(1) {
-            assert!(
-                from_bytes(&bytes[..len]).is_err(),
-                "{name}: {len} bytes loaded"
-            );
+    for (version, documents) in golden_docs::GOLDEN {
+        for (name, _) in documents {
+            let bytes = golden(version, name);
+            for len in 0..bytes.len().saturating_sub(1) {
+                assert!(
+                    from_bytes(&bytes[..len]).is_err(),
+                    "v{version} {name}: {len} bytes loaded"
+                );
+            }
         }
     }
 }
 
-/// Writes the golden files of version 1 that do not exist yet; never overwrites one (ADR-0010
-/// §3: they are written once). Ignored: run by hand, then review the new files.
+/// Writes the golden files of the current version that do not exist yet; never overwrites one
+/// (ADR-0010 §3: they are written once). Ignored: run by hand, then review the new files.
 #[test]
 #[ignore = "writes the golden files; run by hand, once, then review and commit them"]
 fn write_missing_golden_files() {
-    let dir = dir(1);
+    let dir = dir(FORMAT_VERSION);
     std::fs::create_dir_all(&dir).unwrap();
-    for (name, build) in golden_docs::GOLDEN_V1 {
+    let (_, documents) = golden_docs::GOLDEN
+        .iter()
+        .find(|(v, _)| *v == FORMAT_VERSION)
+        .unwrap();
+    for (name, build) in *documents {
         let path = dir.join(format!("{name}.orchestra"));
         if !path.exists() {
             std::fs::write(&path, to_bytes(&build()).unwrap()).unwrap();
@@ -193,14 +221,14 @@ fn replace(tree: &mut Value, path: &[usize], value: Value) {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
-    /// A random JSON value anywhere in the "everything" file never panics; the version stays
-    /// first, so the reader goes past the header and into the schema.
+    /// A random JSON value anywhere in the "everything" file of the current version never panics;
+    /// the version stays first, so the reader goes past the header and into the schema.
     #[test]
     fn random_json_values_never_panic(
         path in prop::collection::vec(any::<usize>(), 0..8),
         value in json(),
     ) {
-        let bytes = golden("everything");
+        let bytes = golden(FORMAT_VERSION, "everything");
         let mut tree: Value = serde_json::from_slice(&bytes).unwrap();
         let map = tree.as_object_mut().unwrap();
         map.remove("orchestra_format");
@@ -208,8 +236,8 @@ proptest! {
         // `serde_json`'s maps sort their keys, so the version is put back first by hand.
         let rest = serde_json::to_string(&tree).unwrap();
         let text = match rest.strip_prefix('{') {
-            Some(body) if body != "}" => format!("{{\"orchestra_format\":1,{body}"),
-            _ => "{\"orchestra_format\":1}".to_owned(),
+            Some(body) if body != "}" => format!("{{\"orchestra_format\":{FORMAT_VERSION},{body}"),
+            _ => format!("{{\"orchestra_format\":{FORMAT_VERSION}}}"),
         };
         let _ = from_bytes(text.as_bytes());
     }

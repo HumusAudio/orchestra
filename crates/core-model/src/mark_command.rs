@@ -5,8 +5,8 @@
 //!
 //! # What lives here
 //! The second half of the vocabulary of [`Command`](crate::Command): adding, changing and
-//! removing every mark (slurs, dynamics, hairpins, tempo marks, clef and key changes, key
-//! overrides) and every form marking (repeat barlines, voltas, markers, jumps, bar repeats, pass
+//! removing every mark (slurs, dynamics, hairpins, ottava lines, tempo marks, clef and key
+//! changes, key overrides) and every form marking (repeat barlines, voltas, markers, jumps, bar repeats, pass
 //! rules); the tuplets; the values the document has once (the initial tempo, key, clefs and
 //! numbering style); the per-bar data that does not move a barline (beat grouping, uncounted
 //! bars, numbering restarts). `crate::command` dispatches to the functions here.
@@ -41,7 +41,7 @@
 //! - **X9**: the per-bar data that does not move a barline is here; irregular and free
 //!   bars and meter changes, which do, belong to the meter change of F1.11c.
 //! - **X10**: the local check of a mark command looks only at what the command touched
-//!   (the slur, the hairpins of its instrument, the tempo marks, the form): see
+//!   (the slur, the hairpins or ottava lines of its instrument, the tempo marks, the form): see
 //!   `Document::check_objects`.
 
 use std::num::NonZeroU64;
@@ -57,10 +57,12 @@ use crate::event::Tuplet;
 use crate::form::{PassSet, RepeatEnd, RepeatStart, Volta};
 use crate::id::{
     BarId, BarRepeatId, ClefId, DynamicId, EventId, HairpinId, InstrumentId, JumpId, KeyChangeId,
-    MarkerId, PassRuleId, RepeatId, SlurId, StaffId, TempoMarkId, TupletId, VoiceId, VoltaId,
+    MarkerId, OttavaId, PassRuleId, RepeatId, SlurId, StaffId, TempoMarkId, TupletId, VoiceId,
+    VoltaId,
 };
 use crate::jump::{Jump, JumpSpec, Marker, MarkerKind};
 use crate::marks::{Clef, KeyOverride, Mark, ScorePoint};
+use crate::ottava::{Ottava, OttavaKind};
 use crate::pitch::Key;
 use crate::slur::{Slur, SlurPlacement};
 use crate::tempo_mark::TempoMark;
@@ -115,6 +117,21 @@ pub enum MarkSpec {
         placement: DynamicPlacement,
         /// Its direction and look.
         shape: HairpinShape,
+    },
+    /// An ottava line over a passage of one staff, from one point (included) to a later one
+    /// (excluded) (ADR-0024 §14). Its instrument is the one owning the staff. Display only: it
+    /// changes where the notes are drawn, never what they play. Refused if it overlaps another
+    /// line of the staff ([`Violation::OttavaOverlap`](crate::Violation::OttavaOverlap), the
+    /// owner's choice O4 of F2.19c2a: nothing is shortened or replaced by the model).
+    Ottava {
+        /// The staff it belongs to.
+        staff: StaffId,
+        /// Where it starts.
+        start: ScorePoint,
+        /// Where it ends.
+        end: ScorePoint,
+        /// How many octaves, and which way.
+        kind: OttavaKind,
     },
     /// A tempo mark after the very start of the score (ADR-0024 §11); the one at the start is the
     /// initial tempo ([`Command::SetInitial`](crate::Command::SetInitial)).
@@ -307,6 +324,18 @@ fn object_of(doc: &Document, raw: NonZeroU64, spec: &MarkSpec) -> Result<Object,
                 *shape,
             ),
         },
+        MarkSpec::Ottava {
+            staff,
+            start,
+            end,
+            kind,
+        } => Object::Ottava(Ottava::new(
+            OttavaId::from_counter(raw),
+            *start,
+            *end,
+            *staff,
+            *kind,
+        )),
         MarkSpec::Tempo { at, mark } => Object::TempoMark(Mark::new(
             TempoMarkId::from_counter(raw),
             at.bar,
@@ -428,6 +457,7 @@ const fn same_kind(name: ObjectRef, spec: &MarkSpec) -> bool {
         (ObjectRef::Slur(_), MarkSpec::Slur { .. })
             | (ObjectRef::Dynamic(_), MarkSpec::Dynamic { .. })
             | (ObjectRef::Hairpin(_), MarkSpec::Hairpin { .. })
+            | (ObjectRef::Ottava(_), MarkSpec::Ottava { .. })
             | (ObjectRef::TempoMark(_), MarkSpec::Tempo { .. })
             | (ObjectRef::ClefChange(_), MarkSpec::Clef { .. })
             | (ObjectRef::KeyChange(_), MarkSpec::Key { .. })

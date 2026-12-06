@@ -9,6 +9,8 @@
   (section "Precisions L1–L8").
 - **Precisions** I1–I10 approved by the owner on 2026-11-06, before the code of F1.15b part 2
   (section "Precisions I1–I10").
+- **Precision** "Version 2" (F2.19c2a, the ottava lines of ADR-0024 §14) approved by the owner on
+  2026-12-06 (choice O7): the first format change, made as S8 and S11 prescribe.
 - **Date:** 2026-11-06
 - **Completes:** ADR-0010 (its "Proposed part": the concrete format). ADR-0010's accepted policy
   (format version in a header, migrations `vN → vN+1`, golden files, refusal of newer files,
@@ -378,6 +380,27 @@ Three details settled while implementing, within these choices:
   refuses most other spellings (non-canonical values, zero offsets written out, articulations and
   passes out of order, duplicate meter-map entries); a hand-edited file that writes an omitted
   default list explicitly (`"slurs": []`) still loads, and a re-save drops it.
+
+## Precision: version 2 (F2.19c2a, owner's approval of 2026-12-06)
+
+The first change of the format, made as S8 ("every addition is a new version") and S11 prescribe:
+
+- **What changed.** Each track gains `ottavas`, the ottava lines of its instrument's staves
+  (ADR-0024 §14), omitted when empty: one record per line, `{"id", "bar", "at", "end_bar",
+  "end_at", "staff", "kind"}`, with `kind` one of `"8va"`, `"8vb"`, `"15ma"`, `"15mb"`, `"22ma"`,
+  `"22mb"` (the printed signs). `orchestra_format` is 2.
+- **Why a new version for an optional list.** A version-1 reader refuses unknown fields (S8):
+  without the bump, an older Orchestra would call a file with ottava lines damaged; with it, it says
+  the file was made with a newer version.
+- **The migration `v1 → v2`** changes nothing but the version number: a version-1 file holds no
+  lines, and its tree is already a valid version-2 tree without them. It is still a function of
+  the chain, so that the chain's length is checked against the current version.
+- **The schema's names.** A record's suffix is the version in which **its own fields** last
+  changed: `TrackV2` and the new `OttavaV2`; every other record keeps its `V1` name.
+- **Golden files.** The version-1 files stay as they were and load through the migration into the
+  same documents; `tests/golden/v2/` holds `ottavas` (the six kinds, lines that touch, two staves at
+  once) and today's `everything`. The golden test walks every version, and checks the bytes of the
+  current one.
 
 ## Alternatives rejected
 

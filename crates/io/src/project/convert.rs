@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Between the model's description of a saved document (`DocumentParts`, ADR-0029 S4) and the
-//! file schema of version 1 (`crate::project::schema`).
+//! file schema of the current version (`crate::project::schema`).
 //!
 //! # Two directions, two kinds of failure
 //! - **Saving** (`to_file`) cannot fail for a valid document: every reference it converts (a bar
@@ -25,26 +25,29 @@ use orchestra_core_model::{
     Dynamic, DynamicId, DynamicMark, DynamicPlacement, DynamicScope, Event, EventBody, EventId,
     Grace, GradualMark, Hairpin, HairpinId, HairpinShape, IdMap, InstrumentId, Interval, Jump,
     JumpFires, JumpId, JumpSpec, JumpTarget, Key, KeyChangeId, KeyOverride, KeySignature, Mark,
-    Marker, MarkerId, Metronome, Note, NoteId, OtherDynamic, PassOffset, PassRule, PassRuleId,
-    PassSet, PerformanceOffsets, PlacedEvent, RepeatEnd, RepeatId, RepeatStart, Rest, ScorePoint,
-    Slur, SlurId, SlurPlacement, StaffId, StaffParts, TempoMark, TempoMarkChange, TempoMarkId, Tie,
-    TrackId, TrackParts, Tuplet, TupletDisplay, TupletId, VoiceId, VoiceParts, Volta, VoltaId,
+    Marker, MarkerId, Metronome, Note, NoteId, OtherDynamic, Ottava, OttavaId, PassOffset,
+    PassRule, PassRuleId, PassSet, PerformanceOffsets, PlacedEvent, RepeatEnd, RepeatId,
+    RepeatStart, Rest, ScorePoint, Slur, SlurId, SlurPlacement, StaffId, StaffParts, TempoMark,
+    TempoMarkChange, TempoMarkId, Tie, TrackId, TrackParts, Tuplet, TupletDisplay, TupletId,
+    VoiceId, VoiceParts, Volta, VoltaId,
 };
 use orchestra_core_time::{BarIndex, Duration, IrregularBar, MeterChange, MeterMap, Tempo};
 
 use super::codec::{
     ArpeggioName, ArticulationName, BarKindName, BracketName, ClefText, Dur, FermataName,
     GraceAttachName, GraceKindName, GroupingText, HairpinKindName, HairpinStyleName, LevelName,
-    MarkerKindName, MeterText, ModeName, NumberingName, OrnamentText, PitchText, Rat, RepeatsName,
-    RestText, SlurPlacementName, SpanName, ToleranceText, TupletNumberName, ValueText,
+    MarkerKindName, MeterText, ModeName, NumberingName, OrnamentText, OttavaKindName, PitchText,
+    Rat, RepeatsName, RestText, SlurPlacementName, SpanName, ToleranceText, TupletNumberName,
+    ValueText,
 };
 use super::schema::{
     BarGroupingV1, BarRepeatV1, CellV1, ClefChangeV1, DocumentV1, DynamicV1, EventV1, FileV1,
     GraceV1, GradualV1, HairpinV1, InitialTempoV1, IntervalV1, IrregularV1, JumpFiresV1,
     JumpTargetV1, JumpV1, KeyChangeV1, KeyOverrideMarkV1, KeyOverrideV1, KeyV1, LetRing, MarkerV1,
-    MeterChangeV1, MeterMapV1, MeterV1, MetronomeV1, NextId, NoteV1, OffsetsV1, PassOffsetV1,
-    PassRuleV1, RepeatEndV1, RepeatStartV1, RestartV1, SettingsV1, SlurV1, StaffV1, TempoChangeV1,
-    TempoMarkV1, TempoV1, TieV1, TrackToleranceV1, TrackV1, TupletV1, VoiceV1, VoltaV1,
+    MeterChangeV1, MeterMapV1, MeterV1, MetronomeV1, NextId, NoteV1, OffsetsV1, OttavaV2,
+    PassOffsetV1, PassRuleV1, RepeatEndV1, RepeatStartV1, RestartV1, SettingsV1, SlurV1, StaffV1,
+    TempoChangeV1, TempoMarkV1, TempoV1, TieV1, TrackToleranceV1, TrackV2, TupletV1, VoiceV1,
+    VoltaV1,
 };
 use super::{FORMAT_VERSION, LoadError, SaveError};
 
@@ -331,8 +334,8 @@ fn offsets_to_file(offsets: PerformanceOffsets) -> Option<OffsetsV1> {
     clippy::too_many_lines,
     reason = "one short mapping per field of the schema: splitting it would scatter the mapping"
 )]
-fn track_to_file(track: &TrackParts) -> TrackV1 {
-    TrackV1 {
+fn track_to_file(track: &TrackParts) -> TrackV2 {
+    TrackV2 {
         id: track.id.get(),
         instrument: track.instrument.get(),
         name: track.name.clone(),
@@ -405,6 +408,19 @@ fn track_to_file(track: &TrackParts) -> TrackV1 {
                     style: HairpinStyleName(shape.style),
                     niente: shape.niente,
                 }
+            })
+            .collect(),
+        ottavas: track
+            .ottavas
+            .iter()
+            .map(|o| OttavaV2 {
+                id: o.id().get(),
+                bar: o.start().bar.get(),
+                at: Dur(o.start().offset),
+                end_bar: o.end().bar.get(),
+                end_at: Dur(o.end().offset),
+                staff: o.staff().get(),
+                kind: OttavaKindName(o.kind()),
             })
             .collect(),
         bar_repeats: track
@@ -951,7 +967,7 @@ fn scope_from_file(voice: Option<u64>) -> Result<DynamicScope, LoadError> {
     clippy::too_many_lines,
     reason = "one short mapping per field of the schema: splitting it would scatter the mapping"
 )]
-fn track_from_file(t: TrackV1) -> Result<TrackParts, LoadError> {
+fn track_from_file(t: TrackV2) -> Result<TrackParts, LoadError> {
     Ok(TrackParts {
         id: id(t.id, TrackId::from_raw)?,
         instrument: id(t.instrument, InstrumentId::from_raw)?,
@@ -1033,6 +1049,19 @@ fn track_from_file(t: TrackV1) -> Result<TrackParts, LoadError> {
                         style: h.style.0,
                         niente: h.niente,
                     },
+                ))
+            })
+            .collect::<Result<_, LoadError>>()?,
+        ottavas: t
+            .ottavas
+            .iter()
+            .map(|o| {
+                Ok(Ottava::new(
+                    id(o.id, OttavaId::from_raw)?,
+                    ScorePoint::new(id(o.bar, BarId::from_raw)?, o.at.0),
+                    ScorePoint::new(id(o.end_bar, BarId::from_raw)?, o.end_at.0),
+                    id(o.staff, StaffId::from_raw)?,
+                    o.kind.0,
                 ))
             })
             .collect::<Result<_, LoadError>>()?,

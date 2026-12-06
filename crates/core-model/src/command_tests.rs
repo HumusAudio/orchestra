@@ -44,6 +44,7 @@ use crate::mark_command::{MarkSpec, NewVolta};
 use crate::marking::{Fermata, Grace, GraceAttach, GraceKind};
 use crate::marks::{Clef, KeyOverride, KeySignature, ScorePoint};
 use crate::meter_command::MeterMode;
+use crate::ottava::OttavaKind;
 use crate::pitch::{Alteration, Interval, Key, Mode, Pitch, Step};
 use crate::slur::SlurPlacement;
 use crate::tempo_mark::{Metronome, TempoMark, TempoMarkChange};
@@ -1088,6 +1089,9 @@ fn random_command(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command>
     let v = NoteValue::new(values[a % 4], u8::try_from(b % 2).ok()?).ok()?;
     let steps = [Step::C, Step::D, Step::E, Step::F, Step::G];
     let event = events.get(a % events.len().max(1)).copied();
+    if op % OPS == 23 {
+        return random_ottava_command(doc, a, b);
+    }
     if op % OPS >= 21 {
         return random_meter_command(doc, op % OPS, a, b);
     }
@@ -1179,8 +1183,9 @@ fn tempo(bpm: i64) -> Tempo {
 }
 
 /// How many kinds of random command there are: 9 on events and bars (part 2a), 12 on marks,
-/// form markings, tuplets and per-bar data (part 2b), 2 on bar lengths (F1.11c).
-const OPS: u8 = 23;
+/// form markings, tuplets and per-bar data (part 2b), 2 on bar lengths (F1.11c), 1 on ottava
+/// lines (F2.19c2a).
+const OPS: u8 = 24;
 
 /// Every mark and form marking of the document, in a stable order: what a random
 /// [`Command::ChangeMark`] or [`Command::RemoveMark`] picks from.
@@ -1199,6 +1204,12 @@ fn all_marks(doc: &Document) -> Vec<ObjectRef> {
                 .hairpins()
                 .iter()
                 .map(|x| ObjectRef::Hairpin(x.id())),
+        );
+        marks.extend(
+            instrument
+                .ottavas()
+                .iter()
+                .map(|x| ObjectRef::Ottava(x.id())),
         );
         marks.extend(
             instrument
@@ -1256,6 +1267,53 @@ fn all_marks(doc: &Document) -> Vec<ObjectRef> {
     marks.extend(form.markers().iter().map(|x| ObjectRef::Marker(x.id())));
     marks.extend(form.jumps().iter().map(|x| ObjectRef::Jump(x.id())));
     marks
+}
+
+/// One random command on ottava lines (`op` 23, F2.19c2a): a new line on any staff (often over
+/// another line of its staff, which is refused, or backwards, which the edit refuses), a line of
+/// the document moved or given another kind, or one removed.
+fn random_ottava_command(doc: &Document, a: usize, b: usize) -> Option<Command> {
+    let bars = doc.bars().ids();
+    let bar = *bars.get(a % bars.len())?;
+    let later = *bars.get((a + b % 3) % bars.len())?;
+    let start = ScorePoint::new(bar, d(i64::try_from(b % 4).ok()?, 4));
+    let end = ScorePoint::new(later, d(i64::try_from(a % 4).ok()?, 4));
+    let kind = OttavaKind::ALL[b % OttavaKind::ALL.len()];
+    let staves: Vec<StaffId> = doc
+        .instruments()
+        .flat_map(|i| i.staves().iter().map(crate::document::Staff::id))
+        .collect();
+    let lines: Vec<_> = doc
+        .instruments()
+        .flat_map(|i| i.ottavas().iter().copied())
+        .collect();
+    Some(match a % 3 {
+        0 => Command::AddMark(MarkSpec::Ottava {
+            staff: *staves.get(b % staves.len())?,
+            start,
+            end,
+            kind,
+        }),
+        1 => {
+            let line = lines.get(b % lines.len().max(1))?;
+            // Half the time to another staff (possibly of another instrument), half on its own.
+            let staff = if b.is_multiple_of(2) {
+                *staves.get(a % staves.len())?
+            } else {
+                line.staff()
+            };
+            Command::ChangeMark {
+                mark: ObjectRef::Ottava(line.id()),
+                to: MarkSpec::Ottava {
+                    staff,
+                    start: line.start(),
+                    end,
+                    kind,
+                },
+            }
+        }
+        _ => Command::RemoveMark(ObjectRef::Ottava(lines.get(b % lines.len().max(1))?.id())),
+    })
 }
 
 /// One random change of bar lengths of F1.11c (`op` 21 or 22), in either mode: a meter change

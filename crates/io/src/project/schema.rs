@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The schema of version 1 of the project file (ADR-0029; owner's choices I1–I6 of 2026-11-06).
+//! The schema of the current version of the project file, version 2 (ADR-0029; owner's choices
+//! I1–I6 of 2026-11-06; version 2: F2.19c2a, ADR-0029 precision of 2026-12-06).
 //!
 //! # What this is
 //! Plain structs with serde derives that mirror the JSON text one to one. They are **not** the
@@ -19,14 +20,28 @@
 //!   changes one line of the file, not every later entry.
 //! - IDs are JSON integers; values with an exact meaning are the text forms of
 //!   `crate::project::codec`.
+//!
+//! # The version in a struct's name
+//! The suffix of a record's name (`SlurV1`, `TrackV2`) is the format version in which **its own
+//! fields** last changed, not the current version: version 2 added one list to a track, so only
+//! [`TrackV2`] and the new [`OttavaV2`] carry a 2, and every record that version 2 left as it was
+//! keeps its name (and its diff stays empty). A record is renamed only when its fields change;
+//! the old shape then lives on only in the migration that converts it (ADR-0029 S11).
+//!
+//! # What each version added
+//! - **Version 1** (F1.15): everything up to the DAW move's data.
+//! - **Version 2** (F2.19c2a): the ottava lines of each track (`ottavas`, [`OttavaV2`]), omitted
+//!   when there are none. A version-1 file therefore reads as a version-2 file without lines; the
+//!   migration `v1 → v2` only raises the version number (`crate::project::migrate`).
 
 use serde::{Deserialize, Serialize};
 
 use super::codec::{
     ArpeggioName, ArticulationName, BarKindName, BracketName, ClefText, Dur, FermataName,
     GraceAttachName, GraceKindName, GroupingText, HairpinKindName, HairpinStyleName, LevelName,
-    MarkerKindName, MeterText, ModeName, NumberingName, OrnamentText, PitchText, Rat, RepeatsName,
-    RestText, SlurPlacementName, SpanName, ToleranceText, TupletNumberName, ValueText,
+    MarkerKindName, MeterText, ModeName, NumberingName, OrnamentText, OttavaKindName, PitchText,
+    Rat, RepeatsName, RestText, SlurPlacementName, SpanName, ToleranceText, TupletNumberName,
+    ValueText,
 };
 
 /// Whether a vector is empty (serde helper for omitted lists).
@@ -48,7 +63,8 @@ const fn is_false(b: &bool) -> bool {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct FileV1 {
-    /// The format version: 1.
+    /// The format version: [`FORMAT_VERSION`](crate::FORMAT_VERSION) when written; an older
+    /// file is migrated to it before it is read into this struct.
     pub(crate) orchestra_format: u32,
     /// Which program wrote the file: informational only, never used to decide anything.
     pub(crate) written_by: String,
@@ -58,7 +74,7 @@ pub(crate) struct FileV1 {
     /// What belongs to the whole score.
     pub(crate) document: DocumentV1,
     /// The tracks, top to bottom.
-    pub(crate) tracks: Vec<TrackV1>,
+    pub(crate) tracks: Vec<TrackV2>,
     /// The project's settings.
     pub(crate) settings: SettingsV1,
 }
@@ -414,10 +430,10 @@ pub(crate) struct JumpV1 {
     pub(crate) text: Option<String>,
 }
 
-/// One track and its instrument.
+/// One track and its instrument. Version 2 added `ottavas`.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct TrackV1 {
+pub(crate) struct TrackV2 {
     /// The track's ID.
     pub(crate) id: u64,
     /// The instrument's ID.
@@ -442,6 +458,9 @@ pub(crate) struct TrackV1 {
     /// The hairpins.
     #[serde(default, skip_serializing_if = "is_empty")]
     pub(crate) hairpins: Vec<HairpinV1>,
+    /// The ottava lines of the instrument's staves (version 2).
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub(crate) ottavas: Vec<OttavaV2>,
     /// The bar repeats.
     #[serde(default, skip_serializing_if = "is_empty")]
     pub(crate) bar_repeats: Vec<BarRepeatV1>,
@@ -703,6 +722,27 @@ pub(crate) struct HairpinV1 {
     /// Whether it starts or ends at niente.
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) niente: bool,
+}
+
+/// An ottava line (version 2, ADR-0024 §14). Its fields mirror a hairpin's, with the staff only
+/// (a line belongs to one staff and has no scope) and the sign as its kind.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OttavaV2 {
+    /// Its ID.
+    pub(crate) id: u64,
+    /// The bar it starts in.
+    pub(crate) bar: u64,
+    /// The offset in that bar.
+    pub(crate) at: Dur,
+    /// The bar it ends in (the end is exclusive).
+    pub(crate) end_bar: u64,
+    /// The offset in that bar.
+    pub(crate) end_at: Dur,
+    /// The staff it belongs to.
+    pub(crate) staff: u64,
+    /// "8va", "8vb", "15ma", "15mb", "22ma" or "22mb".
+    pub(crate) kind: OttavaKindName,
 }
 
 /// A bar repeat.

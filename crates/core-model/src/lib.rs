@@ -67,6 +67,9 @@
 //!   instrument (performance offsets of one pass of a repeat), and the DAW move
 //!   ([`MovePlayed`]) that keeps a small move as an offset and turns a larger one into a written
 //!   move, unless the user consciously chose [`MoveMode::PerformanceOnly`].
+//! - `ottava` (SCALETTA F2.19c2a, ADR-0024 §14): the [`Ottava`] lines of each staff, kept in
+//!   their instrument's list. Display only: pitches are stored as they sound, so a line changes
+//!   where a note is drawn, never what it plays.
 //!
 //! ## What this crate must NOT do
 //! - Lay out notation, render anything, play audio or touch files: those are separate crates that
@@ -112,6 +115,9 @@ mod marks;
 mod meter_command;
 #[cfg(test)]
 mod meter_command_tests;
+mod ottava;
+#[cfg(test)]
+mod ottava_tests;
 mod parts;
 #[cfg(test)]
 mod parts_tests;
@@ -126,7 +132,7 @@ mod tolerance;
 mod validate;
 
 pub use bar_repeat::{BarRepeat, BarRepeatSpan, PassRule};
-pub use change::ChangeSet;
+pub use change::{ChangeSet, OttavaReach};
 pub use command::{Command, EventChange, NewBody, NewEvent};
 pub use content::Chunk;
 pub use daw_command::{MoveMode, MovePlayed, ResizePlayed};
@@ -152,8 +158,8 @@ pub use form::{
 };
 pub use id::{
     BarId, BarRepeatId, ClefId, DynamicId, EventId, HairpinId, IdHasher, IdMap, IdSet,
-    InstrumentId, JumpId, KeyChangeId, MarkerId, NoteId, PassRuleId, RepeatId, SlurId, StaffId,
-    TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
+    InstrumentId, JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId,
+    StaffId, TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
 };
 pub use jump::{Jump, JumpFires, JumpSpec, JumpTarget, Marker, MarkerKind, RepeatsAfterJump};
 pub use mark_command::{MarkSpec, NewVolta};
@@ -163,6 +169,7 @@ pub use marking::{
 };
 pub use marks::{Clef, ClefSign, KeyOverride, KeySignature, Mark, MarkList, ScorePoint};
 pub use meter_command::MeterMode;
+pub use ottava::{Ottava, OttavaKind};
 pub use parts::{CellParts, DocumentParts, StaffParts, TrackParts, VoiceParts};
 pub use pass_offsets::{PassOffset, PassOffsets};
 pub use pitch::{

@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.34, approvata dal proprietario il 2026-12-05.**
+> **Stato di questo documento: v1.35, approvata dal proprietario il 2026-12-06.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1297,7 +1297,8 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.19b1 | **Legature di valore**: dal lato opposto al gambo (accordi divisi), oltre la stanghetta, lascia vibrare, mezze legature agli a capo; un elemento per legatura (altezza dalla lunghezza) | ✅ | 1 |
 | F2.19b2 | **Legature di portamento** (forma che scavalca teste, gambi e travature) e **parentesi unica dei gruppi irregolari oltre la stanghetta** (ADR-0056 R22) | ✅ | 1 |
 | F2.19c1 | **Dinamiche e forcelle**, disegnate nella fila dopo le legature: centro ottico, catene su una linea, due linee per battuta, aperte a metà agli a capo (ADR-0056 R33–R36) | ✅ | 1 |
-| F2.19c2 | **Linee d'ottava**: prima il modello (tipo, comandi, effetto sul playback, nuova versione del formato del file con migrazione), poi l'incisione (la linea nella fila; le teste spostate di un'ottava nella cella) | ⬜ | 1–2 |
+| F2.19c2a | **Linee d'ottava nel modello**: tipo, comandi, notifiche, versione 2 del file con migrazione; nessun effetto sul suono (ADR-0024 C1 e §14) | ✅ PR #150 | 1 |
+| F2.19c2b | **Incisione delle linee d'ottava**: la linea nella fila, le teste spostate delle sue ottave nella cella, la scritta dell'8vb (scelta di incisione), la linea in vigore in un punto, `ottavas_changed` nel motore | ⬜ | 1 |
 | F2.19d | **Testi nella partitura**: un font corsivo nel programma (ADR che sostituisce una parte di ADR-0044), *cresc.*/*dim.* con i trattini, dinamiche a testo libero, espressioni | ⬜ | 1–2 |
 | F2.20 | **Più voci, più righi, accollature, sistemi e interruzioni di riga** (incrementali); con la cache di S3/S4 l'indice degli oggetti disegnati (ADR-0056 EG3, spostato da F2.19b) | ⬜ | 3–4 |
 | F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
@@ -1467,6 +1468,14 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   più per cella. **D10** non fattibile come proposta (le legature di portamento sono
   ordinate per ID, ADR-0024 §7): opzione 1 del proprietario, un indice per posizione nel motore con
   la cache di S4 (vedi la nota di F2.20).
+- **F2.19c2a** **Fatto il 2026-12-06.** F2.19c2 diviso dal proprietario in c2a (modello) e c2b
+  (incisione). Scelte O1–O8 come raccomandate (ADR-0024 §14, precisazioni di ADR-0026 §13 e di
+  ADR-0029 "versione 2"). La voce della scaletta parlava di un "effetto sul playback": vince
+  ADR-0024 C1, confermato dal proprietario, le linee non cambiano il suono (un test di `playback`
+  lo verifica). Formato del file versione 2, prima migrazione reale (`v1 → v2`, solo il numero);
+  le sei impronte delle partiture di riferimento aggiornate in un commit a sé (cambia solo il byte
+  della versione). Per F2.19c2b: `OttavaReach` riporta anche la battuta della fine quando la fine
+  cade al suo inizio (una cella in più, per prudenza).
 - **Limiti noti di F2.19c1**: due dinamiche su note vicine possono toccarsi (le dinamiche non
   allargano la spaziatura); dinamiche sopra il rigo per le voci cantate e fra i due righi del
   pianoforte rimandate a F2.20; distanze provvisorie (1,0 dal rigo, margine 0,5, apertura 1,0,
@@ -1542,6 +1551,9 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 - **F2.22** Da ADR-0026 §11 (X4, X6, X7), comandi composti rimandati qui: svuotare le battute e
   mettere la ripetizione di battuta; ritrascrivere le note dopo un cambio di armatura; trasformare
   le note di un gruppo irregolare in valori normali.
+- **F2.22** Da F2.19c2a (ADR-0024 §14): "aggiungi 8va lasciando le note scritte dove sono" (come si
+  aspetta chi viene da Sibelius) è la composizione di due comandi esistenti in una transazione: la
+  linea e lo spostamento delle note delle sue ottave.
 - **F2.22b** Requisito del proprietario (2026-10-31, ADR-0019): quando si inserisce un metro misto
   (5/8, 7/8, 11/8…) l'interfaccia chiede **subito** quale raggruppamento usare, elencando le
   opzioni (5/8: 2+3, 3+2 o tenere 5; 7/8: 2+2+3, 3+2+2, 2+3+2 o tenere 7; ecc.), e ricorda che
@@ -1873,3 +1885,4 @@ raccomandato.
 | 2026-12-04 | 1.32 | F2.19b diviso in F2.19b1 e F2.19b2; F2.19b1 fatto (legature di valore, ADR-0056 R27–R29); indice EG3 spostato in F2.20; limiti noti delle legature annotati; prossimo passo F2.19b2 | proprietario |
 | 2026-12-04 | 1.33 | F2.19b2 fatto (legature di portamento, parentesi dei gruppi oltre la stanghetta; ADR-0056 R30–R32); F2.19c senza l'indice (passato a F2.20); limiti noti annotati; prossimo passo F2.19c | proprietario |
 | 2026-12-05 | 1.34 | F2.19c diviso in F2.19c1 e F2.19c2; F2.19c1 fatto (dinamiche e forcelle, ADR-0056 R33–R36); nuovo F2.19d (testi nella partitura); D10: indice per posizione delle legature in F2.20 (opzione 1); limiti noti annotati; prossimo passo F2.19c2 | proprietario |
+| 2026-12-06 | 1.35 | F2.19c2 diviso in F2.19c2a e F2.19c2b; F2.19c2a fatto (linee d'ottava nel modello, formato del file versione 2; ADR-0024 §14, ADR-0026 §13, ADR-0029 versione 2); corretto l'"effetto sul playback" (nessuno, ADR-0024 C1); nota in F2.22 (8va che lascia le note scritte); prossimo passo F2.19c2b | proprietario |
