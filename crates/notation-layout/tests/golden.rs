@@ -158,7 +158,7 @@ fn engraved_text() -> String {
         &mut orchestra_notation_layout::text::Words::new(
             &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
         ),
-        (&staves, &[0.0]),
+        &staves,
         &inputs,
         1.0,
         PrefixGaps::default(),
@@ -167,7 +167,7 @@ fn engraved_text() -> String {
     let mut out = String::new();
     for bar in &row {
         let _ = writeln!(out, "bar x {:?} width {:?}", bar.x, bar.width);
-        for item in &bar.items {
+        for item in bar.items() {
             let target = item.target().map_or(0, std::num::NonZeroU64::get);
             let shape = match item.shape() {
                 Shape::Glyph(g) => format!("glyph {}", g.name()),

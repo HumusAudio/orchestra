@@ -176,7 +176,7 @@ impl Doc {
                     &mut orchestra_notation_layout::text::Words::new(
                         &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
                     ),
-                    (&[staff], &[0.0]),
+                    &[staff],
                     &inputs,
                     1.0,
                     PrefixGaps::default(),
@@ -190,7 +190,7 @@ impl Doc {
 /// The items of a row targeting `target`, in row coordinates.
 fn targeting(row: &[PlacedBar], target: NonZeroU64) -> Vec<Item> {
     row.iter()
-        .flat_map(|bar| bar.items.iter().map(move |i| i.moved(bar.x, 0.0)))
+        .flat_map(|bar| bar.items().map(move |i| i.moved(bar.x, 0.0)))
         .filter(|i| i.target() == Some(target))
         .collect()
 }
@@ -221,7 +221,7 @@ fn lines(items: &[Item]) -> Vec<(f32, f32, f32, f32)> {
 /// The noteheads of the row, in row coordinates: (left, right, bottom).
 fn noteheads(row: &[PlacedBar]) -> Vec<(f32, f32, f32)> {
     row.iter()
-        .flat_map(|bar| bar.items.iter().map(move |i| i.moved(bar.x, 0.0)))
+        .flat_map(|bar| bar.items().map(move |i| i.moved(bar.x, 0.0)))
         .filter(|i| matches!(i.shape(), Shape::Glyph(Glyph::NoteheadBlack)))
         .map(|i| {
             let (l, _, r, b) = i.bounds();
@@ -387,7 +387,7 @@ fn a_hairpin_over_bars_is_two_lines_per_bar_meeting_end_to_end() {
     let dim = doc.hairpin(start, end, HairpinShape::DIMINUENDO);
     let rows = doc.rows(&[&[0, 1, 2]]);
     for (k, bar) in rows[0].iter().enumerate() {
-        let here = bar.items.iter().filter(|i| i.target() == Some(dim)).count();
+        let here = bar.items().filter(|i| i.target() == Some(dim)).count();
         assert_eq!(here, 2, "bar {k}");
     }
     let wedge = lines(&targeting(&rows[0], dim));
@@ -644,7 +644,7 @@ fn a_dynamic_between_notes_is_placed_by_time() {
     let rows = doc.rows(&[&[0]]);
     let heads: Vec<(f32, f32, f32)> = rows[0]
         .iter()
-        .flat_map(|bar| bar.items.iter().map(move |i| i.moved(bar.x, 0.0)))
+        .flat_map(|bar| bar.items().map(move |i| i.moved(bar.x, 0.0)))
         .filter(|i| matches!(i.shape(), Shape::Glyph(Glyph::NoteheadHalf)))
         .map(|i| {
             let (l, _, r, b) = i.bounds();
@@ -685,7 +685,7 @@ fn a_dynamic_under_a_slur_below_clears_its_curve() {
     let rows = doc.rows(&[&[0]]);
     let peak = rows[0]
         .iter()
-        .flat_map(|b| b.items.iter().map(move |i| i.moved(b.x, 0.0)))
+        .flat_map(|b| b.items().map(move |i| i.moved(b.x, 0.0)))
         .find(|i| i.kind() == ItemKind::SlurPeak)
         .expect("a slur");
     let (glyph, _, y) = glyphs(&targeting(&rows[0], p))[0];

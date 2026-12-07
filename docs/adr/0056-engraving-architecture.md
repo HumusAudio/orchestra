@@ -9,7 +9,8 @@
   across barlines approved by the owner in F2.19b2, 2026-12-04; dynamics and hairpins approved by
   the owner in F2.19c1, 2026-12-05; ottava lines approved by the owner in F2.19c2b, 2026-12-06;
   the score's words approved by the owner in F2.19d1, 2026-12-06; voices on a staff approved by
-  the owner in F2.20a1, 2026-12-07). The owner approved its content point by
+  the owner in F2.20a1, 2026-12-07; staff coordinates in a row approved by the owner in
+  F2.20a2a1, 2026-12-07). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -593,3 +594,21 @@ on its own bar, so the engine and its early cutoff are unchanged, and the file f
   half-bar beams of four eighths are now merged per voice (found by this step's tests: the groups
   of two voices interleave). **Not done:** collisions between the beams of two voices, grace notes
   of a lower voice (stems still up), stem directions chosen by the user (EG11, with editing).
+
+## Staff coordinates in a row (F2.20a2a1, approved by the owner on 2026-12-07)
+
+A precision of **EG9**, chosen by the owner (option A) before the vertical spacing of F2.20a2a2.
+
+- **R49 — One list per staff.** A placed bar keeps its items in one list per staff of the row,
+  each in that staff's own coordinates (x from the bar's left edge, y from the staff's top line);
+  the row (later the system, S4) keeps where each staff's top line goes as an `f32`, and whoever
+  draws adds it. **Why:** with y measured from the first staff, the `i16` coordinates of EG9 (±128
+  staff spaces) hold about a dozen staves spaced by their ink, not the thirty of the heavy score
+  or of an orchestral system; and spacing the staves by their ink needs each item's staff, which
+  one mixed list loses (it was guessed from the item's height). Moving a staff is one number,
+  never a pass over its items. **Rejected:** one list, staves laid out far apart and items sorted
+  to the nearest staff, then moved (option B): a guess for items far from their staff, and the
+  ±128 limit stays.
+- **R50 — Barlines per staff until groups exist.** Each staff draws its own barline from its top
+  line to its bottom line; the lines through a multi-staff instrument come with F2.20a2a2, through
+  a group of instruments with F2.20a2b (choice D4 of F2.20a2).

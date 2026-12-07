@@ -47,7 +47,7 @@ use std::num::NonZeroU64;
 use orchestra_core_model::{BarId, Document, Instrument, Ottava, OttavaKind, StaffId};
 use orchestra_core_time::{BarIndex, Duration};
 
-use crate::dynamics::{Key, Row, Spot, nearest_staff};
+use crate::dynamics::{Key, Row, Spot};
 use crate::item::{Item, ItemKind, Shape};
 use crate::line::PlacedBar;
 use crate::smufl::{ENGRAVING_DEFAULTS, Glyph};
@@ -147,15 +147,15 @@ struct Laid {
 
 /// Draws the ottava lines of the row's staves into the row (`out`, with `spots` the same bars as
 /// the row placed them, and `force` the row's spacing force). Called last, after the dynamics, so
-/// that a line below the staff stands outside them (P3).
+/// that a line below the staff stands outside them (P3). Each line goes into its staff's items, in
+/// its staff's coordinates (F2.20a2a1).
 pub(crate) fn draw_row(
     doc: &Document,
-    staves: (&[StaffId], &[f32]),
+    staves: &[StaffId],
     spots: &[Spot<'_>],
     force: f32,
     out: &mut [PlacedBar],
 ) {
-    let (staves, staff_tops) = staves;
     // The usual row: no instrument of its staves has a line. Checked before anything else.
     let has_lines = staves.iter().any(|staff| {
         doc.staff(*staff)
@@ -183,18 +183,21 @@ pub(crate) fn draw_row(
     if laid.is_empty() {
         return;
     }
-    let ink = staff_ink(out, staff_tops, &laid);
+    let ink = staff_ink(out, staves.len(), &laid);
     let mut drawn: Vec<(usize, Item)> = Vec::new();
     for line in &laid {
-        let staff_top = staff_tops.get(line.staff).copied().unwrap_or(0.0);
         let obstacles = ink.get(line.staff).map_or(&[][..], Vec::as_slice);
-        let y = height(line, staff_top, obstacles);
+        // In the staff's own coordinates: its top line at y = 0.
+        let y = height(line, 0.0, obstacles);
+        drawn.clear();
         emit(out, line, y, &mut drawn);
-    }
-    for (bar, item) in drawn {
-        if let Some(b) = out.get_mut(bar) {
-            let moved = item.moved(-b.x, 0.0);
-            b.items.push(moved);
+        for &(bar, item) in &drawn {
+            if let Some(b) = out.get_mut(bar) {
+                let moved = item.moved(-b.x, 0.0);
+                if let Some(items) = b.staff_mut(line.staff) {
+                    items.push(moved);
+                }
+            }
         }
     }
 }
@@ -325,55 +328,55 @@ fn last_head_right(row: &Row<'_, '_>, s: usize, line: (Key, Key)) -> Option<f32>
     }
 }
 
-/// The ink of the staves holding lines, in one pass over the row's items: for each staff, every
-/// item's (left, right, top, bottom) in row coordinates, belonging to the staff whose middle line
-/// is nearest. Staff lines and barlines are left out (the staff gap clears them). A slur counts with
-/// its curve (its ends' box, and its peak). O(i log s) for i items and s staves.
-fn staff_ink(
-    out: &[PlacedBar],
-    staff_tops: &[f32],
-    laid: &[Laid],
-) -> Vec<Vec<(f32, f32, f32, f32)>> {
-    let mut ink: Vec<Vec<(f32, f32, f32, f32)>> = vec![Vec::new(); staff_tops.len()];
+/// The ink of the `staves` staves of the row that hold lines: for each, every item's (left, right,
+/// top, bottom), x in row coordinates and y in the staff's own. Staff lines and barlines are left
+/// out (the staff gap clears them). A slur counts with its curve (its ends' box, and its peak).
+/// O(i) for the i items of the staves holding lines: each staff keeps its own items (F2.20a2a1).
+fn staff_ink(out: &[PlacedBar], staves: usize, laid: &[Laid]) -> Vec<Vec<(f32, f32, f32, f32)>> {
+    let mut ink: Vec<Vec<(f32, f32, f32, f32)>> = vec![Vec::new(); staves];
     let wanted = |k: usize| laid.iter().any(|l| l.staff == k);
     for bar in out {
         let dx = bar.x;
-        let mut previous: Option<(f32, f32, f32, f32, usize)> = None;
-        for item in &bar.items {
+        for (k, list) in ink.iter_mut().enumerate() {
+            if wanted(k) {
+                staff_ink_of(bar.staff(k), dx, list);
+            }
+        }
+    }
+    ink
+}
+
+/// Appends to `list` the ink of one staff's items in one bar (`items`, bar-local; `dx` the bar's x
+/// in the row): see [`staff_ink`]. O(items).
+fn staff_ink_of(items: &[Item], dx: f32, list: &mut Vec<(f32, f32, f32, f32)>) {
+    {
+        let mut previous: Option<(f32, f32, f32, f32)> = None;
+        for item in items {
             match item.kind() {
                 ItemKind::StaffLine | ItemKind::ThinBarline | ItemKind::ThickBarline => {}
                 // A slur's peak widens the slur before it to its middle's height.
                 ItemKind::SlurPeak => {
-                    if let Some((l, r, t, b, k)) = previous.take() {
+                    if let Some((l, r, t, b)) = previous.take() {
                         let y = item.y();
                         let half = ENGRAVING_DEFAULTS.slur_midpoint_thickness / 2.0;
-                        if let Some(list) = ink.get_mut(k) {
-                            list.push((l, r, t.min(y - half), b.max(y + half)));
-                        }
+                        list.push((l, r, t.min(y - half), b.max(y + half)));
                     }
                 }
                 kind => {
                     let (left, top, right, bottom) = item.bounds();
-                    let k = nearest_staff(staff_tops, f32::midpoint(top, bottom));
-                    if !wanted(k) {
-                        continue;
-                    }
                     let entry = (left + dx, right + dx, top, bottom);
                     if matches!(kind, ItemKind::SlurAbove | ItemKind::SlurBelow)
                         && matches!(item.shape(), Shape::Slur { .. })
                     {
                         // Kept until its peak: the two together are the slur's ink.
-                        previous = Some((entry.0, entry.1, entry.2, entry.3, k));
+                        previous = Some(entry);
                         continue;
                     }
-                    if let Some(list) = ink.get_mut(k) {
-                        list.push(entry);
-                    }
+                    list.push(entry);
                 }
             }
         }
     }
-    ink
 }
 
 /// The y of the dashed line of `line` (row coordinates, y down), clear of its staff (top line at

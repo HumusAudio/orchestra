@@ -6,15 +6,25 @@
 //! draws the **prefix** (clef, key and time signature where the line starts or where they change),
 //! the staff lines, the cells' items at their columns' x, and the **barline** at the end, whose
 //! kind it deduces (decision T4; the model stores no barline styles, ADR-0025). Each bar comes back
-//! with its own items in **bar-local coordinates** (x from the bar's left edge, y from the first
-//! staff's top line) and its x in the row: item coordinates are `i16` (±128 staff spaces,
-//! ADR-0056 EG9), so a whole line is never one list, and moving a bar never re-engraves it.
+//! with its x in the row and its items **one list per staff**, each in that **staff's own
+//! coordinates**: x from the bar's left edge, y from the staff's top line (F2.20a2a1, owner's
+//! option A, a precision of ADR-0056 EG9). Item coordinates are `i16` (±128 staff spaces), so a
+//! whole line is never one list, and moving a bar never re-engraves it; and since no item's y is
+//! measured from another staff, a system can hold any number of staves (thirty staves ten staff
+//! spaces apart would need 300 staff spaces from the first one) and moving a staff up or down is
+//! one number for whoever draws it, never a pass over its items. Which staff an item belongs to is
+//! known exactly, by its list, instead of being guessed from its height.
 //!
 //! Beams are drawn here, where the stems' x are final (F2.18c1, module `beam`): a cell's beamed
-//! stems are replaced by stems that meet their beam. Systems, breaking and
-//! the vertical spacing of staves come with F2.20; here the caller gives the staves' top lines.
+//! stems are replaced by stems that meet their beam. Systems, breaking and the vertical spacing of
+//! staves come with F2.20a2a2 and F2.20a3: here every staff is drawn on its own, and the caller
+//! decides where each staff's top line goes.
 //!
 //! ## The prefix and the barlines
+//! - Each staff has its own barline, from its top line to its bottom line: the lines joining the
+//!   staves of one instrument (a piano's) come with F2.20a2a2, those of a group of instruments
+//!   with F2.20a2b (owner's choice D4 of F2.20a2: never across different instruments without a
+//!   group).
 //! - At the line's start every staff shows its clef, key signature and the time signature. Inside
 //!   the line a bar shows only what changes at its start: a clef change at offset 0 on that staff, a
 //!   key change, a meter change. Sections are aligned across staves (clef, then key, then time),
@@ -28,7 +38,8 @@
 //!
 //! ## Cost
 //! O(items of the bars' cells + staves × bars): one pass over each cell's items, constant work per
-//! prefix element and barline.
+//! prefix element and barline. One list per staff and bar: an allocation per (staff, bar) instead
+//! of one per bar.
 
 use std::num::NonZeroU64;
 
@@ -90,8 +101,31 @@ pub struct PlacedBar {
     /// Where its prefix (clef, key, time signature) ends, bar-local: 0 without a prefix. A half
     /// tie entering the row starts no earlier (F2.19b1).
     pub prefix_end: f32,
-    /// Its items, in bar-local coordinates.
-    pub items: Vec<Item>,
+    /// Its items, one list per staff of the row (same order as the row's staves), each in that
+    /// staff's coordinates: x from the bar's left edge, y from the staff's top line (F2.20a2a1).
+    pub staves: Vec<Vec<Item>>,
+}
+
+impl PlacedBar {
+    /// The items of staff `staff` (index among the row's staves), in its coordinates; empty for
+    /// a staff the row does not have. O(1).
+    #[must_use]
+    pub fn staff(&self, staff: usize) -> &[Item] {
+        self.staves.get(staff).map_or(&[][..], Vec::as_slice)
+    }
+
+    /// The list of staff `staff`, to add items to; `None` for a staff the row does not have.
+    /// O(1).
+    pub(crate) fn staff_mut(&mut self, staff: usize) -> Option<&mut Vec<Item>> {
+        self.staves.get_mut(staff)
+    }
+
+    /// Every item of the bar, staff by staff, each still in its own staff's coordinates: for a
+    /// single staff, simply its items; with several, the caller must know which staff each comes
+    /// from before drawing it (use [`Self::staves`] for that). O(1) to create.
+    pub fn items(&self) -> impl Iterator<Item = &Item> {
+        self.staves.iter().flatten()
+    }
 }
 
 /// What a row needs for one bar: the cells of its staves (same order as the staves) and its
@@ -106,9 +140,9 @@ pub struct BarInput<'a> {
     pub columns: &'a BarColumns,
 }
 
-/// Lays out `bars` (consecutive) of the staves of `staves`, whose top lines are at the heights
-/// beside them (`staves.1`, y, staff spaces), under `force`; the first bar starts the line (full
-/// prefix). Returns one entry per bar. `options` are the cells' (written or concert pitch): a key
+/// Lays out `bars` (consecutive) of the staves of `staves` under `force`; the first bar starts the
+/// line (full prefix). Returns one entry per bar, each with one list of items per staff, in that
+/// staff's coordinates (the caller places each staff's top line where it wants). `options` are the cells' (written or concert pitch): a key
 /// change in a bar's prefix needs the key in force before it, read from the document the same way
 /// (F2.19a1). `words` is the shaper of the words the row prints (*cresc.*, a dynamic's words:
 /// F2.19d1, ADR-0057), created once by the caller and kept between rows, so each distinct word is
@@ -117,13 +151,12 @@ pub struct BarInput<'a> {
 pub fn place(
     doc: &Document,
     words: &mut Words,
-    staves: (&[StaffId], &[f32]),
+    staves: &[StaffId],
     bars: &[BarInput<'_>],
     force: f32,
     gaps: PrefixGaps,
     options: Options,
 ) -> Vec<PlacedBar> {
-    let (staves, staff_tops) = staves;
     let mut out = Vec::with_capacity(bars.len());
     let mut x = 0.0;
     let mut column_x = Vec::new();
@@ -139,21 +172,24 @@ pub fn place(
         let Some(bar_id) = doc.bars().id_at(input.bar) else {
             continue;
         };
-        let mut items = Vec::new();
+        // One list per staff (the cells come in the staves' order).
+        let mut lists: Vec<Vec<Item>> = vec![Vec::new(); staves.len()];
         let (prefix, start) = bar_start(
             doc,
-            (staves, staff_tops),
+            staves,
             (input, bar_id),
             (k == 0, gaps, options),
-            &mut items,
+            &mut lists,
         );
         // The columns, and the cells' items at them.
         let columns = input.columns;
         let spacing_width = columns.width(force);
         columns.column_x(force, &mut column_x);
-        for (s, cell) in input.cells.iter().enumerate() {
-            let top = staff_tops.get(s).copied().unwrap_or(0.0);
-            // Where this staff's items start in `items`: a tuplet clears only its own staff.
+        for ((s, cell), items) in input.cells.iter().enumerate().zip(lists.iter_mut()) {
+            // Every staff's items are in its own coordinates: its top line at y = 0.
+            let top = 0.0;
+            // Where the cell's items start in the staff's list (after its prefix): a tuplet clears
+            // only them.
             let staff_start = items.len();
             // The anchors of the cell's tuplets (F2.19a2): copied as usual, and also kept aside
             // for the tuplets drawn after the beams. Empty, without allocating, without tuplets.
@@ -200,36 +236,33 @@ pub fn place(
                     .iter()
                     .filter_map(|i| moved_stems.iter().find(|(k, _)| k == i).map(|(_, it)| *it))
                     .collect();
-                beam::draw(group, &stems, &mut items, &mut edges);
-                clear_beam(group, &edges, &moved_marks, &mut items);
+                beam::draw(group, &stems, items, &mut edges);
+                clear_beam(group, &edges, &moved_marks, items);
             }
             draw_tuplets(
                 cell,
                 &moved_anchors,
-                (staff_start, top, out.len()),
-                &mut items,
+                (staff_start, s, out.len()),
+                items,
                 &mut across,
             );
-            collect_ties(cell, &moved_anchors, out.len(), &mut ties);
+            collect_ties(cell, &moved_anchors, (out.len(), s), &mut ties);
         }
-        // The barline at the end.
         let end = start + spacing_width;
-        let kind = barline_after(doc, input.bar);
-        let width = end + barline(&mut items, end, kind, staff_tops, bar_target(bar_id));
-        staff_lines(&mut items, width, staff_tops);
+        let width = close_bar(&mut lists, end, barline_after(doc, input.bar), bar_id);
         out.push(PlacedBar {
             bar: bar_id,
             x,
             width,
             prefix_end: prefix,
-            items,
+            staves: lists,
         });
         spots.push(dynamics::Spot { input, start });
         x += width;
     }
     finish_row(
         (doc, words),
-        (staves, staff_tops),
+        staves,
         (&across, &ties),
         (&spots, force),
         &mut out,
@@ -243,12 +276,11 @@ pub fn place(
 /// the bar starts the line, the prefix's gaps and the cells' options (see [`PrefixSetting`]).
 fn bar_start(
     doc: &Document,
-    staves: (&[StaffId], &[f32]),
+    staves: &[StaffId],
     bar: (&BarInput<'_>, BarId),
     setting: (bool, PrefixGaps, Options),
-    items: &mut Vec<Item>,
+    lists: &mut [Vec<Item>],
 ) -> (f32, f32) {
-    let (staves, staff_tops) = staves;
     let (input, bar_id) = bar;
     let (line_start, gaps, options) = setting;
     let setting = PrefixSetting {
@@ -256,27 +288,41 @@ fn bar_start(
         gaps,
         options,
     };
-    let prefix = draw_prefix(doc, staves, staff_tops, input, setting, items);
+    let prefix = draw_prefix(doc, staves, input, setting, lists);
     let mut start = if prefix > 0.0 {
         prefix + gaps.after
     } else {
         gaps.bar_lead
     };
     if line_start && repeat_starts_at(doc, bar_id) {
-        start += barline(items, start, Barline::RepeatStart, staff_tops, None) + gaps.bar_lead;
+        let mut sign = 0.0;
+        for items in lists.iter_mut() {
+            sign = barline(items, start, Barline::RepeatStart, &[0.0], None);
+        }
+        start += sign + gaps.bar_lead;
     }
     (prefix, start)
 }
 
-/// Pushes the staff lines of a bar `width` staff spaces wide, one staff at each of `staff_tops`.
-/// They come last, under everything: drawn first would need a second pass, and the order of a
-/// display list's commands within one segment does not matter for opaque ink.
-fn staff_lines(items: &mut Vec<Item>, width: f32, staff_tops: &[f32]) {
-    for &top in staff_tops {
-        let mut lines = Vec::new();
-        staff(&mut lines, 0.0, width, None);
-        items.extend(lines.into_iter().map(|i| i.moved(0.0, top)));
+/// Ends a bar on every staff of `lists` at `end` (bar-local): its barline of `kind` on each staff,
+/// from that staff's top line to its bottom line (the same width on each), then the staff lines
+/// under everything. Returns the bar's width, barline included. O(staves).
+fn close_bar(lists: &mut [Vec<Item>], end: f32, kind: Barline, bar: BarId) -> f32 {
+    let mut width = end;
+    for items in lists.iter_mut() {
+        width = end + barline(items, end, kind, &[0.0], bar_target(bar));
     }
+    for items in lists.iter_mut() {
+        staff_lines(items, width);
+    }
+    width
+}
+
+/// Pushes the five lines of one staff in a bar `width` staff spaces wide, in the staff's
+/// coordinates. They come last, under everything: drawn first would need a second pass, and the
+/// order of a display list's commands within one segment does not matter for opaque ink.
+fn staff_lines(items: &mut Vec<Item>, width: f32) {
+    staff(items, 0.0, width, None);
 }
 
 /// What the row draws once every bar is placed: the tuplets crossing barlines (F2.19b2), the ties
@@ -286,18 +332,17 @@ fn staff_lines(items: &mut Vec<Item>, width: f32, staff_tops: &[f32]) {
 /// dynamics included (F2.19c2b).
 fn finish_row(
     source: (&Document, &mut Words),
-    staves: (&[StaffId], &[f32]),
+    staves: &[StaffId],
     spanners: (&[tuplet::Part], &[tie::Placed]),
     columns: (&[dynamics::Spot<'_>], f32),
     out: &mut [PlacedBar],
 ) {
     let (doc, words) = source;
-    let (staff_ids, staff_tops) = staves;
     let (across, ties) = spanners;
     let (spots, force) = columns;
-    tuplet::draw_across(across, staff_tops, out);
-    tie::draw_row(doc, staff_ids, staff_tops, ties, out);
-    slur::draw_row(doc, staff_ids, staff_tops, out);
+    tuplet::draw_across(across, out);
+    tie::draw_row(doc, staves, ties, out);
+    slur::draw_row(doc, staves, out);
     dynamics::draw_row((doc, words), staves, spots, force, out);
     ottava::draw_row(doc, staves, spots, force, out);
 }
@@ -328,13 +373,20 @@ fn stem_mark_items(cell: &Cell) -> Vec<usize> {
     items
 }
 
-/// Records the ties starting in `cell` (bar `bar` of the row) with their notehead already moved
-/// into the row (`moved`), for [`tie::draw_row`] once every bar is placed (F2.19b1).
-fn collect_ties(cell: &Cell, moved: &[(usize, Item)], bar: usize, ties: &mut Vec<tie::Placed>) {
+/// Records the ties starting in `cell` (`at`: bar of the row, staff of the row) with their notehead
+/// already moved into the bar (`moved`), for [`tie::draw_row`] once every bar is placed (F2.19b1).
+fn collect_ties(
+    cell: &Cell,
+    moved: &[(usize, Item)],
+    at: (usize, usize),
+    ties: &mut Vec<tie::Placed>,
+) {
+    let (bar, staff) = at;
     for start in &cell.ties {
         if let Some((_, head)) = moved.iter().find(|(i, _)| *i == start.item as usize) {
             ties.push(tie::Placed {
                 bar,
+                staff,
                 head: *head,
                 start: *start,
             });
@@ -344,17 +396,18 @@ fn collect_ties(cell: &Cell, moved: &[(usize, Item)], bar: usize, ties: &mut Vec
 
 /// Draws a cell's tuplets into `items` (F2.19a2), deepest first (the cell lists them outermost
 /// first), each clearing everything already placed on its staff from `staff_start` on, the
-/// inner tuplets included. `moved` holds the anchors already moved into the row; `at` is
-/// (`staff_start`, the staff's top line, the bar's index in the row). A tuplet crossing a barline
-/// is not drawn here but kept in `across` for the row (F2.19b2).
+/// inner tuplets included. `moved` holds the anchors already moved into the bar; `at` is
+/// (`staff_start`, the staff's index in the row, the bar's index in the row); `items` is the
+/// staff's list, in its coordinates (top line at 0). A tuplet crossing a barline is not drawn here
+/// but kept in `across` for the row (F2.19b2).
 fn draw_tuplets(
     cell: &Cell,
     moved: &[(usize, Item)],
-    at: (usize, f32, usize),
+    at: (usize, usize, usize),
     items: &mut Vec<Item>,
     across: &mut Vec<tuplet::Part>,
 ) {
-    let (staff_start, top, bar) = at;
+    let (staff_start, staff, bar) = at;
     for group in cell.tuplets.iter().rev() {
         let find = |i: u32| {
             moved
@@ -368,7 +421,7 @@ fn draw_tuplets(
         if group.across.any() {
             across.push(tuplet::Part {
                 bar,
-                staff_top: top,
+                staff,
                 group: *group,
                 anchors: (first, last),
             });
@@ -379,7 +432,7 @@ fn draw_tuplets(
             group,
             tuplet::span(&first, &last),
             items.get(staff_start..).unwrap_or_default(),
-            top,
+            0.0,
             tuplet::Ends::WHOLE,
             &mut drawn,
         );
@@ -500,10 +553,9 @@ struct PrefixSetting {
 fn draw_prefix(
     doc: &Document,
     staves: &[StaffId],
-    staff_tops: &[f32],
     input: &BarInput<'_>,
     setting: PrefixSetting,
-    items: &mut Vec<Item>,
+    lists: &mut [Vec<Item>],
 ) -> f32 {
     let PrefixSetting {
         line_start,
@@ -568,11 +620,10 @@ fn draw_prefix(
     // Place the sections.
     let mut x = gaps.before;
     let mut any = false;
-    for ((s, cell), &top) in staves.iter().zip(&input.cells).zip(staff_tops) {
+    // Each staff's sections go into its own list, in its coordinates (top line at 0).
+    for ((s, cell), items) in staves.iter().zip(&input.cells).zip(lists.iter_mut()) {
         if clef_shown(*s) {
-            let mut one = Vec::new();
-            clef(&mut one, x, cell.context.clef, None);
-            items.extend(one.into_iter().map(|i| i.moved(0.0, top)));
+            clef(items, x, cell.context.clef, None);
             any = true;
         }
     }
@@ -583,10 +634,8 @@ fn draw_prefix(
         if any {
             x += gaps.clef_key;
         }
-        for ((cell, &top), (old, new)) in input.cells.iter().zip(staff_tops).zip(&keys) {
-            let mut one = Vec::new();
-            key_change(&mut one, x, *old, *new, cell.context.clef, None);
-            items.extend(one.into_iter().map(|i| i.moved(0.0, top)));
+        for ((cell, items), (old, new)) in input.cells.iter().zip(lists.iter_mut()).zip(&keys) {
+            key_change(items, x, *old, *new, cell.context.clef, None);
         }
         x += key_width;
         any = true;
@@ -595,10 +644,8 @@ fn draw_prefix(
         if any {
             x += gaps.key_time;
         }
-        for &top in staff_tops {
-            let mut one = Vec::new();
-            time_signature(&mut one, x, m, None);
-            items.extend(one.into_iter().map(|i| i.moved(0.0, top)));
+        for items in lists.iter_mut() {
+            time_signature(items, x, m, None);
         }
         x += time_width;
         any = true;

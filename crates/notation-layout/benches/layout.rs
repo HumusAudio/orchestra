@@ -174,10 +174,6 @@ fn warmed(mut input: Spaced) -> Spaced {
 // The ten measured bars of every staff placed in one row.
 fn place_row(input: &mut Spaced) -> Vec<PlacedBar> {
     let (doc, staves, cells, columns, words) = input;
-    // One staff every ten staff spaces (a few dozen staves: exact in f32).
-    let tops: Vec<f32> = (0..staves.len())
-        .map(|s| f32::from(u16::try_from(s).unwrap_or(0)) * 10.0)
-        .collect();
     let inputs: Vec<BarInput<'_>> = (FIRST..FIRST + COUNT)
         .filter_map(|b| {
             Some(BarInput {
@@ -190,7 +186,7 @@ fn place_row(input: &mut Spaced) -> Vec<PlacedBar> {
     let placed = place(
         black_box(doc),
         words,
-        (staves, &tops),
+        staves,
         &inputs,
         1.0,
         PrefixGaps::default(),

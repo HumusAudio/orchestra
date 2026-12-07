@@ -845,12 +845,10 @@ fn check(engraver: &Engraver, doc: &Document) -> Result<(), String> {
     Ok(())
 }
 
-/// Every bar of the document placed in rows of three by `engraver`'s cells and columns, its
-/// staves 10 staff spaces apart.
+/// Every bar of the document placed in rows of three by `engraver`'s cells and columns, each
+/// staff's items in its own list and coordinates (F2.20a2a1).
 fn rows(engraver: &Engraver, doc: &Document) -> Vec<Vec<PlacedBar>> {
     let staves = engraver.staves();
-    #[expect(clippy::cast_precision_loss, reason = "a handful of staves")]
-    let tops: Vec<f32> = (0..staves.len()).map(|k| k as f32 * 10.0).collect();
     engraver
         .bars()
         .chunks(3)
@@ -875,7 +873,7 @@ fn rows(engraver: &Engraver, doc: &Document) -> Vec<Vec<PlacedBar>> {
                 &mut orchestra_notation_layout::text::Words::new(
                     &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
                 ),
-                (staves, &tops),
+                staves,
                 &inputs,
                 1.0,
                 PrefixGaps::default(),

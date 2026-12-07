@@ -4,8 +4,10 @@
 //!
 //! A tie joins two noteheads, often across a barline, so it is drawn by the row (S4) once all its
 //! bars are placed: the cell (S1) records where each tie starts ([`TieStart`]: the notehead, the
-//! target note's ID, the side), and here the target notehead is found among the row's placed
-//! items by that ID (every notehead item's target is its note).
+//! target note's ID, the side), and here the target notehead is found among the placed items of
+//! the same staff by that ID (every notehead item's target is its note). Everything is in the
+//! staff's own coordinates (y from its top line, F2.20a2a1): a tie never needs the staff's height
+//! in the system.
 //!
 //! ## The rules (owner's choices, ADR-0056 precision "Ties")
 //! - **Shape.** A curve from just right of the first notehead to just left of the second, at
@@ -20,12 +22,13 @@
 //! The distances are provisional, tuned by eye on the continuous view.
 //!
 //! ## Cost
-//! O(t × i) for t ties and the i items of the bar holding each target (a linear search by ID): a
-//! few dozen per tie. Nothing is done for a row without ties.
+//! O(t × i) for t ties and the i items of the staff in the bar holding each target (a linear search
+//! by ID): a few dozen per tie. Nothing is done for a row without ties, except the half ties coming
+//! in: one look at the notes of the bar before the row.
 
 use std::num::NonZeroU64;
 
-use orchestra_core_model::{Document, StaffId, Tie};
+use orchestra_core_model::{Document, Tie};
 use orchestra_core_time::BarIndex;
 
 use crate::cell::TieStart;
@@ -46,12 +49,17 @@ pub const LET_RING: f32 = 2.0;
 pub const HALF_TIE: f32 = 2.0;
 
 /// A tie start already placed in the row: the bar it belongs to (index into the row's bars), its
-/// notehead moved into that bar's coordinates, and the cell's record.
+/// staff (index into the row's staves), its notehead moved into that bar's and staff's coordinates,
+/// and the cell's record.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Placed {
     /// Index of its bar in the row.
     pub bar: usize,
-    /// The start notehead, in the bar's coordinates.
+    /// Index of its staff in the row: the target is looked for on the same staff (a tie joins two
+    /// notes of one voice, and a voice's notes stand on its staff: cross-staff notes do not exist
+    /// yet).
+    pub staff: usize,
+    /// The start notehead, in the bar's and staff's coordinates.
     pub head: Item,
     /// The cell's record (target and side).
     pub start: TieStart,
@@ -65,13 +73,13 @@ fn notehead_of(items: &[Item], note: NonZeroU64) -> Option<Item> {
         .copied()
 }
 
-/// Draws every tie of the row into the bars' items: from each placed start to its target in the
+/// Draws every tie of the row into its staff's items: from each placed start to its target in the
 /// row, or to the row's end; then the half ties coming into the row's first bar from notes before
-/// it (`staves` and `doc` find them: the ties of the bar before the row that reach into it).
+/// it (`doc` finds them: the ties of the bar before the row that reach into it, on the row's
+/// staves, whose instruments `staves` names).
 pub(crate) fn draw_row(
     doc: &Document,
-    staves: &[StaffId],
-    staff_tops: &[f32],
+    staves: &[orchestra_core_model::StaffId],
     starts: &[Placed],
     row: &mut [PlacedBar],
 ) {
@@ -94,7 +102,7 @@ pub(crate) fn draw_row(
             Some(note) => row
                 .iter()
                 .skip(placed.bar)
-                .find_map(|b| notehead_of(&b.items, note).map(|h| (h, b.x - bar_x)))
+                .find_map(|b| notehead_of(b.staff(placed.staff), note).map(|h| (h, b.x - bar_x)))
                 .map(|(h, dx)| {
                     let (left, _, _, _) = h.bounds();
                     (left + dx - TIE_GAP, h.y() + lift)
@@ -113,19 +121,25 @@ pub(crate) fn draw_row(
             y1 - y0,
             placed.head.target(),
         );
-        if let Some(bar) = row.get_mut(placed.bar) {
-            bar.items.push(tie);
+        if let Some(items) = row
+            .get_mut(placed.bar)
+            .and_then(|bar| bar.staff_mut(placed.staff))
+        {
+            items.push(tie);
         }
     }
-    draw_incoming(doc, staves, staff_tops, row);
+    draw_incoming(doc, staves, row);
 }
 
 /// Draws the half ties entering the row's first bar: every note of the bar before it, on the
 /// row's staves, tied to a notehead of the first bar. The side follows the target notehead (above
 /// when it stands on or above its staff's middle line, where a single note's stem points down),
-/// a simplification for chords recorded in the documentation. Its staff is the one whose middle
-/// line is nearest (`staff_tops`: each staff's top line).
-fn draw_incoming(doc: &Document, staves: &[StaffId], staff_tops: &[f32], row: &mut [PlacedBar]) {
+/// a simplification for chords recorded in the documentation. The target is looked for on every
+/// staff of the bar in turn, and the half tie goes to the staff where it is found, in that staff's
+/// coordinates (its middle line at y = 2).
+///
+/// O(targets × items of the first bar).
+fn draw_incoming(doc: &Document, staves: &[orchestra_core_model::StaffId], row: &mut [PlacedBar]) {
     let Some(first) = row.first_mut() else {
         return;
     };
@@ -156,29 +170,28 @@ fn draw_incoming(doc: &Document, staves: &[StaffId], staff_tops: &[f32], row: &m
             }
         }
     }
+    let prefix_end = first.prefix_end;
     for id in targets {
-        let Some(head) = notehead_of(&first.items, id) else {
+        // The staff holding the target notehead, and the notehead.
+        let Some((staff, head)) =
+            (0..first.staves.len()).find_map(|s| notehead_of(first.staff(s), id).map(|h| (s, h)))
+        else {
             continue;
         };
         let (left, _, _, _) = head.bounds();
-        // The middle line (2 staff spaces below a staff's top line) nearest the notehead.
-        let middle = staff_tops
-            .iter()
-            .map(|top| top + 2.0)
-            .min_by(|a, b| (a - head.y()).abs().total_cmp(&(b - head.y()).abs()))
-            .unwrap_or(2.0);
-        let above = head.y() <= middle;
+        // The staff's middle line is 2 staff spaces below its top line, in its own coordinates.
+        let above = head.y() <= 2.0;
         let lift = if above { -TIE_LIFT } else { TIE_LIFT };
         let x1 = left - TIE_GAP;
         // At most `HALF_TIE` long, and clear of the bar's prefix (Gould: just after the clef and
         // key signature).
-        let x0 = (x1 - HALF_TIE).max(first.prefix_end + TIE_GAP);
+        let x0 = (x1 - HALF_TIE).max(prefix_end + TIE_GAP);
         if x1 <= x0 {
             continue;
         }
         let y = head.y() + lift;
-        first
-            .items
-            .push(Item::tie(above, x0, y, x1 - x0, 0.0, Some(id)));
+        if let Some(items) = first.staff_mut(staff) {
+            items.push(Item::tie(above, x0, y, x1 - x0, 0.0, Some(id)));
+        }
     }
 }

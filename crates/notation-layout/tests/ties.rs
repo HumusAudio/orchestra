@@ -131,7 +131,7 @@ fn place_row(doc: &Document, staff: StaffId, bars: &[usize]) -> Vec<PlacedBar> {
         &mut orchestra_notation_layout::text::Words::new(
             &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
         ),
-        (&[staff], &[0.0]),
+        &[staff],
         &inputs,
         1.0,
         PrefixGaps::default(),
@@ -141,8 +141,7 @@ fn place_row(doc: &Document, staff: StaffId, bars: &[usize]) -> Vec<PlacedBar> {
 
 /// The ties of a placed bar: (above, x, y, length, rise).
 fn ties(bar: &PlacedBar) -> Vec<(bool, f32, f32, f32, f32)> {
-    bar.items
-        .iter()
+    bar.items()
         .filter_map(|i| match i.shape() {
             Shape::Tie {
                 above,

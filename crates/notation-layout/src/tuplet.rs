@@ -118,8 +118,9 @@ pub(crate) fn span(first: &Item, last: &Item) -> (f32, f32) {
 pub(crate) struct Part {
     /// Its bar, index in the row.
     pub bar: usize,
-    /// Its staff's top line.
-    pub staff_top: f32,
+    /// Its staff, index among the row's staves: the part's anchors and the bracket are in that
+    /// staff's coordinates (F2.20a2a1).
+    pub staff: usize,
     /// The cell's record.
     pub group: TupletGroup,
     /// Its first and last anchors in its bar's coordinates.
@@ -131,7 +132,7 @@ pub(crate) struct Part {
 /// its staff in the bars it spans. A tuplet continuing before the row's first bar or after its
 /// last is open there (no hook) and runs to the row's edge (Gould); only the piece holding the
 /// tuplet's start shows the number. O(p² + i) for p parts and the i items they span.
-pub(crate) fn draw_across(parts: &[Part], staff_tops: &[f32], row: &mut [crate::line::PlacedBar]) {
+pub(crate) fn draw_across(parts: &[Part], row: &mut [crate::line::PlacedBar]) {
     let mut done: Vec<Option<NonZeroU64>> = Vec::new();
     // Deepest first, as within a bar, so an outer tuplet clears the inner one.
     let mut order: Vec<&Part> = parts.iter().collect();
@@ -142,11 +143,9 @@ pub(crate) fn draw_across(parts: &[Part], staff_tops: &[f32], row: &mut [crate::
             continue;
         }
         done.push(target);
-        // Exact comparison: every staff top comes unchanged from the row's `staff_tops`.
-        #[expect(clippy::float_cmp, reason = "both come from `staff_tops` unchanged")]
         let mut mine: Vec<&Part> = parts
             .iter()
-            .filter(|p| p.group.target == target && p.staff_top == part.staff_top)
+            .filter(|p| p.group.target == target && p.staff == part.staff)
             .collect();
         mine.sort_by_key(|p| p.bar);
         let (Some(first), Some(last)) = (mine.first(), mine.last()) else {
@@ -166,28 +165,16 @@ pub(crate) fn draw_across(parts: &[Part], staff_tops: &[f32], row: &mut [crate::
         } else {
             last.anchors.1.bounds().2 + dx
         };
-        // The staff's items over the bars the tuplet spans, in the first part's coordinates.
-        let nearest = |y: f32| {
-            staff_tops
-                .iter()
-                .copied()
-                .min_by(|a, b| (a + 2.0 - y).abs().total_cmp(&(b + 2.0 - y).abs()))
-                .unwrap_or(0.0)
-        };
+        // The staff's items over the bars the tuplet spans, in the first part's coordinates (its
+        // bar's x; the staff's own y). Each staff keeps its own items (F2.20a2a1): no sorting by
+        // height.
         let staff: Vec<Item> = row
             .iter()
-            .enumerate()
             .skip(first.bar)
             .take(last.bar - first.bar + 1)
-            .flat_map(|(_, b)| {
+            .flat_map(|b| {
                 let shift = b.x - x_of(first.bar);
-                b.items.iter().map(move |i| i.moved(shift, 0.0))
-            })
-            .filter(|i| {
-                let (_, top, _, bottom) = i.bounds();
-                #[expect(clippy::float_cmp, reason = "both come from `staff_tops` unchanged")]
-                let mine = nearest(f32::midpoint(top, bottom)) == part.staff_top;
-                mine
+                b.staff(part.staff).iter().map(move |i| i.moved(shift, 0.0))
             })
             .collect();
         let ends = Ends {
@@ -196,24 +183,18 @@ pub(crate) fn draw_across(parts: &[Part], staff_tops: &[f32], row: &mut [crate::
             number: !open_left,
         };
         let mut drawn = Vec::new();
-        draw(
-            &first.group,
-            (left, right),
-            &staff,
-            part.staff_top,
-            ends,
-            &mut drawn,
-        );
-        if let Some(bar) = row.get_mut(first.bar) {
-            bar.items.extend(drawn);
+        draw(&first.group, (left, right), &staff, 0.0, ends, &mut drawn);
+        if let Some(items) = row.get_mut(first.bar).and_then(|b| b.staff_mut(part.staff)) {
+            items.extend(drawn);
         }
     }
 }
 
 /// Draws one tuplet group into `out`. `first` and `last` are the anchors (the first items of its
 /// first and last notes) already moved into the row; `staff` is everything already placed on the
-/// group's staff in this bar, in the same coordinates (y downwards from the row's top, with the
-/// staff's top line at `staff_top`).
+/// group's staff in this bar, in the same coordinates (y downwards, with the staff's top line at
+/// `staff_top`: 0 since F2.20a2a1, where every staff has its own coordinates; kept as a parameter
+/// so that the function stays usable on any frame).
 pub(crate) fn draw(
     group: &TupletGroup,
     span: (f32, f32),
