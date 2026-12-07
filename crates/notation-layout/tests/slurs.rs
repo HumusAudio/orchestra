@@ -120,7 +120,7 @@ impl Doc {
                     &mut orchestra_notation_layout::text::Words::new(
                         &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
                     ),
-                    (&[staff], &[0.0]),
+                    &[staff],
                     &inputs,
                     1.0,
                     PrefixGaps::default(),
@@ -136,7 +136,7 @@ type Found = (bool, (f32, f32), f32, f32, (f32, f32));
 
 /// The slurs of a placed bar.
 fn slurs(bar: &PlacedBar) -> Vec<Found> {
-    let items = &bar.items;
+    let items = bar.staff(0);
     items
         .iter()
         .enumerate()

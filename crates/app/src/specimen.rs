@@ -279,7 +279,8 @@ const CONTINUOUS_SPACE: f32 = 7.0;
 
 /// The top lines of the two staves of a strip, staff spaces from the strip's top.
 /// Twelve staff spaces apart since F2.19c1: room for the violin's dynamics above the cello's
-/// high notes.
+/// high notes. The row gives each staff's items in that staff's coordinates (F2.20a2a1): the scene
+/// adds the staff's top here, when it draws them; F2.20a2a2 computes the distance instead.
 const STAFF_TOPS: [f32; 2] = [0.0, 12.0];
 
 /// A whole-note fraction (literal values below are valid; `ok_or_bug` makes a mistake loud).
@@ -856,7 +857,7 @@ pub(crate) fn record_engraving_continuous(
         let row = place(
             &doc,
             &mut words,
-            (&staves, &STAFF_TOPS),
+            &staves,
             &inputs,
             1.0,
             PrefixGaps::default(),
@@ -870,18 +871,21 @@ pub(crate) fn record_engraving_continuous(
         rec.fill_rect(bounds, ColorToken::Surface);
         for (top, row) in &placed {
             for bar in row {
-                let origin = Point::new(
-                    bounds.x0 + (MARGIN + bar.x) * CONTINUOUS_SPACE,
-                    bounds.y0 + top * CONTINUOUS_SPACE,
-                );
-                record_items(
-                    rec,
-                    &context.faces,
-                    &bar.items,
-                    origin,
-                    CONTINUOUS_SPACE,
-                    ColorToken::Text,
-                );
+                // Each staff's items at its own top line.
+                for (items, staff_top) in bar.staves.iter().zip(STAFF_TOPS) {
+                    let origin = Point::new(
+                        bounds.x0 + (MARGIN + bar.x) * CONTINUOUS_SPACE,
+                        bounds.y0 + (top + staff_top) * CONTINUOUS_SPACE,
+                    );
+                    record_items(
+                        rec,
+                        &context.faces,
+                        items,
+                        origin,
+                        CONTINUOUS_SPACE,
+                        ColorToken::Text,
+                    );
+                }
             }
         }
     });

@@ -3892,14 +3892,46 @@ entro 2·10⁻⁶, ed esattamente sulle potenze di due (`log2(0.125) == -3`), do
 l'esponente: i rapporti fra le figure e la croma sono quasi sempre potenze di due, quindi la loro
 spaziatura è esatta.
 
-`line::place(doc, staves, staff_tops, bars, force, gaps)` è il seme di S4: dispone battute
+`line::place(doc, words, staves, bars, force, gaps, options)` è il seme di S4: dispone battute
 consecutive a una forza, con il **prefisso** di ogni battuta (chiave, armatura e metro all'inizio
 della riga e dove cambiano dentro la riga, allineati fra i righi), le linee dei righi, gli elementi
 delle celle alle loro colonne e la **stanghetta** che deduce (ritornelli dalla forma, finale in fondo,
 doppia prima di un cambio di armatura o di metro, semplice altrimenti). Un rigo che ha solo una
-pausa di battuta intera la riceve centrata. Ogni `PlacedBar` tiene i suoi elementi in coordinate
-locali alla battuta e la sua x nella fila, così le coordinate degli elementi restano piccole (EG9).
-Le travature arrivano con F2.18c.
+pausa di battuta intera la riceve centrata. Ogni `PlacedBar` ha la sua x nella fila e i suoi
+elementi in **una lista per rigo**, ciascuna nelle coordinate di quel rigo: x dal bordo sinistro
+della battuta, y dalla linea superiore del rigo. Le travature arrivano con F2.18c.
+
+**Perché una lista per rigo (F2.20a2a1).** Fino a F2.20a2a1 gli elementi di una battuta erano una
+sola lista, con la y misurata dalla linea superiore del primo rigo, e chi chiamava dava l'altezza
+di ogni rigo. Le coordinate degli elementi sono interi a 16 bit in 1/256 di spazio, quindi ±128
+spazi (EG9): bastano per una battuta, non per un sistema di trenta righi a circa dieci spazi l'uno
+dall'altro, il cui ultimo rigo starebbe 300 spazi più in basso. E per distanziare i righi secondo
+l'inchiostro vero (F2.20a2a2) bisogna sapere a quale rigo appartiene ogni elemento, cosa che una
+lista mescolata perde: legature di portamento, dinamiche, linee d'ottava e gruppi irregolari oltre
+la stanghetta la indovinavano dall'altezza dell'elemento (il rigo con la linea centrale più
+vicina). Il proprietario ha scelto l'opzione A: ogni rigo tiene la sua lista nelle sue coordinate,
+e chi disegna la fila aggiunge l'altezza del rigo, un numero per rigo:
+
+```rust
+pub struct PlacedBar {
+    pub bar: BarId,
+    pub x: f32,
+    pub width: f32,
+    pub prefix_end: f32,
+    pub staves: Vec<Vec<Item>>,   // one list per staff, each in its staff's coordinates
+}
+let items = bar.staff(1);         // the second staff's items, its top line at y = 0
+```
+
+Ogni fase dopo le battute ora lavora sulla lista di un rigo: `tie::Placed` e `tuplet::Part` portano
+l'indice del loro rigo, `slur::staff_items` e `staff_ink` delle dinamiche e delle linee d'ottava
+leggono solo gli elementi di quel rigo (quindi `nearest_staff` e la sua `Band` non ci sono più), e
+ciascuna disegna in `PlacedBar::staff_mut`. Ogni rigo ha anche la sua stanghetta (`line::close_bar`
+la disegna su ogni rigo, poi le linee del rigo), dalla linea superiore a quella inferiore: le linee che uniscono i righi del pianoforte arrivano in F2.20a2a2 e
+quelle di un gruppo di strumenti in F2.20a2b (scelta D4). La scena della vista continua aggiunge la
+linea superiore di ogni rigo quando disegna, ancora con i `STAFF_TOPS` fissi finché F2.20a2a2 non
+calcola le distanze. `PlacedBar::items()` scorre gli elementi di ogni rigo in ordine, per un rigo
+solo semplicemente i suoi elementi: il test golden non cambia.
 
 La scena di screenshot `engraving-continuous` (`crates/app/src/specimen.rs`, fuori dalle guide)
 costruisce nel programma stesso una dimostrazione di dieci battute per violino e violoncello (le

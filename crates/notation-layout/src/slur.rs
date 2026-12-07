@@ -38,7 +38,6 @@ use std::num::NonZeroU64;
 use orchestra_core_model::{Document, EventId, Instrument, SlurPlacement, StaffId};
 use orchestra_core_time::BarIndex;
 
-use crate::dynamics::nearest_staff;
 use crate::item::{Item, ItemKind, Shape};
 use crate::line::PlacedBar;
 use crate::smufl::ENGRAVING_DEFAULTS;
@@ -117,13 +116,9 @@ impl Anchor {
 }
 
 /// Draws every slur of the row's instruments that starts or ends in the row, into the bar where it
-/// starts (or the first bar, for one coming in).
-pub(crate) fn draw_row(
-    doc: &Document,
-    staves: &[StaffId],
-    staff_tops: &[f32],
-    row: &mut [PlacedBar],
-) {
+/// starts (or the first bar, for one coming in), on the staff of its first event and in that
+/// staff's coordinates (F2.20a2a1).
+pub(crate) fn draw_row(doc: &Document, staves: &[StaffId], row: &mut [PlacedBar]) {
     let mut instruments: Vec<&Instrument> = Vec::new();
     for staff in staves {
         if let Some((instrument, _)) = doc.staff(*staff)
@@ -142,7 +137,8 @@ pub(crate) fn draw_row(
         let in_row = row_bars.iter().position(|b| *b == found.bar());
         Some((in_row, index, found.event().staff()))
     };
-    let mut drawn: Vec<(usize, [Item; 2])> = Vec::new();
+    // (bar in the row, staff in the row, the slur's two items).
+    let mut drawn: Vec<(usize, usize, [Item; 2])> = Vec::new();
     for instrument in &instruments {
         for slur in instrument.slurs() {
             let (Some(start), Some(end)) = (position(slur.start()), position(slur.end())) else {
@@ -152,14 +148,14 @@ pub(crate) fn draw_row(
             if start_in_row.is_none() && end_in_row.is_none() {
                 continue;
             }
-            let staff_top = staves
-                .iter()
-                .position(|s| *s == start.2)
-                .and_then(|k| staff_tops.get(k).copied())
-                .unwrap_or(0.0);
+            // The staff of the slur's first event among the row's staves: not in the row (an
+            // instrument the row does not show), no slur.
+            let Some(staff) = staves.iter().position(|s| *s == start.2) else {
+                continue;
+            };
             let first = start_in_row.unwrap_or(0);
             let last = end_in_row.unwrap_or(row.len().saturating_sub(1));
-            let items = staff_items(row, first, last, staff_top, staff_tops);
+            let items = staff_items(row, first, last, staff);
             let anchor_of = |event: EventId| anchor(doc, event, &items);
             let (start_anchor, end_anchor) = (
                 start_in_row.and_then(|_| anchor_of(slur.start())),
@@ -188,38 +184,29 @@ pub(crate) fn draw_row(
             };
             let target = NonZeroU64::new(slur.id().get());
             let curve = shape(p0, p1, above, &items, target);
-            drawn.push((first, curve.map(|i| i.moved(-bar.x, 0.0))));
+            drawn.push((first, staff, curve.map(|i| i.moved(-bar.x, 0.0))));
         }
     }
-    for (bar, pair) in drawn {
-        if let Some(b) = row.get_mut(bar) {
-            b.items.extend(pair);
+    for (bar, staff, pair) in drawn {
+        if let Some(items) = row.get_mut(bar).and_then(|b| b.staff_mut(staff)) {
+            items.extend(pair);
         }
     }
 }
 
-/// The items of the bars `first..=last`, in row coordinates, that belong to the staff whose top
-/// line is at `staff_top`: each item goes to the staff whose middle line is nearest its centre.
-/// Staff lines, barlines and slur peaks are left out (a slur crosses them freely).
-fn staff_items(
-    row: &[PlacedBar],
-    first: usize,
-    last: usize,
-    staff_top: f32,
-    staff_tops: &[f32],
-) -> Vec<Placed> {
-    // The staff's index among `staff_tops` (exact comparison of two values read from the same
-    // list); an item belongs to it when its centre is nearest its middle line.
-    #[expect(clippy::float_cmp, reason = "both come from `staff_tops` unchanged")]
-    let staff = staff_tops.iter().position(|t| *t == staff_top);
+/// The items of staff `staff` in the bars `first..=last`, moved into row coordinates (x from the
+/// row's start; y stays the staff's own). Staff lines, barlines and slur peaks are left out (a
+/// slur crosses them freely). Each staff keeps its own items since F2.20a2a1, so no item has to
+/// be sorted to a staff by its height any more.
+fn staff_items(row: &[PlacedBar], first: usize, last: usize, staff: usize) -> Vec<Placed> {
     row.iter()
         .skip(first)
         .take(last.saturating_sub(first) + 1)
         .flat_map(|bar| {
-            // Sorted out bar-local, and only the staff's own items moved into row coordinates:
-            // moving every item of every staff first (it rounds two coordinates) was most of the
-            // row's cost on a full score (F2.19c1). An item's vertical box does not depend on its x.
-            bar.items
+            // Only the staff's own items are moved into row coordinates: moving every item of
+            // every staff (it rounds two coordinates) was most of the row's cost on a full score
+            // (F2.19c1).
+            bar.staff(staff)
                 .iter()
                 .filter(|i| {
                     !matches!(
@@ -229,10 +216,6 @@ fn staff_items(
                             | ItemKind::ThickBarline
                             | ItemKind::SlurPeak
                     )
-                })
-                .filter(move |i| {
-                    let (_, top, _, bottom) = i.bounds();
-                    Some(nearest_staff(staff_tops, f32::midpoint(top, bottom))) == staff
                 })
                 .map(move |i| i.moved(bar.x, 0.0))
         })

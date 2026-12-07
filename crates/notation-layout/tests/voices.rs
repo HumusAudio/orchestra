@@ -663,13 +663,13 @@ fn a_mark_under_a_beamed_lower_voice_clears_its_beam_in_the_row() {
         &mut orchestra_notation_layout::text::Words::new(
             &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
         ),
-        (&[staff], &[0.0]),
+        &[staff],
         &[input],
         1.0,
         PrefixGaps::default(),
         Options::default(),
     );
-    let items = &row.first().expect("one bar").items;
+    let items = row.first().expect("one bar").staff(0);
     let beam_bottom = items
         .iter()
         .filter(|i| i.kind() == ItemKind::Beam)

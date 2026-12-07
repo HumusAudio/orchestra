@@ -145,7 +145,7 @@ impl Doc {
                     &mut orchestra_notation_layout::text::Words::new(
                         &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
                     ),
-                    (&[staff], &[0.0]),
+                    &[staff],
                     &inputs,
                     1.0,
                     PrefixGaps::default(),
@@ -168,7 +168,7 @@ fn head_ys(cell: &Cell) -> Vec<f32> {
 /// The items of a row, in row coordinates.
 fn all(row: &[PlacedBar]) -> Vec<Item> {
     row.iter()
-        .flat_map(|bar| bar.items.iter().map(move |i| i.moved(bar.x, 0.0)))
+        .flat_map(|bar| bar.items().map(move |i| i.moved(bar.x, 0.0)))
         .collect()
 }
 

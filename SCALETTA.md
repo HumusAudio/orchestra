@@ -1302,7 +1302,9 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.19d1 | **Parole nella partitura**: un font corsivo nel programma (ADR-0057, sostituisce l'elenco dei font di ADR-0044 TX3), *cresc.*/*dim.* con i trattini, dinamiche a testo libero | ✅ PR #152 | 1 |
 | F2.19d2 | **Espressioni come dinamiche a testo libero** (*dolce*, *espress.*, "p dolce"): nessun oggetto nuovo, nessun cambio di formato (ADR-0024 §15) | ✅ PR #153 | 0,5 |
 | F2.20a1 | **Più voci sullo stesso rigo**: gambi per voce, pause spostate, teste che si toccano spostate di lato, unisoni condivisi; tutto nella cella, nessun cambio del file | ✅ | 1 |
-| F2.20a2 | **Più righi e accollature**: distanza fra i righi dall'ingombro reale (dinamiche e linee d'ottava comprese), graffe e parentesi, stanghette attraverso i gruppi, dinamiche del pianoforte fra i due righi | ⬜ | 1 |
+| F2.20a2a1 | **Coordinate per rigo**: in ogni battuta disposta una lista di elementi per rigo, nelle coordinate del rigo; la posizione dei righi tenuta a parte (precisazione di EG9, opzione A del proprietario); nessun limite al numero di righi | 🔄 | 1 |
+| F2.20a2a2 | **Distanza fra i righi e pianoforte**: distanza dall'ingombro reale con un profilo per colonne (D1), minimi 6 spazi fra strumenti e 5 nel pianoforte, margine 1,5 (D2), uguale su tutta la riga (D3); graffa e stanghetta attraverso i righi di uno strumento (D4); dinamiche fra i due righi | ⬜ | 1 |
+| F2.20a2b | **Gruppi di strumenti**: parentesi quadre (e sotto-parentesi) nel documento, formato v3 con migrazione, comandi, ADR; parentesi disegnate e stanghette attraverso il gruppo | ⬜ | 1 |
 | F2.20a3 | **Sistemi e interruzioni di riga** (S3): vista a pagine, interruzioni forzate come prima scelta di incisione nel file (nuova versione con migrazione), nuove interruzioni dal sistema modificato in poi ≤ 1 ms (EG5) | ⬜ | 1–2 |
 | F2.20a4 | **Indice degli oggetti disegnati** con la cache di S4 (ADR-0056 EG3, spostato da F2.19b) e indice per posizione delle legature di portamento (D10 di F2.19c1) | ⬜ | 0,5–1 |
 | F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
@@ -1498,6 +1500,12 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   proprietario ha scelto **B** e approvato ADR-0024 §15. Nessuna modifica al codice: due test fissano
   incisione e playback. Il file resta alla versione 2. Con F2.19d1, F2.19d e quindi tutto F2.19 sono
   fatti.
+- **F2.20a2** Diviso dal proprietario il 2026-12-07 in F2.20a2a (distanze e pianoforte, senza
+  cambiare il file) e F2.20a2b (gruppi di strumenti, formato v3); D1–D4 come raccomandate. Poi,
+  trovato all'inizio del lavoro: con la y misurata dal primo rigo le coordinate a 16 bit (±128
+  spazi, EG9) non bastano per più di una dozzina di righi distanziati davvero, e una lista unica
+  perde il rigo di ogni elemento; il proprietario ha scelto l'opzione A (una lista per rigo, nelle
+  sue coordinate) e diviso ancora F2.20a2a in a2a1 (coordinate per rigo) e a2a2 (distanze).
 - **F2.20a1** **Fatto il 2026-12-07.** F2.20 diviso dal proprietario in a1–a4. Scelte V1–V7 come
   raccomandate (ADR-0056 R44–R48), più i gambi delle celle a più voci che non raggiungono la linea
   centrale (Gould, approvato). Trovato dai test: le travature di mezza battuta in 4/4 non si

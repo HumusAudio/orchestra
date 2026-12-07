@@ -3628,13 +3628,44 @@ bits on every platform (ADR-0056 EG8); a unit test checks it against the platfor
 and exactly on powers of two (`log2(0.125) == -3`), where only the exponent counts: the ratios of
 note values to the eighth are mostly powers of two, so their spacing is exact.
 
-`line::place(doc, staves, staff_tops, bars, force, gaps)` is the seed of S4: it lays out
+`line::place(doc, words, staves, bars, force, gaps, options)` is the seed of S4: it lays out
 consecutive bars at one force, with each bar's **prefix** (clef, key and time signature at the
 line's start, and where they change inside the line, aligned across staves), the staff lines, the
 cells' items at their columns, and the **barline** it deduces (repeat signs from the form, final
 at the end, double before a key or meter change, single otherwise). A staff holding only a
-whole-bar rest gets it centred. Each `PlacedBar` keeps its items in bar-local coordinates and its
-x in the row, so item coordinates stay small (EG9). Beams come with F2.18c.
+whole-bar rest gets it centred. Each `PlacedBar` has its x in the row and its items **one list
+per staff**, each in that staff's own coordinates: x from the bar's left edge, y from the staff's
+top line. Beams come with F2.18c.
+
+**Why one list per staff (F2.20a2a1).** Until F2.20a2a1 a bar's items were one list, with y
+measured from the first staff's top line, and the caller gave every staff's height. Item
+coordinates are 16-bit integers of 1/256 staff space, so ±128 staff spaces (EG9): enough for a
+bar, not for a system of thirty staves about ten staff spaces apart, whose last staff would stand
+300 staff spaces down. And to space the staves by their real ink (F2.20a2a2) each item's staff must
+be known, which one mixed list loses: the slurs, dynamics, ottava lines and tuplets across
+barlines guessed it from the item's height (the staff whose middle line was nearest). The owner
+chose option A: each staff keeps its own list in its own coordinates, and whoever draws the row
+adds the staff's height, one number per staff:
+
+```rust
+pub struct PlacedBar {
+    pub bar: BarId,
+    pub x: f32,
+    pub width: f32,
+    pub prefix_end: f32,
+    pub staves: Vec<Vec<Item>>,   // one list per staff, each in its staff's coordinates
+}
+let items = bar.staff(1);         // the second staff's items, its top line at y = 0
+```
+
+Every stage after the bars now works on one staff's list: `tie::Placed` and `tuplet::Part` carry
+their staff's index, `slur::staff_items` and the dynamics' and ottavas' `staff_ink` read only that
+staff's items (so `nearest_staff` and its `Band` are gone), and each draws into
+`PlacedBar::staff_mut`. Each staff also gets its own barline (`line::close_bar` draws it on every
+staff, then the staff lines), from its top line to its bottom line: the lines joining a piano's staves come in F2.20a2a2 and those of a group of instruments in
+F2.20a2b (choice D4). The continuous view's scene adds each staff's top line when it draws, still
+the fixed `STAFF_TOPS` until F2.20a2a2 computes the distances. `PlacedBar::items()` walks every
+staff's items in turn, for a single staff simply its items: the golden test is unchanged.
 
 The screenshot scene `engraving-continuous` (`crates/app/src/specimen.rs`, not in the guides)
 builds a ten-bar demonstration for violin and cello in the program itself (the reference scores
