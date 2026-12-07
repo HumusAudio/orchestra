@@ -18,7 +18,7 @@ use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rati
 use orchestra_notation_layout::cell::{self, Cell, Options};
 use orchestra_notation_layout::column::BarColumns;
 use orchestra_notation_layout::item::{Shape, tie_height};
-use orchestra_notation_layout::line::{BarInput, PlacedBar, PrefixGaps, place};
+use orchestra_notation_layout::line::{BarInput, PlacedBar, PlacedRow, PrefixGaps, place};
 use orchestra_notation_layout::tie::{HALF_TIE, LET_RING};
 
 /// A whole-note fraction as a duration.
@@ -98,7 +98,7 @@ impl Doc {
     }
 
     /// Builds the document and places `bars` (indices) as one row; returns the placed bars.
-    fn row(self, bars: &[usize]) -> Vec<PlacedBar> {
+    fn row(self, bars: &[usize]) -> PlacedRow {
         let staff = self.staff;
         let doc: Document = self.builder.build().expect("valid document");
         place_row(&doc, staff, bars)
@@ -106,7 +106,7 @@ impl Doc {
 }
 
 /// Places the given bars of `doc` (indices) as one row on `staff`.
-fn place_row(doc: &Document, staff: StaffId, bars: &[usize]) -> Vec<PlacedBar> {
+fn place_row(doc: &Document, staff: StaffId, bars: &[usize]) -> PlacedRow {
     let options = Options::default();
     let mut cells: Vec<Cell> = Vec::new();
     for b in 0..doc.bars().len() {

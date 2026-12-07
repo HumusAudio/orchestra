@@ -3662,16 +3662,112 @@ Every stage after the bars now works on one staff's list: `tie::Placed` and `tup
 their staff's index, `slur::staff_items` and the dynamics' and ottavas' `staff_ink` read only that
 staff's items (so `nearest_staff` and its `Band` are gone), and each draws into
 `PlacedBar::staff_mut`. Each staff also gets its own barline (`line::close_bar` draws it on every
-staff, then the staff lines), from its top line to its bottom line: the lines joining a piano's staves come in F2.20a2a2 and those of a group of instruments in
-F2.20a2b (choice D4). The continuous view's scene adds each staff's top line when it draws, still
-the fixed `STAFF_TOPS` until F2.20a2a2 computes the distances. `PlacedBar::items()` walks every
+staff, then the staff lines), from its top line to its bottom line: the lines joining a piano's staves came in F2.20a2a2 (below) and those of a group of instruments
+come in F2.20a2b (choice D4). The continuous view's scene adds each staff's top line when it draws,
+since F2.20a2a2 the one the row computed. `PlacedBar::items()` walks every
 staff's items in turn, for a single staff simply its items: the golden test is unchanged.
 
 The screenshot scene `engraving-continuous` (`crates/app/src/specimen.rs`, not in the guides)
-builds a ten-bar demonstration for violin and cello in the program itself (the reference scores
+builds a ten-bar demonstration for violin, cello and piano (since F2.20a2a2) in the program itself (the reference scores
 are for tests only, ADR-0031) and draws it in two strips at the natural force: it is the picture on
 which the provisional distances are tuned by eye. `tests/columns.rs` checks the springs, the
 held-note rule, the rods across springs and that width and column positions agree at every force.
+
+#### The vertical spacing of a row (`vertical`, F2.20a2a2)
+
+Until F2.20a2a2 the continuous scene put its two staves twelve staff spaces apart, a number chosen
+by eye. Now the row itself decides how far apart its staves stand, from their ink, and joins what
+must be joined. `place` returns a `PlacedRow` instead of a `Vec<PlacedBar>`:
+
+```rust
+pub struct PlacedRow {
+    pub bars: Vec<PlacedBar>,   // as before: one list of items per staff, in its coordinates
+    pub staff_tops: Vec<f32>,   // each staff's top line, from the first staff's (0 for the first)
+}
+let row = place(&doc, &mut words, &staves, &inputs, 1.0, PrefixGaps::default(), options);
+let (ink_top, ink_bottom) = row.ink_extent();   // how far the row's ink reaches, up and down
+```
+
+`PlacedRow` reads as the slice of its bars (`Deref<Target = [PlacedBar]>`), so the callers that
+wrote `row[0]` or `for bar in &row` did not change.
+
+**The distance between two staves (owner's choices D1–D3).** `vertical::gaps` cuts the row's width
+into columns a quarter of a staff space wide (`STEP`). For each staff, `vertical::profile` keeps
+per column the highest point of its ink (never below the top line) and the lowest (never above the
+bottom line); staff lines and barlines are skipped, and a slur counts with its peak's height over
+its whole length. In each column, two neighbouring staves need the upper one's ink below its bottom
+line, plus the lower one's ink above its top line, plus `INK_MARGIN` (1.5 staff spaces); the
+distance is the largest need over the columns, never less than `MIN_BETWEEN_INSTRUMENTS` (6) or,
+between two staves of one instrument, `MIN_INSIDE_INSTRUMENT` (5). A single box per staff would push
+two staves apart as soon as one note anywhere left its staff: the profile lets the high notes of the
+lower staff stand under a quiet stretch of the upper one (LilyPond calls these profiles skylines and
+keeps them as exact piecewise lines; columns are simpler, and at most a quarter of a staff space
+more cautious sideways). The distance holds for the whole row (D3), so the staves do not waver from
+bar to bar. Cost: one pass over the items, one over the columns per pair of staves, four column
+vectors per row whatever its number of staves.
+
+**What joins the staves (D4, E1, E2).** `vertical::join` runs after the distances are known:
+
+- every barline of a staff whose next staff belongs to the same instrument goes on down to that
+  staff's top line (a piano's barlines cross the space between its staves; different instruments
+  keep separate barlines until instrument groups exist, F2.20a2b);
+- in the row's first bar, a thin line at the left edge joins all the staves (E2: the "systemic
+  barline" every engraver draws);
+- an instrument with several staves gets a brace left of that line (E1): Bravura's `brace` glyph
+  (U+E000, added to `smufl`) scaled to the height from its first staff's top line to its last
+  staff's bottom line. It is a new item kind, `ItemKind::Brace`, whose `extent` holds that height;
+  `Item::brace_scale` gives the scale and `orchestra-ui` draws the outline at that size.
+
+Every line that crosses the space between two staves is stored in the **upper** staff's list, from
+its top line down to the next staff's top line: a few dozen staff spaces at most, so even a system
+of many staves never needs one item longer than the 256 staff spaces an item can hold.
+
+**Dynamics between a piano's staves (E3).** The dynamics and hairpins written on a staff whose
+instrument has another staff below it stand between the two. `dynamics::draw_row` no longer draws
+them: it returns them as `Deferred` (the staff and its objects). Once the distances are known,
+`dynamics::draw_between` takes, for each chain of dynamics and hairpins, the lowest ink of the upper
+staff over the chain's columns and the highest of the lower one; the chain is centred in the free
+band between them (`PADDING` from the notes, `STAFF_GAP` from the lines), and if it does not fit the
+distance grows until it does. Each object now also records its `bottom`, for that measure. The
+grouping into chains (`dynamics::chains`, the same union-find as before) is shared by both paths.
+The two profiles facing each other across that space are the ones `vertical::gaps` has just
+measured: `gaps` keeps them for the staves listed as deferred (`vertical::Between`), and
+`draw_between` reads them instead of building them again.
+
+**What it costs.** The first version doubled the instructions of placing a row (benchmark `row`:
++126 % on the normal reference score, +67 % on the full one). Three changes that keep the result
+identical brought that down: an item lying between its staff's top and bottom lines (most
+noteheads, stems and accidentals) is skipped before its columns are computed, since it cannot
+change the profile; an item leaving the staff on one side only updates that side; the column of an
+x is a cast of the clamped value instead of a call to `floorf`; and the profiles are measured once,
+shared with `draw_between`. What remains, +68 % and +26 % (1.49 and 1.76 million instructions,
+about half a millisecond on the reference laptop against the 16 ms budget of a re-layout), is the
+pass itself: every item of the row read once, with its box. Cells, columns, the full engraving and
+the updates are unchanged (within 0.1 %).
+
+**Who uses it.** The continuous scene now adds a piano (treble and bass staves, its dynamics on the
+upper staff) under the violin and cello, draws each staff at `row.staff_tops[s]`, and starts the
+second strip `STRIP_GAP` (4 staff spaces) below the first strip's lowest ink, read with
+`ink_extent` (E4); the fixed `STAFF_TOPS` are gone, and the scene is 700 pixels tall instead of 430.
+
+**Tests.** `tests/vertical.rs` (7 tests): quiet staves at their two minimums, a lone staff with
+nothing joined, ink in the same columns pushing the staves apart (and the margin kept between the
+nearest pieces of ink), the same ink in different bars leaving the minimum alone (the profile at
+work), the barlines joined only within the piano with the start line and one brace of the right
+height, a piano dynamic centred between its staves, and one that does not fit widening the gap and
+clearing both staves' notes by `PADDING`. Ignoring the ink in `gaps`, or not extending the
+barlines, each fails a test. `tests/staves.rs` now leaves the start line out of its checks that
+every barline stays on its own staff. `tests/smufl_font.rs` allows the brace 0.02 staff spaces
+between its outline's box and the metadata's (0.01 for every other glyph): its curves end in control
+points 0.012 staff spaces beyond the ink, as fontTools also measures.
+
+**A bug of the engine found on the way.** A new run of the oracle found a case where `walk`
+stopped too early: deleting a bar also removes a tie leading into it, so the bar before it is
+engraved again; the walk then started there, saw the next context unchanged and stopped, before
+reaching the bar after the deleted one, which kept the accidentals carried out of the deleted bar.
+`walk` now never stops before the bar its plan said to check from (`walk_from`), and jumps there
+when nothing pending comes first. The case is in `oracle.proptest-regressions`, replayed on every
+run.
 
 #### Beams (`beam`)
 

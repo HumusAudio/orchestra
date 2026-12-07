@@ -21,7 +21,7 @@ use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rati
 use orchestra_notation_layout::cell::{self, Cell, Options};
 use orchestra_notation_layout::column::BarColumns;
 use orchestra_notation_layout::item::{Item, ItemKind, Shape};
-use orchestra_notation_layout::line::{BarInput, PlacedBar, PrefixGaps, place};
+use orchestra_notation_layout::line::{BarInput, PlacedRow, PrefixGaps, place};
 use orchestra_notation_layout::smufl::Glyph;
 
 /// A whole-note fraction as a duration.
@@ -116,7 +116,7 @@ impl Doc {
     }
 
     /// Builds the document and places both bars of every staff as one row.
-    fn row(self) -> Vec<PlacedBar> {
+    fn row(self) -> PlacedRow {
         let staves: Vec<StaffId> = self.parts.iter().map(|p| p.staff).collect();
         let doc: Document = self.builder.build().expect("valid document");
         place_row(&doc, &staves)
@@ -124,7 +124,7 @@ impl Doc {
 }
 
 /// Places every bar of `doc` on `staves` as one row.
-fn place_row(doc: &Document, staves: &[StaffId]) -> Vec<PlacedBar> {
+fn place_row(doc: &Document, staves: &[StaffId]) -> PlacedRow {
     let options = Options::default();
     // Cells per staff, bar after bar (each bar's context follows the previous cell's).
     let cells: Vec<Vec<Cell>> = staves
@@ -175,6 +175,12 @@ fn heads(items: &[Item]) -> Vec<(f32, f32)> {
         .collect()
 }
 
+/// Whether `item`, in bar `bar` of a row, is the line at the row's start that joins every staff
+/// (F2.20a2a2, E2): a thin barline at the row's left edge, in its first bar.
+fn is_start_line(bar: usize, item: &Item) -> bool {
+    bar == 0 && item.kind() == ItemKind::ThinBarline && item.x() < 0.5
+}
+
 /// The items of one staff's list that target `target`.
 fn targeting(items: &[Item], target: u64) -> usize {
     items
@@ -206,13 +212,15 @@ fn every_staff_has_its_own_barline_and_lines() {
     doc.fill(0, natural(Step::G, 4));
     doc.fill(1, natural(Step::G, 4));
     let row = doc.row();
-    for bar in &row {
+    for (b, bar) in row.iter().enumerate() {
         for s in 0..2 {
             let items = bar.staff(s);
-            // One barline, from the top line to the bottom line of this staff only (D4).
+            // One barline, from the top line to the bottom line of this staff only: two flutes
+            // are two instruments (D4). The line at the row's start joins them (E2), apart.
             let barlines: Vec<&Item> = items
                 .iter()
                 .filter(|i| matches!(i.kind(), ItemKind::ThinBarline | ItemKind::ThickBarline))
+                .filter(|i| !is_start_line(b, i))
                 .collect();
             assert!(!barlines.is_empty(), "staff {s}");
             for line in barlines {
@@ -317,13 +325,15 @@ fn a_row_of_many_staves_keeps_every_item_near_its_staff() {
         doc.fill(part, natural(Step::C, 6));
     }
     let row = doc.row();
-    for bar in &row {
+    for (b, bar) in row.iter().enumerate() {
         assert_eq!(bar.staves.len(), count);
         let first = heads(bar.staff(0));
         let last = heads(bar.staff(count - 1));
         assert_eq!(first, last);
         for items in &bar.staves {
-            for item in items {
+            // The line at the row's start reaches the next staff (E2, F2.20a2a2): it is the one
+            // item meant to leave its staff.
+            for item in items.iter().filter(|i| !is_start_line(b, i)) {
                 let (_, top, _, bottom) = item.bounds();
                 assert!(top > -10.0 && bottom < 10.0, "{item:?}");
             }

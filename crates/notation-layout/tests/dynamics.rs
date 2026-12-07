@@ -27,7 +27,7 @@ use orchestra_notation_layout::dynamics::{
     BREAK_OPENING, HAIRPIN_GAP, HAIRPIN_OPENING, PADDING, STAFF_GAP, TEXT_DASH, WORD_GAP,
 };
 use orchestra_notation_layout::item::{Item, ItemKind, Shape};
-use orchestra_notation_layout::line::{BarInput, PlacedBar, PrefixGaps, place};
+use orchestra_notation_layout::line::{BarInput, PlacedBar, PlacedRow, PrefixGaps, place};
 use orchestra_notation_layout::smufl::{Anchor, Glyph};
 
 /// A whole-note fraction as a duration.
@@ -146,7 +146,7 @@ impl Doc {
     }
 
     /// Builds the document and places the given rows (lists of bar indices).
-    fn rows(self, rows: &[&[usize]]) -> Vec<Vec<PlacedBar>> {
+    fn rows(self, rows: &[&[usize]]) -> Vec<PlacedRow> {
         let staff = self.staff;
         let doc: Document = self.builder.build().expect("valid document");
         let options = Options::default();

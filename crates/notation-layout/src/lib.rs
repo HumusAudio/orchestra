@@ -52,3 +52,4 @@ pub mod smufl;
 pub mod text;
 pub mod tie;
 pub mod tuplet;
+pub mod vertical;

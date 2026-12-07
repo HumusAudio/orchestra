@@ -152,6 +152,15 @@ pub enum ItemKind {
     /// One dash of the dashed line after a *cresc.* or *dim.* (F2.19d1): horizontal, from the
     /// item's point to the right, Bravura's hairpin thickness.
     HairpinDash,
+    /// The brace joining the staves of one instrument (F2.20a2a2, choice E1): SMuFL's `brace`
+    /// glyph scaled **as a whole** so that its ink runs from the item's point downwards, `extent`
+    /// long (in item units, like a line's length: up to 256 staff spaces). The item's x is the
+    /// glyph's left edge. Bravura draws the brace one staff tall (about 4 staff spaces, 0.28
+    /// wide); scaled to a piano's two staves and the space between, about 14 staff spaces, it is
+    /// about one staff space wide, the width engravers give a piano's brace. `ui` draws the
+    /// glyph's outline as a path at that scale (the drawing layer has glyph runs at one size each,
+    /// and a brace is one per system).
+    Brace,
 }
 
 /// The height of a tie's curve, staff spaces, from its length (F2.19b1, owner's choice: the height
@@ -186,7 +195,7 @@ impl ItemKind {
     #[must_use]
     pub const fn thickness(self) -> f32 {
         match self {
-            Self::Glyph | Self::GlyphUpwards | Self::TextGlyph => 0.0,
+            Self::Glyph | Self::GlyphUpwards | Self::TextGlyph | Self::Brace => 0.0,
             Self::StaffLine => ENGRAVING_DEFAULTS.staff_line_thickness,
             Self::LedgerLine => ENGRAVING_DEFAULTS.leger_line_thickness,
             Self::Stem => ENGRAVING_DEFAULTS.stem_thickness,
@@ -252,6 +261,14 @@ pub enum Shape {
         id: u16,
         /// Its advance, staff spaces (rounded to 1/16).
         advance: f32,
+    },
+    /// A brace (F2.20a2a2): SMuFL's `brace` glyph scaled by `scale` (the same across and down),
+    /// its ink from the item's point down `height` staff spaces, its left edge at the item's x.
+    Brace {
+        /// The ink's height, staff spaces.
+        height: f32,
+        /// The glyph's scale: `height` over Bravura's brace height.
+        scale: f32,
     },
     /// A beam: its centre line from the item's point, `length` staff spaces to the right and
     /// `rise` staff spaces down (negative: up); thickness its kind's ([`ItemKind::Beam`],
@@ -383,6 +400,25 @@ impl Item {
             kind,
             rise: 0,
         }
+    }
+
+    /// A brace (F2.20a2a2) whose ink starts at (`x`, `y`) staff spaces (its top-left corner) and
+    /// runs `height` staff spaces down: see [`ItemKind::Brace`].
+    #[must_use]
+    pub fn brace(x: f32, y: f32, height: f32, target: Option<NonZeroU64>) -> Self {
+        Self {
+            kind: ItemKind::Brace,
+            ..Self::line(ItemKind::Stem, x, y, height, target)
+        }
+    }
+
+    /// The scale of a brace `height` staff spaces tall: its height over Bravura's brace height
+    /// (about 4 staff spaces). O(1).
+    #[must_use]
+    pub fn brace_scale(height: f32) -> f32 {
+        let b = Glyph::Brace.metrics().bbox;
+        let natural = b.ne.y - b.sw.y;
+        if natural > 0.0 { height / natural } else { 1.0 }
     }
 
     /// A tie from (`x`, `y`) to (`x + length`, `y + rise`) staff spaces, curving up (`above`) or
@@ -610,6 +646,11 @@ impl Item {
                     y.max(y + rise) + half,
                 )
             }
+            // A brace: the glyph's box at its scale, its top at the item's point.
+            Shape::Brace { height, scale } => {
+                let b = Glyph::Brace.metrics().bbox;
+                (x + scale * b.sw.x, y, x + scale * b.ne.x, y + height)
+            }
             // A text glyph: its advance across, the text face's ascent and descent up and down
             // (the same for every glyph: a box that is never too small, `crate::text`).
             Shape::TextGlyph { advance, .. } => (
@@ -648,6 +689,13 @@ impl Item {
                 length: f32::from(self.extent) / UNITS_PER_SPACE,
                 rise: f32::from(self.rise) / RISE_PER_SPACE,
             },
+            ItemKind::Brace => {
+                let height = f32::from(self.extent) / UNITS_PER_SPACE;
+                Shape::Brace {
+                    height,
+                    scale: Self::brace_scale(height),
+                }
+            }
             kind => Shape::Line {
                 kind,
                 length: f32::from(self.extent) / UNITS_PER_SPACE,
