@@ -47,8 +47,12 @@
 //! an 8va over the violin from the middle of bar 3 across the end of the first strip, going on with
 //! "(8)" in the second, and an 8vb under the cello's bars 1–2, outside its dynamics. Since F2.19d1
 //! it shows the score's words (ADR-0057): a "dolce" in the violin, a "subito p" and a *cresc.*
-//! with its dashes across the end of the first strip in the cello. It is the
-//! picture on which the provisional distances are tuned by eye.
+//! with its dashes across the end of the first strip in the cello. Since F2.20a1 the violin has a
+//! second voice in two bars: in bar 6, under the first voice's whole-bar rest (moved up, hanging
+//! from a ledger line), quarters with a staccato below the stem and a rest moved down; in bar 10,
+//! quarters under the dotted half, the first a second below it (the dotted half moves right, its
+//! dot right of both voices). It is the picture on which the provisional distances are tuned by
+//! eye.
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign,
@@ -427,11 +431,53 @@ fn demo_document() -> Option<(Document, [StaffId; 2])> {
     add_graces(&mut b, &bars, violin)?;
     add_dynamics(&mut b, &bars, [violin_staff, cello_staff])?;
     add_ottavas(&mut b, &bars, [violin_staff, cello_staff])?;
+    add_second_voice(&mut b, &bars, violin_staff)?;
     ok_or_bug(b.add_rest(
         Placement::new(violin, *bars.get(5)?, Duration::ZERO),
         RestValue::WholeBar,
     ))?;
     Some((ok_or_bug(b.build())?, [violin_staff, cello_staff]))
+}
+
+/// One quarter of the violin's second voice: (bar index, offset in quarters, pitch as (step,
+/// semitones, octave), none for a rest).
+type SecondVoiceNote = (usize, i64, Option<(Step, i64, i8)>);
+
+/// Writes the violin's second voice (F2.20a1; see the module docs): bar 6 (index 5) under the
+/// first voice's whole-bar rest, bar 10 (index 9, in D major) under its dotted half. `None` only
+/// if a literal were invalid (loud in debug builds).
+fn add_second_voice(b: &mut DocumentBuilder, bars: &[BarId], staff: StaffId) -> Option<()> {
+    let voice = ok_or_bug(b.add_voice(staff))?;
+    let quarter = NoteValue::plain(BaseValue::Quarter);
+    let notes: [SecondVoiceNote; 7] = [
+        // Under the 8va that goes on into bar 6: written an octave lower, G4 A4 B4 on the staff.
+        (5, 0, Some((Step::G, 0, 5))),
+        (5, 1, Some((Step::A, 0, 5))),
+        (5, 2, None),
+        (5, 3, Some((Step::B, 0, 5))),
+        (9, 0, Some((Step::C, 1, 5))),
+        (9, 1, Some((Step::B, 0, 4))),
+        (9, 2, Some((Step::A, 0, 4))),
+    ];
+    for (bar, quarters, note) in notes {
+        let at = Placement::new(voice, *bars.get(bar)?, frac(quarters, 4)?);
+        match note {
+            None => {
+                ok_or_bug(b.add_rest(at, RestValue::Value(quarter)))?;
+            }
+            Some((step, semitones, octave)) => {
+                let ids = ok_or_bug(b.add_chord(at, quarter, &[pitch(step, semitones, octave)?]))?;
+                // A staccato on bar 6's A, drawn below the stem of the lower voice.
+                if bar == 5 && quarters == 1 {
+                    ok_or_bug(b.set_articulations(
+                        ids.event,
+                        ArticulationSet::EMPTY.with(Articulation::Staccato),
+                    ))?;
+                }
+            }
+        }
+    }
+    Some(())
 }
 
 /// The events of the demonstration, by (violin?, bar, offset in sixteenths).

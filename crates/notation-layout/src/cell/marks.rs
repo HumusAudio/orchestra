@@ -34,6 +34,12 @@
 //!   notehead to above the highest, made of SMuFL's segments turned upwards (`GlyphUpwards`), with
 //!   the arrow at its top (up) or bottom (down). The non-arpeggio sign is a thin square bracket.
 //! - Every mark is **centred on the notehead** (on the stem for tremolo strokes).
+//! - **Several voices on a staff** (F2.20a1, V7, Gould): in a voiced cell every mark of a chord
+//!   (close marks, accents, then marcato, ornament, fermata, outwards in that order) goes on the
+//!   **stem side**, beyond the stem's end and outside the staff: above an up-stem voice, below a
+//!   down-stem one, with the *below* glyphs (a fermata below is SMuFL's own glyph; ornaments have
+//!   one form). A beamed chord's marks wait for its beam in the row, above or below. A down-stem
+//!   voice's rest carries its fermata below. Tremolo strokes and arpeggios do not change.
 //!
 //! The distances are provisional, like the spacing's before F2.18c1: tuned by eye on the
 //! continuous view.
@@ -112,6 +118,8 @@ pub(super) struct Chord {
     pub beamed: bool,
     /// The room already taken left of the column's x (accidentals, a notehead moved left).
     pub left: f32,
+    /// Whether the cell is voiced (F2.20a1, V7): every mark on the stem side.
+    pub voiced: bool,
 }
 
 /// The close marks in order outwards from the notehead, with their above and below glyphs.
@@ -232,6 +240,10 @@ pub(super) fn draw_on_chord(cell: &mut Draft, marks: Marks, chord: &Chord) -> (f
         .fold((f32::MAX, f32::MIN), |(t, b), (it, ib)| {
             (t.min(it), b.max(ib))
         });
+    if chord.voiced {
+        stem_side_voiced(cell, marks, chord, (ink_top, ink_bottom), &mut stem_side);
+        return (draw_tremolo_and_arpeggio(cell, marks, chord), stem_side);
+    }
     let below = chord.up;
     let edge = notehead_side(cell, marks, chord, (ink_top, ink_bottom));
 
@@ -264,21 +276,96 @@ pub(super) fn draw_on_chord(cell: &mut Draft, marks: Marks, chord: &Chord) -> (f
         }
     }
     if let Some(fermata) = marks.fermata {
-        above(cell, fermata_glyph(fermata), &mut top, &mut stem_side);
+        above(
+            cell,
+            fermata_glyph(fermata, false),
+            &mut top,
+            &mut stem_side,
+        );
     }
+    (draw_tremolo_and_arpeggio(cell, marks, chord), stem_side)
+}
 
-    // Tremolo strokes across the stem.
+/// Draws a chord's tremolo strokes across its stem and its arpeggio left of everything; returns
+/// the room now taken left of the column's x.
+fn draw_tremolo_and_arpeggio(cell: &mut Draft, marks: Marks, chord: &Chord) -> f32 {
     if let Some(Ornament::Tremolo(strokes)) = marks.ornament {
         draw_tremolo(cell, chord, strokes.get());
     }
-
-    // The arpeggio, left of everything.
-    let left = match marks.arpeggio {
+    match marks.arpeggio {
         Some(Arpeggio::NonArpeggio) => draw_bracket(cell, chord),
         Some(kind) => draw_arpeggio(cell, chord, kind),
         None => chord.left,
+    }
+}
+
+/// Draws every mark of a chord of a voiced cell on its stem side (V7, see the module docs):
+/// stacked outwards from beyond the chord's own ink (`chord_ink`, its stem and flag included) and
+/// the staff, in the order close marks, accents, marcato, ornament (with a trill's small
+/// accidental), fermata. A beamed chord's marks are added to `stem_side`, for the row to move
+/// beyond the beam.
+///
+/// O(marks).
+fn stem_side_voiced(
+    cell: &mut Draft,
+    marks: Marks,
+    chord: &Chord,
+    chord_ink: (f32, f32),
+    stem_side: &mut Vec<usize>,
+) {
+    let (ink_top, ink_bottom) = chord_ink;
+    let below = !chord.up;
+    let mut edge = if below {
+        ink_bottom.max(4.0)
+    } else {
+        ink_top.min(0.0)
     };
-    (left, stem_side)
+    let mut put = |cell: &mut Draft, glyph: Glyph, edge: &mut f32| {
+        let (index, far) = stack(cell, glyph, chord.centre, *edge, below, chord.event);
+        *edge = far;
+        if chord.beamed {
+            stem_side.push(index);
+        }
+    };
+    for (articulation, above_glyph, below_glyph) in CLOSE.into_iter().chain(ACCENTS) {
+        if marks.articulations.contains(articulation) {
+            put(
+                cell,
+                if below { below_glyph } else { above_glyph },
+                &mut edge,
+            );
+        }
+    }
+    if marks.articulations.contains(Articulation::Marcato) {
+        let glyph = if below {
+            Glyph::ArticMarcatoBelow
+        } else {
+            Glyph::ArticMarcatoAbove
+        };
+        put(cell, glyph, &mut edge);
+    }
+    if let Some(ornament) = marks.ornament
+        && let Some(glyph) = ornament_glyph(ornament)
+    {
+        // Below the staff the small accidental of a trill's auxiliary note stays next to the
+        // trill sign, so it is drawn first (nearer the notes); above, after it.
+        let small = match ornament {
+            Ornament::Trill {
+                auxiliary: Some(alteration),
+            } => small_accidental(alteration),
+            _ => None,
+        };
+        if below && let Some(small) = small {
+            put(cell, small, &mut edge);
+        }
+        put(cell, glyph, &mut edge);
+        if !below && let Some(small) = small {
+            put(cell, small, &mut edge);
+        }
+    }
+    if let Some(fermata) = marks.fermata {
+        put(cell, fermata_glyph(fermata, below), &mut edge);
+    }
 }
 
 /// Draws the close marks and the accents on the notehead side of a chord (see the module docs)
@@ -351,15 +438,22 @@ fn notehead_side(cell: &mut Draft, marks: Marks, chord: &Chord, chord_ink: (f32,
     edge
 }
 
-/// Draws a fermata above a rest whose glyph is the last item pushed (`first_item` its index).
-pub(super) fn draw_on_rest(cell: &mut Draft, marks: Marks, first_item: usize, event: u64) {
+/// Draws a fermata above a rest whose glyph is the last item pushed (`first_item` its index), or
+/// below it for a rest of a down-stem voice in a voiced cell (`below`, V7).
+pub(super) fn draw_on_rest(
+    cell: &mut Draft,
+    marks: Marks,
+    first_item: usize,
+    event: u64,
+    below: bool,
+) {
     let Some(fermata) = marks.fermata else {
         return;
     };
     let Some(rest) = cell.items.get(first_item).copied() else {
         return;
     };
-    let (rest_top, _) = ink(&rest);
+    let (rest_top, rest_bottom) = ink(&rest);
     let centre = match rest.shape() {
         Shape::Glyph(glyph) => {
             let b = glyph.metrics().bbox;
@@ -367,12 +461,17 @@ pub(super) fn draw_on_rest(cell: &mut Draft, marks: Marks, first_item: usize, ev
         }
         _ => rest.x(),
     };
+    let edge = if below {
+        rest_bottom.max(4.0)
+    } else {
+        rest_top.min(0.0)
+    };
     stack(
         cell,
-        fermata_glyph(fermata),
+        fermata_glyph(fermata, below),
         centre,
-        rest_top.min(0.0),
-        false,
+        edge,
+        below,
         event,
     );
 }
@@ -405,13 +504,17 @@ fn small_accidental(alteration: Alteration) -> Option<Glyph> {
     }
 }
 
-/// The glyph of a fermata (above the staff, one voice).
-const fn fermata_glyph(fermata: Fermata) -> Glyph {
-    match fermata {
-        Fermata::Short => Glyph::FermataShortAbove,
-        Fermata::Normal => Glyph::FermataAbove,
-        Fermata::Long => Glyph::FermataLongAbove,
-        Fermata::VeryLong => Glyph::FermataVeryLongAbove,
+/// The glyph of a fermata: above the staff, or below it for a down-stem voice (`below`, V7).
+const fn fermata_glyph(fermata: Fermata, below: bool) -> Glyph {
+    match (fermata, below) {
+        (Fermata::Short, false) => Glyph::FermataShortAbove,
+        (Fermata::Normal, false) => Glyph::FermataAbove,
+        (Fermata::Long, false) => Glyph::FermataLongAbove,
+        (Fermata::VeryLong, false) => Glyph::FermataVeryLongAbove,
+        (Fermata::Short, true) => Glyph::FermataShortBelow,
+        (Fermata::Normal, true) => Glyph::FermataBelow,
+        (Fermata::Long, true) => Glyph::FermataLongBelow,
+        (Fermata::VeryLong, true) => Glyph::FermataVeryLongBelow,
     }
 }
 

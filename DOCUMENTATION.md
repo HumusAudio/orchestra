@@ -3102,6 +3102,92 @@ marks: +0.3 %. Against `main` (2026-12-04): cells +2.9 %, the heavy score opened
 −0.1 % to +1.7 %, the row +0.3 %; the full normal score opens in 21.2 million instructions. The
 continuous screenshot shows one of each rule.
 
+#### Several voices on one staff (`cell`, F2.20a1)
+
+Until F2.20a1 every voice drawn on a staff was engraved as if it were alone: two voices in one
+bar crossed their stems, stacked their rests on the middle line and drew their noteheads on top of
+each other. Step F2.20a1 applies the owner's choices V1–V7 (ADR-0056 R44–R48, after Gould's
+*Behind Bars* and LilyPond), and all of it happens **inside the cell**: a cell still depends only
+on its own bar, so neither the incremental engine nor the file format changes.
+
+**When a cell is "voiced" (V1, V2).** `shared_voices` looks at the cell's events (grace notes left
+out): if they all belong to one voice, or are all whole-bar rests, it returns an empty list
+without allocating, and nothing changes from before. Otherwise it returns the voices present,
+sorted in the instrument's order; the first one has its stems up, the second down, the third up,
+the fourth down (`voice_up`). The decision is per bar, so stems never change direction inside a
+bar, and a bar where only one voice plays goes back to the usual rule. A beam group always belongs
+to one voice, so it takes its voice's direction. A voiced stem keeps its normal length (3.5 staff
+spaces) and does not reach for the middle line, which would drive it through the other voice.
+
+```rust
+// In `engrave`: empty, without allocating, in the usual cell with one voice.
+let voices = shared_voices(&events);
+let (up, group_of) = directions(&events, &groups, &clef_at, &voices);
+```
+
+**Column by column.** The main loop of `engrave` now walks **columns**, not events: the events at
+one offset are consecutive (`gather` sorts them), and a column holds more than one event only in a
+voiced cell, because a voice never has two events at one offset. A lone event goes through
+`Walk::one`, the same path as before (with the voiced rules for rests, ties, dots and marks); a
+shared column goes through `Walk::shared`. `Walk` carries what used to be loose variables of the
+loop (each event's stem, its stem-side marks, its first item for the tuplets).
+
+**Noteheads in one column (V4).** `shifts` decides where each chord of a shared column stands:
+down-stem chords first, then up-stem ones, each at the leftmost place (0, or just right of a chord
+already placed) where it overlaps horizontally no chord it `collides` with. Two chords stemmed
+the same way always collide (their stems would meet), so a third voice moves right of the first.
+Opposite stems collide when the up-stem chord's lowest notehead is less than a third above the
+down-stem chord's highest: a second, or crossed voices. The exception is a unison of the same
+notehead with the same dots and a stem (`shares_unison`): the two heads are drawn on top of each
+other, each with its own target, so selecting either note still works. With two voices this is
+exactly Gould's rule: the up-stem voice moves right by a notehead.
+
+**Accidentals and dots (V5, V6).** The accidentals of every chord of a shared column are stacked
+together, top to bottom, left of the leftmost notehead (`draw_accidentals` is the same function,
+given all the column's noteheads). The bar's accidental state is shared by every voice of the
+staff, so a unison of two F♯ shows one sharp. Every voice's dots stand in one column right of all
+the noteheads (`draw_shared_dots`); a down-stem voice puts the dot of a note on a line in the space
+**below** (`dot_positions`).
+
+**Rests (V3).** A voiced rest moves `REST_VOICE_SHIFT` (2 staff spaces) towards its voice's side,
+then whole spaces further while it comes within `REST_PADDING` of another voice's notehead in its
+column (`rest_shift`): whole spaces, so a rest still hangs from or sits on a line. A whole or half
+rest outside the staff gets a short ledger line. Whole-bar rests in every voice merge into one,
+centred; a whole-bar rest beside another voice's notes is drawn as a whole rest at the bar's
+start, not centred, because its column also holds the other voice's first notes.
+
+**The stem side (V7).** In a voiced cell ties curve on the stem side (`record_ties`), and every
+mark of a chord goes beyond the stem's end, outside the staff: above an up-stem voice, below a
+down-stem one (`marks::stem_side_voiced`, with SMuFL's four *fermata below* glyphs added to the
+table). A beamed chord's marks wait for the beam: the row's `clear_beam` now moves them beyond a
+beam below the notes as well as above. A lower voice's rest carries its fermata below.
+
+**Found by the tests.** In 4/4 two groups of two eighths filling a half bar merge into one beam
+(F2.18a). `merge_half_bars` compared each group with the last group of the list; with two voices
+the groups interleave (sorted by first event), so the merge never happened. It now compares with
+the last group **of the same voice**.
+
+**What it costs.** A shared column of two voices with opposite stems, by far the most common,
+is placed by `place_chords` without allocating: the down-stem chord stays at 0 and the up-stem one
+moves just right of it when the two collide; only three or four chords, or two stemmed the same
+way, take `shifts`' general path. The rests' obstacles are gathered only when the column holds a
+rest, a chord without dots collects no dot positions, and a chord without marks skips them. The
+loop by columns itself costs about 7 % of a cell (the chord's helpers, now called from two paths,
+are no longer inlined into `engrave`), so the owner asked to look for savings (option B): the
+profile line by line found two costs older than this step. `gather` transposed every note to its
+written pitch even for an instrument that sounds as written (a transposition by a unison, about
+13 % of the cells); it now skips them. `close_column` added every event's end in exact arithmetic
+to find the ties carried into the next bar (about 4 %); it now adds only for a note tied onward.
+Measured against `main` (instructions): cells −11 %, a full engraving −7 %, the updates −1 to
+−7 %, rows and columns unchanged.
+
+`tests/voices.rs` has 23 tests, one or more per rule, with positions worked out by hand.
+The continuous screenshot shows a second violin voice in bar 6, under the first voice's whole-bar
+rest (moved up, with its ledger line), with a staccato below a stem and a rest moved down, and in
+bar 10, where the dotted half moves right of the second voice's C♯ a second below it. **Not
+done:** collisions between the beams of two voices, grace notes of a lower voice (their stems stay
+up), stem directions chosen by the user (an engraving choice, with editing in F2.22).
+
 #### Tuplets (`cell::tuplets`, `tuplet`)
 
 Step F2.19a2, with the owner's choices. A tuplet's number and bracket span several columns, so,

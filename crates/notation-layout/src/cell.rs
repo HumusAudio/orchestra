@@ -47,9 +47,37 @@
 //!   that offset on the accidentals follow the new key, with the bar's state cleared (the new
 //!   signature restates every pitch). Changes at offset 0 belong to the bar's prefix (`line`).
 //!
+//! ## Several voices on one staff (F2.20a1, ADR-0056 precision "Voices on a staff")
+//! The owner's choices V1–V7, after Gould (*Behind Bars*) and LilyPond's `NoteCollision`:
+//! - **V1, when**: a cell is *voiced* when two or more voices have events other than grace notes
+//!   on the staff in the bar. The choice is made per cell, so stem directions never change inside
+//!   a bar, and the incremental engine needs nothing new (a cell still depends only on its own
+//!   bar). A cell holding nothing but whole-bar rests is not voiced: the rests merge (V3).
+//! - **V2, which voice is above**: the voices present, in the instrument's order: the first one
+//!   has its stems up, the second down, the third up, the fourth down… (LilyPond's and Sibelius's
+//!   voices 1–4). In a voiced cell a stem never reaches for the middle line (Gould: in two-part
+//!   writing on a staff, stems keep their normal length).
+//! - **V3, rests**: an up-stem voice's rests move up by [`REST_VOICE_SHIFT`], a down-stem voice's
+//!   down; when they still touch another voice's noteheads in their column they move on by whole
+//!   staff spaces. A whole or half rest outside the staff gets a ledger line. A cell of whole-bar
+//!   rests only shows one, centred. A whole-bar rest beside another voice's notes is drawn as a
+//!   whole rest at the bar's start, not centred (its column also holds the other voice's notes).
+//! - **V4, noteheads in one column**: down-stem chords are placed first, then up-stem ones; each
+//!   takes the leftmost place where it collides with nothing (`shifts`). Opposite stems collide
+//!   when their noteheads are a second apart or cross; a unison of the same notehead with the same
+//!   dots (not a whole note or longer) is shared, the two heads drawn on top of each other; two
+//!   chords stemmed the same way always collide (the third and fourth voices move right).
+//! - **V5, accidentals**: those of a shared column are stacked together, left of its leftmost
+//!   notehead, with the bar's state (shared by every voice of the staff, as before).
+//! - **V6, dots**: every voice's dots stand in one column right of all the noteheads; a down-stem
+//!   voice puts the dot of a note on a line in the space **below**.
+//! - **V7, the stem side**: in a voiced cell ties curve on the stem side, and marks (close marks,
+//!   accents, marcato, ornaments, fermatas) go beyond the stem's end, outside the staff: above an
+//!   up-stem voice, below a down-stem one (`marks`). Slurs and tuplets already follow the stems.
+//!
 //! ## Not here
-//! Grace notes and tuplet brackets (F2.19a2), ties and slurs (F2.19b); several voices on a staff
-//! and their collisions (F2.20): every voice drawn on the staff is engraved as if it were alone.
+//! Collisions between the beams of two voices; grace notes of a lower voice (their stems stay up);
+//! stem directions chosen by the user (an engraving choice, ADR-0056 EG11, with editing in F2.22).
 //!
 //! ## Cost
 //! O(e log e + n) for e events and n noteheads of the cell: one sort of the events by offset, then
@@ -98,6 +126,15 @@ const STEM_LENGTHS: [f32; 4] = [3.5, 4.25, 5.0, 6.0];
 
 /// The y of the middle staff line (y downwards from the top line).
 const MIDDLE_LINE: f32 = 2.0;
+
+/// How far a voiced rest moves from its usual place, staff spaces: up for an up-stem voice, down
+/// for a down-stem one (V3; LilyPond's `voiced-position`, four staff positions). A whole number of
+/// spaces, so a rest still hangs from or sits on a line.
+pub const REST_VOICE_SHIFT: f32 = 2.0;
+
+/// The room a voiced rest keeps from another voice's noteheads in its column, staff spaces (V3).
+/// Provisional.
+pub const REST_PADDING: f32 = 0.25;
 
 // =================================================================================================
 // Public types
@@ -584,6 +621,10 @@ fn gather(
     // The ottava lines of the staff reaching this bar (F2.19c2b): none in the usual bar.
     let stretches = ottava_stretches(doc, instrument, staff, bar);
     let to_written = instrument.transposition().reversed();
+    // Most instruments sound as written: skip the transposition of every note for them (measured
+    // in F2.20a1: `Pitch::transposed` was about 13 % of the cells' instructions on the benchmark
+    // scores, almost all of it a transposition by a unison).
+    let transposes = to_written != Interval::new(0, Rational::ZERO);
     let mut out = Vec::new();
     let mut graces = Vec::new();
     for (voice_index, voice) in instrument.voices().iter().enumerate() {
@@ -602,7 +643,7 @@ fn gather(
                     let notes = chord
                         .notes()
                         .map(|n| {
-                            let shown = if options.concert_pitch {
+                            let shown = if options.concert_pitch || !transposes {
                                 n.pitch()
                             } else {
                                 // A microtonal transposition cannot be written exactly: show the
@@ -722,7 +763,9 @@ fn beam_groups(doc: &Document, bar: BarIndex, events: &[Gathered]) -> Vec<Vec<us
 }
 
 /// In 4/4: two adjacent groups of exactly two eighths each, in beats 0–1 or 2–3 of one voice,
-/// become one group of four (S5).
+/// become one group of four (S5). Each group is compared with the last group **of its own voice**
+/// (F2.20a1: in a voiced cell the groups of two voices interleave when sorted by first event).
+/// O(g × v) for g groups and v voices: a handful.
 fn merge_half_bars(events: &[Gathered], groups: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
     let eighths = |g: &Vec<usize>| {
         g.len() == 2
@@ -739,25 +782,24 @@ fn merge_half_bars(events: &[Gathered], groups: Vec<Vec<usize>>) -> Vec<Vec<usiz
             .and_then(|&i| events.get(i))
             .is_some_and(|e| e.offset == at)
     };
+    let voice_of = |g: &Vec<usize>| g.first().and_then(|&i| events.get(i)).map(|e| e.voice);
     let mut sorted = groups;
     sorted.sort_by_key(|g| g.first().copied());
     let mut out: Vec<Vec<usize>> = Vec::new();
     for g in sorted {
-        let merge = out.last().is_some_and(|prev| {
-            let same_voice = prev
-                .first()
-                .zip(g.first())
-                .and_then(|(&a, &b)| Some(events.get(a)?.voice == events.get(b)?.voice))
-                .unwrap_or(false);
-            same_voice
-                && eighths(prev)
-                && eighths(&g)
-                && ((starts_at(prev, Duration::ZERO) && starts_at(&g, quarter))
-                    || (starts_at(prev, half)
-                        && starts_at(&g, half.checked_add(quarter).unwrap_or(half))))
-        });
-        match out.last_mut() {
-            Some(prev) if merge => prev.extend(g),
+        let voice = voice_of(&g);
+        // The last group of the same voice (the last group of all in a cell of one voice).
+        let previous = out.iter_mut().rev().find(|prev| voice_of(prev) == voice);
+        match previous {
+            Some(prev)
+                if eighths(prev)
+                    && eighths(&g)
+                    && ((starts_at(prev, Duration::ZERO) && starts_at(&g, quarter))
+                        || (starts_at(prev, half)
+                            && starts_at(&g, half.checked_add(quarter).unwrap_or(half)))) =>
+            {
+                prev.extend(g);
+            }
             _ => out.push(g),
         }
     }
@@ -796,13 +838,61 @@ fn position_y(position: i64) -> f32 {
     4.0 - p / 2.0
 }
 
-/// The direction of each event's stem: by its beam group when it has one, else by its own notes
-/// (S3); and the group of each event, if any.
+/// The voices sharing the staff in this cell, as indices into the instrument's voices, in the
+/// instrument's order (V1–V2, F2.20a1): the k-th has its stems up when k is even. Empty when the
+/// cell is not voiced: one voice only, or nothing but whole-bar rests (which merge, V3).
+///
+/// # Cost
+/// O(e) for e events to find out, without allocating, that one voice is drawn (the usual cell);
+/// O(e log e) and one small vector otherwise.
+fn shared_voices(events: &[Gathered]) -> Vec<usize> {
+    let Some(first) = events.first().map(|e| e.voice) else {
+        return Vec::new();
+    };
+    if events.iter().all(|e| e.voice == first) || events.iter().all(|e| e.whole_bar) {
+        return Vec::new();
+    }
+    let mut voices: Vec<usize> = events.iter().map(|e| e.voice).collect();
+    voices.sort_unstable();
+    voices.dedup();
+    voices
+}
+
+/// The stem direction a voice takes in a voiced cell (V2): up for the first, third… of `voices`
+/// (from [`shared_voices`]), down for the others. `None` when the cell is not voiced.
+fn voice_up(voices: &[usize], voice: usize) -> Option<bool> {
+    if voices.is_empty() {
+        return None;
+    }
+    Some(voices.binary_search(&voice).is_ok_and(|rank| rank % 2 == 0))
+}
+
+/// The direction of each event's stem: by its voice in a voiced cell (V2, rests included, so
+/// their side is known too), else by its beam group when it has one, else by its own notes (S3);
+/// and the group of each event, if any.
 fn directions(
     events: &[Gathered],
     groups: &[Vec<usize>],
     clef_at: &dyn Fn(Duration) -> Clef,
+    voices: &[usize],
 ) -> (Vec<bool>, Vec<Option<usize>>) {
+    if !voices.is_empty() {
+        // A beam group is always inside one voice, so every member already has the group's
+        // direction: only the group of each event is left to record.
+        let up = events
+            .iter()
+            .map(|e| voice_up(voices, e.voice).unwrap_or(false))
+            .collect();
+        let mut group_of: Vec<Option<usize>> = vec![None; events.len()];
+        for (g, members) in groups.iter().enumerate().filter(|(_, m)| m.len() >= 2) {
+            for &i in members {
+                if let Some(slot) = group_of.get_mut(i) {
+                    *slot = Some(g);
+                }
+            }
+        }
+        return (up, group_of);
+    }
     let positions_of = |e: &Gathered| {
         let clef = clef_at(e.offset);
         e.notes
@@ -859,19 +949,26 @@ pub fn engrave(
             .map_or(staff_ref.initial_clef(), |m| *m.value())
     };
     let groups = beam_groups(doc, bar, &events);
-    let (up, group_of) = directions(&events, &groups, &clef_at);
-    // The stem item of each event, for the beam groups.
-    let mut stem_item: Vec<Option<usize>> = vec![None; events.len()];
-    // The marks placed on the stem side of beamed stems (F2.19a1), as (event index, item index):
-    // a flat list that stays empty, without allocating, in the usual cell with no such mark.
-    let mut stem_marks: Vec<(usize, usize)> = Vec::new();
+    // The voices sharing the staff in this bar (V1–V2): empty, without allocating, in the usual
+    // cell with one voice.
+    let voices = shared_voices(&events);
+    let (up, group_of) = directions(&events, &groups, &clef_at, &voices);
     // Each event's first item, the anchor of a tuplet's number and bracket (F2.19a2); kept only
     // when an event belongs to a tuplet, so the usual cell allocates nothing for it.
     let has_tuplets = events.iter().any(|e| e.tuplet.is_some());
-    let mut anchors: Vec<Option<usize>> = if has_tuplets {
-        vec![None; events.len()]
-    } else {
-        Vec::new()
+    let mut walk = Walk {
+        events: &events,
+        up: &up,
+        group_of: &group_of,
+        voices: &voices,
+        clef_at: &clef_at,
+        stem_item: vec![None; events.len()],
+        stem_marks: Vec::new(),
+        anchors: if has_tuplets {
+            vec![None; events.len()]
+        } else {
+            Vec::new()
+        },
     };
     // The accidental state of the bar: (diatonic index, alteration), carried-in first (S6).
     let state: Vec<(i64, Alteration)> = cell.context.carried.to_vec();
@@ -894,52 +991,42 @@ pub fn engrave(
         key: cell.context.key,
         state,
     };
-    // The graces of the column being engraved, drawn before its events (they come first in time)
-    // and placed when the column is complete.
-    let mut pending: Vec<Prepared> = Vec::new();
     // The usual bar has neither changes nor graces: skip their bookkeeping at every column
     // (measured: about 6 % of a cell otherwise, F2.19a3).
     let plain = changes.is_empty() && grace_groups.is_empty();
 
-    for (i, e) in events.iter().enumerate() {
-        if !plain && (i == 0 || events.get(i - 1).is_some_and(|p| p.offset != e.offset)) {
+    // Column by column: the events sharing an offset are consecutive (`gather` sorts them). One
+    // event per column unless the cell is voiced (a voice never has two events at one offset).
+    let mut start = 0;
+    while let Some(offset) = events.get(start).map(|e| e.offset) {
+        let end = start
+            + events
+                .get(start..)
+                .unwrap_or_default()
+                .iter()
+                .take_while(|e| e.offset == offset)
+                .count();
+        // The graces of the column being engraved, drawn before its events (they come first in
+        // time) and placed when the column is complete.
+        let mut pending: Vec<Prepared> = Vec::new();
+        if !plain {
             // Changes and graces before this offset with no event of their own: a column each.
-            extras.alone_before(&mut cell, e.offset);
+            extras.alone_before(&mut cell, offset);
             // The key and the graces at this offset, before its events.
-            pending = extras.prepare(e.offset);
+            pending = extras.prepare(offset);
         }
-        // Open a column when the offset changes.
-        open_column(&mut cell, e.offset);
-        let first_item = cell.items.len();
-        if let Some(slot) = anchors.get_mut(i) {
-            *slot = Some(first_item);
-        }
-        let (left, right, stem) = if e.notes.is_empty() {
-            let drawn = engrave_rest(&mut cell, e);
-            marks::draw_on_rest(&mut cell, e.marks, first_item, e.event);
-            drawn
+        open_column(&mut cell, offset);
+        if end - start == 1 {
+            walk.one(&mut cell, start, extras.key, &mut extras.state);
         } else {
-            let chord = ChordSetting {
-                clef: clef_at(e.offset),
-                key: extras.key,
-                up: up.get(i).copied().unwrap_or(false),
-                beamed: group_of.get(i).copied().flatten().is_some(),
-            };
-            let (left, right, stem, on_stem) =
-                engrave_chord(&mut cell, e, chord, &mut extras.state);
-            stem_marks.extend(on_stem.into_iter().map(|item| (i, item)));
-            (left, right, stem)
-        };
-        if let Some(slot) = stem_item.get_mut(i) {
-            *slot = stem;
+            walk.shared(&mut cell, start..end, extras.key, &mut extras.state);
         }
-        close_column(&mut cell, e, left, right);
-        // The column is complete when the next event starts elsewhere: its graces, then its
-        // changes, left of everything in it.
-        if !plain && events.get(i + 1).is_none_or(|next| next.offset != e.offset) {
-            place_left(&mut cell, std::mem::take(&mut pending));
-            extras.draw_changes(&mut cell, e.offset);
+        // The column is complete: its graces, then its changes, left of everything in it.
+        if !plain {
+            place_left(&mut cell, pending);
+            extras.draw_changes(&mut cell, offset);
         }
+        start = end;
     }
     // Changes and graces after the last event; graces that end the bar go right of its last
     // column (the owner's choice for the *Nachschlag*).
@@ -953,7 +1040,7 @@ pub fn engrave(
     if has_tuplets {
         let engraved = tuplets::Engraved {
             events: &events,
-            anchors: &anchors,
+            anchors: &walk.anchors,
             up: &up,
             group_of: &group_of,
             groups: &groups,
@@ -961,10 +1048,467 @@ pub fn engrave(
         cell.tuplets = tuplets::groups(instrument, bar, doc.bars().len(), &engraved);
     }
     for members in groups.iter().filter(|g| g.len() >= 2) {
-        cell.beams
-            .push(beam_group(members, &events, &stem_item, &stem_marks, &up));
+        cell.beams.push(beam_group(
+            members,
+            &events,
+            &walk.stem_item,
+            &walk.stem_marks,
+            &up,
+        ));
     }
     cell.finish()
+}
+
+/// What engraving the events of a cell carries from one column to the next: the events with their
+/// directions and beam groups, the voices sharing the staff, and what the beams and tuplets need
+/// afterwards (each event's stem, stem-side marks and first item).
+struct Walk<'a> {
+    /// The cell's events, by offset.
+    events: &'a [Gathered],
+    /// Each event's stem direction (its voice's in a voiced cell).
+    up: &'a [bool],
+    /// Each event's beam group, if any.
+    group_of: &'a [Option<usize>],
+    /// The voices sharing the staff (empty when the cell is not voiced, V1).
+    voices: &'a [usize],
+    /// The clef in force at an offset.
+    clef_at: &'a dyn Fn(Duration) -> Clef,
+    /// The stem item of each event, for the beam groups.
+    stem_item: Vec<Option<usize>>,
+    /// The marks placed on the stem side of beamed stems (F2.19a1), as (event index, item index):
+    /// a flat list that stays empty, without allocating, in the usual cell with no such mark.
+    stem_marks: Vec<(usize, usize)>,
+    /// Each event's first item, only when the cell has tuplets (empty otherwise).
+    anchors: Vec<Option<usize>>,
+}
+
+impl Walk<'_> {
+    /// Whether the cell is voiced (V1).
+    fn voiced(&self) -> bool {
+        !self.voices.is_empty()
+    }
+
+    /// How the chord `i` is engraved: its clef, the key, its direction and beam, not shifted.
+    fn setting(&self, i: usize, key: KeySignature) -> ChordSetting {
+        let offset = self.events.get(i).map_or(Duration::ZERO, |e| e.offset);
+        ChordSetting {
+            clef: (self.clef_at)(offset),
+            key,
+            up: self.up.get(i).copied().unwrap_or(false),
+            beamed: self.group_of.get(i).copied().flatten().is_some(),
+            voiced: self.voiced(),
+            dx: 0.0,
+        }
+    }
+
+    /// How far a rest of event `i` moves alone in its column: by [`REST_VOICE_SHIFT`] towards its
+    /// voice's side in a voiced cell (V3), not at all otherwise.
+    fn rest_shift(&self, i: usize) -> f32 {
+        if !self.voiced() {
+            return 0.0;
+        }
+        if self.up.get(i).copied().unwrap_or(false) {
+            -REST_VOICE_SHIFT
+        } else {
+            REST_VOICE_SHIFT
+        }
+    }
+
+    /// Records the first item of event `i` for its tuplet, if the cell keeps them.
+    fn anchor(&mut self, i: usize, item: usize) {
+        if let Some(slot) = self.anchors.get_mut(i) {
+            *slot = Some(item);
+        }
+    }
+
+    /// Engraves event `i`, alone in the column just opened, and closes the column with it.
+    fn one(
+        &mut self,
+        cell: &mut Draft,
+        i: usize,
+        key: KeySignature,
+        state: &mut Vec<(i64, Alteration)>,
+    ) {
+        let Some(e) = self.events.get(i) else {
+            return;
+        };
+        let first_item = cell.items.len();
+        self.anchor(i, first_item);
+        let (left, right, stem) = if e.notes.is_empty() {
+            let shift = self.rest_shift(i);
+            let drawn = engrave_rest(cell, e, shift);
+            marks::draw_on_rest(cell, e.marks, first_item, e.event, shift > 0.0);
+            drawn
+        } else {
+            let (left, right, stem, on_stem) = engrave_chord(cell, e, self.setting(i, key), state);
+            self.stem_marks
+                .extend(on_stem.into_iter().map(|item| (i, item)));
+            (left, right, stem)
+        };
+        if let Some(slot) = self.stem_item.get_mut(i) {
+            *slot = stem;
+        }
+        close_column(cell, e, (left, right), !self.voiced());
+    }
+
+    /// Engraves the events `range`, sharing one column (several voices at one offset), and closes
+    /// the column with them.
+    ///
+    /// Outside a voiced cell only whole-bar rests share a column: the first is drawn, the others
+    /// merge into it (V3). In a voiced cell (V3–V7): the chords' noteheads placed together
+    /// ([`shifts`]), drawn chord by chord with their ledger lines and ties; the accidentals of
+    /// every chord stacked together; the dots in one column; then each chord's stem and marks;
+    /// finally the rests, clear of every notehead.
+    ///
+    /// # Cost
+    /// O(n log n + c²) for the column's n noteheads and c chords (a handful): one sort of the
+    /// noteheads for the accidentals, and every chord tried against every chord placed before it.
+    fn shared(
+        &mut self,
+        cell: &mut Draft,
+        range: Range<usize>,
+        key: KeySignature,
+        state: &mut Vec<(i64, Alteration)>,
+    ) {
+        if !self.voiced() {
+            for i in range.clone() {
+                let merged = i != range.start && self.events.get(i).is_some_and(|e| e.whole_bar);
+                match self.events.get(i) {
+                    Some(e) if merged => close_column(cell, e, (0.0, 0.0), true),
+                    _ => self.one(cell, i, key, state),
+                }
+            }
+            return;
+        }
+        let mut chords: Vec<Member<'_>> = Vec::with_capacity(range.len());
+        chords.extend(range.clone().filter_map(|i| {
+            let e = self.events.get(i).filter(|e| !e.notes.is_empty())?;
+            let setting = self.setting(i, key);
+            let glyph = notehead(e.base);
+            Some(Member {
+                index: i,
+                e,
+                setting,
+                glyph,
+                heads: place_heads(e, setting, glyph),
+                first_item: 0,
+            })
+        }));
+        // V4: where each chord stands, then every notehead moved with its chord.
+        place_chords(&mut chords);
+        // The noteheads, ledger lines and ties, chord by chord (a chord's heads stay consecutive
+        // from its first item: ties and tuplets point at them).
+        for m in &mut chords {
+            m.first_item = cell.items.len();
+            let (leftmost, rightmost) = m.extent();
+            draw_heads(cell, m.e, &m.heads, m.glyph, leftmost, rightmost);
+            record_ties(cell, m.e, &m.heads, m.first_item, m.setting);
+        }
+        for m in &chords {
+            self.anchor(m.index, m.first_item);
+        }
+        let (mut left, mut right) = (0.0f32, 0.0f32);
+        if !chords.is_empty() {
+            // V5: every accidental of the column in one stack, top to bottom.
+            let mut heads: Vec<Head> = chords
+                .iter()
+                .flat_map(|m| m.heads.iter().copied())
+                .collect();
+            heads.sort_by_key(|h| h.position);
+            let leftmost = chords.iter().map(|m| m.extent().0).fold(f32::MAX, f32::min);
+            let rightmost = chords.iter().map(|m| m.extent().1).fold(f32::MIN, f32::max);
+            left = draw_accidentals(cell, &heads, key, leftmost, state);
+            // V6: every voice's dots in one column.
+            right = draw_shared_dots(cell, &chords, rightmost);
+        }
+        // Stems, flags and marks, chord by chord; then the rests, clear of every notehead.
+        let (left, right) = self.stems_and_marks(cell, &chords, (left, right));
+        let right = self.shared_rests(cell, range.clone(), &chords, right);
+        for i in range {
+            if let Some(e) = self.events.get(i) {
+                close_column(cell, e, (left, right), false);
+            }
+        }
+    }
+
+    /// The stems, flags and marks of a shared column's chords (after their noteheads, accidentals
+    /// and dots), chord by chord; `room` is the column's (left, right) so far. Returns it updated:
+    /// a flag widens the right, an arpeggio the left.
+    fn stems_and_marks(
+        &mut self,
+        cell: &mut Draft,
+        chords: &[Member<'_>],
+        room: (f32, f32),
+    ) -> (f32, f32) {
+        let (mut left, mut right) = room;
+        for m in chords {
+            let mut stem = None;
+            if m.e.base >= BaseValue::Half {
+                let (index, flag_right) = draw_stem(cell, m.e, &m.heads, m.glyph, m.setting);
+                stem = Some(index);
+                right = right.max(flag_right);
+            }
+            if let Some(slot) = self.stem_item.get_mut(m.index) {
+                *slot = stem;
+            }
+            // A chord without marks: nothing more to draw.
+            if m.e.marks.is_empty() {
+                continue;
+            }
+            let b = m.glyph.metrics().bbox;
+            let chord = marks::Chord {
+                event: m.e.event,
+                first_item: m.first_item,
+                centre: f32::midpoint(b.sw.x, b.ne.x) + m.setting.dx,
+                lowest: m.heads.first().map_or(4, |h| h.position),
+                highest: m.heads.last().map_or(4, |h| h.position),
+                up: m.setting.up,
+                stem,
+                beamed: m.setting.beamed,
+                left,
+                voiced: true,
+            };
+            let (now_left, on_stem) = marks::draw_on_chord(cell, m.e.marks, &chord);
+            left = now_left;
+            self.stem_marks
+                .extend(on_stem.into_iter().map(|item| (m.index, item)));
+        }
+        (left, right)
+    }
+
+    /// The rests of a shared column (V3), each moved clear of every notehead of `chords` and of
+    /// the rests drawn before it, with their fermatas; returns the column's right edge, `right`
+    /// widened by them.
+    fn shared_rests(
+        &mut self,
+        cell: &mut Draft,
+        range: Range<usize>,
+        chords: &[Member<'_>],
+        right: f32,
+    ) -> f32 {
+        let mut right = right;
+        // Most shared columns hold only chords: no obstacles to gather, nothing allocated.
+        let has_rest = range
+            .clone()
+            .any(|i| self.events.get(i).is_some_and(|e| e.notes.is_empty()));
+        if !has_rest {
+            return right;
+        }
+        let mut obstacles: Vec<(f32, f32)> = chords
+            .iter()
+            .flat_map(|m| m.heads.iter())
+            .map(|h| {
+                let y = position_y(h.position);
+                (y - 0.5, y + 0.5)
+            })
+            .collect();
+        for i in range {
+            let Some(e) = self.events.get(i).filter(|e| e.notes.is_empty()) else {
+                continue;
+            };
+            let up = self.up.get(i).copied().unwrap_or(false);
+            let shift = rest_shift(e.base, up, &obstacles);
+            let first_item = cell.items.len();
+            self.anchor(i, first_item);
+            let (_, rest_right, _) = engrave_rest(cell, e, shift);
+            right = right.max(rest_right);
+            let (glyph, y) = rest_glyph(e.base);
+            obstacles.push(glyph_span(glyph, y + shift));
+            marks::draw_on_rest(cell, e.marks, first_item, e.event, !up);
+        }
+        right
+    }
+}
+
+/// A chord of a column shared by several voices (F2.20a1), being engraved.
+struct Member<'a> {
+    /// Its index among the cell's events.
+    index: usize,
+    /// The event.
+    e: &'a Gathered,
+    /// How it is engraved (its `dx` set by [`shifts`]).
+    setting: ChordSetting,
+    /// Its notehead glyph.
+    glyph: Glyph,
+    /// Its noteheads, bottom to top, moved with the chord once placed.
+    heads: Vec<Head>,
+    /// Its first item, once its noteheads are drawn.
+    first_item: usize,
+}
+
+impl Member<'_> {
+    /// The noteheads' left and right edges, relative to the column's x (with the chord's shift
+    /// once placed): the moved note of a second included.
+    fn extent(&self) -> (f32, f32) {
+        heads_extent(&self.heads, self.glyph, self.setting.dx)
+    }
+}
+
+/// The left and right edges of a chord's noteheads, relative to the column's x: `base` is the
+/// chord's own x (0, or its shift in a shared column), and every head's `dx` already includes it.
+fn heads_extent(heads: &[Head], glyph: Glyph, base: f32) -> (f32, f32) {
+    let leftmost = heads.iter().map(|h| h.dx).fold(base, f32::min);
+    let rightmost = heads.iter().map(|h| h.dx).fold(base, f32::max) + glyph.metrics().bbox.ne.x;
+    (leftmost, rightmost)
+}
+
+/// Shifts closer than this are the same place, staff spaces (sums of glyph widths in `f32`).
+const SAME_PLACE: f32 = 0.001;
+
+/// Places the chords of a shared column (V4): sets each one's `dx` and moves its noteheads with
+/// it.
+///
+/// # The usual case without allocating
+/// Two voices with opposite stems are by far the most common shared column. For them the rule of
+/// [`shifts`] comes down to one test: the down-stem chord stays at 0, and the up-stem chord moves
+/// just right of it when the two [`collides`]. Measured on the benchmark scores (where every bar
+/// of a voiced staff is a column of two chords): the general path's four small vectors per column
+/// cost several percent of a cell. Any other column (three or four chords, or two stemmed the
+/// same way) takes the general path.
+fn place_chords(chords: &mut [Member<'_>]) {
+    let fast = match chords {
+        [a, b] if a.setting.up != b.setting.up => {
+            let (up, down) = if a.setting.up { (&*a, &*b) } else { (&*b, &*a) };
+            let dx = if collides(up, down) {
+                let (left, _) = heads_extent(&up.heads, up.glyph, 0.0);
+                let (_, right) = heads_extent(&down.heads, down.glyph, 0.0);
+                (right - left).max(0.0)
+            } else {
+                0.0
+            };
+            Some(if a.setting.up { [dx, 0.0] } else { [0.0, dx] })
+        }
+        _ => None,
+    };
+    let shifted = |m: &mut Member<'_>, dx: f32| {
+        m.setting.dx = dx;
+        for head in &mut m.heads {
+            head.dx += dx;
+        }
+    };
+    if let Some(dx) = fast {
+        for (m, dx) in chords.iter_mut().zip(dx) {
+            shifted(m, dx);
+        }
+        return;
+    }
+    let dx = shifts(chords);
+    for (m, dx) in chords.iter_mut().zip(dx) {
+        shifted(m, dx);
+    }
+}
+
+/// Where each chord of a shared column stands (V4): its shift right of the column's x, staff
+/// spaces, in `chords` order.
+///
+/// # How
+/// Down-stem chords are placed first, then up-stem ones, each group in its voices' order. Each
+/// chord takes the smallest shift, among 0 and "just right of a chord already placed", at which
+/// it overlaps horizontally no placed chord it [`collides`] with. The largest candidate is right
+/// of everything placed, so a place is always found. With two voices this is Gould's rule: the
+/// up-stem chord moves right when the voices are a second apart or cross, and stays when they are
+/// a third or more apart or share a unison.
+///
+/// # Cost
+/// O(c³) for c chords in the column: c candidates tried against c placed chords, for each chord.
+/// A column holds two to four chords.
+fn shifts(chords: &[Member<'_>]) -> Vec<f32> {
+    let mut dx = vec![0.0f32; chords.len()];
+    let mut order: Vec<usize> = (0..chords.len()).collect();
+    // Stable: down (false) first, voices' order kept inside each direction.
+    order.sort_by_key(|&k| chords.get(k).is_some_and(|m| m.setting.up));
+    let mut placed: Vec<usize> = Vec::with_capacity(chords.len());
+    for k in order {
+        let Some(me) = chords.get(k) else {
+            continue;
+        };
+        let (left, right) = heads_extent(&me.heads, me.glyph, 0.0);
+        // The placed chords' edges, shifted.
+        let edges = |q: usize| {
+            let shift = dx.get(q).copied().unwrap_or(0.0);
+            chords.get(q).map(|c| {
+                let (l, r) = heads_extent(&c.heads, c.glyph, 0.0);
+                (l + shift, r + shift)
+            })
+        };
+        let mut candidates: Vec<f32> = vec![0.0];
+        candidates.extend(
+            placed
+                .iter()
+                .filter_map(|&q| edges(q))
+                .map(|(_, r)| r - left)
+                .filter(|c| *c >= 0.0),
+        );
+        candidates.sort_by(f32::total_cmp);
+        let fits = |c: f32| {
+            placed.iter().all(|&q| {
+                let Some((ql, qr)) = edges(q) else {
+                    return true;
+                };
+                let apart = c + right <= ql + SAME_PLACE || c + left >= qr - SAME_PLACE;
+                apart || chords.get(q).is_none_or(|other| !collides(me, other))
+            })
+        };
+        let chosen = candidates
+            .iter()
+            .copied()
+            .find(|&c| fits(c))
+            .or_else(|| candidates.last().copied())
+            .unwrap_or(0.0);
+        if let Some(slot) = dx.get_mut(k) {
+            *slot = chosen;
+        }
+        placed.push(k);
+    }
+    dx
+}
+
+/// Whether two chords of a shared column would collide standing at the same x (V4): two chords
+/// stemmed the same way always do (their stems would meet); opposite stems do when the up-stem
+/// chord's lowest notehead is less than a third above the down-stem chord's highest (a second, or
+/// voices crossing), except for a shared unison ([`shares_unison`]).
+fn collides(a: &Member<'_>, b: &Member<'_>) -> bool {
+    if a.setting.up == b.setting.up {
+        return true;
+    }
+    let (upper, lower) = if a.setting.up { (a, b) } else { (b, a) };
+    let (Some(low), Some(high)) = (upper.heads.first(), lower.heads.last()) else {
+        return false;
+    };
+    if low.position >= high.position + 2 {
+        return false;
+    }
+    !(low.position == high.position && shares_unison(upper, lower))
+}
+
+/// Whether two voices' chords meeting at a unison may share its notehead (Gould; LilyPond's
+/// default merging): the same notehead with the same number of dots, and a stem to tell the
+/// voices apart (a whole note or longer has none, so two of them stand side by side).
+fn shares_unison(a: &Member<'_>, b: &Member<'_>) -> bool {
+    a.glyph == b.glyph
+        && a.e.dots == b.e.dots
+        && !matches!(a.glyph, Glyph::NoteheadWhole | Glyph::NoteheadDoubleWhole)
+}
+
+/// How far a voiced rest moves in a shared column (V3): [`REST_VOICE_SHIFT`] towards its voice's
+/// side, then whole staff spaces further while its glyph comes within [`REST_PADDING`] of one of
+/// the `obstacles` (vertical spans, staff spaces downwards). At most 16 more spaces, far beyond
+/// any real chord.
+fn rest_shift(base: BaseValue, up: bool, obstacles: &[(f32, f32)]) -> f32 {
+    let (glyph, y) = rest_glyph(base);
+    let step = if up { -1.0 } else { 1.0 };
+    let mut shift = step * REST_VOICE_SHIFT;
+    for _ in 0..16 {
+        let (top, bottom) = glyph_span(glyph, y + shift);
+        let touches = obstacles
+            .iter()
+            .any(|&(t, b)| top < b + REST_PADDING && bottom > t - REST_PADDING);
+        if !touches {
+            break;
+        }
+        shift += step;
+    }
+    shift
 }
 
 /// A group of consecutive grace chords of one voice at one offset and side (F2.19a3).
@@ -1389,9 +1933,12 @@ fn item_index(index: usize) -> u32 {
     orchestra_invariant::convert_or(index, u32::MAX)
 }
 
-/// Updates the current column with the event just engraved, and records the accidentals its
-/// ties carry into the next bar (S6).
-fn close_column(cell: &mut Draft, e: &Gathered, left: f32, right: f32) {
+/// Updates the current column with the event just engraved (`room` is the room it takes left and
+/// right of the column's x), and records the accidentals its ties carry into the next bar (S6).
+/// A whole-bar rest centres its column only when `may_centre`: not in a voiced cell, where its
+/// column also holds another voice's notes (V3).
+fn close_column(cell: &mut Draft, e: &Gathered, room: (f32, f32), may_centre: bool) {
+    let (left, right) = room;
     let end = item_index(cell.items.len());
     if !e.length.is_zero() {
         // The event belongs to the last column, the one just opened or extended.
@@ -1405,12 +1952,16 @@ fn close_column(cell: &mut Draft, e: &Gathered, left: f32, right: f32) {
         column.left = column.left.max(left);
         column.right = column.right.max(right);
         column.items.end = end;
-        column.centred |= e.whole_bar;
+        column.centred |= e.whole_bar && may_centre;
     }
-    let ends_at_barline = e
-        .offset
-        .checked_add(e.length)
-        .is_ok_and(|end| end >= cell.context.bar_length);
+    // Only a note tied onward can carry an accidental into the next bar: look for one before
+    // adding the event's end in exact arithmetic (measured in F2.20a1: that addition, done for
+    // every event, was about 4 % of the cells' instructions).
+    let tied = e.notes.iter().any(|(_, _, tie)| matches!(tie, Tie::To(_)));
+    let ends_at_barline = tied
+        && e.offset
+            .checked_add(e.length)
+            .is_ok_and(|end| end >= cell.context.bar_length);
     if ends_at_barline {
         for (_, pitch, tie) in &e.notes {
             if matches!(tie, Tie::To(_)) {
@@ -1469,19 +2020,39 @@ fn exact<T>(capacity: usize, items: impl Iterator<Item = T>) -> Box<[T]> {
     out.into_boxed_slice()
 }
 
-/// Engraves a rest at the current column; returns (left, right, stem item = None).
-fn engrave_rest(cell: &mut Draft, e: &Gathered) -> (f32, f32, Option<usize>) {
-    let (glyph, y) = rest_glyph(e.base);
+/// Engraves a rest at the current column, `shift` staff spaces below its usual place (negative:
+/// above; V3 in a voiced cell, 0 otherwise); returns (left, right, stem item = None). A whole or
+/// half rest moved outside the staff gets a ledger line on the line it hangs from or sits on
+/// (Gould).
+fn engrave_rest(cell: &mut Draft, e: &Gathered, shift: f32) -> (f32, f32, Option<usize>) {
+    let (glyph, usual) = rest_glyph(e.base);
+    let y = usual + shift;
     cell.items.push(Item::glyph(glyph, 0.0, y, target(e.event)));
     let (top, bottom) = glyph_span(glyph, y);
     cell.top = cell.top.min(top);
     cell.bottom = cell.bottom.max(bottom);
+    let outside = !(0.0..=4.0).contains(&y);
+    if outside && matches!(glyph, Glyph::RestWhole | Glyph::RestHalf) {
+        let extension = ENGRAVING_DEFAULTS.leger_line_extension;
+        let b = glyph.metrics().bbox;
+        cell.items.push(Item::line(
+            ItemKind::LedgerLine,
+            b.sw.x - extension,
+            y,
+            b.ne.x - b.sw.x + 2.0 * extension,
+            target(e.event),
+        ));
+    }
     let mut right = glyph.metrics().bbox.ne.x;
     let mut x = right + DOT_GAP;
     for _ in 0..e.dots {
-        // A rest's dot sits in the space above the middle line (y = 1.5).
-        cell.items
-            .push(Item::glyph(Glyph::AugmentationDot, x, 1.5, target(e.event)));
+        // A rest's dot sits in the space above the middle line (y = 1.5), moved with the rest.
+        cell.items.push(Item::glyph(
+            Glyph::AugmentationDot,
+            x,
+            1.5 + shift,
+            target(e.event),
+        ));
         x += Glyph::AugmentationDot.metrics().advance + DOT_SPACING;
         right = x - DOT_SPACING;
     }
@@ -1499,6 +2070,12 @@ struct ChordSetting {
     up: bool,
     /// Whether the chord is in a beam group (no flag).
     beamed: bool,
+    /// Whether the cell is voiced (V1): ties and marks on the stem side, a down-stem voice's dots
+    /// below, stems not reaching for the middle line.
+    voiced: bool,
+    /// How far the whole chord stands right of its column's x, staff spaces (V4; 0 unless it
+    /// shares its column with another voice).
+    dx: f32,
 }
 
 /// One notehead of a chord being engraved.
@@ -1525,17 +2102,26 @@ fn engrave_chord(
     let first_item = cell.items.len();
     let glyph = notehead(e.base);
     let heads = place_heads(e, setting, glyph);
-    let leftmost = heads.iter().map(|h| h.dx).fold(0.0f32, f32::min);
-    let rightmost = heads.iter().map(|h| h.dx).fold(0.0f32, f32::max) + glyph.metrics().bbox.ne.x;
+    let (leftmost, rightmost) = heads_extent(&heads, glyph, 0.0);
     draw_heads(cell, e, &heads, glyph, leftmost, rightmost);
-    record_ties(cell, e, &heads, first_item, setting.up);
+    record_ties(cell, e, &heads, first_item, setting);
     let left = draw_accidentals(cell, &heads, setting.key, leftmost, state);
-    let mut right = draw_dots(cell, e, &heads, rightmost);
+    // Most chords have no dot: no positions to collect, nothing allocated.
+    let mut right = if e.dots == 0 {
+        rightmost
+    } else {
+        let positions = dot_positions(&heads, setting.voiced && !setting.up);
+        draw_dots(cell, e.event, &[(positions, e.dots)], rightmost)
+    };
     let mut stem = None;
     if e.base >= BaseValue::Half {
         let (index, flag_right) = draw_stem(cell, e, &heads, glyph, setting);
         stem = Some(index);
         right = right.max(flag_right);
+    }
+    // Most chords carry no mark: nothing to place, and the room on the left stays as it is.
+    if e.marks.is_empty() {
+        return (left, right, stem, Vec::new());
     }
     let b = glyph.metrics().bbox;
     let chord = marks::Chord {
@@ -1548,6 +2134,7 @@ fn engrave_chord(
         stem,
         beamed: setting.beamed,
         left,
+        voiced: setting.voiced,
     };
     let (left, on_stem) = marks::draw_on_chord(cell, e.marks, &chord);
     (left, right, stem, on_stem)
@@ -1589,8 +2176,16 @@ fn place_heads(e: &Gathered, setting: ChordSetting, glyph: Glyph) -> Vec<Head> {
 /// Records the ties starting from a chord's noteheads (F2.19b1), drawn first by [`draw_heads`] in
 /// `heads` order from `first_item` on. The side (owner's choice, after Gould and LilyPond): a
 /// notehead above the chord's middle ties above, one below ties below, one at the middle (a
-/// single note's) on the side opposite the stem. O(n²) for n noteheads, a handful.
-fn record_ties(cell: &mut Draft, e: &Gathered, heads: &[Head], first_item: usize, up: bool) {
+/// single note's) on the side opposite the stem. In a voiced cell every tie of a chord curves on
+/// its stem side, away from the other voice (V7). O(n²) for n noteheads, a handful.
+fn record_ties(
+    cell: &mut Draft,
+    e: &Gathered,
+    heads: &[Head],
+    first_item: usize,
+    setting: ChordSetting,
+) {
+    let up = setting.up;
     let (Some(lowest), Some(highest)) = (heads.first(), heads.last()) else {
         return;
     };
@@ -1608,10 +2203,14 @@ fn record_ties(cell: &mut Draft, e: &Gathered, heads: &[Head], first_item: usize
             Tie::LetRing => None,
         };
         let twice = 2 * head.position;
-        let above = match twice.cmp(&middle_twice) {
-            std::cmp::Ordering::Greater => true,
-            std::cmp::Ordering::Less => false,
-            std::cmp::Ordering::Equal => !up,
+        let above = if setting.voiced {
+            up
+        } else {
+            match twice.cmp(&middle_twice) {
+                std::cmp::Ordering::Greater => true,
+                std::cmp::Ordering::Less => false,
+                std::cmp::Ordering::Equal => !up,
+            }
         };
         cell.ties.push(TieStart {
             item: item_index(first_item + k),
@@ -1731,37 +2330,79 @@ fn draw_accidentals(
     }
 }
 
-/// Draws a chord's dots in spaces (S8): a note on a line (even position) puts its dot in the
-/// space above. Returns the right edge of the chord with its dots.
-fn draw_dots(cell: &mut Draft, e: &Gathered, heads: &[Head], rightmost: f32) -> f32 {
-    if e.dots == 0 {
-        return rightmost;
-    }
+/// The staff positions of a chord's dots (S8), bottom to top, each once: a note in a space has
+/// its dot beside it; a note on a line (even position) puts it in the space above, or **below**
+/// for a down-stem voice of a voiced cell (`down`, V6, Gould).
+fn dot_positions(heads: &[Head], down: bool) -> Vec<i64> {
     let mut positions: Vec<i64> = heads
         .iter()
-        .map(|h| {
-            if h.position % 2 == 0 {
-                h.position + 1
-            } else {
-                h.position
-            }
+        .map(|h| match (h.position % 2 == 0, down) {
+            (false, _) => h.position,
+            (true, false) => h.position + 1,
+            (true, true) => h.position - 1,
         })
         .collect();
     positions.sort_unstable();
     positions.dedup();
-    let mut x = rightmost + DOT_GAP;
-    for _ in 0..e.dots {
-        for &p in &positions {
-            cell.items.push(Item::glyph(
-                Glyph::AugmentationDot,
-                x,
-                position_y(p),
-                target(e.event),
-            ));
+    positions
+}
+
+/// Draws dots right of `rightmost` (S8, V6): for each (positions, count) of `chords`, `count`
+/// dots at each of its positions, the k-th dot of every chord in one column. A position two
+/// chords share gets its dots once (the larger count). `event` is the target of every dot.
+/// Returns the right edge with the dots (`rightmost` without any).
+fn draw_dots(cell: &mut Draft, event: u64, chords: &[(Vec<i64>, u8)], rightmost: f32) -> f32 {
+    // (position, count), each position once; usually one chord's handful of positions.
+    let mut spots: Vec<(i64, u8)> = Vec::new();
+    for (positions, count) in chords.iter().filter(|(_, count)| *count > 0) {
+        for &p in positions {
+            match spots.iter_mut().find(|(q, _)| *q == p) {
+                Some(spot) => spot.1 = spot.1.max(*count),
+                None => spots.push((p, *count)),
+            }
         }
-        x += Glyph::AugmentationDot.metrics().advance + DOT_SPACING;
+    }
+    let most = spots.iter().map(|(_, count)| *count).max().unwrap_or(0);
+    if most == 0 {
+        return rightmost;
+    }
+    let step = Glyph::AugmentationDot.metrics().advance + DOT_SPACING;
+    let mut x = rightmost + DOT_GAP;
+    // Dot column by dot column, as before F2.20a1 (the items' order is part of the golden text).
+    for k in 0..most {
+        for &(p, count) in &spots {
+            if k < count {
+                cell.items.push(Item::glyph(
+                    Glyph::AugmentationDot,
+                    x,
+                    position_y(p),
+                    target(event),
+                ));
+            }
+        }
+        x += step;
     }
     x - DOT_SPACING
+}
+
+/// The dots of a shared column (V6): every chord's, in one column right of all the noteheads
+/// (`rightmost`). Each dot targets its own chord's event, drawn chord by chord; a position an
+/// earlier chord already dotted is skipped. Returns the right edge with the dots.
+fn draw_shared_dots(cell: &mut Draft, chords: &[Member<'_>], rightmost: f32) -> f32 {
+    let mut right = rightmost;
+    let mut taken: Vec<i64> = Vec::new();
+    for m in chords.iter().filter(|m| m.e.dots > 0) {
+        let mut positions = dot_positions(&m.heads, !m.setting.up);
+        positions.retain(|p| !taken.contains(p));
+        taken.extend(positions.iter().copied());
+        right = right.max(draw_dots(
+            cell,
+            m.e.event,
+            &[(positions, m.e.dots)],
+            rightmost,
+        ));
+    }
+    right
 }
 
 /// Draws a chord's stem (S3, S4) and, when it is not beamed, its flag (S5). The stem runs from
@@ -1784,21 +2425,34 @@ fn draw_stem(
     let lowest_y = position_y(heads.first().map_or(4, |h| h.position));
     let highest_y = position_y(heads.last().map_or(4, |h| h.position));
     // The root (where the stem meets the noteheads) and the free end.
+    // In a voiced cell a stem keeps its normal length (V2): reaching for the middle line would
+    // drive it through the other voice.
+    let (reach_up, reach_down) = if setting.voiced {
+        (f32::MAX, f32::MIN)
+    } else {
+        (MIDDLE_LINE, MIDDLE_LINE)
+    };
     let (anchor, root_y, end_y) = if up {
         (
             Anchor::StemUpSe,
             lowest_y,
-            (highest_y - length).min(MIDDLE_LINE),
+            (highest_y - length).min(reach_up),
         )
     } else {
         (
             Anchor::StemDownNw,
             highest_y,
-            (lowest_y + length).max(MIDDLE_LINE),
+            (lowest_y + length).max(reach_down),
         )
     };
-    let fallback = (if up { glyph.metrics().bbox.ne.x } else { 0.0 }, root_y);
-    let (corner_x, corner_y) = anchor_at(glyph, anchor, 0.0, root_y).unwrap_or(fallback);
+    // The root notehead's own x: the chord's shift (V4); the moved note of a second is never at
+    // the root.
+    let base = setting.dx;
+    let fallback = (
+        base + if up { glyph.metrics().bbox.ne.x } else { 0.0 },
+        root_y,
+    );
+    let (corner_x, corner_y) = anchor_at(glyph, anchor, base, root_y).unwrap_or(fallback);
     // The anchor is the stem's outer corner (SE for an up stem: its right edge).
     let x = if up {
         corner_x - thickness / 2.0

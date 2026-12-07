@@ -3316,6 +3316,102 @@ unico vettore riusato dalla fila e riempito solo per un gruppo con segni: +0,3%.
 −0,1% a +1,7%, la fila +0,3%; la partitura full normale si apre in 21,2 milioni di istruzioni.
 Lo screenshot continuo mostra un caso per ogni regola.
 
+#### Più voci sullo stesso rigo (`cell`, F2.20a1)
+
+Fino a F2.20a1 ogni voce disegnata su un rigo veniva incisa come se fosse sola: due voci nella
+stessa battuta incrociavano i gambi, impilavano le pause sulla linea centrale e sovrapponevano le
+teste. Il passo F2.20a1 applica le scelte V1–V7 del proprietario (ADR-0056 R44–R48, da Gould,
+*Behind Bars*, e da LilyPond), e tutto avviene **dentro la cella**: una cella dipende ancora solo
+dalla sua battuta, quindi non cambiano né il motore incrementale né il formato del file.
+
+**Quando una cella "ha più voci" (V1, V2).** `shared_voices` guarda gli eventi della cella
+(abbellimenti esclusi): se sono tutti della stessa voce, o sono tutti pause di battuta intera,
+restituisce una lista vuota senza allocare e non cambia nulla rispetto a prima. Altrimenti
+restituisce le voci presenti, nell'ordine dello strumento; la prima ha i gambi in su, la seconda in
+giù, la terza in su, la quarta in giù (`voice_up`). La decisione è per battuta, quindi i gambi non
+cambiano mai direzione dentro una battuta, e una battuta in cui suona una sola voce torna alla
+regola solita. Un gruppo di travatura appartiene sempre a una sola voce, quindi ne prende la
+direzione. Un gambo di una cella a più voci tiene la sua lunghezza normale (3,5 spazi) e non si
+allunga fino alla linea centrale, che lo porterebbe attraverso l'altra voce.
+
+```rust
+// In `engrave`: empty, without allocating, in the usual cell with one voice.
+let voices = shared_voices(&events);
+let (up, group_of) = directions(&events, &groups, &clef_at, &voices);
+```
+
+**Colonna per colonna.** Il ciclo principale di `engrave` ora scorre le **colonne**, non gli
+eventi: gli eventi di uno stesso punto sono consecutivi (`gather` li ordina), e una colonna ha più
+di un evento solo in una cella a più voci, perché una voce non ha mai due eventi nello stesso
+punto. Un evento da solo passa per `Walk::one`, la stessa strada di prima (con le regole delle voci
+per pause, legature, punti e segni); una colonna condivisa passa per `Walk::shared`. `Walk` tiene
+quelle che prima erano variabili sparse del ciclo (il gambo di ogni evento, i suoi segni dal lato
+del gambo, il suo primo elemento per i gruppi irregolari).
+
+**Le teste in una colonna (V4).** `shifts` decide dove sta ogni accordo di una colonna condivisa:
+prima gli accordi con il gambo in giù, poi quelli con il gambo in su, ognuno nel posto più a
+sinistra (0, o subito a destra di un accordo già messo) in cui non si sovrappone in orizzontale a
+nessun accordo con cui `collides`. Due accordi con il gambo nello stesso verso collidono sempre (i
+gambi si incontrerebbero), quindi una terza voce si sposta a destra della prima. Gambi opposti
+collidono quando la testa più bassa dell'accordo con il gambo in su sta meno di una terza sopra la
+più alta di quello con il gambo in giù: una seconda, o voci incrociate. L'eccezione è un unisono
+con la stessa testa, gli stessi punti e un gambo (`shares_unison`): le due teste si disegnano una
+sopra l'altra, ognuna con il suo bersaglio, così si può selezionare l'una o l'altra nota. Con due
+voci è esattamente la regola di Gould: la voce con il gambo in su si sposta a destra di una testa.
+
+**Alterazioni e punti (V5, V6).** Le alterazioni di tutti gli accordi di una colonna condivisa si
+impilano insieme, dall'alto in basso, a sinistra della testa più a sinistra (`draw_accidentals` è
+la stessa funzione, a cui si danno tutte le teste della colonna). Lo stato delle alterazioni della
+battuta è comune a tutte le voci del rigo, quindi un unisono di due Fa♯ mostra un solo diesis. I
+punti di tutte le voci stanno in una colonna a destra di tutte le teste (`draw_shared_dots`); una
+voce con il gambo in giù mette il punto di una nota sulla linea nello spazio **sotto**
+(`dot_positions`).
+
+**Pause (V3).** Una pausa di una cella a più voci si sposta di `REST_VOICE_SHIFT` (2 spazi) verso
+il lato della sua voce, poi di spazi interi finché arriva entro `REST_PADDING` da una testa di
+un'altra voce nella sua colonna (`rest_shift`): spazi interi, così una pausa resta appesa a una
+linea o appoggiata su una linea. Una pausa di semibreve o di minima fuori dal rigo ha un breve
+taglio addizionale. Le pause di battuta intera in tutte le voci diventano una sola, centrata; una
+pausa di battuta intera accanto alle note di un'altra voce si disegna come pausa di semibreve
+all'inizio della battuta, non centrata, perché la sua colonna contiene anche le prime note
+dell'altra voce.
+
+**Il lato del gambo (V7).** In una cella a più voci le legature di valore si curvano dal lato del
+gambo (`record_ties`), e tutti i segni di un accordo vanno oltre la fine del gambo, fuori dal
+rigo: sopra per una voce con il gambo in su, sotto per una con il gambo in giù
+(`marks::stem_side_voiced`, con i quattro glifi SMuFL delle *corone sotto* aggiunti alla tabella).
+I segni di un accordo con travatura aspettano la travatura: `clear_beam` della fila ora li sposta
+oltre una travatura sotto le note oltre che sopra. La pausa di una voce inferiore porta la corona
+sotto.
+
+**Trovato dai test.** In 4/4 due gruppi di due crome che riempiono mezza battuta si uniscono in una
+sola travatura (F2.18a). `merge_half_bars` confrontava ogni gruppo con l'ultimo gruppo della
+lista; con due voci i gruppi si alternano (ordinati per primo evento), quindi l'unione non avveniva
+mai. Ora il confronto è con l'ultimo gruppo **della stessa voce**.
+
+**Quanto costa.** Una colonna condivisa da due voci con gambi opposti, di gran lunga la più
+comune, si sistema con `place_chords` senza allocare: l'accordo con il gambo in giù resta a 0 e
+quello con il gambo in su si sposta subito a destra quando i due collidono; solo tre o quattro
+accordi, o due con il gambo nello stesso verso, passano per la strada generale di `shifts`. Gli
+ostacoli delle pause si raccolgono solo se la colonna ha una pausa, un accordo senza punti non
+raccoglie posizioni di punti e un accordo senza segni li salta. Il ciclo per colonne costa da solo
+circa il 7% di una cella (gli aiutanti dell'accordo, ora chiamati da due strade, non sono più
+incorporati in `engrave`), quindi il proprietario ha chiesto di cercare risparmi (opzione B): il
+profilo riga per riga ha trovato due costi più vecchi di questo passo. `gather` trasponeva ogni
+nota alla sua altezza scritta anche per uno strumento che suona come è scritto (una trasposizione
+di un unisono, circa il 13% delle celle); ora la salta. `close_column` sommava la fine di ogni
+evento in aritmetica esatta per trovare le legature portate nella battuta dopo (circa il 4%); ora
+la somma solo per una nota legata in avanti. Misurato contro `main` (istruzioni): celle −11%,
+un'incisione completa −7%, gli aggiornamenti da −1% a −7%, righe e colonne invariate.
+
+`tests/voices.rs` ha 23 test, uno o più per regola, con le posizioni calcolate a mano. La schermata
+continua mostra una seconda voce del violino nella battuta 6, sotto la pausa di battuta intera
+della prima voce (spostata in su, con il suo taglio addizionale), con uno staccato sotto un gambo e
+una pausa spostata in giù, e nella battuta 10, dove la minima puntata si sposta a destra del Do♯
+della seconda voce, una seconda sotto. **Non fatto:** le collisioni fra le travature di due voci,
+gli abbellimenti di una voce inferiore (i loro gambi restano in su), la direzione dei gambi scelta
+dall'utente (una scelta di incisione, con la modifica in F2.22).
+
 #### I gruppi irregolari (`cell::tuplets`, `tuplet`)
 
 Passo F2.19a2, con le scelte del proprietario. Cifra e parentesi di un gruppo irregolare

@@ -33,7 +33,9 @@
 //! staff, written a major second above its sound), with notes, chords and rests in every bar:
 //! varied enough for every rule of S1 and S2, small enough that a full engraving after every step
 //! stays cheap. The clarinet makes the written key differ from the concert key, and every case
-//! picks at random whether the score is engraved at written or at concert pitch.
+//! picks at random whether the score is engraved at written or at concert pitch. Since F2.20a1
+//! the clarinet has a second voice on its staff, written in every other bar, so voiced cells and
+//! shared columns are compared too.
 //!
 //! # How many cases
 //! 64 by default, so `cargo xtask check` stays fast; `PROPTEST_CASES=5000` (for example) runs
@@ -131,7 +133,7 @@ fn start() -> Document {
             &[Clef::TREBLE],
         )
         .expect("clarinet");
-    let voices: Vec<VoiceId> = [piano, clarinet]
+    let mut voices: Vec<VoiceId> = [piano, clarinet]
         .iter()
         .flat_map(|t| {
             b.document()
@@ -144,9 +146,25 @@ fn start() -> Document {
                 .collect::<Vec<_>>()
         })
         .collect();
+    // A second voice on the clarinet's staff (F2.20a1), written in every other bar: the cells of
+    // those bars are voiced (stems by voice, shared columns), the others not, and the commands
+    // move notes in and out of them.
+    let clarinet_staff = b
+        .document()
+        .track(clarinet)
+        .expect("clarinet")
+        .instrument()
+        .staves()
+        .first()
+        .expect("staff")
+        .id();
+    voices.push(b.add_voice(clarinet_staff).expect("second voice"));
     // The last bar stays empty (F2.19a2): room for tuplets to be entered note by note.
     for (bar_index, &bar) in bars.iter().enumerate().take(bars.len() - 1) {
         for (v, &voice) in voices.iter().enumerate() {
+            if v == 3 && bar_index % 2 == 1 {
+                continue;
+            }
             let k = bar_index * 3 + v;
             // A quarter, two eighths, a half (or a rest for variety): a full 4/4 bar.
             let mut at = |offset: Duration, value: BaseValue, pitches: &[Pitch]| {
