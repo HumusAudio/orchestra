@@ -8,7 +8,8 @@
   F2.19a3, 2026-12-04; ties approved by the owner in F2.19b1, 2026-12-04; slurs and tuplets
   across barlines approved by the owner in F2.19b2, 2026-12-04; dynamics and hairpins approved by
   the owner in F2.19c1, 2026-12-05; ottava lines approved by the owner in F2.19c2b, 2026-12-06;
-  the score's words approved by the owner in F2.19d1, 2026-12-06). The owner approved its content point by
+  the score's words approved by the owner in F2.19d1, 2026-12-06; voices on a staff approved by
+  the owner in F2.20a1, 2026-12-07). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -557,3 +558,38 @@ ADR-0057's.
   every 1.5, Bravura's hairpin thickness) on the chain's centre line, 0.4 after the word, to where
   the wedge would end; the dashes only in a row the hairpin comes into. *Niente* is not drawn in
   this style yet. Words do not widen the spacing (as the dynamics, F2.20).
+
+## Voices on a staff (F2.20a1, approved by the owner on 2026-12-07)
+
+The owner's choices V1–V7, all as recommended (Gould, *Behind Bars*; LilyPond's `NoteCollision`
+and `\voiceOne`–`\voiceFour`). Everything stays inside the cell (S1): a cell still depends only
+on its own bar, so the engine and its early cutoff are unchanged, and the file format too.
+
+- **R44 — When and which way.** A cell is *voiced* when two or more voices have events other than
+  grace notes on its staff in its bar (V1, per bar: stems never change direction inside a bar). The
+  voices present, in the instrument's order, stem up, down, up, down (V2); a beam group follows its
+  voice. In a voiced cell a stem keeps its normal length and does not reach for the middle line
+  (Gould). A cell of whole-bar rests only is not voiced.
+- **R45 — Rests.** A voiced rest moves 2 staff spaces towards its voice's side (LilyPond's voiced
+  position), then whole spaces further while it comes within 0.25 of another voice's notehead in
+  its column. A whole or half rest outside the staff gets a ledger line. Whole-bar rests in every
+  voice merge into one, centred; a whole-bar rest beside another voice's notes is a whole rest at
+  the bar's start, not centred (V3).
+- **R46 — Noteheads in one column.** Down-stem chords are placed first, then up-stem ones, each at
+  the leftmost place (0, or just right of a placed chord) where it overlaps no chord it collides
+  with. Opposite stems collide when the up-stem chord's lowest notehead is less than a third above
+  the down-stem chord's highest (a second, or crossed voices), except a unison of the same
+  notehead with the same dots and a stem (not a whole note or longer), whose two heads are drawn
+  on top of each other, one target each; two chords stemmed the same way always collide (V4).
+- **R47 — Accidentals and dots.** The accidentals of a shared column are stacked together left of
+  its leftmost notehead, with the bar's state shared by every voice of the staff (one sharp for a
+  unison of two sharps; V5). Every voice's dots stand in one column right of all its noteheads; a
+  down-stem voice puts the dot of a note on a line in the space below (V6).
+- **R48 — The stem side.** In a voiced cell ties curve on the stem side, and every mark of a chord
+  (close marks, accents, marcato, ornament, fermata, outwards in that order) goes beyond the
+  stem's end and outside the staff, above or below (SMuFL's fermata-below glyphs added); a beamed
+  chord's marks are moved by the row beyond its beam in both directions; a down-stem voice's rest
+  carries its fermata below (V7). Slurs and tuplets already follow the stems. In 4/4 the
+  half-bar beams of four eighths are now merged per voice (found by this step's tests: the groups
+  of two voices interleave). **Not done:** collisions between the beams of two voices, grace notes
+  of a lower voice (stems still up), stem directions chosen by the user (EG11, with editing).

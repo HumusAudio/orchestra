@@ -402,19 +402,37 @@ fn clear_beam(group: &BeamGroup, edges: &[f32], marks: &[(usize, Item)], out: &m
             .filter(|(_, stem)| *stem == k)
             .filter_map(|(index, _)| marks.iter().find(|(i, _)| i == index).map(|(_, it)| *it))
             .collect();
-        // The lowest ink of the stem's marks (they are above an up stem: the beam is below them).
-        let lowest = of_stem
-            .iter()
-            .filter_map(|item| match item.shape() {
-                Shape::Glyph(glyph) => Some(item.y() - glyph.metrics().bbox.sw.y),
-                _ => None,
-            })
-            .fold(f32::MIN, f32::max);
-        let wanted = edge - MARK_PADDING;
-        let shift = if group.up && lowest > wanted {
-            wanted - lowest
+        // Above an up stem the beam is below the marks: their lowest ink must clear its outer
+        // edge. Below a down stem (a lower voice of a voiced cell, F2.20a1) it is above them:
+        // their highest ink must.
+        let shift = if group.up {
+            let lowest = of_stem
+                .iter()
+                .filter_map(|item| match item.shape() {
+                    Shape::Glyph(glyph) => Some(item.y() - glyph.metrics().bbox.sw.y),
+                    _ => None,
+                })
+                .fold(f32::MIN, f32::max);
+            let wanted = edge - MARK_PADDING;
+            if lowest > wanted {
+                wanted - lowest
+            } else {
+                0.0
+            }
         } else {
-            0.0
+            let highest = of_stem
+                .iter()
+                .filter_map(|item| match item.shape() {
+                    Shape::Glyph(glyph) => Some(item.y() - glyph.metrics().bbox.ne.y),
+                    _ => None,
+                })
+                .fold(f32::MAX, f32::min);
+            let wanted = edge + MARK_PADDING;
+            if highest < wanted {
+                wanted - highest
+            } else {
+                0.0
+            }
         };
         out.extend(of_stem.into_iter().map(|item| item.moved(0.0, shift)));
     }

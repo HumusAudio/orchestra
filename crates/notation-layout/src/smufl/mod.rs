@@ -273,11 +273,16 @@ glyphs! {
     ArticUnstressBelow = "articUnstressBelow", '\u{E4B9}', "Unstress below.";
     ArticSoftAccentAbove = "articSoftAccentAbove", '\u{ED40}', "Soft accent above.";
     ArticSoftAccentBelow = "articSoftAccentBelow", '\u{ED41}', "Soft accent below.";
-    // Fermatas (range "Holds and pauses", U+E4C0–U+E4DF): drawn above the staff in one voice.
+    // Fermatas (range "Holds and pauses", U+E4C0–U+E4DF): above the staff in one voice; below
+    // it for a down-stem voice of a voiced cell (F2.20a1, V7).
     FermataAbove = "fermataAbove", '\u{E4C0}', "Fermata above.";
     FermataShortAbove = "fermataShortAbove", '\u{E4C4}', "Short fermata above.";
     FermataLongAbove = "fermataLongAbove", '\u{E4C6}', "Long fermata above.";
     FermataVeryLongAbove = "fermataVeryLongAbove", '\u{E4C8}', "Very long fermata above.";
+    FermataBelow = "fermataBelow", '\u{E4C1}', "Fermata below.";
+    FermataShortBelow = "fermataShortBelow", '\u{E4C5}', "Short fermata below.";
+    FermataLongBelow = "fermataLongBelow", '\u{E4C7}', "Long fermata below.";
+    FermataVeryLongBelow = "fermataVeryLongBelow", '\u{E4C9}', "Very long fermata below.";
     // Ornaments (range "Common ornaments", U+E560–U+E56F).
     OrnamentTrill = "ornamentTrill", '\u{E566}', "Trill (tr).";
     OrnamentTurn = "ornamentTurn", '\u{E567}', "Turn.";

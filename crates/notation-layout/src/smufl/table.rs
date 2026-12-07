@@ -887,6 +887,42 @@ pub(super) static METRICS: [GlyphMetrics; Glyph::COUNT] = [
         },
         anchors(&[]),
     ),
+    // fermataBelow
+    GlyphMetrics::new(
+        2.42,
+        BBox {
+            sw: Point::new(0.012, -1.328),
+            ne: Point::new(2.42, 0.0),
+        },
+        anchors(&[]),
+    ),
+    // fermataShortBelow
+    GlyphMetrics::new(
+        2.412,
+        BBox {
+            sw: Point::new(0.0, -1.364),
+            ne: Point::new(2.416, 0.0),
+        },
+        anchors(&[]),
+    ),
+    // fermataLongBelow
+    GlyphMetrics::new(
+        2.42,
+        BBox {
+            sw: Point::new(0.0, -1.332),
+            ne: Point::new(2.412, 0.004),
+        },
+        anchors(&[]),
+    ),
+    // fermataVeryLongBelow
+    GlyphMetrics::new(
+        2.864,
+        BBox {
+            sw: Point::new(0.0, -1.632),
+            ne: Point::new(2.86, 0.0),
+        },
+        anchors(&[]),
+    ),
     // ornamentTrill
     GlyphMetrics::new(
         2.084,
