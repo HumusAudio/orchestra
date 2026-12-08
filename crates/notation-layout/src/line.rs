@@ -44,7 +44,7 @@
 use std::num::NonZeroU64;
 
 use crate::text::Words;
-use orchestra_core_model::{BarId, Document, KeySignature, StaffId};
+use orchestra_core_model::{BarId, Document, GroupKind, IdMap, KeySignature, StaffId, TrackId};
 use orchestra_core_time::BarIndex;
 use orchestra_invariant::ok_or_bug;
 
@@ -321,61 +321,89 @@ pub fn place(
         spots.push(dynamics::Spot { input, start });
         x += width;
     }
-    // Which neighbouring staves belong to one instrument: `joined[k]` for staves k and k + 1.
-    let joined = joined_staves(doc, staves);
+    // Which neighbouring staves belong to one instrument, where barlines run through, and the
+    // row's instrument groups (F2.20a2b2).
+    let links = links(doc, staves);
     let deferred = finish_row(
         (doc, words),
-        (staves, &joined),
+        (staves, &links.instrument),
         (&across, &ties),
         (&spots, force),
         &mut out,
     );
-    space_staves(
-        doc,
-        (&spots, force),
-        (staves.len(), &joined, &deferred),
-        out,
-    )
+    space_staves(doc, (&spots, force), (staves.len(), &links, &deferred), out)
 }
 
 /// The vertical part of a placed row (F2.20a2a2): the distances between its staves from their
 /// ink, then the dynamics deferred to stand between an instrument's staves (which may widen their
-/// distance), then what crosses the space between staves (joined barlines, the start line, the
-/// braces). `staves` is the number of staves, which neighbours belong to one instrument and the
-/// deferred dynamics. O(items + staves × columns): see module `vertical`.
+/// distance), then what crosses the space between staves or stands left of them (joined
+/// barlines, the start line, brackets and sub-brackets, braces: F2.20a2b2). `staves` is the
+/// number of staves, how they are linked ([`vertical::Links`]) and the deferred dynamics. O(items + staves × columns): see module `vertical`.
 fn space_staves(
     doc: &Document,
     columns: (&[dynamics::Spot<'_>], f32),
-    staves: (usize, &[bool], &[dynamics::Deferred]),
+    staves: (usize, &vertical::Links, &[dynamics::Deferred]),
     mut out: Vec<PlacedBar>,
 ) -> PlacedRow {
     let (spots, force) = columns;
-    let (count, joined, deferred) = staves;
+    let (count, links, deferred) = staves;
     // The staves with dynamics to stand below them: their profiles are kept for `draw_between`.
     // `draw_row` defers them staff by staff, top to bottom; sorted anyway, as `gaps` needs.
     let mut keep: Vec<usize> = deferred.iter().map(|d| d.staff).collect();
     keep.sort_unstable();
-    let (mut gaps, between) = vertical::gaps(&out, joined, &keep);
+    let (mut gaps, between) = vertical::gaps(&out, &links.instrument, &keep);
     dynamics::draw_between(doc, spots, force, &mut out, deferred, &between, &mut gaps);
-    vertical::join(&mut out, &gaps, joined);
+    vertical::join(&mut out, &gaps, links);
     PlacedRow {
         staff_tops: vertical::tops(count, &gaps),
         bars: out,
     }
 }
 
-/// For each staff of `staves` but the last, whether the next one belongs to the same instrument
-/// (a piano's two staves): their barlines are joined, a brace drawn, their minimum distance is
-/// smaller and dynamics stand between them. O(staves), one lookup per staff.
-fn joined_staves(doc: &Document, staves: &[StaffId]) -> Vec<bool> {
-    let instrument = |s: &StaffId| doc.staff(*s).map(|(i, _)| i.id());
-    staves
-        .windows(2)
-        .map(|pair| match pair {
-            [a, b] => instrument(a).is_some() && instrument(a) == instrument(b),
-            _ => false,
+/// How the staves of a row are linked (F2.20a2b2): which neighbours belong to one instrument (a
+/// piano's two staves: their barlines are joined, a brace drawn, their minimum distance smaller,
+/// dynamics stand between them), where barlines run through (an instrument's staves, and a
+/// bracket with joined barlines, ADR-0058 GR3), and the instrument groups as ranges of the row's
+/// staves. One pass over the document's tracks builds the track position of every staff (a
+/// track plays one instrument, so two staves belong to one instrument exactly when they belong
+/// to one track); O(staves of the document + staves of the row × groups), one hash map of the
+/// document's staves per row (before F2.20a2b2, each staff of the row searched the instruments:
+/// O(staves²)).
+fn links(doc: &Document, staves: &[StaffId]) -> vertical::Links {
+    let mut staff_track: IdMap<StaffId, usize> = IdMap::default();
+    let mut track_position: IdMap<TrackId, usize> = IdMap::default();
+    for (position, track) in doc.tracks().iter().enumerate() {
+        track_position.insert(track.id(), position);
+        for staff in track.instrument().staves() {
+            staff_track.insert(staff.id(), position);
+        }
+    }
+    let tracks: Vec<Option<usize>> = staves.iter().map(|s| staff_track.get(s).copied()).collect();
+    // The groups whose tracks are both known (always, in a valid document: rule 14).
+    let groups: Vec<(usize, usize, vertical::Span)> = doc
+        .groups()
+        .iter()
+        .filter_map(|group| {
+            let first = *track_position.get(&group.first())?;
+            let last = *track_position.get(&group.last())?;
+            let (bracket, barlines_joined) = match group.kind() {
+                GroupKind::Bracket { barlines_joined } => (true, barlines_joined),
+                GroupKind::SubBracket => (false, false),
+            };
+            Some((
+                first,
+                last,
+                vertical::Span {
+                    first: 0,
+                    last: 0,
+                    bracket,
+                    barlines_joined,
+                    target: NonZeroU64::new(group.id().get()),
+                },
+            ))
         })
-        .collect()
+        .collect();
+    vertical::Links::new(&tracks, &groups)
 }
 
 /// Draws a bar's prefix into `items` and returns where it ends and where the bar's spacing starts

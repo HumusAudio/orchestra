@@ -4062,8 +4062,8 @@ colonne per fila qualunque sia il numero dei righi.
 
 - ogni stanghetta di un rigo il cui rigo successivo appartiene allo stesso strumento prosegue fino
   alla linea superiore di quel rigo (le stanghette del pianoforte attraversano lo spazio tra i suoi
-  righi; strumenti diversi tengono stanghette separate finché non esistono i gruppi di strumenti,
-  F2.20a2b);
+  righi; strumenti diversi tengono stanghette separate a meno che una parentesi non le unisca,
+  F2.20a2b2, più sotto);
 - nella prima battuta della fila, una linea sottile sul bordo sinistro unisce tutti i righi (E2: la
   "stanghetta di sistema" che ogni incisore disegna);
 - uno strumento con più righi riceve una graffa a sinistra di quella linea (E1): il glifo `brace` di
@@ -4127,6 +4127,82 @@ tolta, che teneva le alterazioni portate fuori dalla battuta tolta. Ora `walk` n
 prima della battuta da cui il piano dice di controllare (`walk_from`), e vi salta quando nessuna
 battuta in sospeso viene prima. Il caso è in `oracle.proptest-regressions`, rieseguito a ogni
 esecuzione.
+
+#### Gruppi di strumenti disegnati (`vertical`, F2.20a2b2)
+
+I gruppi dell'ADR-0058 (parentesi e sotto-parentesi su tracce consecutive, nel documento da
+F2.20a2b1) ora si disegnano quando una fila viene disposta, secondo le scelte del proprietario G5
+(opzione A) e H1–H4 prese dopo aver letto il manuale di Dorico e la documentazione di LilyPond
+(ADR-0056 R55–R57).
+
+**Come sono legati i righi.** `line::links` sostituisce `joined_staves`: un solo giro sulle tracce
+del documento dà la posizione della traccia di ogni rigo (una mappa hash, invece di cercare fra gli
+strumenti per ogni rigo della fila), e da lì `vertical::Links`:
+
+```rust
+pub(crate) struct Links {
+    pub(crate) instrument: Vec<bool>, // staves k and k + 1 belong to one instrument
+    pub(crate) barlines: Vec<bool>,   // the barlines of staff k run on down to staff k + 1
+    pub(crate) groups: Vec<Span>,     // the groups as ranges of the row's staves
+}
+let bracket_left = -(BRACKET_GAP + ItemKind::Bracket.thickness());                  // -0.75
+let sub_left = bracket_left - SUB_BRACKET_GAP - ItemKind::SubBracket.thickness();   // -1.16
+```
+
+Due righi appartengono allo stesso strumento esattamente quando appartengono alla stessa traccia
+(una traccia suona uno strumento). Una parentesi con stanghette unite imposta `barlines` attraverso
+tutti i suoi righi; con stanghette separate (un coro) si uniscono solo i righi di ciascuno
+strumento; una sotto-parentesi segue la sua parentesi; i righi fuori da ogni gruppo tengono le
+proprie stanghette. `gaps` e le dinamiche continuano a leggere solo `instrument`, quindi le
+distanze non cambiano.
+
+**Le colonne a sinistra dei righi (H1, H2, G5).** Nella prima battuta della fila, da destra verso
+sinistra a partire dalla linea d'inizio:
+
+- ogni **parentesi**: una linea spessa (`ItemKind::Bracket`, 0,5 di Bravura) 0,25 a sinistra della
+  linea d'inizio (`BRACKET_GAP`), dalla linea superiore del primo rigo a quella inferiore
+  dell'ultimo, con i glifi `bracketTop` e `bracketBottom` di Bravura (U+E003, U+E004, aggiunti a
+  `smufl`) alle estremità: la loro linea di base sta sull'estremità della linea, e i ganci si
+  piegano sopra l'inizio dei righi;
+- ogni **sotto-parentesi** 0,25 più a sinistra (`SUB_BRACKET_GAP`): una linea sottile
+  (`ItemKind::SubBracket`, 0,16) e due ganci squadrati (`ItemKind::SubBracketHook`) che corrono a
+  destra fino alla linea d'inizio, attraversando la parentesi, come li disegna Dorico per
+  impostazione predefinita; la linea va oltre i ganci di metà del suo spessore, così gli angoli sono
+  netti;
+- la **graffa** di uno strumento dentro una parentesi sta `BRACE_GAP` a sinistra della colonna più
+  esterna usata dalla fila (quella delle sotto-parentesi se la fila ne ha, altrimenti quella delle
+  parentesi): le parentesi restano attaccate ai righi, tutte alla stessa x nel sistema, e la graffa
+  si sposta fuori (G5 = A). Uno strumento fuori da ogni parentesi tiene la graffa accanto alla
+  linea d'inizio.
+
+Come le stanghette unite, ogni linea è un elemento per rigo, nella lista di quel rigo, così nessun
+elemento è mai alto quanto un sistema; i tre nuovi tipi di linea prendono lo spessore da Bravura e
+`orchestra-ui` li disegna come ogni altra linea (lì nulla cambia). Si disegnano dopo le distanze,
+quindi un gruppo non sposta mai un rigo. Il loro bersaglio è l'ID del gruppo, per la selezione
+futura. Un cambio dei gruppi non tocca celle e colonne (lo dice la tabella dell'engraver): la fila
+legge i gruppi quando viene disposta.
+
+**Un errore corretto strada facendo.** La linea d'inizio della fila aveva un pezzo per ogni spazio
+fra i righi, quindi si fermava alla linea superiore dell'ultimo rigo invece di attraversarlo
+(visibile nello screenshot da F2.20a2a2). Ora anche l'ultimo rigo ha il suo pezzo, fino alla
+propria linea inferiore.
+
+**Quanto costa.** Benchmark `row` rispetto a `main`: +1,0 % sulla partitura di riferimento normale
+(1,51 milioni di istruzioni) e +1,2 % su quella completa (1,77 milioni, con i suoi quattro gruppi),
+il resto entro il solito rumore: i gruppi aggiungono pochi elementi per fila, e la mappa hash di
+`links` costa circa quanto la ricerca fra gli strumenti che sostituisce.
+
+**Chi lo usa.** La scena continua mette i suoi tre strumenti in una parentesi (stanghette unite) e
+violino e violoncello in una sotto-parentesi: la graffa del pianoforte sta a sinistra di entrambe.
+
+**Test.** `tests/vertical.rs` guadagna sei test: stanghette, linea e ganci di una parentesi (un
+pezzo per rigo, solo nella prima battuta, il gruppo come bersaglio); stanghette separate che uniscono
+solo il pianoforte, la cui graffa si sposta a sinistra della parentesi; una sotto-parentesi a
+sinistra della sua parentesi, i suoi ganci squadrati, la graffa a sinistra di essa; una graffa fuori
+da ogni parentesi che resta accanto alla linea d'inizio; le stesse distanze con e senza gruppi; una
+partitura di un solo rigo che mostra comunque la sua parentesi. Non spostare la graffa di uno
+strumento raggruppato, o non far passare le stanghette attraverso una parentesi, fa fallire due di
+essi ciascuno.
 
 #### Le travature (`beam`)
 

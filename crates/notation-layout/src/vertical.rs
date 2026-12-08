@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! # The vertical spacing of a row's staves (step F2.20a2a2, ADR-0056 R51–R54)
+//! # The vertical spacing of a row's staves (step F2.20a2a2, ADR-0056 R51–R54) and what links them (F2.20a2b2, R55–R57)
 //!
 //! Once every bar of a row is placed and everything the row draws after the bars is in (ties,
 //! slurs, dynamics, ottava lines: each in its own staff's list and coordinates, F2.20a2a1), the
 //! row decides how far apart its staves stand, then joins what must be joined: the barlines
-//! through the staves of one instrument, the line at the start of the row through all of them,
-//! and the brace of an instrument with several staves.
+//! through the staves of one instrument or of a bracket, the line at the start of the row through
+//! all of them, the brackets and sub-brackets of the instrument groups (ADR-0058, F2.20a2b2), and
+//! the brace of an instrument with several staves.
 //!
 //! ## The distance between two staves (owner's choices D1–D3 of F2.20a2)
 //! - **A profile by columns (D1).** The row's width is cut into columns [`STEP`] staff spaces
@@ -26,12 +27,34 @@
 //!   waver from bar to bar; in the page view the same rule will hold per system (F2.20a3).
 //!
 //! ## What is joined (D4, E2, E1)
-//! - The barlines of the staves of one instrument run through the space between them (D4);
-//!   different instruments keep separate barlines until instrument groups exist (F2.20a2b).
+//! - The barlines of the staves of one instrument run through the space between them (D4), and
+//!   so do those of every staff of a bracket whose barlines are joined (ADR-0058 GR3, choice H3
+//!   of F2.20a2b2: an orchestra's family); a bracket with separate barlines (a choir) joins
+//!   only each instrument's own staves. Staves in no group keep separate barlines.
 //! - At the start of a row of several staves, one thin line joins all of them, every instrument
 //!   included (E2: Gould's "systemic barline", which every engraver draws).
 //! - An instrument with several staves gets a brace left of that line (E1), Bravura's `brace`
 //!   scaled to their height ([`crate::item::ItemKind::Brace`]).
+//!
+//! ## Brackets, sub-brackets and braces left of the row (F2.20a2b2)
+//! Right to left from the start line (owner's choices H1, G5 = A; Dorico's order):
+//!
+//! | column | what | left edge, staff spaces |
+//! |---|---|---|
+//! | start line | thin line through every staff | 0 |
+//! | brackets | thick line ([`ItemKind::Bracket`], 0.5) with Bravura's `bracketTop` and `bracketBottom` hooks | −[`BRACKET_GAP`] − 0.5 = −0.75 |
+//! | sub-brackets | thin line ([`ItemKind::SubBracket`], 0.16), square hooks running right to the start line across the bracket | −0.75 − [`SUB_BRACKET_GAP`] − 0.16 = −1.16 |
+//! | brace of an instrument inside a bracket | Bravura's `brace` | [`BRACE_GAP`] left of the outermost column the row uses |
+//!
+//! An instrument outside every bracket keeps its brace [`BRACE_GAP`] left of the start line.
+//! Brackets stay against the staves, all at one x in a system, and the brace moves out: Dorico
+//! treats a brace and a bracket as both wanting the place next to the staves and keeps the
+//! bracket there (it even splits a bracket around a piano, which our model does not need: the
+//! piano belongs to its group). Sub-brackets stand left of the brackets, as Dorico draws them.
+//!
+//! Brackets and sub-brackets are drawn in pieces, one per staff, each in that staff's list like
+//! the joined barlines (below), and they are added after the distances are known: they never
+//! push two staves apart (they stand left of the staves, where no music is).
 //!
 //! Every line that crosses the space between two staves is stored **in the upper staff's list**,
 //! from its top line down to the next staff's top line: its length is the distance plus 4, at
@@ -42,6 +65,8 @@
 //! O(i + s × c) for the i items of the row, its s staves and its c columns (the row's width over
 //! [`STEP`]: a few hundred): one pass over each staff's items, one over the columns per pair of
 //! staves. Four column vectors are allocated per row, whatever its number of staves.
+
+use std::num::NonZeroU64;
 
 use crate::item::{Item, ItemKind};
 use crate::line::PlacedBar;
@@ -61,9 +86,18 @@ pub const INK_MARGIN: f32 = 1.5;
 /// The width of one column of a staff's profile, staff spaces (D1).
 pub const STEP: f32 = 0.25;
 
-/// The gap between a brace's right edge and the line at the start of the row, staff spaces.
-/// Provisional.
+/// The gap between a brace's right edge and the line at the start of the row, staff spaces; for
+/// an instrument inside a bracket, between the brace and the outermost bracket or sub-bracket
+/// (F2.20a2b2, G5). Provisional.
 pub const BRACE_GAP: f32 = 0.25;
+
+/// The gap between a bracket's thick line and the line at the start of the row, staff spaces
+/// (F2.20a2b2, choice H2). Provisional, tuned by eye.
+pub const BRACKET_GAP: f32 = 0.25;
+
+/// The gap between a sub-bracket's line and the bracket's thick line on its right, staff spaces
+/// (F2.20a2b2, choice H2). Provisional.
+pub const SUB_BRACKET_GAP: f32 = 0.25;
 
 /// The y of a staff's bottom line, from its top line, staff spaces.
 const STAFF_HEIGHT: f32 = 4.0;
@@ -204,18 +238,118 @@ fn profile(out: &[PlacedBar], staff: usize, profiles: (&mut [f32], &mut [f32])) 
     }
 }
 
+/// How the staves of a row are linked to their neighbours (F2.20a2b2): which belong to one
+/// instrument, where the barlines run through, and the row's instrument groups (ADR-0058). Built
+/// once per row by `line` from the document; read by [`gaps`] (through `instrument`), by the
+/// dynamics (the same) and by [`join`].
+pub(crate) struct Links {
+    /// `instrument[k]`: staves `k` and `k + 1` belong to one instrument (a piano's two staves).
+    /// One entry fewer than the row's staves.
+    pub(crate) instrument: Vec<bool>,
+    /// `barlines[k]`: the barlines of staff `k` run on down to staff `k + 1`: the staves belong
+    /// to one instrument (ADR-0056 R54), or both lie in one bracket whose barlines are joined
+    /// (ADR-0058 GR3, choice H3). One entry fewer than the row's staves.
+    pub(crate) barlines: Vec<bool>,
+    /// The groups with at least one staff in the row, as ranges of the row's staves: brackets
+    /// and sub-brackets in the document's order (by ID).
+    pub(crate) groups: Vec<Span>,
+}
+
+/// One instrument group as a range of a row's staves (F2.20a2b2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Span {
+    /// The first staff of the group's first track, as an index into the row's staves.
+    pub(crate) first: usize,
+    /// The last staff of the group's last track (`first` or more).
+    pub(crate) last: usize,
+    /// Whether the group is a bracket (else a sub-bracket).
+    pub(crate) bracket: bool,
+    /// Whether its barlines are joined (a bracket's choice, G2; `false` for a sub-bracket, which
+    /// follows its bracket).
+    pub(crate) barlines_joined: bool,
+    /// The group's ID, the target of what draws it (selecting a bracket will select its group).
+    pub(crate) target: Option<NonZeroU64>,
+}
+
+impl Links {
+    /// The links of a row from the track position of each of its staves (`tracks[k]`: where the
+    /// track of staff `k` stands in the score, `None` for a staff the document does not know)
+    /// and the groups, each as the positions of its first and last track and a [`Span`] whose
+    /// kind and target are the group's (its `first` and `last` are filled in here). The staves
+    /// come in score order, as every caller passes them: a group then covers a contiguous range
+    /// of them.
+    /// O(staves × groups): a handful of groups.
+    pub(crate) fn new(tracks: &[Option<usize>], groups: &[(usize, usize, Span)]) -> Self {
+        // Neighbours of one track: one instrument (a track plays exactly one).
+        let instrument: Vec<bool> = tracks
+            .windows(2)
+            .map(|pair| match pair {
+                [Some(a), Some(b)] => a == b,
+                _ => false,
+            })
+            .collect();
+        let mut barlines = instrument.clone();
+        let mut spans = Vec::with_capacity(groups.len());
+        for &(first_track, last_track, kind) in groups {
+            // The row's staves whose track lies in the group: the first and the last of them.
+            let inside =
+                |p: &Option<usize>| p.is_some_and(|p| (first_track..=last_track).contains(&p));
+            let (Some(first), Some(last)) = (
+                tracks.iter().position(inside),
+                tracks.iter().rposition(inside),
+            ) else {
+                // None of the group's tracks is in the row.
+                continue;
+            };
+            let span = Span {
+                first,
+                last,
+                ..kind
+            };
+            if span.bracket && span.barlines_joined {
+                // Through every staff of the bracket: the barlines below `first` … `last − 1`.
+                if let Some(run) = barlines.get_mut(first..last) {
+                    run.fill(true);
+                }
+            }
+            spans.push(span);
+        }
+        Self {
+            instrument,
+            barlines,
+            groups: spans,
+        }
+    }
+
+    /// Whether a bracket of the row covers staves `first..=last`.
+    fn in_bracket(&self, first: usize, last: usize) -> bool {
+        self.groups
+            .iter()
+            .any(|g| g.bracket && g.first <= first && last <= g.last)
+    }
+}
+
 /// Joins what crosses the space between staves, now that `gaps` (from [`gaps`], possibly widened
-/// by the dynamics between a piano's staves) are known: the barlines of each instrument's staves
-/// (`joined[k]`: staves `k` and `k + 1` belong to one instrument), and in the row's first bar the
-/// line at its start through every staff and the brace of each instrument with several staves.
-/// Each line is stored in the upper staff's list (see the module docs). O(items of the joined
-/// staves + staves).
-pub(crate) fn join(out: &mut [PlacedBar], gaps: &[f32], joined: &[bool]) {
-    // Through an instrument's staves: every barline of the upper staff (they run from its top line
-    // to its bottom line) goes on down to the next staff's top line.
+/// by the dynamics between a piano's staves) are known, and draws what stands left of the row in
+/// its first bar (F2.20a2a2, F2.20a2b2):
+/// - the barlines run on down where `links.barlines` says (an instrument's staves, a bracket
+///   with joined barlines);
+/// - the line at the row's start through every staff (E2);
+/// - each bracket, left of that line ([`BRACKET_GAP`]), and each sub-bracket left of the
+///   brackets ([`SUB_BRACKET_GAP`]): Dorico's order, owner's choice H1;
+/// - the brace of each instrument with several staves: [`BRACE_GAP`] left of the start line, or,
+///   when the instrument lies in a bracket, [`BRACE_GAP`] left of the outermost column of
+///   brackets and sub-brackets of the row (owner's choice G5 = A: brackets stay against the
+///   staves, every one of the system at the same x, and the brace moves out).
+///
+/// Each line that crosses a space between staves is stored in the upper staff's list (see the
+/// module docs). O(items of the linked staves + staves × groups).
+pub(crate) fn join(out: &mut [PlacedBar], gaps: &[f32], links: &Links) {
+    // Through linked staves: every barline of the upper staff (they run from its top line to its
+    // bottom line) goes on down to the next staff's top line.
     for bar in out.iter_mut() {
         for (k, gap) in gaps.iter().enumerate() {
-            if !joined.get(k).copied().unwrap_or(false) {
+            if !links.barlines.get(k).copied().unwrap_or(false) {
                 continue;
             }
             let Some(items) = bar.staff_mut(k) else {
@@ -237,41 +371,145 @@ pub(crate) fn join(out: &mut [PlacedBar], gaps: &[f32], joined: &[bool]) {
     let Some(first) = out.first_mut() else {
         return;
     };
-    if gaps.is_empty() {
-        return;
-    }
     // The line at the row's start through every staff (E2), centred on x = its half thickness so
-    // that its left edge is the staves' left edge.
-    let half = ItemKind::ThinBarline.thickness() / 2.0;
-    for (k, gap) in gaps.iter().enumerate() {
-        if let Some(items) = first.staff_mut(k) {
-            items.push(Item::line(
-                ItemKind::ThinBarline,
-                half,
-                0.0,
-                STAFF_HEIGHT + gap,
-                None,
-            ));
+    // that its left edge is the staves' left edge: one piece per staff, down to the next staff's
+    // top line, the last one down to its own bottom line. (Before F2.20a2b2 the last staff had no
+    // piece, so the line stopped at its top line: seen on the screenshot.) A row of one staff has
+    // none (Gould: a single staff starts without a systemic line).
+    if !gaps.is_empty() {
+        let half = ItemKind::ThinBarline.thickness() / 2.0;
+        for k in 0..=gaps.len() {
+            let gap = gaps.get(k).copied().unwrap_or(0.0);
+            if let Some(items) = first.staff_mut(k) {
+                items.push(Item::line(
+                    ItemKind::ThinBarline,
+                    half,
+                    0.0,
+                    STAFF_HEIGHT + gap,
+                    None,
+                ));
+            }
         }
     }
-    // A brace for each run of joined staves (E1): from the top line of its first staff to the
-    // bottom line of its last, left of the start line.
+    // The columns left of the start line, right to left (H1): brackets, then sub-brackets. Each
+    // is the left edge of its thick or thin line, staff spaces (negative: left of the staves).
+    let bracket_left = -(BRACKET_GAP + ItemKind::Bracket.thickness());
+    let sub_left = bracket_left - SUB_BRACKET_GAP - ItemKind::SubBracket.thickness();
+    for group in &links.groups {
+        if group.bracket {
+            draw_bracket(first, gaps, *group, bracket_left);
+        } else {
+            draw_sub_bracket(first, gaps, *group, sub_left);
+        }
+    }
+    // The outermost column the row uses: where a grouped instrument's brace stands left of (G5).
+    let outermost = if links.groups.iter().any(|g| !g.bracket) {
+        sub_left
+    } else if links.groups.iter().any(|g| g.bracket) {
+        bracket_left
+    } else {
+        0.0
+    };
+    // A brace for each run of an instrument's staves (E1): from the top line of its first staff
+    // to the bottom line of its last.
     let mut k = 0;
     while k < gaps.len() {
-        if !joined.get(k).copied().unwrap_or(false) {
+        if !links.instrument.get(k).copied().unwrap_or(false) {
             k += 1;
             continue;
         }
         let start = k;
         let mut height = STAFF_HEIGHT;
-        while k < gaps.len() && joined.get(k).copied().unwrap_or(false) {
+        while k < gaps.len() && links.instrument.get(k).copied().unwrap_or(false) {
             height += gaps.get(k).copied().unwrap_or(0.0) + STAFF_HEIGHT;
             k += 1;
         }
+        // `k` is now the instrument's last staff.
+        let right = if links.in_bracket(start, k) {
+            outermost
+        } else {
+            0.0
+        };
         let scale = Item::brace_scale(height);
         let width = Glyph::Brace.metrics().bbox.ne.x * scale;
         if let Some(items) = first.staff_mut(start) {
-            items.push(Item::brace(-BRACE_GAP - width, 0.0, height, None));
+            items.push(Item::brace(right - BRACE_GAP - width, 0.0, height, None));
+        }
+    }
+}
+
+/// Pushes one vertical line of `kind` through the staves of `group`, its centre at `x`, one piece
+/// per staff (in that staff's list, from its top line down to the next staff's, the last one to
+/// its own bottom line), reaching `overhang` beyond the first top line and the last bottom line.
+/// O(staves of the group).
+fn group_line(first: &mut PlacedBar, gaps: &[f32], group: Span, line: (ItemKind, f32, f32)) {
+    let (kind, x, overhang) = line;
+    for k in group.first..=group.last {
+        let top = if k == group.first { -overhang } else { 0.0 };
+        let bottom = if k < group.last {
+            STAFF_HEIGHT + gaps.get(k).copied().unwrap_or(0.0)
+        } else {
+            STAFF_HEIGHT + overhang
+        };
+        if let Some(items) = first.staff_mut(k) {
+            items.push(Item::line(kind, x, top, bottom - top, group.target));
+        }
+    }
+}
+
+/// Draws a bracket (F2.20a2b2, choice H2) whose thick line's left edge is at `left`: the line
+/// from the top line of its first staff to the bottom line of its last, Bravura's bracket
+/// thickness, and its two ends, [`Glyph::BracketTop`] and [`Glyph::BracketBottom`], whose
+/// baselines lie across the line's ends (the glyphs are drawn for that: their ink at the
+/// baseline is exactly the 0.5 staff space of the line), so each hook curls away from the staves
+/// over the start of the row. O(staves of the group).
+fn draw_bracket(first: &mut PlacedBar, gaps: &[f32], group: Span, left: f32) {
+    let thickness = ItemKind::Bracket.thickness();
+    group_line(
+        first,
+        gaps,
+        group,
+        (ItemKind::Bracket, left + thickness / 2.0, 0.0),
+    );
+    if let Some(items) = first.staff_mut(group.first) {
+        items.push(Item::glyph(Glyph::BracketTop, left, 0.0, group.target));
+    }
+    if let Some(items) = first.staff_mut(group.last) {
+        items.push(Item::glyph(
+            Glyph::BracketBottom,
+            left,
+            STAFF_HEIGHT,
+            group.target,
+        ));
+    }
+}
+
+/// Draws a sub-bracket (F2.20a2b2, choices H1–H2) whose thin line's left edge is at `left`: the
+/// line from the top line of its first staff to the bottom line of its last, and at each end a
+/// square hook of the same thickness running right to the line at the start of the row (x = 0),
+/// across the bracket (Dorico's default). The vertical line reaches half its thickness beyond
+/// both hooks, so the corners are square. O(staves of the group).
+fn draw_sub_bracket(first: &mut PlacedBar, gaps: &[f32], group: Span, left: f32) {
+    let thickness = ItemKind::SubBracket.thickness();
+    group_line(
+        first,
+        gaps,
+        group,
+        (
+            ItemKind::SubBracket,
+            left + thickness / 2.0,
+            thickness / 2.0,
+        ),
+    );
+    for (staff, y) in [(group.first, 0.0), (group.last, STAFF_HEIGHT)] {
+        if let Some(items) = first.staff_mut(staff) {
+            items.push(Item::line(
+                ItemKind::SubBracketHook,
+                left,
+                y,
+                -left,
+                group.target,
+            ));
         }
     }
 }

@@ -11,7 +11,7 @@
   the score's words approved by the owner in F2.19d1, 2026-12-06; voices on a staff approved by
   the owner in F2.20a1, 2026-12-07; staff coordinates in a row approved by the owner in
   F2.20a2a1, 2026-12-07; the vertical spacing of a row approved by the owner in F2.20a2a2,
-  2026-12-07). The owner approved its content point by
+  2026-12-07; instrument groups drawn approved by the owner in F2.20a2b2, 2026-12-08). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -647,3 +647,37 @@ tuned by eye on the continuous screenshot, and changes without a new ADR.
   stacks rows (the continuous view's strips) starts each row 4 staff spaces below the previous
   row's lowest ink, which the placed row reports. **Rejected:** a brace drawn as two curves of our
   own: the font's glyph is designed to scale and matches the rest of Bravura.
+
+## Instrument groups drawn (F2.20a2b2, approved by the owner on 2026-12-08)
+
+The drawing of ADR-0058's groups: the owner's choices G5 (option A) and H1–H4, after the sources
+(Dorico's manual on secondary brackets and braces, LilyPond's grouping contexts). Every number is
+provisional, tuned by eye on the continuous screenshot, and changes without a new ADR. R50 and
+R52 ("until groups exist") are completed here.
+
+- **R55 — The columns left of the staves (H1, H2, G5).** Right to left from the start line: each
+  bracket, a thick line of Bravura's `bracketThickness` (0.5) 0.25 left of the start line, with
+  Bravura's `bracketTop` and `bracketBottom` glyphs on its ends (their baseline lies across the
+  line's ends, the hooks curl over the start of the staves); each sub-bracket 0.25 further left, a
+  thin line of `subBracketThickness` (0.16) whose square hooks run right to the start line,
+  across the bracket (Dorico's default). The brace of an instrument inside a bracket stands 0.25
+  left of the outermost column the row uses (sub-brackets if it has any, else brackets); an
+  instrument outside every bracket keeps its brace 0.25 left of the start line. **Why:** brackets
+  stay against the staves and every bracket of a system at one x; Dorico treats a brace and a
+  bracket as both wanting that place and keeps the bracket there, drawing a brace used as a
+  secondary group outside the bracket. **Rejected:** the brace against the staves and the bracket
+  moved out around it (option B: the brackets of a system no longer line up); a piano splitting
+  its bracket, as Dorico does (option C: our model lets the piano belong to its group).
+- **R56 — Barlines through a group (H3).** A bracket whose barlines are joined runs every barline
+  through all its staves, from its first staff's top line to its last staff's bottom line; with
+  separate barlines (a choir) only each instrument's own staves are joined (R52); a sub-bracket
+  follows its bracket (ADR-0058 GR3); staves in no group keep their own barlines. LilyPond's
+  `StaffGroup` and `ChoirStaff` behave the same way.
+- **R57 — Drawn in pieces, after the distances (H4).** A bracket's or sub-bracket's line is one
+  item per staff, stored in that staff's list from its top line down to the next staff's (the last
+  to its own bottom line, a sub-bracket's half its thickness beyond both hooks for square corners),
+  as the joined barlines (R52): no item is ever as tall as a system. Three new line kinds
+  (`Bracket`, `SubBracket`, `SubBracketHook`) take their thickness from Bravura; `ui` draws them as
+  any line. They are added once the distances are known, so they never move a staff. Their target
+  is the group's ID, for selection. A change of the groups changes nothing in S1 and S2: the row
+  reads the groups when it is placed.

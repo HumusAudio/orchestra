@@ -4,7 +4,9 @@
 //! between staves (their minimums, and more when the ink needs it, column by column), what joins
 //! the staves (the barlines of one instrument, the line at the row's start, the brace), and the
 //! dynamics written on a piano's upper staff, which stand centred between its two staves and
-//! push them apart when they do not fit.
+//! push them apart when they do not fit. Since F2.20a2b2 (ADR-0056 R55–R57): the instrument
+//! groups drawn left of the row (brackets, sub-brackets, a grouped piano's brace moved out) and
+//! the barlines run through a bracket.
 //!
 //! Pitches here are on treble staves: the top line is F5 (y = 0), each diatonic step half a staff
 //! space, so A3 is at y = 6 (two ledger lines below) and E6 at y = -3 (two ledger lines above).
@@ -16,8 +18,8 @@
 
 use orchestra_core_model::{
     Alteration, BarId, BaseValue, Clef, Document, DocumentBuilder, DynamicLevel, DynamicMark,
-    DynamicPlacement, InstrumentId, Interval, Key, Metronome, Mode, NoteValue, Pitch, Placement,
-    ScorePoint, StaffId, Step, TempoMark, VoiceId,
+    DynamicPlacement, GroupKind, InstrumentId, Interval, Key, Metronome, Mode, NoteValue, Pitch,
+    Placement, ScorePoint, StaffId, Step, TempoMark, TrackId, VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_notation_layout::cell::{self, Cell, Options};
@@ -25,8 +27,10 @@ use orchestra_notation_layout::column::BarColumns;
 use orchestra_notation_layout::dynamics::{PADDING, STAFF_GAP};
 use orchestra_notation_layout::item::{Item, ItemKind, Shape};
 use orchestra_notation_layout::line::{BarInput, PlacedRow, PrefixGaps, place};
+use orchestra_notation_layout::smufl::Glyph;
 use orchestra_notation_layout::vertical::{
-    INK_MARGIN, MIN_BETWEEN_INSTRUMENTS, MIN_INSIDE_INSTRUMENT,
+    BRACE_GAP, BRACKET_GAP, INK_MARGIN, MIN_BETWEEN_INSTRUMENTS, MIN_INSIDE_INSTRUMENT,
+    SUB_BRACKET_GAP,
 };
 
 /// The comparisons' tolerance, staff spaces: item coordinates are stored in 1/256 staff space.
@@ -65,6 +69,8 @@ struct Doc {
     bars: Vec<BarId>,
     /// Every staff, top to bottom, instrument after instrument.
     staves: Vec<Staff>,
+    /// Every instrument's track, top to bottom.
+    tracks: Vec<TrackId>,
 }
 
 impl Doc {
@@ -81,11 +87,13 @@ impl Doc {
         .expect("builder");
         let bars = (0..2).map(|_| builder.add_bar().expect("bar")).collect();
         let mut staves = Vec::new();
+        let mut tracks = Vec::new();
         for &count in instruments {
             let clefs = vec![Clef::TREBLE; count];
             let track = builder
                 .add_instrument_track("Test", Interval::new(0, Rational::ZERO), &clefs)
                 .expect("track");
+            tracks.push(track);
             let instrument = builder.document().track(track).expect("track").instrument();
             // An instrument made with its voices has one per staff, in the staves' order.
             for (voice, staff) in instrument.voices().iter().zip(instrument.staves()) {
@@ -100,7 +108,17 @@ impl Doc {
             builder,
             bars,
             staves,
+            tracks,
         }
+    }
+
+    /// A group of `kind` from instrument `first` to instrument `last` (indices, top to bottom);
+    /// returns its ID, the target of what draws it.
+    fn group(&mut self, kind: GroupKind, first: usize, last: usize) -> u64 {
+        self.builder
+            .add_group(kind, self.tracks[first], self.tracks[last])
+            .expect("a valid group")
+            .get()
     }
 
     /// Four quarters of `pitch` in bar `bar` of staff `staff`.
@@ -314,8 +332,8 @@ fn barlines_join_the_staves_of_one_instrument_only() {
                             (bottom - expected).abs() < EPS,
                             "staff {s} bar {b}: {bottom} for {expected}"
                         );
-                        // The last staff has no start line: nothing below it to join.
-                        assert!(!(s == 2 && start), "a start line under the last staff");
+                        // The last staff's start line ends at its own bottom line (`_ => 4.0`):
+                        // before F2.20a2b2 it had none and the line stopped at its top line.
                     }
                     ItemKind::Brace => {
                         braces += 1;
@@ -414,4 +432,249 @@ fn a_piano_dynamic_that_does_not_fit_widens_the_gap() {
             "{bottom} over {notes_high}"
         );
     }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Instrument groups (F2.20a2b2, ADR-0056 R55–R57)
+
+/// A bracket with separate barlines (a choir's).
+const SEPARATE: GroupKind = GroupKind::Bracket {
+    barlines_joined: false,
+};
+
+/// The left edge of the brackets' thick line, and of the sub-brackets' thin line (R55).
+fn columns() -> (f32, f32) {
+    let bracket = -(BRACKET_GAP + ItemKind::Bracket.thickness());
+    (
+        bracket,
+        bracket - SUB_BRACKET_GAP - ItemKind::SubBracket.thickness(),
+    )
+}
+
+/// Every item of `kind` (and glyph `glyph`, for glyphs) of staff `s` in bar `b`.
+fn items_of(row: &PlacedRow, b: usize, s: usize, kind: ItemKind) -> Vec<Item> {
+    row[b]
+        .staff(s)
+        .iter()
+        .filter(|i| i.kind() == kind)
+        .copied()
+        .collect()
+}
+
+/// Every barline's bottom (staff-local) in staff `s`, every bar, the start line aside.
+fn barline_bottoms(row: &PlacedRow, s: usize) -> Vec<f32> {
+    let mut bottoms = Vec::new();
+    for (b, bar) in row.iter().enumerate() {
+        for item in bar.staff(s) {
+            let start = b == 0 && item.x() < 0.5;
+            if matches!(item.kind(), ItemKind::ThinBarline | ItemKind::ThickBarline) && !start {
+                bottoms.push(item.bounds().3);
+            }
+        }
+    }
+    bottoms
+}
+
+/// The right edge of the only brace of the row (in its first bar).
+fn brace_right(row: &PlacedRow) -> f32 {
+    let braces: Vec<Item> = (0..row[0].staves.len())
+        .flat_map(|s| items_of(row, 0, s, ItemKind::Brace))
+        .collect();
+    assert_eq!(braces.len(), 1);
+    braces[0].bounds().2
+}
+
+/// Three one-staff instruments with quiet notes in both bars.
+fn three_quiet(instruments: &[usize]) -> Doc {
+    let mut doc = Doc::new(instruments);
+    for s in 0..doc.staves.len() {
+        for bar in 0..2 {
+            doc.quarters(s, bar, natural(Step::B, 4));
+        }
+    }
+    doc
+}
+
+#[test]
+fn a_bracket_joins_its_barlines_and_hooks_its_ends() {
+    // A bracket over the first two of three instruments, barlines joined (R56): its barlines run
+    // through both staves, not on to the third; its thick line runs from the first staff's top
+    // line to the second's bottom line, left of the start line, with Bravura's hooks on its ends
+    // (R55).
+    let mut doc = three_quiet(&[1, 1, 1]);
+    let id = doc.group(GroupKind::BRACKET, 0, 1);
+    let row = doc.row();
+    let g0 = gap(&row, 0);
+    assert!(
+        barline_bottoms(&row, 0)
+            .iter()
+            .all(|b| (b - (4.0 + g0)).abs() < EPS)
+    );
+    assert!(
+        barline_bottoms(&row, 1)
+            .iter()
+            .all(|b| (b - 4.0).abs() < EPS)
+    );
+    assert_ne!(barline_bottoms(&row, 0), Vec::<f32>::new());
+    let (left, _) = columns();
+    // One piece per staff, in the first bar only, targeting the group.
+    let pieces: Vec<Item> = (0..3)
+        .flat_map(|s| items_of(&row, 0, s, ItemKind::Bracket))
+        .collect();
+    assert_eq!(pieces.len(), 2);
+    let (l0, t0, r0, b0) = items_of(&row, 0, 0, ItemKind::Bracket)[0].bounds();
+    let (_, t1, _, b1) = items_of(&row, 0, 1, ItemKind::Bracket)[0].bounds();
+    assert!(
+        (l0 - left).abs() < EPS && (r0 + BRACKET_GAP).abs() < EPS,
+        "{l0} {r0}"
+    );
+    assert!(t0.abs() < EPS && (b0 - (4.0 + g0)).abs() < EPS);
+    assert!(t1.abs() < EPS && (b1 - 4.0).abs() < EPS);
+    assert!(
+        pieces
+            .iter()
+            .all(|p| p.target().map(std::num::NonZeroU64::get) == Some(id))
+    );
+    assert_eq!(items_of(&row, 1, 0, ItemKind::Bracket), Vec::<Item>::new());
+    // The hooks: the top one above the first staff's top line, the bottom one below the second
+    // staff's bottom line, both starting at the thick line's left edge.
+    let glyph = |s: usize, g: Glyph| -> Vec<Item> {
+        items_of(&row, 0, s, ItemKind::Glyph)
+            .into_iter()
+            .filter(|i| i.shape() == Shape::Glyph(g))
+            .collect()
+    };
+    let top = glyph(0, Glyph::BracketTop);
+    let bottom = glyph(1, Glyph::BracketBottom);
+    assert_eq!((top.len(), bottom.len()), (1, 1));
+    let (tl, tt, _, tb) = top[0].bounds();
+    let (bl, bt, _, bb) = bottom[0].bounds();
+    assert!((tl - left).abs() < EPS && tb.abs() < EPS && tt < -1.0);
+    assert!((bl - left).abs() < EPS && (bt - 4.0).abs() < EPS && bb > 5.0);
+    assert!(glyph(2, Glyph::BracketTop).is_empty() && glyph(2, Glyph::BracketBottom).is_empty());
+}
+
+#[test]
+fn separate_barlines_join_only_each_instrument_and_the_brace_moves_out() {
+    // A choir-like bracket (separate barlines) over a piano and a one-staff instrument: only the
+    // piano's barlines run through (R56), and the piano's brace stands left of the bracket (G5).
+    let mut doc = three_quiet(&[2, 1]);
+    doc.group(SEPARATE, 0, 1);
+    let row = doc.row();
+    let g0 = gap(&row, 0);
+    assert!(
+        barline_bottoms(&row, 0)
+            .iter()
+            .all(|b| (b - (4.0 + g0)).abs() < EPS)
+    );
+    assert!(
+        barline_bottoms(&row, 1)
+            .iter()
+            .all(|b| (b - 4.0).abs() < EPS)
+    );
+    let (bracket, _) = columns();
+    let right = brace_right(&row);
+    assert!((right - (bracket - BRACE_GAP)).abs() < EPS, "{right}");
+}
+
+#[test]
+fn a_sub_bracket_stands_left_of_its_bracket() {
+    // A bracket over everything (joined), a sub-bracket over the first two one-staff instruments,
+    // then a piano: every barline runs through all four staves; the sub-bracket's thin line is
+    // left of the bracket, its square hooks running right to the start line; the piano's brace
+    // stands left of the sub-brackets' column, the outermost (G5).
+    let mut doc = three_quiet(&[1, 1, 2]);
+    doc.group(GroupKind::BRACKET, 0, 2);
+    let sub = doc.group(GroupKind::SubBracket, 0, 1);
+    let row = doc.row();
+    for s in 0..3 {
+        let g = gap(&row, s);
+        assert!(
+            barline_bottoms(&row, s)
+                .iter()
+                .all(|b| (b - (4.0 + g)).abs() < EPS)
+        );
+    }
+    let (_, sub_left) = columns();
+    let thin = ItemKind::SubBracket.thickness();
+    let lines: Vec<Item> = (0..4)
+        .flat_map(|s| items_of(&row, 0, s, ItemKind::SubBracket))
+        .collect();
+    assert_eq!(lines.len(), 2);
+    assert!(
+        lines
+            .iter()
+            .all(|l| l.target().map(std::num::NonZeroU64::get) == Some(sub))
+    );
+    let (l0, t0, _, _) = items_of(&row, 0, 0, ItemKind::SubBracket)[0].bounds();
+    let (_, _, _, b1) = items_of(&row, 0, 1, ItemKind::SubBracket)[0].bounds();
+    assert!((l0 - sub_left).abs() < EPS);
+    // Half its thickness beyond the hooks: square corners.
+    assert!((t0 + thin / 2.0).abs() < EPS && (b1 - (4.0 + thin / 2.0)).abs() < EPS);
+    let hooks: Vec<(usize, Item)> = (0..4)
+        .flat_map(|s| {
+            items_of(&row, 0, s, ItemKind::SubBracketHook)
+                .into_iter()
+                .map(move |i| (s, i))
+        })
+        .collect();
+    assert_eq!(hooks.len(), 2);
+    for (s, hook) in hooks {
+        let (left, top, right, _) = hook.bounds();
+        let y = if s == 0 { 0.0 } else { 4.0 };
+        assert!(s <= 1, "a hook on staff {s}");
+        assert!((left - sub_left).abs() < EPS && right.abs() < EPS);
+        assert!((top + thin / 2.0 - y).abs() < EPS);
+    }
+    let right = brace_right(&row);
+    assert!((right - (sub_left - BRACE_GAP)).abs() < EPS, "{right}");
+}
+
+#[test]
+fn a_brace_outside_every_bracket_stays_against_the_staves() {
+    // A bracket and its sub-bracket above a piano that belongs to no group: the piano's brace
+    // keeps its place next to the start line, and its barlines join only its own staves.
+    let mut doc = three_quiet(&[1, 1, 2]);
+    doc.group(GroupKind::BRACKET, 0, 1);
+    doc.group(GroupKind::SubBracket, 0, 0);
+    let row = doc.row();
+    assert!((brace_right(&row) + BRACE_GAP).abs() < EPS);
+    assert!(
+        barline_bottoms(&row, 1)
+            .iter()
+            .all(|b| (b - 4.0).abs() < EPS)
+    );
+}
+
+#[test]
+fn groups_never_move_a_staff() {
+    // The distances come from the ink before anything is drawn left of the row (R57): the same
+    // music with and without groups stands at the same distances.
+    let build = |grouped: bool| {
+        let mut doc = Doc::new(&[1, 1, 2]);
+        doc.quarters(0, 0, natural(Step::A, 3));
+        doc.quarters(1, 0, natural(Step::E, 6));
+        doc.quarters(2, 1, natural(Step::A, 3));
+        if grouped {
+            doc.group(GroupKind::BRACKET, 0, 2);
+            doc.group(GroupKind::SubBracket, 0, 1);
+        }
+        doc.row()
+    };
+    assert_eq!(build(true).staff_tops, build(false).staff_tops);
+}
+
+#[test]
+fn a_one_staff_row_still_shows_its_bracket() {
+    // A score of one instrument in a bracket: no start line (a single staff), the bracket drawn.
+    let mut doc = three_quiet(&[1]);
+    doc.group(GroupKind::BRACKET, 0, 0);
+    let row = doc.row();
+    assert_eq!(items_of(&row, 0, 0, ItemKind::Bracket).len(), 1);
+    assert!(
+        row[0]
+            .staff(0)
+            .iter()
+            .all(|i| !(i.kind() == ItemKind::ThinBarline && i.x() < 0.5))
+    );
 }
