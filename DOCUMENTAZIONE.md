@@ -4194,6 +4194,9 @@ il resto entro il solito rumore: i gruppi aggiungono pochi elementi per fila, e 
 
 **Chi lo usa.** La scena continua mette i suoi tre strumenti in una parentesi (stanghette unite) e
 violino e violoncello in una sotto-parentesi: la graffa del pianoforte sta a sinistra di entrambe.
+Legge gli ID delle tre tracce dal documento costruito (`tracks()`, in ordine di partitura) e
+aggiunge i due gruppi con `add_group` del builder, così la scena passa per le stesse regole di un
+file caricato.
 
 **Test.** `tests/vertical.rs` guadagna sei test: stanghette, linea e ganci di una parentesi (un
 pezzo per rigo, solo nella prima battuta, il gruppo come bersaglio); stanghette separate che uniscono

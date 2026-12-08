@@ -3905,7 +3905,9 @@ within the usual noise: the groups add a few items per row, and the hash map of 
 about what the instrument search it replaces did.
 
 **Who uses it.** The continuous scene puts its three instruments in a bracket (barlines joined)
-and the violin and cello in a sub-bracket: the piano's brace stands left of both.
+and the violin and cello in a sub-bracket: the piano's brace stands left of both. It reads the
+three tracks' IDs from the built document (`tracks()`, in score order) and adds the two groups
+with the builder's `add_group`, so the scene goes through the same rules as a loaded file.
 
 **Tests.** `tests/vertical.rs` gains six tests: a bracket's barlines, line and hooks (one piece per
 staff, first bar only, the group as target); separate barlines joining only the piano, whose brace
