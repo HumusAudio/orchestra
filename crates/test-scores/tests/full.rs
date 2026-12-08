@@ -48,7 +48,7 @@ const ARTICULATIONS: [Articulation; 10] = [
 /// Every builder call of `crates/io/tests/common/everything.rs` (the document with every kind of
 /// saved object), minus the owner's three exceptions (the lettered numbering style, a numbering
 /// restart, a last bar shorter than its meter), plus the free bar, which that document lacks.
-const MUST_CONTAIN: [(&str, &str); 52] = [
+const MUST_CONTAIN: [(&str, &str); 54] = [
     // The meter map.
     ("kind: AlignEnd", "a pickup bar"),
     ("kind: Free", "a free (cadenza) bar"),
@@ -120,6 +120,9 @@ const MUST_CONTAIN: [(&str, &str); 52] = [
     ("jumps: [Jump", "a jump (D.S. al Coda)"),
     ("bar_repeats: [BarRepeat", "a bar repeat"),
     ("pass_rules: [PassRule", "a pass rule"),
+    // Instrument groups (F2.20a2b1, ADR-0058).
+    ("Bracket { barlines_joined: true }", "a bracket"),
+    ("SubBracket", "a sub-bracket"),
 ];
 
 /// The two settings of the DAW move (ADR-0028) the everything document has, checked apart because
