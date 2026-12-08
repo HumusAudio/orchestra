@@ -60,7 +60,10 @@ use crate::editor::{CommandError, Transaction};
 use crate::event::{
     BaseValue, Chord, Event, EventBody, Note, NoteValue, PlacedEvent, Rest, RestValue, Tie, Tuplet,
 };
-use crate::id::{BarId, EventId, IdMap, IdSet, NoteId, StaffId, TrackId, TupletId, VoiceId};
+use crate::group::{self, GroupSpec};
+use crate::id::{
+    BarId, EventId, GroupId, IdMap, IdSet, NoteId, StaffId, TrackId, TupletId, VoiceId,
+};
 use crate::mark_command::{self, MarkSpec, NewVolta};
 use crate::marking::{
     Arpeggio, ArticulationSet, Fermata, Grace, GraceAttach, Ornament, PerformanceOffsets,
@@ -241,6 +244,20 @@ pub enum Command {
         /// The threshold, or `None` to remove the track's override.
         tolerance: Option<Tolerance>,
     },
+    /// Adds an instrument group, a bracket or a sub-bracket over consecutive tracks (ADR-0058).
+    /// Refused, changing nothing, if it breaks a rule of the groups (rule 14 of `validate`): a
+    /// bracket sharing a track with another, a sub-bracket outside every bracket.
+    AddGroup(GroupSpec),
+    /// Gives a group a new kind and new tracks, keeping its ID (ADR-0058). Refused if the result
+    /// breaks a rule of the groups; other groups are never changed to make room.
+    ChangeGroup {
+        /// The group.
+        group: GroupId,
+        /// Its new kind and tracks.
+        to: GroupSpec,
+    },
+    /// Removes a group; a bracket takes the sub-brackets inside it with it (ADR-0058).
+    RemoveGroup(GroupId),
 }
 
 /// A new event: where it goes and what it is (the input of [`Command::EnterEvent`]).
@@ -377,6 +394,9 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         Command::SetTolerance { track, tolerance } => {
             daw_command::set_tolerance(tx, *track, *tolerance)
         }
+        Command::AddGroup(spec) => group::add_group(tx, *spec),
+        Command::ChangeGroup { group, to } => group::change_group(tx, *group, *to),
+        Command::RemoveGroup(group) => group::remove_group(tx, *group),
     }
 }
 

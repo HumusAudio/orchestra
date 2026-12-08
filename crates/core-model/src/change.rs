@@ -57,6 +57,11 @@ pub struct OttavaReach {
 /// a consumer that needs the final state reads the document, which is the source of truth.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent flags of what changed (form, groups, tolerance, tempo map), each read by \
+              a different consumer: any combination is possible, there is no state machine"
+)]
 pub struct ChangeSet {
     /// The (voice, bar) cells whose events changed: inserted, removed, replaced or moved.
     cells: Vec<(VoiceId, BarId)>,
@@ -84,6 +89,10 @@ pub struct ChangeSet {
     /// and after (ADR-0024 §14, F2.19c2a O6): engraving draws those cells again. Playback reads
     /// nothing here: a line changes no sound.
     ottavas: Vec<OttavaReach>,
+    /// Whether an instrument group (a bracket or a sub-bracket, ADR-0058) was inserted, removed or
+    /// replaced: engraving places every row again, since a group changes which barlines join and
+    /// what stands left of the staves. Playback reads nothing here: a group changes no sound.
+    groups: bool,
     /// Whether the tolerance thresholds of the DAW move changed (ADR-0028 §1): nothing derived
     /// depends on them today, but the DAW view shows them.
     tolerance: bool,
@@ -154,6 +163,12 @@ impl ChangeSet {
         &self.ottavas
     }
 
+    /// Whether an instrument group was inserted, removed or replaced (ADR-0058). O(1).
+    #[must_use]
+    pub const fn groups_changed(&self) -> bool {
+        self.groups
+    }
+
     /// Whether the tolerance thresholds changed (ADR-0028 §1). O(1).
     #[must_use]
     pub const fn tolerance_changed(&self) -> bool {
@@ -172,6 +187,7 @@ impl ChangeSet {
             && !self.form
             && self.dynamics.is_empty()
             && self.ottavas.is_empty()
+            && !self.groups
             && !self.tolerance
     }
 
@@ -195,6 +211,7 @@ impl ChangeSet {
             form,
             dynamics,
             ottavas,
+            groups,
             tolerance,
             tempo_dirty,
             notes_gone,
@@ -208,6 +225,7 @@ impl ChangeSet {
         *form = false;
         dynamics.clear();
         ottavas.clear();
+        *groups = false;
         *tolerance = false;
         *tempo_dirty = false;
         notes_gone.clear();
@@ -281,7 +299,7 @@ impl ChangeSet {
     }
 
     /// The flags implied by the kind of an object: a tempo mark makes the tempo map dirty, a form
-    /// object marks the form as changed. O(1).
+    /// object marks the form as changed, an instrument group the groups. O(1).
     const fn note_kind(&mut self, object: ObjectRef) {
         match object {
             ObjectRef::TempoMark(_) | ObjectRef::InitialTempo => self.tempo_dirty = true,
@@ -290,6 +308,7 @@ impl ChangeSet {
             // marking whose rules the local check would look at (see `Document::check_objects`).
             ObjectRef::Numbering | ObjectRef::Bar(_) => self.form = true,
             o if o.is_form_marking() => self.form = true,
+            ObjectRef::Group(_) => self.groups = true,
             _ => {}
         }
     }
@@ -306,6 +325,7 @@ impl ChangeSet {
             self.meter(bar);
         }
         self.form |= other.form;
+        self.groups |= other.groups;
         self.tolerance |= other.tolerance;
         for instrument in other.dynamics {
             self.dynamics(instrument);

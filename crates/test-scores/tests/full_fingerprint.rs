@@ -23,6 +23,13 @@
 //! byte set back to `1` the two hashes are exactly the old ones (`0x94a0_473a_ae4d_a774` and
 //! `0xdd40_1214_e95e_fdc3`), checked that day: the scores themselves did not change.
 //!
+//! Updated on 2026-12-08 (F2.20a2b1) for the **instrument groups** the preset now has (ADR-0058,
+//! the owner's choice G6: 4 groups in the normal score, 11 in the heavy one, added last) and the
+//! file's **version 3**. Checked that day: with the groups taken out, the counter's next ID
+//! lowered by their number and `"orchestra_format": 2`, the bytes give exactly the hashes and
+//! lengths of version 2 (`0x21a5_c18e_9523_7821`, 509 739; `0x48d4_5590_1efd_2938`,
+//! 11 997 030): nothing but the groups changed.
+//!
 //! # Cost
 //! Dominated by the heavy score: generation and saving take a few seconds in a debug build.
 
@@ -36,8 +43,8 @@ fn the_normal_full_score_is_unchanged() {
     common::assert_fingerprint(
         "full(Normal)",
         &full(Size::Normal),
-        509_739,
-        0x21a5_c18e_9523_7821,
+        510_061,
+        0x1bca_f706_f626_5b5f,
     );
 }
 
@@ -47,7 +54,7 @@ fn the_heavy_full_score_is_unchanged() {
     common::assert_fingerprint(
         "full(Heavy)",
         &full(Size::Heavy),
-        11_997_030,
-        0x48d4_5590_1efd_2938,
+        11_997_837,
+        0x16fd_831a_cbf7_6cbe,
     );
 }

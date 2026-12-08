@@ -2639,6 +2639,89 @@ change set di un comando d'ottava non ricostruisce nulla e non cambia nulla.
 istruzioni per comando sulla partitura pesante (l'inserimento ordinato, la regola 6b sulle linee
 dello strumento, il change set).
 
+#### Gruppi di strumenti
+
+`src/group.rs` (passo F2.20a2b1, ADR-0058, scelte G1–G4 e G6 del proprietario del 2026-12-08)
+aggiunge al modello le **parentesi quadre** e le **sotto-parentesi** di una partitura. In una
+partitura d'orchestra i legni, gli ottoni e gli archi stanno ciascuno dentro una parentesi spessa a
+sinistra di ogni sistema, e le stanghette attraversano tutta la famiglia; dentro una parentesi una
+sotto-parentesi sottile unisce un gruppo più piccolo (Violini I e II, i quattro corni). È un fatto
+della partitura, non di una vista: per questo sta nel documento, si salva nel file e cambia solo con
+comandi, annullabili. Questo passo lo mette nel modello; disegnarlo è F2.20a2b2.
+
+Un gruppo è un valore piccolo, e il documento ne tiene un solo elenco, `Document::groups()`,
+ordinato per ID:
+
+```rust
+pub struct Group {
+    id: GroupId,      // from the document's one counter
+    kind: GroupKind,  // Bracket { barlines_joined } or SubBracket
+    first: TrackId,   // the highest track it covers
+    last: TrackId,    // the lowest; `first` itself for a group of one track
+}
+```
+
+Un gruppo nomina **la prima e l'ultima traccia**, quindi copre sempre tracce vicine: una parentesi
+non si può disegnare sopra un buco. Sono state scartate due alternative: un campo "gruppo" su ogni
+traccia (lo stesso fatto scritto una volta per traccia, che un bug o un file modificato a mano
+potrebbero rendere contraddittorio) e un albero di gruppi di profondità qualsiasi (le partiture
+usano due livelli). Un gruppo unisce tracce intere, mai righi singoli: un pianoforte dentro una
+parentesi entra con entrambi i suoi righi.
+
+**Le stanghette** (G2) sono una scelta della parentesi: `barlines_joined: true`, il valore
+predefinito (`GroupKind::BRACKET`), le fa passare attraverso tutto il gruppo come in un'orchestra;
+`false` le ferma a ogni strumento, come in un coro, dove il testo cantato ha bisogno dello spazio
+fra i righi. Una sotto-parentesi non ha una scelta sua e segue la sua parentesi, così le due non si
+contraddicono mai. Nulla viene raggruppato automaticamente per famiglia (G3): il modello non sa
+ancora a quale famiglia appartiene uno strumento; arriverà con la libreria degli strumenti, come un
+comando che aggiunge questi stessi gruppi.
+
+**Le regole** sono la regola **14** di `validate` (`Document::check_groups`): la prima traccia non
+viene dopo l'ultima (`Violation::GroupTracksReversed`); due parentesi non condividono mai una
+traccia, e nemmeno due sotto-parentesi (`Violation::GroupOverlap`); ogni sotto-parentesi sta dentro
+una parentesi (`Violation::SubBracketOutside`). Il controllo trasforma ogni gruppo in un intervallo
+di posizioni di traccia, ordina parentesi e sotto-parentesi per la prima posizione, così "nessuna
+traccia in comune" diventa un controllo fra vicini, e trova la parentesi attorno a una
+sotto-parentesi con una ricerca binaria (l'ultima parentesi che comincia prima o insieme a lei deve
+anche finire dopo o insieme a lei): O(t + g log g) per t tracce e g gruppi, e nessuna allocazione
+per un documento senza gruppi.
+
+**I comandi** sono tre: `Command::AddGroup(GroupSpec)` (un ID nuovo; le tracce si controllano prima
+di prendere l'ID, così una traccia sconosciuta non ne consuma), `Command::ChangeGroup { group, to }`
+(stesso ID, nuovo tipo e nuove tracce) e `Command::RemoveGroup(group)`, che per una parentesi toglie
+prima le sotto-parentesi al suo interno, tutto in un passo che l'annullamento ribalta per intero. Un
+risultato che viola la regola 14 viene **rifiutato**, mai riparato: restringere una parentesi così
+che una sotto-parentesi sporga viene rifiutato, non seguito da una sotto-parentesi ristretta, come
+per le marcature. La modifica primitiva (`Object::Group`) controlla solo che le due tracce esistano
+(oggi le tracce non si tolgono mai, quindi l'annullamento può sempre rimettere un gruppo); il resto
+è il controllo locale dopo il comando, che guarda tutti i gruppi ogni volta che uno è cambiato,
+rimozioni comprese. Il builder ha `add_group(kind, first, last)` e controlla le regole quando
+costruisce, quindi una sotto-parentesi può essere aggiunta prima della sua parentesi.
+
+**Cosa dice il change set.** `ChangeSet::groups_changed()` è vero quando un gruppo è stato
+inserito, tolto o sostituito: l'incisione dovrà ridisporre ogni fila. Un gruppo non cambia suoni,
+celle né forma, quindi la riproduzione lì non legge nulla. `ChangeSet` ora ha quattro flag
+indipendenti (forma, gruppi, tolleranza, mappa dei tempi); il lint `struct_excessive_bools` di
+clippy è zittito con `#[expect]` e questo motivo, perché ogni combinazione è possibile.
+
+**Quando le tracce arrivano e se ne vanno.** Nessun comando aggiunge, toglie o riordina ancora le
+tracce. L'ADR-0058 GR7 dice già cosa dovranno fare quei comandi: togliere la prima o l'ultima
+traccia di un gruppo lo restringe, un gruppo rimasto vuoto sparisce (una parentesi con le sue
+sotto-parentesi), una traccia inserita dentro un gruppo ne fa parte, e uno spostamento che
+spezzerebbe un gruppo deve dire cosa gli succede.
+
+**Test.** `src/group_tests.rs` (7 casi, su una piccola orchestra di sette tracce con un pianoforte
+in mezzo): una disposizione orchestrale costruita passo per passo, con change set che nominano il
+gruppo e non riportano altro; parentesi che condividono una traccia rifiutate in quattro modi,
+quelle che si toccano accettate; sotto-parentesi fuori, sporgenti o a cavallo di due parentesi
+rifiutate, sotto-parentesi sovrapposte rifiutate; tracce nell'ordine sbagliato e una traccia
+sconosciuta rifiutate, quest'ultima senza consumare ID; modifiche che tengono l'ID e rifiutano una
+sotto-parentesi lasciata fuori; la rimozione a cascata e il suo annullamento; builder e caricatore
+che controllano le stesse regole. Il test di proprietà dei comandi estrae un venticinquesimo tipo di
+comando (`op` 24): parentesi e sotto-parentesi casuali aggiunte, cambiate e tolte in mezzo a tutti
+gli altri comandi, con `validate`, gli indici e il giro salva–carica controllati dopo ogni passo.
+Nessun benchmark: un comando sui gruppi è un'azione rara dell'utente, non un percorso caldo.
+
 ### orchestra-playback
 
 Ricava ciò che si suona da ciò che è scritto: ritornelli e salti srotolati, legature di valore
@@ -4291,9 +4374,9 @@ gli altri; da F2.05 è una libreria più due binari, `orchestra` e lo strumento 
 
 #### Il file di progetto
 
-`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 2** (ADR-0029, con le
+`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 3** (ADR-0029, con le
 scelte I1–I10 del proprietario del 2026-11-06; la versione 2 ha aggiunto le linee d'ottava in
-F2.19c2a): un solo file JSON UTF-8, `.orchestra`, scritto con
+F2.19c2a, la versione 3 i gruppi di strumenti in F2.20a2b1): un solo file JSON UTF-8, `.orchestra`, scritto con
 `serde` e `serde_json`, che usa solo questo crate (il modello non ha dipendenze di
 serializzazione, S4). L'API pubblica è fatta di quattro funzioni:
 
@@ -4318,7 +4401,7 @@ ornamenti `"trill[1]"`, `"tremolo[3]"`; tutto ciò che è raro è un oggetto con
 
 ```json
 {
-  "orchestra_format": 2,
+  "orchestra_format": 3,
   "written_by": "Orchestra 0.0.0",
   "next_id": 94,
   "document": {
@@ -4373,8 +4456,12 @@ ornamenti `"trill[1]"`, `"tremolo[3]"`; tutto ciò che è raro è un oggetto con
   suffisso di un record è la versione in cui sono cambiati per l'ultima volta **i suoi campi**: la
   versione 2 ha aggiunto l'elenco `ottavas` a una traccia, quindi solo `TrackV2` e il nuovo
   `OttavaV2` (`{"id", "bar", "at", "end_bar", "end_at", "staff", "kind"}`, il tipo scritto come
-  il segno stampato, da `"8va"` a `"22mb"`) portano un 2, e ogni altro record tiene il suo nome
-  `V1`; le assenze
+  il segno stampato, da `"8va"` a `"22mb"`) portano un 2; la versione 3 ha aggiunto l'elenco
+  `groups` al documento, quindi `DocumentV3` e il nuovo `GroupV3` portano un 3 (`{"id", "kind",
+  "first", "last", "barlines"}`: `kind` è `"bracket"` o `"sub_bracket"`, `first` e `last` sono ID
+  di tracce, `barlines` è `"joined"` o `"separate"`, scritto per ogni parentesi e mai per una
+  sotto-parentesi, e `convert.rs` rifiuta entrambi gli errori). Ogni altro record tiene il suo
+  nome `V1`; le assenze
   strutturali (nessun punto, nessuna legatura, scostamenti a zero, elenchi vuoti) si omettono, le
   impostazioni (la tolleranza, lo stile di numerazione, parentesi e numero di un gruppo
   irregolare, lo stile di una forcella) si scrivono sempre (S6). Il `next_id` del contatore è un
@@ -4423,8 +4510,12 @@ contatore compresi, e, per la versione corrente, controlla che salvare il docume
 esattamente i byte del file. Da F2.19c2a `tests/golden/v2/` ne contiene altri due: `ottavas` (i
 sei tipi su un rigo, due linee che si toccano, una linea su ciascun rigo di un pianoforte nello
 stesso momento) e l'`everything` di oggi, il cui codice aggiunge tre linee proprio alla fine, così
-l'`everything` della versione 1 è lo stesso documento senza di esse (`build(false)`) e ne condivide
-ogni ID. La tabella `GOLDEN` dà a ogni versione i suoi documenti, e il test le percorre tutte. Controlla anche che ogni file di ogni cartella `vN/` si carichi,
+l'`everything` della versione 1 è lo stesso documento senza di esse e ne condivide ogni ID. Da
+F2.20a2b1 `tests/golden/v3/` contiene `groups` (due parentesi, una con stanghette unite e una con
+stanghette separate, e due sotto-parentesi, create fuori dall'ordine dall'alto in basso così che il
+file mostri l'elenco ordinato per ID) e l'`everything` di oggi, che finisce con tre gruppi.
+`build(n)` costruisce `everything` come lo conosceva la versione `n` del formato: `build(1)` senza
+linee e senza gruppi, `build(2)` senza gruppi. La tabella `GOLDEN` dà a ogni versione i suoi documenti, e il test le percorre tutte. Controlla anche che ogni file di ogni cartella `vN/` si carichi,
 che ogni troncamento di ogni file golden venga rifiutato, e che valori JSON casuali messi in un
 punto qualunque del file `everything` non causino mai un panico. I file li scrive un test ignorato
 che non sovrascrive mai un file esistente:
@@ -4437,9 +4528,10 @@ Un file di una versione più vecchia segue una strada più lenta quando viene ca
 generico, la catena delle migrazioni di `src/project/migrate.rs` (`MIGRATIONS[k]` migra dalla
 versione `k + 1` alla `k + 2`, ognuna una funzione pura sull'albero; il motore,
 `src/migration.rs`, in comune con il file delle impostazioni da F2.12a2, imposta `orchestra_format`
-dopo ogni passo), poi lo schema corrente. La catena ha un passo, `v1 → v2`, che non cambia nulla
-tranne il numero di versione (un file della versione 1 non ha linee d'ottava, e il suo albero è già
-un albero valido della versione 2); è comunque una funzione, così la lunghezza della catena si
+dopo ogni passo), poi lo schema corrente. La catena ha due passi, `v1 → v2` e `v2 → v3`, che non
+cambiano nulla tranne il numero di versione (un file della versione 1 non ha linee d'ottava, uno
+della versione 2 non ha gruppi, e ogni albero è già un albero valido della versione successiva);
+ognuno è comunque una funzione, così la lunghezza della catena si
 controlla contro `FORMAT_VERSION` e un passo dimenticato è un errore. Perché una versione nuova
 per un elenco facoltativo: un lettore della versione 1 rifiuta i campi sconosciuti (S8), quindi un
 Orchestra più vecchio direbbe che il file è danneggiato; con il cambio di versione dice invece che
@@ -4451,11 +4543,15 @@ reason }`, dove `reason` è un `MigrationError` tipizzato (`MissingStep`, `NotAn
 migrazione), come prescrive l'ADR-0029 S11, così l'interfaccia può associare ogni caso a una
 chiave Fluent. Ogni cambio di formato aggiunge la sua funzione alla catena e una cartella
 `tests/golden/vN/`; i file delle versioni più vecchie restano come sono e devono continuare a
-caricarsi negli stessi documenti, come fanno quelli di `v1/` attraverso `v1 → v2`.
+caricarsi negli stessi documenti, come fanno quelli di `v1/` e `v2/` attraverso la catena.
 `tests/project_cases.rs` legge le linee d'ottava in modo rigoroso: un segno sconosciuto o un rigo
 mancante è un errore di schema con la sua riga, una linea all'indietro o sovrapposta a un'altra del
 suo rigo è un errore del modello, e una linea elencata sotto la traccia sbagliata non è la
-descrizione che il modello scriverebbe (`NotCanonical`).
+descrizione che il modello scriverebbe (`NotCanonical`). Anche i gruppi si leggono in modo rigoroso
+(`groups_are_read_strictly`): un nome di livello o di stanghette sconosciuto, un campo mancante,
+una parentesi senza `barlines` e una sotto-parentesi che le ha sono errori di schema; un gruppo che
+nomina una traccia inesistente è `UnknownTrack`; una sotto-parentesi a cavallo di due parentesi e
+una parentesi allargata sopra un'altra sono violazioni della regola 14 del modello.
 
 **Salvare in modo sicuro** (S13; i passi stanno in `src/safe_write.rs`, condiviso con l'esportazione MIDI). `save` scrive un file temporaneo
 `.<nome>.<id del processo>.<numero progressivo>.tmp` nella cartella di destinazione, lo sincronizza, lo rinomina sopra il file di destinazione, poi
@@ -9222,7 +9318,9 @@ Poiché i byte sono quelli del file di progetto, anche una nuova **versione del 
 senza che le partiture cambino: il 2026-12-06 (F2.19c2a, versione 2) tutte e sei le impronte, le due
 "full" comprese, sono cambiate solo perché il file ora comincia con `"orchestra_format": 2`. Le
 lunghezze sono rimaste uguali, e rimettendo quel byte a `1` si ritrovano esattamente i vecchi hash;
-le nuove costanti portano questa nota accanto.
+le nuove costanti portano questa nota accanto. Il 2026-12-08 (F2.20a2b1, versione 3) è successo lo
+stesso alle quattro impronte "plain" (`"orchestra_format": 3`, lunghezze invariate, i vecchi hash
+ritrovati rimettendo il byte a `2`).
 
 Le scelte casuali vengono da uno xorshift di tre righe scritto nel crate, non da `rand`: l'unico
 requisito è che lo stesso seme dia la stessa partitura per sempre, su ogni piattaforma e versione di
@@ -9290,7 +9388,18 @@ battuta, perché `validate` non segnalerebbe una battuta troppo piena. Oggi la p
 3 396 eventi e 3 939 teste di nota, quella pesante 75 811 e 77 225.
 
 `tests/full_fingerprint.rs` fissa il risultato delle due taglie come per il preset "plain"
-(lunghezza e FNV-1a dei byte salvati), con la stessa funzione, ora in `tests/common/mod.rs`. Il
+(lunghezza e FNV-1a dei byte salvati), con la stessa funzione, ora in `tests/common/mod.rs`. Da
+F2.20a2b1 (G6) entrambe le taglie raggruppano gli strumenti come le partiture vere, con i gruppi
+aggiunti per ultimi così che ogni altro ID resti invariato: nella partitura normale i legni, il
+corno da solo e gli archi ciascuno in una parentesi, i due violini in una sotto-parentesi
+(`CHAMBER_GROUPS`); in quella pesante una parentesi per famiglia con una sotto-parentesi su ogni
+insieme dello stesso strumento, flauti, oboi, clarinetti e fagotti a coppie, i quattro corni, le
+trombe, i tromboni e i violini (`ORCHESTRA_GROUPS`); timpani, pianoforte e arpa restano fuori. Le
+loro impronte sono state aggiornate quel giorno, dopo aver controllato che togliendo i gruppi,
+abbassando il contatore del loro numero e rimettendo la versione a 2 i byte diano esattamente i
+vecchi valori. Il test di copertura ora chiede anche una parentesi e una sotto-parentesi; una
+parentesi con stanghette separate (la disposizione di un coro) si aggiunge alle esclusioni volute,
+perché nessun brano strumentale la usa. Il
 proprietario ha scelto questa densità il 2026-11-07: circa la metà di quella del preset "plain",
 perché è quella di una partitura vera; il preset "plain" continua a misurare il caso denso.
 

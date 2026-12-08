@@ -3,7 +3,8 @@
 //! The documents of the golden files (ADR-0029 S12, ADR-0010 §3; SCALETTA F1.15c, F2.19c2a):
 //! for version 1, one small document per kind of saved object, plus the "everything" document of
 //! `everything.rs` as version 1 knew it; for version 2, one document of the ottava lines it added,
-//! plus the "everything" document of today. Each golden file `tests/golden/vN/<name>.orchestra`
+//! plus "everything" as version 2 knew it; for version 3, one document of the instrument groups it
+//! added, plus the "everything" document of today. Each golden file `tests/golden/vN/<name>.orchestra`
 //! was written once from the document built here and is **never regenerated**: the test loads it and compares the result
 //! with the document built by this code, IDs included. If the model, the builder or the writer
 //! ever change what these documents are or how version 1 is read, the golden test fails: that is
@@ -23,7 +24,7 @@ use std::num::NonZeroU64;
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BarNumbering, BarRepeatSpan,
     BaseValue, Clef, ClefSign, Document, DocumentBuilder, DynamicLevel, DynamicMark,
-    DynamicPlacement, DynamicScope, Fermata, Grace, GraceAttach, GraceKind, GradualMark,
+    DynamicPlacement, DynamicScope, Fermata, Grace, GraceAttach, GraceKind, GradualMark, GroupKind,
     HairpinKind, HairpinShape, HairpinStyle, InstrumentId, Interval, JumpFires, JumpSpec,
     JumpTarget, Key, KeyOverride, KeySignature, MarkerKind, Metronome, Mode, NoteValue, Ornament,
     OtherDynamic, OttavaKind, PassSet, PerformanceOffsets, Pitch, Placement, RepeatsAfterJump,
@@ -39,9 +40,15 @@ use orchestra_core_time::{
 use super::everything::{build, everything};
 
 /// The document of the version-1 golden file "everything": today's without the ottava lines
-/// that version 2 added.
+/// and the groups that versions 2 and 3 added.
 fn everything_v1() -> Document {
-    build(false)
+    build(1)
+}
+
+/// The document of the version-2 golden file "everything": today's without the groups that
+/// version 3 added.
+fn everything_v2() -> Document {
+    build(2)
 }
 
 /// A golden file's name and the function that builds its document.
@@ -69,10 +76,15 @@ pub(crate) const GOLDEN_V1: [Golden; 15] = [
 
 /// The golden documents of version 2 (F2.19c2a), by file name, in the order the files were
 /// written: the ottava lines version 2 added, and the "everything" document with them.
-pub(crate) const GOLDEN_V2: [Golden; 2] = [("ottavas", ottavas), ("everything", everything)];
+pub(crate) const GOLDEN_V2: [Golden; 2] = [("ottavas", ottavas), ("everything", everything_v2)];
+
+/// The golden documents of version 3 (F2.20a2b1, ADR-0058), by file name, in the order the files
+/// were written: the instrument groups version 3 added, and the "everything" document with them.
+pub(crate) const GOLDEN_V3: [Golden; 2] = [("groups", groups), ("everything", everything)];
 
 /// The golden documents of every version, by version: what the golden test walks.
-pub(crate) const GOLDEN: [(u32, &[Golden]); 2] = [(1, &GOLDEN_V1), (2, &GOLDEN_V2)];
+pub(crate) const GOLDEN: [(u32, &[Golden]); 3] =
+    [(1, &GOLDEN_V1), (2, &GOLDEN_V2), (3, &GOLDEN_V3)];
 
 /// The duration `n/den` of a whole note.
 fn d(n: i64, den: i64) -> Duration {
@@ -960,6 +972,37 @@ fn ottavas() -> Document {
         .unwrap();
     b.add_ottava(lower, from, to, OttavaKind::OttavaBassa)
         .unwrap();
+    s.b.build().unwrap()
+}
+
+/// Instrument groups (version 3): six one-staff tracks, a bracket over the first four with joined
+/// barlines holding two sub-brackets (the first two tracks, and the fourth alone), and a bracket
+/// over the last two with separate barlines; created in an order other than top to bottom (a
+/// sub-bracket before its bracket), so the file shows that groups are listed by ID.
+fn groups() -> Document {
+    let mut s = base(2);
+    let mut tracks = vec![s.track];
+    for name in ["Oboe", "Clarinet", "Bassoon", "Soprano", "Alto"] {
+        let track =
+            s.b.add_instrument_track(name, Interval::new(0, Rational::ZERO), &[Clef::TREBLE])
+                .unwrap();
+        tracks.push(track);
+    }
+    let b = &mut s.b;
+    b.add_group(GroupKind::SubBracket, tracks[0], tracks[1])
+        .unwrap();
+    b.add_group(GroupKind::BRACKET, tracks[0], tracks[3])
+        .unwrap();
+    b.add_group(GroupKind::SubBracket, tracks[3], tracks[3])
+        .unwrap();
+    b.add_group(
+        GroupKind::Bracket {
+            barlines_joined: false,
+        },
+        tracks[4],
+        tracks[5],
+    )
+    .unwrap();
     s.b.build().unwrap()
 }
 

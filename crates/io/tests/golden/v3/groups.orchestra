@@ -1,0 +1,168 @@
+{
+  "orchestra_format": 3,
+  "written_by": "Orchestra 0.0.0",
+  "next_id": 32,
+  "document": {
+    "meter": {
+      "initial": {
+        "meter": "4/4"
+      }
+    },
+    "bars": [
+      2,
+      3
+    ],
+    "tempo": {
+      "id": 1,
+      "change": {
+        "immediate": {
+          "unit": "1/4",
+          "bpm": "100",
+          "shown": true
+        }
+      }
+    },
+    "key": {
+      "fifths": 0,
+      "mode": "major"
+    },
+    "groups": [
+      {"id":28,"kind":"sub_bracket","first":4,"last":8},
+      {"id":29,"kind":"bracket","first":4,"last":16,"barlines":"joined"},
+      {"id":30,"kind":"sub_bracket","first":16,"last":16},
+      {"id":31,"kind":"bracket","first":20,"last":24,"barlines":"separate"}
+    ],
+    "numbering": "continue"
+  },
+  "tracks": [
+    {
+      "id": 4,
+      "instrument": 5,
+      "name": "Flute",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 6,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 7,
+          "home_staff": 6
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "instrument": 9,
+      "name": "Oboe",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 10,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 11,
+          "home_staff": 10
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "instrument": 13,
+      "name": "Clarinet",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 14,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 15,
+          "home_staff": 14
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "instrument": 17,
+      "name": "Bassoon",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 18,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 19,
+          "home_staff": 18
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "instrument": 21,
+      "name": "Soprano",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 22,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 23,
+          "home_staff": 22
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "instrument": 25,
+      "name": "Alto",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 26,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 27,
+          "home_staff": 26
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "tolerance": "1/32"
+  }
+}

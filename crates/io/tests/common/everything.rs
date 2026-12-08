@@ -13,14 +13,18 @@
 //! starting tempo, text only); dynamics of every kind (a level, an accent mark, a free text with a
 //! level, one per voice), hairpins (wedge and text with niente, one per voice); a slur; a repeat
 //! with two voltas, a pass rule, a segno, a Fine and a D.S. al Fine, a bar repeat; a pass-specific
-//! offset, a per-track tolerance and a non-default numbering style.
+//! offset, a per-track tolerance and a non-default numbering style. Version 2 adds ottava lines,
+//! version 3 instrument groups (a bracket of the piano alone with joined barlines, a bracket of
+//! the flute and the horn with separate barlines, a sub-bracket of the flute inside it).
 //!
-//! # Two versions of it
+//! # One document per version
 //! [`everything`] is the document of the **current** format version, with every object that
-//! version can save; `build(false)` is the same document without what later versions added (the
-//! ottava lines of version 2), the document of the version-1 golden file, which is never written
-//! again (`golden_docs::everything_v1`, kept there because only the golden test uses it). The
-//! objects of version 2 are added last, so the two share every ID up to them.
+//! version can save; `build(n)` is the same document as format version `n` knew it, without what
+//! later versions added: `build(1)` without the ottava lines and the groups, `build(2)` without
+//! the groups. Those are the documents of the older golden files, which are never written again
+//! (`golden_docs::everything_v1` and `everything_v2`, kept there because only the golden test
+//! uses them). The objects of each version are added after those of the previous ones, so the
+//! documents share every ID up to them.
 
 #![expect(
     clippy::unwrap_used,
@@ -32,11 +36,11 @@
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarNumbering, BarRepeatSpan, BaseValue,
     Clef, Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, DynamicScope,
-    Fermata, Grace, GraceAttach, GraceKind, GradualMark, HairpinKind, HairpinShape, HairpinStyle,
-    Interval, JumpFires, JumpSpec, JumpTarget, Key, KeyOverride, KeySignature, MarkerKind,
-    Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind, PassSet, PerformanceOffsets,
-    Pitch, Placement, RepeatsAfterJump, RestValue, ScorePoint, SlurPlacement, Step, TempoMark,
-    TempoMarkChange, Tie, Tolerance, TremoloStrokes, Tuplet,
+    Fermata, Grace, GraceAttach, GraceKind, GradualMark, GroupKind, HairpinKind, HairpinShape,
+    HairpinStyle, Interval, JumpFires, JumpSpec, JumpTarget, Key, KeyOverride, KeySignature,
+    MarkerKind, Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind, PassSet,
+    PerformanceOffsets, Pitch, Placement, RepeatsAfterJump, RestValue, ScorePoint, SlurPlacement,
+    Step, TempoMark, TempoMarkChange, Tie, Tolerance, TremoloStrokes, Tuplet,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -97,11 +101,11 @@ fn meters() -> MeterMap {
 
 /// The document of the current format version (see the module documentation).
 pub(crate) fn everything() -> Document {
-    build(true)
+    build(3)
 }
 
-/// The document, with the objects of version 2 or without them.
-pub(crate) fn build(version_2: bool) -> Document {
+/// The document as format version `version` knew it (see the module documentation).
+pub(crate) fn build(version: u32) -> Document {
     let initial = TempoMark::immediate(Some("Andante"), Metronome::shown(tempo(72))).unwrap();
     let mut b = DocumentBuilder::new(
         meters(),
@@ -476,7 +480,7 @@ pub(crate) fn build(version_2: bool) -> Document {
     // Version 2: ottava lines on both piano staves (an 8va over the right hand, a 15mb under the
     // left hand, overlapping in time but on different staves) and a 22ma on the flute, ending at
     // a barline.
-    if version_2 {
+    if version >= 2 {
         b.add_ottava(
             upper,
             ScorePoint::start_of(bars[5]),
@@ -498,6 +502,22 @@ pub(crate) fn build(version_2: bool) -> Document {
             OttavaKind::VentiduesimaAlta,
         )
         .unwrap();
+    }
+
+    // Version 3: the instrument groups. Both barline choices, and a sub-bracket of one track
+    // inside a bracket of two; added after the sub-bracket's bracket, but the builder would
+    // accept either order (only the finished document must be valid).
+    if version >= 3 {
+        b.add_group(GroupKind::BRACKET, piano, piano).unwrap();
+        b.add_group(
+            GroupKind::Bracket {
+                barlines_joined: false,
+            },
+            flute,
+            horn,
+        )
+        .unwrap();
+        b.add_group(GroupKind::SubBracket, flute, flute).unwrap();
     }
     b.build().unwrap()
 }

@@ -22,7 +22,7 @@ mod everything;
 // The plain preset of the reference scores (ADR-0031): `plain(size, instruments)`.
 use orchestra_test_scores::{Instruments, Size, plain};
 
-use orchestra_core_model::{Document, DocumentError, OttavaId, Violation};
+use orchestra_core_model::{Document, DocumentError, GroupId, OttavaId, Violation};
 use orchestra_io::{FORMAT_VERSION, LoadError, from_bytes, load, save, to_bytes};
 
 /// Saves and loads a document, checking that nothing changes: same bytes after a second save,
@@ -270,7 +270,7 @@ fn ottava_lines_are_read_strictly() {
     // takes the counter's next value, raised by one).
     let overlapping = format!(
         "{line},\n        {}",
-        line.replace("\"id\":94", "\"id\":97")
+        line.replace("\"id\":94", "\"id\":100")
             .replace("\"at\":\"0\"", "\"at\":\"1/4\"")
     );
     let modified = edit(&text, line, &backwards);
@@ -278,21 +278,21 @@ fn ottava_lines_are_read_strictly() {
         refused(&modified),
         LoadError::Document(DocumentError::OttavaNotForward)
     );
-    let modified = edit(&text, line, &overlapping).replace("\"next_id\": 97", "\"next_id\": 98");
+    let modified = edit(&text, line, &overlapping).replace("\"next_id\": 100", "\"next_id\": 101");
     assert_eq!(
         refused(&modified),
         LoadError::Document(DocumentError::Invalid(Violation::OttavaOverlap(
-            OttavaId::from_raw(97).unwrap()
+            OttavaId::from_raw(100).unwrap()
         )))
     );
     // A line listed under the piano but drawn on the flute's staff (22): the model keeps lines in
     // their staff's instrument, so the description is not the one it would write.
     let foreign = format!(
         "{line},\n        {}",
-        line.replace("\"id\":94", "\"id\":97")
+        line.replace("\"id\":94", "\"id\":100")
             .replace("\"staff\":16", "\"staff\":22")
     );
-    let modified = edit(&text, line, &foreign).replace("\"next_id\": 97", "\"next_id\": 98");
+    let modified = edit(&text, line, &foreign).replace("\"next_id\": 100", "\"next_id\": 101");
     assert_eq!(
         refused(&modified),
         LoadError::Document(DocumentError::NotCanonical)
@@ -303,14 +303,74 @@ fn ottava_lines_are_read_strictly() {
     let lower = "{\"id\":95,\"bar\":7,\"at\":\"1/4\",\"end_bar\":9,\"end_at\":\"0\",\"staff\":17,\"kind\":\"15mb\"}";
     let touching = format!(
         "{lower},\n        {}",
-        line.replace("\"id\":94", "\"id\":97").replace(
+        line.replace("\"id\":94", "\"id\":100").replace(
             "\"bar\":7,\"at\":\"0\",\"end_bar\":8,\"end_at\":\"1/2\"",
             "\"bar\":8,\"at\":\"1/2\",\"end_bar\":9,\"end_at\":\"0\""
         )
     );
-    let modified = edit(&text, lower, &touching).replace("\"next_id\": 97", "\"next_id\": 98");
+    let modified = edit(&text, lower, &touching).replace("\"next_id\": 100", "\"next_id\": 101");
     let doc = from_bytes(modified.as_bytes()).unwrap();
     assert_eq!(doc.tracks()[0].instrument().ottavas().len(), 3);
+}
+
+/// Instrument groups (version 3, F2.20a2b1, ADR-0058): an unknown level or barline name, a
+/// missing field, a bracket without its barlines and a sub-bracket with barlines of its own are
+/// schema errors; a group naming no track, or breaking a rule of the groups, is refused by the
+/// model with its typed error. In the "everything" file the flute is track 20 and the horn
+/// track 24, under one bracket (98) with separate barlines and a sub-bracket of the flute (99).
+#[test]
+fn groups_are_read_strictly() {
+    let text = everything_text();
+    let bracket =
+        "{\"id\":98,\"kind\":\"bracket\",\"first\":20,\"last\":24,\"barlines\":\"separate\"}";
+    let sub = "{\"id\":99,\"kind\":\"sub_bracket\",\"first\":20,\"last\":20}";
+    assert!(
+        text.contains(bracket) && text.contains(sub),
+        "the file changed: update the test"
+    );
+    for (from, to) in [
+        (bracket, bracket.replace("\"bracket\"", "\"brace\"")),
+        (bracket, bracket.replace("\"separate\"", "\"split\"")),
+        (bracket, bracket.replace(",\"last\":24", "")),
+        (bracket, bracket.replace(",\"barlines\":\"separate\"", "")),
+        (sub, sub.replace('}', ",\"barlines\":\"joined\"}")),
+    ] {
+        let error = refused(&edit(&text, from, &to));
+        assert!(matches!(error, LoadError::Schema { .. }), "{to}: {error:?}");
+    }
+    // The bracket's last track is no track of the document.
+    let modified = edit(
+        &text,
+        bracket,
+        &bracket.replace("\"last\":24", "\"last\":23"),
+    );
+    assert!(
+        matches!(
+            refused(&modified),
+            LoadError::Document(DocumentError::UnknownTrack(_))
+        ),
+        "an unknown track loaded"
+    );
+    // The sub-bracket moved onto the horn and the piano (track 14), across two brackets.
+    let modified = edit(&text, sub, &sub.replace("\"first\":20", "\"first\":14"));
+    assert_eq!(
+        refused(&modified),
+        LoadError::Document(DocumentError::Invalid(Violation::SubBracketOutside(
+            GroupId::from_raw(99).unwrap()
+        )))
+    );
+    // The bracket stretched up over the piano's own bracket.
+    let modified = edit(
+        &text,
+        bracket,
+        &bracket.replace("\"first\":20", "\"first\":14"),
+    );
+    assert_eq!(
+        refused(&modified),
+        LoadError::Document(DocumentError::Invalid(Violation::GroupOverlap(
+            GroupId::from_raw(98).unwrap()
+        )))
+    );
 }
 
 /// Saving over an existing file replaces it, leaves no temporary file, and loads back.

@@ -64,10 +64,11 @@ use crate::document::{
 use crate::dynamic::{Dynamic, DynamicPlacement, DynamicScope, Hairpin};
 use crate::event::{Chord, MAX_TUPLET_DEPTH, Note, PlacedEvent, Tie, Tuplet};
 use crate::form::{BarNumbering, MAX_PLAYS, RepeatEnd, RepeatStart, Volta};
+use crate::group::Group;
 use crate::id::{
-    BarId, BarRepeatId, ClefId, DynamicId, EventId, HairpinId, IdSet, InstrumentId, JumpId,
-    KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId, StaffId, TempoMarkId,
-    TrackId, TupletId, VoiceId, VoltaId,
+    BarId, BarRepeatId, ClefId, DynamicId, EventId, GroupId, HairpinId, IdSet, InstrumentId,
+    JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId, StaffId,
+    TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
 };
 use crate::jump::{Jump, Marker};
 use crate::marking::PerformanceOffsets;
@@ -125,6 +126,8 @@ pub enum ObjectRef {
     BarRepeat(BarRepeatId),
     /// A pass rule of an instrument.
     PassRule(PassRuleId),
+    /// An instrument group: a bracket or a sub-bracket over consecutive tracks (ADR-0058).
+    Group(GroupId),
     /// The tempo mark at the very start of the score.
     InitialTempo,
     /// The key at the very start of the score.
@@ -177,6 +180,7 @@ impl ObjectRef {
             Self::Jump(id) => Some(id.get()),
             Self::BarRepeat(id) => Some(id.get()),
             Self::PassRule(id) => Some(id.get()),
+            Self::Group(id) => Some(id.get()),
             Self::InitialTempo | Self::InitialKey | Self::InitialClef(_) | Self::Numbering => None,
         }
     }
@@ -271,6 +275,8 @@ pub enum Object {
         /// The rule.
         rule: PassRule,
     },
+    /// An instrument group of the document (ADR-0058); its tracks are named inside it.
+    Group(Group),
 }
 
 impl Object {
@@ -295,6 +301,7 @@ impl Object {
             Self::Jump(j) => ObjectRef::Jump(j.id()),
             Self::BarRepeat(r) => ObjectRef::BarRepeat(r.id()),
             Self::PassRule { rule, .. } => ObjectRef::PassRule(rule.id()),
+            Self::Group(group) => ObjectRef::Group(group.id()),
         }
     }
 
@@ -724,6 +731,7 @@ impl Document {
             ObjectRef::PassRule(id) => self
                 .find_in_instruments(|i| i.pass_rules.iter().position(|r| r.id() == id))
                 .is_some(),
+            ObjectRef::Group(id) => self.group(id).is_some(),
             ObjectRef::InitialTempo
             | ObjectRef::InitialKey
             | ObjectRef::InitialClef(_)
@@ -834,6 +842,7 @@ impl Document {
             Object::Jump(jump) => self.place_jump(jump)?,
             Object::BarRepeat(repeat) => self.place_bar_repeat(repeat)?,
             Object::PassRule { instrument, rule } => self.place_pass_rule(instrument, rule)?,
+            Object::Group(group) => self.place_group(group)?,
         }
         if let Some(instrument) = loudness {
             changes.dynamics(instrument);
@@ -1145,6 +1154,34 @@ impl Document {
             return Err(DocumentError::DuplicateMark);
         }
         insert_sorted(&mut form.markers, marker, key);
+        Ok(())
+    }
+
+    /// Places an instrument group (ADR-0058) in the document's list, sorted by ID. Part of
+    /// [`place_object`](Self::place_object).
+    ///
+    /// # What it checks
+    /// Only that both tracks exist: tracks are never removed today (the builder appends them, no
+    /// command takes one away), so by the module's rule an insertion may rely on them, and undo can
+    /// always put a group back. Whether the first track comes before the last, and whether the
+    /// group overlaps another one, are musical rules of the commands and of `validate` (rule 14):
+    /// a transaction may pass through a state where two groups overlap (a bracket moved down
+    /// before its neighbour is moved too), and only its end must be valid.
+    ///
+    /// # Complexity
+    /// O(tracks) to find the two tracks, O(g) to insert among the g groups (a handful).
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownTrack`]; on error nothing changed.
+    fn place_group(&mut self, group: Group) -> Result<(), DocumentError> {
+        for track in [group.first(), group.last()] {
+            if self.track(track).is_none() {
+                return Err(DocumentError::UnknownTrack(track));
+            }
+        }
+        // IDs only grow, so a new group usually goes at the end; a group put back by undo goes
+        // back between the same neighbours, since the key is its ID.
+        insert_sorted(&mut self.groups, group, Group::id);
         Ok(())
     }
 
@@ -1485,6 +1522,14 @@ impl Document {
                     .position(|m| m.id() == id)
                     .ok_or(unknown)?;
                 Object::Marker(self.form.markers.remove(i))
+            }
+            ObjectRef::Group(id) => {
+                let i = self
+                    .groups
+                    .iter()
+                    .position(|g| g.id() == id)
+                    .ok_or(unknown)?;
+                Object::Group(self.groups.remove(i))
             }
             ObjectRef::Jump(id) => {
                 let i = self

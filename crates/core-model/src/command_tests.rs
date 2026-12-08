@@ -38,6 +38,7 @@ use crate::editor::{CommandError, Editor};
 use crate::editor_tests::{assert_consistent, rich};
 use crate::event::{BaseValue, EventBody, NoteValue, RestValue, Tie, Tuplet};
 use crate::form::PassSet;
+use crate::group::{GroupKind, GroupSpec};
 use crate::id::{BarId, EventId, NoteId, StaffId, TupletId, VoiceId};
 use crate::jump::{JumpSpec, MarkerKind};
 use crate::mark_command::{MarkSpec, NewVolta};
@@ -1089,6 +1090,9 @@ fn random_command(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command>
     let v = NoteValue::new(values[a % 4], u8::try_from(b % 2).ok()?).ok()?;
     let steps = [Step::C, Step::D, Step::E, Step::F, Step::G];
     let event = events.get(a % events.len().max(1)).copied();
+    if op % OPS == 24 {
+        return random_group_command(doc, a, b);
+    }
     if op % OPS == 23 {
         return random_ottava_command(doc, a, b);
     }
@@ -1184,8 +1188,8 @@ fn tempo(bpm: i64) -> Tempo {
 
 /// How many kinds of random command there are: 9 on events and bars (part 2a), 12 on marks,
 /// form markings, tuplets and per-bar data (part 2b), 2 on bar lengths (F1.11c), 1 on ottava
-/// lines (F2.19c2a).
-const OPS: u8 = 24;
+/// lines (F2.19c2a), 1 on instrument groups (F2.20a2b1).
+const OPS: u8 = 25;
 
 /// Every mark and form marking of the document, in a stable order: what a random
 /// [`Command::ChangeMark`] or [`Command::RemoveMark`] picks from.
@@ -1267,6 +1271,33 @@ fn all_marks(doc: &Document) -> Vec<ObjectRef> {
     marks.extend(form.markers().iter().map(|x| ObjectRef::Marker(x.id())));
     marks.extend(form.jumps().iter().map(|x| ObjectRef::Jump(x.id())));
     marks
+}
+
+/// One random command on instrument groups (`op` 24, F2.20a2b1, ADR-0058): a new bracket or
+/// sub-bracket over any two tracks, in either order (often refused: reversed, overlapping, a
+/// sub-bracket outside every bracket), a group of the document given new tracks or another kind,
+/// or one removed (a bracket with its sub-brackets).
+fn random_group_command(doc: &Document, a: usize, b: usize) -> Option<Command> {
+    let tracks = doc.tracks();
+    let first = tracks.get(a % tracks.len())?.id();
+    let last = tracks.get(b % tracks.len())?.id();
+    let kind = match (a + b) % 3 {
+        0 => GroupKind::BRACKET,
+        1 => GroupKind::Bracket {
+            barlines_joined: false,
+        },
+        _ => GroupKind::SubBracket,
+    };
+    let to = GroupSpec { kind, first, last };
+    let groups = doc.groups();
+    Some(match b % 3 {
+        0 => Command::AddGroup(to),
+        1 => Command::ChangeGroup {
+            group: groups.get(a % groups.len().max(1))?.id(),
+            to,
+        },
+        _ => Command::RemoveGroup(groups.get(a % groups.len().max(1))?.id()),
+    })
 }
 
 /// One random command on ottava lines (`op` 23, F2.19c2a): a new line on any staff (often over

@@ -23,26 +23,26 @@
 use orchestra_core_model::{
     ArticulationSet, BarId, BarRepeat, BarRepeatId, CellParts, Chord, ClefId, DocumentParts,
     Dynamic, DynamicId, DynamicMark, DynamicPlacement, DynamicScope, Event, EventBody, EventId,
-    Grace, GradualMark, Hairpin, HairpinId, HairpinShape, IdMap, InstrumentId, Interval, Jump,
-    JumpFires, JumpId, JumpSpec, JumpTarget, Key, KeyChangeId, KeyOverride, KeySignature, Mark,
-    Marker, MarkerId, Metronome, Note, NoteId, OtherDynamic, Ottava, OttavaId, PassOffset,
-    PassRule, PassRuleId, PassSet, PerformanceOffsets, PlacedEvent, RepeatEnd, RepeatId,
-    RepeatStart, Rest, ScorePoint, Slur, SlurId, SlurPlacement, StaffId, StaffParts, TempoMark,
-    TempoMarkChange, TempoMarkId, Tie, TrackId, TrackParts, Tuplet, TupletDisplay, TupletId,
-    VoiceId, VoiceParts, Volta, VoltaId,
+    Grace, GradualMark, Group, GroupId, GroupKind, Hairpin, HairpinId, HairpinShape, IdMap,
+    InstrumentId, Interval, Jump, JumpFires, JumpId, JumpSpec, JumpTarget, Key, KeyChangeId,
+    KeyOverride, KeySignature, Mark, Marker, MarkerId, Metronome, Note, NoteId, OtherDynamic,
+    Ottava, OttavaId, PassOffset, PassRule, PassRuleId, PassSet, PerformanceOffsets, PlacedEvent,
+    RepeatEnd, RepeatId, RepeatStart, Rest, ScorePoint, Slur, SlurId, SlurPlacement, StaffId,
+    StaffParts, TempoMark, TempoMarkChange, TempoMarkId, Tie, TrackId, TrackParts, Tuplet,
+    TupletDisplay, TupletId, VoiceId, VoiceParts, Volta, VoltaId,
 };
 use orchestra_core_time::{BarIndex, Duration, IrregularBar, MeterChange, MeterMap, Tempo};
 
 use super::codec::{
-    ArpeggioName, ArticulationName, BarKindName, BracketName, ClefText, Dur, FermataName,
-    GraceAttachName, GraceKindName, GroupingText, HairpinKindName, HairpinStyleName, LevelName,
-    MarkerKindName, MeterText, ModeName, NumberingName, OrnamentText, OttavaKindName, PitchText,
-    Rat, RepeatsName, RestText, SlurPlacementName, SpanName, ToleranceText, TupletNumberName,
-    ValueText,
+    ArpeggioName, ArticulationName, BarKindName, Barlines, BarlinesName, BracketName, ClefText,
+    Dur, FermataName, GraceAttachName, GraceKindName, GroupLevel, GroupLevelName, GroupingText,
+    HairpinKindName, HairpinStyleName, LevelName, MarkerKindName, MeterText, ModeName,
+    NumberingName, OrnamentText, OttavaKindName, PitchText, Rat, RepeatsName, RestText,
+    SlurPlacementName, SpanName, ToleranceText, TupletNumberName, ValueText,
 };
 use super::schema::{
-    BarGroupingV1, BarRepeatV1, CellV1, ClefChangeV1, DocumentV1, DynamicV1, EventV1, FileV1,
-    GraceV1, GradualV1, HairpinV1, InitialTempoV1, IntervalV1, IrregularV1, JumpFiresV1,
+    BarGroupingV1, BarRepeatV1, CellV1, ClefChangeV1, DocumentV3, DynamicV1, EventV1, FileV1,
+    GraceV1, GradualV1, GroupV3, HairpinV1, InitialTempoV1, IntervalV1, IrregularV1, JumpFiresV1,
     JumpTargetV1, JumpV1, KeyChangeV1, KeyOverrideMarkV1, KeyOverrideV1, KeyV1, LetRing, MarkerV1,
     MeterChangeV1, MeterMapV1, MeterV1, MetronomeV1, NextId, NoteV1, OffsetsV1, OttavaV2,
     PassOffsetV1, PassRuleV1, RepeatEndV1, RepeatStartV1, RestartV1, SettingsV1, SlurV1, StaffV1,
@@ -85,7 +85,7 @@ pub(crate) fn to_file(parts: &DocumentParts) -> Result<FileV1, SaveError> {
         orchestra_format: FORMAT_VERSION,
         written_by: WRITTEN_BY.to_owned(),
         next_id: NextId(parts.next_id.map(std::num::NonZeroU64::get)),
-        document: DocumentV1 {
+        document: DocumentV3 {
             meter: meter_to_file(&parts.meter_map, &parts.bars)?,
             bars: parts.bars.iter().map(|b| b.get()).collect(),
             tempo: InitialTempoV1 {
@@ -156,6 +156,7 @@ pub(crate) fn to_file(parts: &DocumentParts) -> Result<FileV1, SaveError> {
                 })
                 .collect(),
             jumps: parts.jumps.iter().map(jump_to_file).collect(),
+            groups: parts.groups.iter().map(group_to_file).collect(),
             numbering: NumberingName(parts.numbering),
         },
         tracks: parts.tracks.iter().map(track_to_file).collect(),
@@ -171,6 +172,63 @@ pub(crate) fn to_file(parts: &DocumentParts) -> Result<FileV1, SaveError> {
                 .collect(),
         },
     })
+}
+
+/// An instrument group in the file (version 3, ADR-0058): the model's kind split into the level
+/// and, for a bracket only, its barlines. O(1).
+const fn group_to_file(group: &Group) -> GroupV3 {
+    let (kind, barlines) = match group.kind() {
+        GroupKind::Bracket { barlines_joined } => (
+            GroupLevel::Bracket,
+            Some(BarlinesName(if barlines_joined {
+                Barlines::Joined
+            } else {
+                Barlines::Separate
+            })),
+        ),
+        GroupKind::SubBracket => (GroupLevel::SubBracket, None),
+    };
+    GroupV3 {
+        id: group.id().get(),
+        kind: GroupLevelName(kind),
+        first: group.first().get(),
+        last: group.last().get(),
+        barlines,
+    }
+}
+
+/// An instrument group from the file (version 3, ADR-0058). Whether it is well formed in the
+/// document (its tracks, the overlaps) is checked later by `Document::from_parts`; here only what
+/// the record itself can get wrong. O(1).
+///
+/// # Errors
+/// [`LoadError::Document`] with `ZeroId` for a zero ID; [`LoadError::Schema`] for a bracket
+/// without its `barlines`, or a sub-bracket with them.
+fn group_from_file(g: &GroupV3) -> Result<Group, LoadError> {
+    let kind = match (g.kind.0, g.barlines) {
+        (GroupLevel::Bracket, Some(BarlinesName(barlines))) => GroupKind::Bracket {
+            barlines_joined: barlines == Barlines::Joined,
+        },
+        (GroupLevel::SubBracket, None) => GroupKind::SubBracket,
+        (GroupLevel::Bracket, None) => {
+            return Err(content(format!(
+                "bracket {} does not say whether its barlines are joined",
+                g.id
+            )));
+        }
+        (GroupLevel::SubBracket, Some(_)) => {
+            return Err(content(format!(
+                "sub-bracket {} has barlines of its own; they follow its bracket",
+                g.id
+            )));
+        }
+    };
+    Ok(Group::new(
+        id(g.id, GroupId::from_raw)?,
+        kind,
+        id(g.first, TrackId::from_raw)?,
+        id(g.last, TrackId::from_raw)?,
+    ))
 }
 
 /// The meter map with bars by ID (ADR-0029 I6). O(entries).
@@ -762,6 +820,11 @@ pub(crate) fn to_parts(file: FileV1) -> Result<DocumentParts, LoadError> {
             .tracks
             .into_iter()
             .map(track_from_file)
+            .collect::<Result<_, LoadError>>()?,
+        groups: doc
+            .groups
+            .iter()
+            .map(group_from_file)
             .collect::<Result<_, LoadError>>()?,
         tolerance: file.settings.tolerance.0,
         track_tolerances: file

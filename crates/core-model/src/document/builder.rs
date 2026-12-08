@@ -18,10 +18,11 @@ use crate::event::{
     Chord, Event, EventBody, Note, NoteValue, PlacedEvent, Rest, RestValue, Tie, Tuplet,
 };
 use crate::form::{BarNumbering, Form, PassSet, RepeatEnd, RepeatStart, Volta};
+use crate::group::{Group, GroupKind};
 use crate::id::{
-    BarId, BarRepeatId, ClefId, DynamicId, EventId, HairpinId, IdCounter, IdMap, InstrumentId,
-    JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId, StaffId,
-    TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
+    BarId, BarRepeatId, ClefId, DynamicId, EventId, GroupId, HairpinId, IdCounter, IdMap,
+    InstrumentId, JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId,
+    StaffId, TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
 };
 use crate::jump::{Jump, JumpSpec, Marker, MarkerKind};
 use crate::mark_command::check_text;
@@ -160,6 +161,7 @@ impl DocumentBuilder {
                 key_changes: MarkList::default(),
                 bars: BarList::new(),
                 tracks: Vec::new(),
+                groups: Vec::new(),
                 events: IdMap::default(),
                 notes: IdMap::default(),
                 slur_index: IdMap::default(),
@@ -972,6 +974,35 @@ impl DocumentBuilder {
             )))
         })?;
         Ok(OttavaId::from_counter(raw))
+    }
+
+    /// Adds an instrument group, a bracket or a sub-bracket from track `first` to track `last`
+    /// (both included), and returns its ID (ADR-0058). Whether the group is well formed (its
+    /// tracks in order, no overlap with another group of its level, a sub-bracket inside a
+    /// bracket) is checked by [`build`](Self::build), which sees all of them (rule 14 of
+    /// [`Document::validate`]): a sub-bracket may be added before its bracket.
+    ///
+    /// # Complexity
+    /// O(tracks) to find the two tracks, O(g) to insert among the g groups.
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownTrack`], [`DocumentError::IdsExhausted`]. The builder is unchanged
+    /// on error.
+    pub fn add_group(
+        &mut self,
+        kind: GroupKind,
+        first: TrackId,
+        last: TrackId,
+    ) -> Result<GroupId, DocumentError> {
+        let raw = self.insert_new(|raw| {
+            Ok(Object::Group(Group::new(
+                GroupId::from_counter(raw),
+                kind,
+                first,
+                last,
+            )))
+        })?;
+        Ok(GroupId::from_counter(raw))
     }
 
     /// Adds a start repeat (‖:) at the start of `bar` and returns its ID (ADR-0025 §2). How it
