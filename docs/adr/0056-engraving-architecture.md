@@ -10,7 +10,8 @@
   the owner in F2.19c1, 2026-12-05; ottava lines approved by the owner in F2.19c2b, 2026-12-06;
   the score's words approved by the owner in F2.19d1, 2026-12-06; voices on a staff approved by
   the owner in F2.20a1, 2026-12-07; staff coordinates in a row approved by the owner in
-  F2.20a2a1, 2026-12-07). The owner approved its content point by
+  F2.20a2a1, 2026-12-07; the vertical spacing of a row approved by the owner in F2.20a2a2,
+  2026-12-07). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -612,3 +613,37 @@ A precision of **EG9**, chosen by the owner (option A) before the vertical spaci
 - **R50 — Barlines per staff until groups exist.** Each staff draws its own barline from its top
   line to its bottom line; the lines through a multi-staff instrument come with F2.20a2a2, through
   a group of instruments with F2.20a2b (choice D4 of F2.20a2).
+
+## Vertical spacing of a row (F2.20a2a2, approved by the owner on 2026-12-07)
+
+The owner's choices D1–D4 (for F2.20a2) and E1–E4 (for this step). Every number is provisional,
+tuned by eye on the continuous screenshot, and changes without a new ADR.
+
+- **R51 — The distance between two staves, from a profile by columns (D1–D3).** The row is cut
+  into columns 0.25 staff spaces wide; each staff keeps per column the highest and lowest point
+  of its ink (staff lines and barlines aside, a slur with its peak's height over its length). Two
+  neighbouring staves stand, from the bottom line of the upper to the top line of the lower, the
+  largest over the columns of (the upper's ink below its bottom line + the lower's ink above its
+  top line + 1.5), never less than 6 staff spaces between instruments and 5 between the staves of
+  one instrument; one distance for the whole row (later per system). **Why:** a single box per
+  staff pushes two staves apart as soon as one note anywhere leaves its staff; the profile lets a
+  high passage of the lower staff stand under a quiet one of the upper. **Rejected:** exact
+  piecewise skylines (LilyPond): more code for at most a quarter of a staff space sideways; a
+  distance per bar: the staves would waver along the row.
+- **R52 — What joins the staves (D4, E2).** The barlines of an instrument's staves run through the
+  space between them; different instruments keep separate barlines until instrument groups exist
+  (F2.20a2b). At the start of a row of several staves one thin line joins them all. A line
+  crossing the space between two staves is an item of the upper staff, from its top line to the
+  next staff's top line, so no item ever needs the length of a whole system.
+- **R53 — Dynamics between a piano's staves (E3).** The dynamics and hairpins written on a staff
+  whose instrument has another staff right below it stand between the two: each chain is centred
+  in the free band between the upper staff's lowest ink and the lower staff's highest over the
+  chain's columns (0.5 from notes, 1 from the lines), and the distance between the staves grows
+  when the chain does not fit. **Rejected:** keeping them below the upper staff as for one-staff
+  instruments: the engraving books (Gould) put them in the middle, where they govern both hands.
+- **R54 — The brace and stacked rows (E1, E4).** An instrument with several staves gets Bravura's
+  `brace` glyph, scaled to the height from its first staff's top line to its last staff's bottom
+  line, left of the start line: a new item kind whose length field holds that height. A view that
+  stacks rows (the continuous view's strips) starts each row 4 staff spaces below the previous
+  row's lowest ink, which the placed row reports. **Rejected:** a brace drawn as two curves of our
+  own: the font's glyph is designed to scale and matches the rest of Bravura.

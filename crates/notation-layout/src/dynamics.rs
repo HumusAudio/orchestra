@@ -9,8 +9,11 @@
 //! cost no memory per cell.
 //!
 //! ## The rules (owner's choices, ADR-0056 precision "Dynamics and hairpins")
-//! - **Side.** Always below the staff the model names. Above for sung staves once lyrics exist,
-//!   and between the two staves of a piano with F2.20 (several staves).
+//! - **Side.** Below the staff the model names. Between the two staves when that staff's
+//!   instrument has another staff right below it (a piano's upper staff, F2.20a2a2, ADR-0056 R53):
+//!   such a staff's objects are deferred by `draw_row` and placed by `draw_between`, centred in
+//!   the free band between the two staves once their distance is known. Above for sung staves
+//!   once lyrics exist.
 //! - **Horizontal position of a dynamic.** Its glyph's **optical centre** (Bravura's
 //!   `opticalCenter` anchor, the designer's choice: the bowl of a p, not the middle of an mp's
 //!   box) is centred on the noteheads (or the rest) of its staff at its point. A point between
@@ -220,6 +223,9 @@ struct Object {
     span: (f32, f32),
     /// Its ink above its chain's centre line (negative: above), staff spaces.
     top: f32,
+    /// Its ink below its chain's centre line (positive: below), staff spaces: with `top`, how
+    /// tall a chain is when it must fit between a piano's staves (F2.20a2a2).
+    bottom: f32,
     /// The model object, for selection.
     target: Option<NonZeroU64>,
 }
@@ -255,16 +261,29 @@ enum ObjectShape {
     },
 }
 
+/// The dynamics and hairpins of one staff that stand **between** it and the next staff of its
+/// instrument (a piano's: R35, F2.20a2a2), laid out horizontally and kept until the distance
+/// between the two staves is known ([`draw_between`]).
+pub(crate) struct Deferred {
+    /// The upper staff's index in the row.
+    pub(crate) staff: usize,
+    /// Its objects.
+    objects: Vec<Object>,
+}
+
 /// Draws the dynamics and hairpins of the row's staves into the row (`out`, with `spots` the same
 /// bars as the row placed them, and `force` the row's spacing force), each into its staff's items
-/// and in its staff's coordinates (F2.20a2a1).
+/// and in its staff's coordinates (F2.20a2a1). Those of a staff marked in `between` (it has a
+/// staff of its own instrument below it) are only laid out and returned: they stand between the
+/// two staves, whose distance is not known yet ([`draw_between`]).
 pub(crate) fn draw_row(
     source: (&Document, &mut Words),
-    staves: &[StaffId],
+    staves: (&[StaffId], &[bool]),
     spots: &[Spot<'_>],
     force: f32,
     out: &mut [PlacedBar],
-) {
+) -> Vec<Deferred> {
+    let (staves, between) = staves;
     let (doc, words) = source;
     // The instruments of the row's staves, each once (a piano's two staves are one instrument).
     let mut instruments: Vec<&Instrument> = Vec::new();
@@ -279,11 +298,11 @@ pub(crate) fn draw_row(
         .iter()
         .all(|i| i.dynamics().is_empty() && i.hairpins().is_empty())
     {
-        return;
+        return Vec::new();
     }
     let index_of = |bar: BarId| doc.bars().index_of(bar).map(BarIndex::get);
     let Some(row) = Row::new(doc, spots, force, out) else {
-        return;
+        return Vec::new();
     };
     let (first, last) = (row.first, row.last);
     // A point's key; one whose bar is missing sorts after everything (never in the row).
@@ -327,8 +346,18 @@ pub(crate) fn draw_row(
         }
         by_staff.push(objects);
     }
+    // The staves whose objects stand between them and the next staff wait for the distance.
+    let mut deferred = Vec::new();
+    for (s, objects) in by_staff.iter_mut().enumerate() {
+        if between.get(s).copied().unwrap_or(false) && !objects.is_empty() {
+            deferred.push(Deferred {
+                staff: s,
+                objects: std::mem::take(objects),
+            });
+        }
+    }
     if by_staff.iter().all(Vec::is_empty) {
-        return;
+        return deferred;
     }
     // The ink of every staff, in one pass over the row's items, then each staff's chains.
     let wanted: Vec<bool> = by_staff.iter().map(|o| !o.is_empty()).collect();
@@ -360,6 +389,154 @@ pub(crate) fn draw_row(
         }
         start = end;
     }
+    deferred
+}
+
+/// Draws the dynamics and hairpins kept by [`draw_row`] between a staff and the next one of its
+/// instrument (R35 completed, F2.20a2a2, choice E3): each chain's ink is centred in the free band
+/// between the upper staff's ink and the lower staff's, over the chain's extent, at least
+/// [`STAFF_GAP`] from either staff and [`PADDING`] from their ink. When a chain does not fit, the
+/// distance between the two staves (`gaps[staff]`, bottom line to top line) grows by what it
+/// lacks: the dynamics never collide, the staves move apart instead.
+///
+/// O(items of the two staves + chains × columns of their extent).
+pub(crate) fn draw_between(
+    doc: &Document,
+    spots: &[Spot<'_>],
+    force: f32,
+    out: &mut [PlacedBar],
+    deferred: &[Deferred],
+    between: &[crate::vertical::Between],
+    gaps: &mut [f32],
+) {
+    if deferred.is_empty() {
+        return;
+    }
+    let mut drawn: Vec<(usize, usize, Item)> = Vec::new();
+    {
+        let Some(row) = Row::new(doc, spots, force, out) else {
+            return;
+        };
+        for group in deferred {
+            let s = group.staff;
+            // The two profiles across the space below `s`, measured by `vertical::gaps` (the
+            // deferred objects are not in the lists yet, so they are the same as here).
+            let Some(profiles) = between.iter().find(|b| b.staff == s) else {
+                continue;
+            };
+            let columns = profiles.below.len();
+            let chains = chains(&group.objects);
+            // The band of each chain, in the upper staff's coordinates once the gap is known:
+            // (highest top allowed above the band, measured from the upper staff; lowest bottom,
+            // measured from the lower staff's top line), and the chain's ink (top, bottom).
+            let bands: Vec<(f32, f32, f32, f32, Vec<usize>)> = chains
+                .into_iter()
+                .map(|members| {
+                    let objects = members.iter().filter_map(|&m| group.objects.get(m));
+                    let (left, right, top, bottom) =
+                        objects.fold((f32::MAX, f32::MIN, 0.0_f32, 0.0_f32), |(l, r, t, b), o| {
+                            (
+                                l.min(o.span.0),
+                                r.max(o.span.1),
+                                t.min(o.top),
+                                b.max(o.bottom),
+                            )
+                        });
+                    let (from, to) = (column_of(left, columns), column_of(right, columns));
+                    let reach = profiles
+                        .below
+                        .get(from..=to)
+                        .unwrap_or_default()
+                        .iter()
+                        .copied()
+                        .fold(STAFF_BOTTOM, f32::max);
+                    let rise = profiles
+                        .above
+                        .get(from..=to)
+                        .unwrap_or_default()
+                        .iter()
+                        .copied()
+                        .fold(0.0, f32::min);
+                    let ceiling = (STAFF_BOTTOM + STAFF_GAP).max(reach + PADDING);
+                    let floor = (-STAFF_GAP).min(rise - PADDING);
+                    (ceiling, floor, top, bottom, members)
+                })
+                .collect();
+            // The distance the chains need: the band (ceiling down to the lower staff's top line
+            // plus `floor`) must hold each chain's ink.
+            let Some(gap) = gaps.get_mut(s) else {
+                continue;
+            };
+            for (ceiling, floor, top, bottom, _) in &bands {
+                let needed = ceiling + (bottom - top) - floor - STAFF_BOTTOM;
+                *gap = gap.max(needed);
+            }
+            let lower_top = STAFF_BOTTOM + *gap;
+            for (ceiling, floor, top, bottom, members) in &bands {
+                // The chain's ink centred in its band: its centre line where the ink's middle is
+                // the band's middle.
+                let band_middle = f32::midpoint(*ceiling, lower_top + floor);
+                let centre = band_middle - f32::midpoint(*top, *bottom);
+                let mut items = Vec::new();
+                for object in members.iter().filter_map(|&m| group.objects.get(m)) {
+                    emit(row.out, object, centre, &mut items);
+                }
+                drawn.extend(items.into_iter().map(|(bar, item)| (bar, s, item)));
+            }
+        }
+    }
+    for (bar, staff, item) in drawn {
+        if let Some(b) = out.get_mut(bar) {
+            let moved = item.moved(-b.x, 0.0);
+            if let Some(items) = b.staff_mut(staff) {
+                items.push(moved);
+            }
+        }
+    }
+}
+
+/// The profile column holding row x `x`, among `columns`. O(1).
+fn column_of(x: f32, columns: usize) -> usize {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to the columns' range first"
+    )]
+    let k = (x / crate::vertical::STEP)
+        .floor()
+        .clamp(0.0, f32::from(u16::MAX)) as usize;
+    k.min(columns.saturating_sub(1))
+}
+
+/// Joins `objects` (one staff's) into chains: two objects sharing a point share a chain. Returns
+/// each chain's members (indices into `objects`), in order of their first member. Union–find,
+/// O(n²) pairs for n objects (a few per row); path halving keeps each lookup short.
+fn chains(objects: &[Object]) -> Vec<Vec<usize>> {
+    let mut parent: Vec<usize> = (0..objects.len()).collect();
+    for (a, oa) in objects.iter().enumerate() {
+        for (b, ob) in objects.iter().enumerate().skip(a + 1) {
+            let shares = oa
+                .points
+                .iter()
+                .flatten()
+                .any(|p| ob.points.iter().flatten().any(|q| q == p));
+            if shares {
+                let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+                if let Some(slot) = parent.get_mut(rb) {
+                    *slot = ra;
+                }
+            }
+        }
+    }
+    let mut out: Vec<(usize, Vec<usize>)> = Vec::new();
+    for k in 0..objects.len() {
+        let r = root(&mut parent, k);
+        match out.iter_mut().find(|(root, _)| *root == r) {
+            Some((_, members)) => members.push(k),
+            None => out.push((r, vec![k])),
+        }
+    }
+    out.into_iter().map(|(_, members)| members).collect()
 }
 
 /// The bars of the row some object reaches (with [`CHAIN_SLACK`] on each side, so the small gaps
@@ -538,12 +715,13 @@ impl<'a, 'b> Row<'a, 'b> {
         let (left, right) = self.heads(s, at)?;
         let centre = f32::midpoint(left, right);
         // The box of all the pieces, relative to the first origin and the baseline (y up).
-        let (mut l, mut r, mut top) = (f32::MAX, f32::MIN, f32::MIN);
+        let (mut l, mut r, mut top, mut low) = (f32::MAX, f32::MIN, f32::MIN, f32::MAX);
         for (piece, dx) in &origins {
-            let (bl, _, br, bt) = piece.bbox();
+            let (bl, bb, br, bt) = piece.bbox();
             l = l.min(dx + bl);
             r = r.max(dx + br);
             top = top.max(bt);
+            low = low.min(bb);
         }
         // The optical centre of the first word of dynamic letters (one glyph's anchor, or the
         // middle of composed letters); without one, the text starts at the noteheads' left edge.
@@ -575,6 +753,7 @@ impl<'a, 'b> Row<'a, 'b> {
             points: [Some(at), None],
             span: (x + l, x + r),
             top: baseline - top,
+            bottom: baseline - low,
             target: NonZeroU64::new(id),
         })
     }
@@ -694,6 +873,7 @@ impl<'a, 'b> Row<'a, 'b> {
             points: [start_in.then_some(start), end_in.then_some(end)],
             span: (x0, x1),
             top: -half.max(if circle.is_some() { circle_half } else { 0.0 }),
+            bottom: half.max(if circle.is_some() { circle_half } else { 0.0 }),
             target: NonZeroU64::new(hairpin.id().get()),
         })
     }
@@ -801,6 +981,11 @@ fn text_hairpin(
     } else {
         (baseline - TEXT_ASCENT * TEXT_EM).min(-half_dash)
     };
+    let bottom = if word.is_empty() {
+        half_dash
+    } else {
+        (baseline + TEXT_DESCENT * TEXT_EM).max(half_dash)
+    };
     let right = x1.max(dash_start);
     Some(Object {
         shape: ObjectShape::TextHairpin {
@@ -811,6 +996,7 @@ fn text_hairpin(
         points: [start_in.then_some(points.0), end_in.then_some(points.1)],
         span: (x0, right),
         top,
+        bottom,
         target,
     })
 }
@@ -884,37 +1070,8 @@ fn place_chains(
 ) {
     // The staff's top line and its ink (`staff_ink`).
     let (staff_top, obstacles) = staff;
-    // Union–find over the objects: two objects sharing a point share a chain. O(n²) pairs, n a
-    // few per row; path halving keeps each lookup short.
-    let mut parent: Vec<usize> = (0..objects.len()).collect();
-    for (a, oa) in objects.iter().enumerate() {
-        for (b, ob) in objects.iter().enumerate().skip(a + 1) {
-            let shares = oa
-                .points
-                .iter()
-                .flatten()
-                .any(|p| ob.points.iter().flatten().any(|q| q == p));
-            if shares {
-                let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
-                if let Some(slot) = parent.get_mut(rb) {
-                    *slot = ra;
-                }
-            }
-        }
-    }
-    let mut done = vec![false; objects.len()];
-    for k in 0..objects.len() {
-        let chain_root = root(&mut parent, k);
-        if done.get(chain_root).copied().unwrap_or(true) {
-            continue;
-        }
-        if let Some(slot) = done.get_mut(chain_root) {
-            *slot = true;
-        }
-        let members: Vec<&Object> = (0..objects.len())
-            .filter(|&m| root(&mut parent, m) == chain_root)
-            .filter_map(|m| objects.get(m))
-            .collect();
+    for members in chains(objects) {
+        let members: Vec<&Object> = members.iter().filter_map(|&m| objects.get(m)).collect();
         let left = members.iter().map(|o| o.span.0).fold(f32::MAX, f32::min);
         let right = members.iter().map(|o| o.span.1).fold(f32::MIN, f32::max);
         let top = members.iter().map(|o| o.top).fold(0.0, f32::min);

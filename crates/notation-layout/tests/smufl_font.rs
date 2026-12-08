@@ -21,6 +21,12 @@ use orchestra_text::{FaceId, Faces};
 /// ink: measured with fontTools on every listed glyph, at most 0.004 staff spaces (2026-12-03).
 const TOLERANCE: f32 = 0.01;
 
+/// The same tolerance for the brace alone (F2.20a2a2). It is four staff spaces tall and its long
+/// curves end in control points further from the ink than any other glyph's: fontTools gives an
+/// ink box bottom of -0.0025 and a control box bottom of -0.012 staff spaces (2026-12-07), and
+/// `glyph_box` reads -0.0156. Still far below what would tell one SMuFL symbol from another.
+const BRACE_TOLERANCE: f32 = 0.02;
+
 /// The size at which outlines are read: one em of a SMuFL font is four staff spaces, so at four
 /// pixels per em one pixel is one staff space and the box comes out directly in staff spaces.
 const STAFF_SPACES_PER_EM: f32 = 4.0;
@@ -42,10 +48,15 @@ fn every_code_point_draws_the_glyph_its_name_says() {
         let outline_sw = Point::new(ink.left, -ink.bottom);
         let outline_ne = Point::new(ink.right, -ink.top);
         let meta = glyph.metrics().bbox;
+        let tolerance = if *glyph == Glyph::Brace {
+            BRACE_TOLERANCE
+        } else {
+            TOLERANCE
+        };
         for (outline, table, corner) in [(outline_sw, meta.sw, "SW"), (outline_ne, meta.ne, "NE")] {
             assert!(
-                (outline.x - table.x).abs() <= TOLERANCE
-                    && (outline.y - table.y).abs() <= TOLERANCE,
+                (outline.x - table.x).abs() <= tolerance
+                    && (outline.y - table.y).abs() <= tolerance,
                 "{name} ({:04X}): the font's {corner} corner is {outline:?}, the metadata says \
                  {table:?}",
                 u32::from(glyph.code_point())

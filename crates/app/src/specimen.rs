@@ -272,16 +272,14 @@ pub(crate) fn record_engraving_specimen(
 pub(crate) const CONTINUOUS_WIDTH: f32 = 1200.0;
 
 /// See [`CONTINUOUS_WIDTH`].
-pub(crate) const CONTINUOUS_HEIGHT: f32 = 430.0;
+pub(crate) const CONTINUOUS_HEIGHT: f32 = 700.0;
 
 /// One staff space in the continuous scene, logical pixels: a usual on-screen size.
 const CONTINUOUS_SPACE: f32 = 7.0;
 
-/// The top lines of the two staves of a strip, staff spaces from the strip's top.
-/// Twelve staff spaces apart since F2.19c1: room for the violin's dynamics above the cello's
-/// high notes. The row gives each staff's items in that staff's coordinates (F2.20a2a1): the scene
-/// adds the staff's top here, when it draws them; F2.20a2a2 computes the distance instead.
-const STAFF_TOPS: [f32; 2] = [0.0, 12.0];
+/// The space between the lowest ink of one strip and the highest ink of the next, staff spaces
+/// (E4 of F2.20a2a2): the strips stand as close as their ink allows, never on each other.
+const STRIP_GAP: f32 = 4.0;
 
 /// A whole-note fraction (literal values below are valid; `ok_or_bug` makes a mistake loud).
 fn frac(num: i64, den: i64) -> Option<Duration> {
@@ -371,9 +369,94 @@ const CELLO: &[Note] = &[
     ),
 ];
 
-/// Builds the demonstration document: ten bars for violin and cello (see the module docs).
-/// `None` only if a literal below were invalid, which `ok_or_bug` reports in debug builds.
-fn demo_document() -> Option<(Document, [StaffId; 2])> {
+/// The piano's upper staff (F2.20a2a2): quarters, chords and held notes under the violin's and
+/// cello's bars, so its dynamics (written on this staff) stand between its two staves.
+const PIANO_UPPER: &[Note] = &[
+    (0, 0, BaseValue::Quarter, 0, &[(Step::G, 0, 4)]),
+    (0, 4, BaseValue::Quarter, 0, &[(Step::B, 0, 4)]),
+    (0, 8, BaseValue::Quarter, 0, &[(Step::D, 0, 5)]),
+    (0, 12, BaseValue::Quarter, 0, &[(Step::B, 0, 4)]),
+    (
+        1,
+        0,
+        BaseValue::Half,
+        0,
+        &[(Step::B, 0, 4), (Step::D, 0, 5)],
+    ),
+    (
+        1,
+        8,
+        BaseValue::Half,
+        0,
+        &[(Step::A, 0, 4), (Step::C, 0, 5)],
+    ),
+    (2, 0, BaseValue::Quarter, 0, &[(Step::G, 0, 4)]),
+    (2, 4, BaseValue::Quarter, 0, &[(Step::A, 0, 4)]),
+    (2, 8, BaseValue::Quarter, 0, &[(Step::B, 0, 4)]),
+    (2, 12, BaseValue::Quarter, 0, &[(Step::C, 0, 5)]),
+    (3, 0, BaseValue::Whole, 0, &[(Step::D, 0, 5)]),
+    (4, 0, BaseValue::Quarter, 0, &[(Step::B, 0, 4)]),
+    (4, 4, BaseValue::Quarter, 0, &[(Step::C, 0, 5)]),
+    (4, 8, BaseValue::Quarter, 0, &[(Step::D, 0, 5)]),
+    (4, 12, BaseValue::Quarter, 0, &[(Step::E, 0, 5)]),
+    (
+        5,
+        0,
+        BaseValue::Whole,
+        0,
+        &[(Step::G, 0, 4), (Step::B, 0, 4), (Step::D, 0, 5)],
+    ),
+    (6, 0, BaseValue::Half, 1, &[(Step::E, 0, 5)]),
+    (7, 0, BaseValue::Quarter, 0, &[(Step::C, 0, 5)]),
+    (7, 4, BaseValue::Quarter, 0, &[(Step::B, 0, 4)]),
+    (7, 8, BaseValue::Quarter, 0, &[(Step::A, 0, 4)]),
+    (
+        8,
+        0,
+        BaseValue::Half,
+        1,
+        &[(Step::F, 1, 4), (Step::A, 0, 4), (Step::D, 0, 5)],
+    ),
+    (9, 0, BaseValue::Half, 1, &[(Step::D, 0, 5)]),
+];
+
+/// The piano's lower staff (F2.20a2a2): held notes and fifths in the bass.
+const PIANO_LOWER: &[Note] = &[
+    (
+        0,
+        0,
+        BaseValue::Whole,
+        0,
+        &[(Step::G, 0, 2), (Step::D, 0, 3)],
+    ),
+    (1, 0, BaseValue::Half, 0, &[(Step::G, 0, 2)]),
+    (1, 8, BaseValue::Half, 0, &[(Step::D, 0, 3)]),
+    (2, 0, BaseValue::Whole, 0, &[(Step::C, 0, 3)]),
+    (3, 0, BaseValue::Whole, 0, &[(Step::D, 0, 3)]),
+    (4, 0, BaseValue::Whole, 0, &[(Step::G, 0, 2)]),
+    (
+        5,
+        0,
+        BaseValue::Whole,
+        0,
+        &[(Step::G, 0, 2), (Step::D, 0, 3)],
+    ),
+    (6, 0, BaseValue::Half, 1, &[(Step::C, 0, 3)]),
+    (7, 0, BaseValue::Half, 1, &[(Step::G, 0, 2)]),
+    (8, 0, BaseValue::Half, 1, &[(Step::D, 0, 3)]),
+    (
+        9,
+        0,
+        BaseValue::Half,
+        1,
+        &[(Step::D, 0, 3), (Step::A, 0, 3)],
+    ),
+];
+
+/// Builds the demonstration document: ten bars for violin, cello and piano (see the module docs).
+/// Returns the document and its four staves, top to bottom (the piano's two last). `None` only if
+/// a literal below were invalid, which `ok_or_bug` reports in debug builds.
+fn demo_document() -> Option<(Document, [StaffId; 4])> {
     let four = ok_or_bug(Meter::new(&[4], 4))?;
     let three = ok_or_bug(Meter::new(&[3], 4))?;
     let mut meters = ok_or_bug(MeterMap::new(MeterChange::new(four)))?;
@@ -437,7 +520,73 @@ fn demo_document() -> Option<(Document, [StaffId; 2])> {
         Placement::new(violin, *bars.get(5)?, Duration::ZERO),
         RestValue::WholeBar,
     ))?;
-    Some((ok_or_bug(b.build())?, [violin_staff, cello_staff]))
+    let [piano_upper, piano_lower] = add_piano(&mut b, &bars)?;
+    Some((
+        ok_or_bug(b.build())?,
+        [violin_staff, cello_staff, piano_upper, piano_lower],
+    ))
+}
+
+/// Adds the piano of the demonstration (F2.20a2a2): one instrument with a treble and a bass staff,
+/// one voice on each ([`PIANO_UPPER`], [`PIANO_LOWER`]), and dynamics and hairpins written on its
+/// upper staff, which the row places between its two staves (E3). Returns the two staves, top
+/// first. `None` only if a literal were invalid (loud in debug builds).
+fn add_piano(b: &mut DocumentBuilder, bars: &[BarId]) -> Option<[StaffId; 2]> {
+    let unison = Interval::new(0, Rational::ZERO);
+    let track = ok_or_bug(b.add_instrument_track("Piano", unison, &[Clef::TREBLE, Clef::BASS]))?;
+    let instrument = b.document().track(track)?.instrument();
+    let id = instrument.id();
+    // An instrument made with its voices has one per staff, in the staves' order.
+    let voices: Vec<VoiceId> = instrument
+        .voices()
+        .iter()
+        .map(orchestra_core_model::Voice::id)
+        .collect();
+    let staves: Vec<StaffId> = instrument
+        .staves()
+        .iter()
+        .map(orchestra_core_model::Staff::id)
+        .collect();
+    let (&[upper_voice, lower_voice], &[upper, lower]) = (voices.as_slice(), staves.as_slice())
+    else {
+        return None;
+    };
+    for (voice, list) in [(upper_voice, PIANO_UPPER), (lower_voice, PIANO_LOWER)] {
+        for &(bar, sixteenths, base, dots, pitches) in list {
+            let at = Placement::new(voice, *bars.get(bar)?, frac(sixteenths, 16)?);
+            let value = ok_or_bug(NoteValue::new(base, dots))?;
+            let pitches = pitches
+                .iter()
+                .map(|&(s, a, o)| pitch(s, a, o))
+                .collect::<Option<Vec<_>>>()?;
+            ok_or_bug(b.add_chord(at, value, &pitches))?;
+        }
+    }
+    let point = |bar: usize, sixteenths: i64| -> Option<ScorePoint> {
+        Some(ScorePoint::new(*bars.get(bar)?, frac(sixteenths, 16)?))
+    };
+    let placement = DynamicPlacement::instrument(upper);
+    for ((bar, at), level) in [
+        ((0, 0), DynamicLevel::Mf),
+        ((3, 0), DynamicLevel::F),
+        ((5, 0), DynamicLevel::P),
+        ((8, 0), DynamicLevel::Mp),
+    ] {
+        ok_or_bug(b.add_dynamic(id, point(bar, at)?, placement, DynamicMark::Level(level)))?;
+    }
+    for (from, to, shape) in [
+        ((2, 0), (3, 0), HairpinShape::CRESCENDO),
+        ((4, 0), (5, 0), HairpinShape::DIMINUENDO),
+    ] {
+        ok_or_bug(b.add_hairpin(
+            id,
+            point(from.0, from.1)?,
+            point(to.0, to.1)?,
+            placement,
+            shape,
+        ))?;
+    }
+    Some([upper, lower])
 }
 
 /// One quarter of the violin's second voice: (bar index, offset in quarters, pitch as (step,
@@ -825,7 +974,9 @@ fn add_ottavas(b: &mut DocumentBuilder, bars: &[BarId], staves: [StaffId; 2]) ->
     Some(())
 }
 
-/// Records the continuous scene: two strips of five bars, each placed at the natural force.
+/// Records the continuous scene: two strips of five bars, each placed at the natural force. The
+/// row spaces its staves (F2.20a2a2) and says how far its ink reaches: each strip starts
+/// [`STRIP_GAP`] below the previous one's lowest ink (E4).
 pub(crate) fn record_engraving_continuous(
     bounds: Rect,
     list: &mut DisplayList,
@@ -840,7 +991,9 @@ pub(crate) fn record_engraving_continuous(
     let mut placed = Vec::new();
     // The shaper of the score's words, shared by both strips (F2.19d1): each word shaped once.
     let mut words = Words::new(&context.faces);
-    for (strip, range) in [(0usize, 0..5usize), (1, 5..10)] {
+    // Where the next strip's highest ink may start, staff spaces from the scene's top.
+    let mut next_ink_top = MARGIN;
+    for range in [0..5usize, 5..10] {
         let inputs: Vec<BarInput<'_>> = range
             .filter_map(|b| {
                 let bar = *engraver.bars().get(b)?;
@@ -863,16 +1016,19 @@ pub(crate) fn record_engraving_continuous(
             PrefixGaps::default(),
             engraver.options(),
         );
-        #[expect(clippy::cast_precision_loss, reason = "the strip number is 0 or 1")]
-        let top = MARGIN + 5.0 + strip as f32 * 28.0;
+        // The strip's first top line: its highest ink right below the margin, or
+        // `STRIP_GAP` below the previous strip's lowest ink.
+        let (ink_top, ink_bottom) = row.ink_extent();
+        let top = next_ink_top - ink_top;
+        next_ink_top = top + ink_bottom + STRIP_GAP;
         placed.push((top, row));
     }
     list.record(SegmentId(1), |rec| {
         rec.fill_rect(bounds, ColorToken::Surface);
         for (top, row) in &placed {
             for bar in row {
-                // Each staff's items at its own top line.
-                for (items, staff_top) in bar.staves.iter().zip(STAFF_TOPS) {
+                // Each staff's items at its own top line, as the row spaced them.
+                for (items, staff_top) in bar.staves.iter().zip(&row.staff_tops) {
                     let origin = Point::new(
                         bounds.x0 + (MARGIN + bar.x) * CONTINUOUS_SPACE,
                         bounds.y0 + (top + staff_top) * CONTINUOUS_SPACE,

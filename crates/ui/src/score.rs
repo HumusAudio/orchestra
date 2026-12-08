@@ -20,6 +20,8 @@
 //!   path: its outline, from `orchestra-text`, turned a quarter turn anticlockwise point by point.
 //!   The drawing layer has no rotation (ADR-0039: a transform is a scale and an offset), and
 //!   these glyphs are rare, so drawing their outline here is cheaper than a new kind of command.
+//! - A **brace** (F2.20a2a2) becomes a filled path too: Bravura's `brace` outline at its item's
+//!   scale (one staff tall in the font, scaled to the staves it joins), placed upright.
 //! - A **slur** (F2.19b2) is two items, its ends then its peak: the same crescent, its height
 //!   read from the peak.
 //! - A **tie** (F2.19b1) becomes a filled crescent between two cubic curves, Bravura's tie
@@ -42,7 +44,7 @@
 //! line, no allocation beyond the display list's own arenas.
 
 use orchestra_notation_layout::item::{Item, SMALL_SCALE, Shape, tie_height};
-use orchestra_notation_layout::smufl::ENGRAVING_DEFAULTS;
+use orchestra_notation_layout::smufl::{ENGRAVING_DEFAULTS, Glyph};
 use orchestra_notation_layout::text::{TEXT_ASCENT, TEXT_DESCENT, TEXT_EM};
 use orchestra_text::{FaceId, Faces, GlyphBox, GlyphId, OutlineSink};
 
@@ -130,6 +132,23 @@ pub fn record_items(
                 // A glyph the font cannot draw (never for Bravura's own glyphs, checked by the
                 // layout's font test) leaves the path empty: nothing is drawn.
                 let _ = faces.draw_outline(FaceId::Bravura, id, 4.0 * staff_space, &mut sink);
+            });
+        }
+    }
+
+    // Braces (F2.20a2a2): the glyph's outline at the brace's scale, its top at the item's point.
+    for item in items {
+        if let Shape::Brace { scale, .. } = item.shape() {
+            let Some(id) = faces.glyph_for_char(FaceId::Bravura, Glyph::Brace.code_point()) else {
+                continue;
+            };
+            // The SMuFL origin (baseline) is the ink's top plus the glyph's height above it.
+            let above = Glyph::Brace.metrics().bbox.ne.y * scale;
+            let origin = at(item.x(), item.y() + above);
+            recorder.fill_path(FillRule::NonZero, paint, |path| {
+                let mut sink = Upright { path, origin };
+                let _ =
+                    faces.draw_outline(FaceId::Bravura, id, 4.0 * staff_space * scale, &mut sink);
             });
         }
     }
@@ -356,6 +375,54 @@ fn record_glyphs(
             _ => None,
         });
     recorder.glyphs(FaceId::Bravura, 4.0 * size, face_box, glyphs, paint);
+}
+
+/// An [`OutlineSink`] adding a glyph's outline to a path upright, at `origin`: a brace's
+/// (F2.20a2a2), drawn as a path because it is scaled to its staves.
+///
+/// The outline arrives in logical pixels, y down, relative to the glyph's origin (as for
+/// [`Upwards`]): it only moves to `origin`.
+struct Upright<'p, 'a> {
+    /// The path being built.
+    path: &'p mut PathBuilder<'a>,
+    /// Where the glyph's origin goes, logical pixels.
+    origin: Point,
+}
+
+impl Upright<'_, '_> {
+    /// One point of the outline, moved to the origin.
+    fn place(&self, x: f32, y: f32) -> (f32, f32) {
+        (self.origin.x + x, self.origin.y + y)
+    }
+}
+
+impl OutlineSink for Upright<'_, '_> {
+    fn move_to(&mut self, x: f32, y: f32) {
+        let (x, y) = self.place(x, y);
+        self.path.move_to(x, y);
+    }
+
+    fn line_to(&mut self, x: f32, y: f32) {
+        let (x, y) = self.place(x, y);
+        self.path.line_to(x, y);
+    }
+
+    fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
+        let (cx, cy) = self.place(cx, cy);
+        let (x, y) = self.place(x, y);
+        self.path.quad_to(cx, cy, x, y);
+    }
+
+    fn cubic_to(&mut self, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32) {
+        let (c1x, c1y) = self.place(c1x, c1y);
+        let (c2x, c2y) = self.place(c2x, c2y);
+        let (x, y) = self.place(x, y);
+        self.path.cubic_to(c1x, c1y, c2x, c2y, x, y);
+    }
+
+    fn close(&mut self) {
+        self.path.close();
+    }
 }
 
 /// An [`OutlineSink`] that turns a glyph's outline a quarter turn anticlockwise around its origin

@@ -22,7 +22,7 @@ use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rati
 use orchestra_notation_layout::cell::{self, Cell, Options};
 use orchestra_notation_layout::column::BarColumns;
 use orchestra_notation_layout::item::{Item, ItemKind, Shape};
-use orchestra_notation_layout::line::{BarInput, PlacedBar, PrefixGaps, place};
+use orchestra_notation_layout::line::{BarInput, PlacedBar, PlacedRow, PrefixGaps, place};
 use orchestra_notation_layout::ottava::{HOOK, PADDING, STAFF_GAP};
 use orchestra_notation_layout::smufl::Glyph;
 
@@ -123,7 +123,7 @@ impl Doc {
     }
 
     /// Builds the document and places the given rows (lists of bar indices).
-    fn rows(self, rows: &[&[usize]]) -> Vec<Vec<PlacedBar>> {
+    fn rows(self, rows: &[&[usize]]) -> Vec<PlacedRow> {
         let (doc, staff, cells) = self.cells();
         let options = Options::default();
         let columns: Vec<BarColumns> = cells

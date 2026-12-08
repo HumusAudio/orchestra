@@ -60,6 +60,7 @@ use crate::primitive::{Barline, barline, clef, key_change, staff, time_signature
 use crate::slur;
 use crate::tie;
 use crate::tuplet;
+use crate::vertical;
 
 /// The provisional gaps of a bar's prefix, staff spaces (decision T4: tuned by eye on the
 /// continuous view, then fixed with the rest of the spacing).
@@ -140,9 +141,69 @@ pub struct BarInput<'a> {
     pub columns: &'a BarColumns,
 }
 
+/// A placed row: its bars, each with one list of items per staff in that staff's coordinates, and
+/// where each staff's top line stands (F2.20a2a2). It reads as the slice of its bars (`Deref`),
+/// so `row[0]`, `row.len()` and `row.iter()` are its bars.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedRow {
+    /// The bars, left to right.
+    pub bars: Vec<PlacedBar>,
+    /// Each staff's top line, staff spaces down from the first staff's (0 for the first): the
+    /// distances of ADR-0056 R51–R53, the same along the whole row. Whoever draws the row adds
+    /// `staff_tops[s]` to the y of every item of staff `s`.
+    pub staff_tops: Vec<f32>,
+}
+
+impl std::ops::Deref for PlacedRow {
+    type Target = [PlacedBar];
+
+    fn deref(&self) -> &[PlacedBar] {
+        &self.bars
+    }
+}
+
+impl IntoIterator for PlacedRow {
+    type Item = PlacedBar;
+    type IntoIter = std::vec::IntoIter<PlacedBar>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.bars.into_iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a PlacedRow {
+    type Item = &'a PlacedBar;
+    type IntoIter = std::slice::Iter<'a, PlacedBar>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.bars.iter()
+    }
+}
+
+impl PlacedRow {
+    /// The highest and lowest points of the row's ink, staff spaces from the first staff's top
+    /// line (y down): what a view needs to stack rows without overlap (E4). Staff lines count, so
+    /// an empty row still covers its staves. O(items).
+    #[must_use]
+    pub fn ink_extent(&self) -> (f32, f32) {
+        let mut extent = (0.0_f32, 0.0_f32);
+        for bar in &self.bars {
+            for (items, top) in bar.staves.iter().zip(&self.staff_tops) {
+                for item in items {
+                    let (_, t, _, b) = item.bounds();
+                    extent = (extent.0.min(top + t), extent.1.max(top + b));
+                }
+            }
+        }
+        extent
+    }
+}
+
 /// Lays out `bars` (consecutive) of the staves of `staves` under `force`; the first bar starts the
-/// line (full prefix). Returns one entry per bar, each with one list of items per staff, in that
-/// staff's coordinates (the caller places each staff's top line where it wants). `options` are the cells' (written or concert pitch): a key
+/// line (full prefix). Returns the bars, each with one list of items per staff in that staff's
+/// coordinates, and where each staff's top line stands: the staves are spaced by their ink
+/// (module `vertical`, F2.20a2a2), the staves of one instrument joined by their barlines and a
+/// brace. `options` are the cells' (written or concert pitch): a key
 /// change in a bar's prefix needs the key in force before it, read from the document the same way
 /// (F2.19a1). `words` is the shaper of the words the row prints (*cresc.*, a dynamic's words:
 /// F2.19d1, ADR-0057), created once by the caller and kept between rows, so each distinct word is
@@ -156,7 +217,7 @@ pub fn place(
     force: f32,
     gaps: PrefixGaps,
     options: Options,
-) -> Vec<PlacedBar> {
+) -> PlacedRow {
     let mut out = Vec::with_capacity(bars.len());
     let mut x = 0.0;
     let mut column_x = Vec::new();
@@ -260,14 +321,61 @@ pub fn place(
         spots.push(dynamics::Spot { input, start });
         x += width;
     }
-    finish_row(
+    // Which neighbouring staves belong to one instrument: `joined[k]` for staves k and k + 1.
+    let joined = joined_staves(doc, staves);
+    let deferred = finish_row(
         (doc, words),
-        staves,
+        (staves, &joined),
         (&across, &ties),
         (&spots, force),
         &mut out,
     );
-    out
+    space_staves(
+        doc,
+        (&spots, force),
+        (staves.len(), &joined, &deferred),
+        out,
+    )
+}
+
+/// The vertical part of a placed row (F2.20a2a2): the distances between its staves from their
+/// ink, then the dynamics deferred to stand between an instrument's staves (which may widen their
+/// distance), then what crosses the space between staves (joined barlines, the start line, the
+/// braces). `staves` is the number of staves, which neighbours belong to one instrument and the
+/// deferred dynamics. O(items + staves × columns): see module `vertical`.
+fn space_staves(
+    doc: &Document,
+    columns: (&[dynamics::Spot<'_>], f32),
+    staves: (usize, &[bool], &[dynamics::Deferred]),
+    mut out: Vec<PlacedBar>,
+) -> PlacedRow {
+    let (spots, force) = columns;
+    let (count, joined, deferred) = staves;
+    // The staves with dynamics to stand below them: their profiles are kept for `draw_between`.
+    // `draw_row` defers them staff by staff, top to bottom; sorted anyway, as `gaps` needs.
+    let mut keep: Vec<usize> = deferred.iter().map(|d| d.staff).collect();
+    keep.sort_unstable();
+    let (mut gaps, between) = vertical::gaps(&out, joined, &keep);
+    dynamics::draw_between(doc, spots, force, &mut out, deferred, &between, &mut gaps);
+    vertical::join(&mut out, &gaps, joined);
+    PlacedRow {
+        staff_tops: vertical::tops(count, &gaps),
+        bars: out,
+    }
+}
+
+/// For each staff of `staves` but the last, whether the next one belongs to the same instrument
+/// (a piano's two staves): their barlines are joined, a brace drawn, their minimum distance is
+/// smaller and dynamics stand between them. O(staves), one lookup per staff.
+fn joined_staves(doc: &Document, staves: &[StaffId]) -> Vec<bool> {
+    let instrument = |s: &StaffId| doc.staff(*s).map(|(i, _)| i.id());
+    staves
+        .windows(2)
+        .map(|pair| match pair {
+            [a, b] => instrument(a).is_some() && instrument(a) == instrument(b),
+            _ => false,
+        })
+        .collect()
 }
 
 /// Draws a bar's prefix into `items` and returns where it ends and where the bar's spacing starts
@@ -332,19 +440,23 @@ fn staff_lines(items: &mut Vec<Item>, width: f32) {
 /// dynamics included (F2.19c2b).
 fn finish_row(
     source: (&Document, &mut Words),
-    staves: &[StaffId],
+    staves: (&[StaffId], &[bool]),
     spanners: (&[tuplet::Part], &[tie::Placed]),
     columns: (&[dynamics::Spot<'_>], f32),
     out: &mut [PlacedBar],
-) {
+) -> Vec<dynamics::Deferred> {
     let (doc, words) = source;
+    let (staves, joined) = staves;
     let (across, ties) = spanners;
     let (spots, force) = columns;
     tuplet::draw_across(across, out);
     tie::draw_row(doc, staves, ties, out);
     slur::draw_row(doc, staves, out);
-    dynamics::draw_row((doc, words), staves, spots, force, out);
+    // A staff with its instrument's next staff below it keeps its dynamics for later: they stand
+    // between the two, once their distance is known (F2.20a2a2).
+    let deferred = dynamics::draw_row((doc, words), (staves, joined), spots, force, out);
     ottava::draw_row(doc, staves, spots, force, out);
+    deferred
 }
 
 /// The items of a cell that anchor what the row draws after its bars: each tuplet's first and

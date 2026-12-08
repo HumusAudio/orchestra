@@ -3927,18 +3927,123 @@ Ogni fase dopo le battute ora lavora sulla lista di un rigo: `tie::Placed` e `tu
 l'indice del loro rigo, `slur::staff_items` e `staff_ink` delle dinamiche e delle linee d'ottava
 leggono solo gli elementi di quel rigo (quindi `nearest_staff` e la sua `Band` non ci sono più), e
 ciascuna disegna in `PlacedBar::staff_mut`. Ogni rigo ha anche la sua stanghetta (`line::close_bar`
-la disegna su ogni rigo, poi le linee del rigo), dalla linea superiore a quella inferiore: le linee che uniscono i righi del pianoforte arrivano in F2.20a2a2 e
-quelle di un gruppo di strumenti in F2.20a2b (scelta D4). La scena della vista continua aggiunge la
-linea superiore di ogni rigo quando disegna, ancora con i `STAFF_TOPS` fissi finché F2.20a2a2 non
-calcola le distanze. `PlacedBar::items()` scorre gli elementi di ogni rigo in ordine, per un rigo
+la disegna su ogni rigo, poi le linee del rigo), dalla linea superiore a quella inferiore: le linee che uniscono i righi del pianoforte sono arrivate in F2.20a2a2
+(più sotto) e quelle di un gruppo di strumenti arrivano in F2.20a2b (scelta D4). La scena della
+vista continua aggiunge la linea superiore di ogni rigo quando disegna, da F2.20a2a2 quella
+calcolata dalla fila. `PlacedBar::items()` scorre gli elementi di ogni rigo in ordine, per un rigo
 solo semplicemente i suoi elementi: il test golden non cambia.
 
 La scena di screenshot `engraving-continuous` (`crates/app/src/specimen.rs`, fuori dalle guide)
-costruisce nel programma stesso una dimostrazione di dieci battute per violino e violoncello (le
+costruisce nel programma stesso una dimostrazione di dieci battute per violino, violoncello e pianoforte (da F2.20a2a2; le
 partiture di riferimento sono solo per i test, ADR-0031) e la disegna in due strisce alla forza
 naturale: è l'immagine su cui si tarano a occhio le distanze provvisorie. `tests/columns.rs`
 verifica le molle, la regola delle note tenute, le aste su più molle e che larghezza e posizioni
 delle colonne coincidano a ogni forza.
+
+#### La spaziatura verticale di una fila (`vertical`, F2.20a2a2)
+
+Fino a F2.20a2a2 la scena continua metteva i suoi due righi a dodici spazi l'uno dall'altro, un
+numero scelto a occhio. Ora è la fila stessa a decidere quanto distano i suoi righi, dal loro
+inchiostro, e a unire ciò che va unito. `place` restituisce una `PlacedRow` invece di un
+`Vec<PlacedBar>`:
+
+```rust
+pub struct PlacedRow {
+    pub bars: Vec<PlacedBar>,   // as before: one list of items per staff, in its coordinates
+    pub staff_tops: Vec<f32>,   // each staff's top line, from the first staff's (0 for the first)
+}
+let row = place(&doc, &mut words, &staves, &inputs, 1.0, PrefixGaps::default(), options);
+let (ink_top, ink_bottom) = row.ink_extent();   // how far the row's ink reaches, up and down
+```
+
+`PlacedRow` si legge come la slice delle sue battute (`Deref<Target = [PlacedBar]>`), quindi i
+chiamanti che scrivevano `row[0]` o `for bar in &row` non sono cambiati.
+
+**La distanza tra due righi (scelte D1–D3 del proprietario).** `vertical::gaps` taglia la larghezza
+della fila in colonne larghe un quarto di spazio (`STEP`). Per ogni rigo, `vertical::profile` tiene
+per colonna il punto più alto del suo inchiostro (mai sotto la linea superiore) e il più basso (mai
+sopra la linea inferiore); linee del rigo e stanghette sono saltate, e una legatura di portamento
+conta con l'altezza del suo culmine per tutta la sua lunghezza. In ogni colonna, due righi vicini
+hanno bisogno dell'inchiostro del rigo sopra sotto la sua linea inferiore, più l'inchiostro del rigo
+sotto sopra la sua linea superiore, più `INK_MARGIN` (1,5 spazi); la distanza è il bisogno più
+grande tra le colonne, mai meno di `MIN_BETWEEN_INSTRUMENTS` (6) o, tra due righi dello stesso
+strumento, di `MIN_INSIDE_INSTRUMENT` (5). Un solo riquadro per rigo allontanerebbe due righi appena
+una nota qualsiasi esce dal rigo: il profilo lascia stare le note acute del rigo sotto sotto un
+tratto tranquillo di quello sopra (LilyPond chiama questi profili skyline e li tiene come spezzate
+esatte; le colonne sono più semplici, e al massimo un quarto di spazio più prudenti in orizzontale).
+La distanza vale per tutta la fila (D3), così i righi non ondeggiano da una battuta all'altra.
+Costo: un passaggio sugli elementi, uno sulle colonne per ogni coppia di righi, quattro vettori di
+colonne per fila qualunque sia il numero dei righi.
+
+**Cosa unisce i righi (D4, E1, E2).** `vertical::join` lavora quando le distanze sono note:
+
+- ogni stanghetta di un rigo il cui rigo successivo appartiene allo stesso strumento prosegue fino
+  alla linea superiore di quel rigo (le stanghette del pianoforte attraversano lo spazio tra i suoi
+  righi; strumenti diversi tengono stanghette separate finché non esistono i gruppi di strumenti,
+  F2.20a2b);
+- nella prima battuta della fila, una linea sottile sul bordo sinistro unisce tutti i righi (E2: la
+  "stanghetta di sistema" che ogni incisore disegna);
+- uno strumento con più righi riceve una graffa a sinistra di quella linea (E1): il glifo `brace` di
+  Bravura (U+E000, aggiunto a `smufl`) scalato sull'altezza dalla linea superiore del primo rigo a
+  quella inferiore dell'ultimo. È un nuovo tipo di elemento, `ItemKind::Brace`, il cui `extent`
+  contiene quell'altezza; `Item::brace_scale` dà la scala e `orchestra-ui` disegna il contorno a
+  quella grandezza.
+
+Ogni linea che attraversa lo spazio tra due righi è memorizzata nella lista del rigo **sopra**,
+dalla sua linea superiore fino alla linea superiore del rigo successivo: qualche decina di spazi al
+massimo, così anche un sistema di molti righi non ha mai bisogno di un elemento più lungo dei 256
+spazi che un elemento può contenere.
+
+**Dinamiche tra i righi del pianoforte (E3).** Le dinamiche e le forcelle scritte su un rigo il cui
+strumento ha un altro rigo sotto stanno tra i due. `dynamics::draw_row` non le disegna più: le
+restituisce come `Deferred` (il rigo e i suoi oggetti). Quando le distanze sono note,
+`dynamics::draw_between` prende, per ogni catena di dinamiche e forcelle, l'inchiostro più basso del
+rigo sopra sulle colonne della catena e il più alto di quello sotto; la catena è centrata nella
+fascia libera tra i due (`PADDING` dalle note, `STAFF_GAP` dalle linee), e se non ci sta la distanza
+cresce finché non ci sta. Ogni oggetto ora registra anche il suo `bottom`, per quella misura. Il
+raggruppamento in catene (`dynamics::chains`, la stessa union-find di prima) è condiviso dai due
+percorsi. I due profili affacciati su quello spazio sono quelli che `vertical::gaps` ha appena
+misurato: `gaps` li conserva per i righi indicati come differiti (`vertical::Between`), e
+`draw_between` li legge invece di ricostruirli.
+
+**Quanto costa.** La prima versione raddoppiava le istruzioni per collocare una fila (benchmark
+`row`: +126 % sulla partitura di riferimento normale, +67 % su quella completa). Tre modifiche che
+lasciano identico il risultato l'hanno ridotto: un elemento che sta tra la linea superiore e quella
+inferiore del suo rigo (la maggior parte di teste, gambi e alterazioni) è saltato prima di
+calcolarne le colonne, perché non può cambiare il profilo; un elemento che esce dal rigo da un lato
+aggiorna solo quel lato; la colonna di una x è una conversione del valore già limitato invece di una
+chiamata a `floorf`; e i profili sono misurati una volta sola, condivisi con `draw_between`. Ciò che
+resta, +68 % e +26 % (1,49 e 1,76 milioni di istruzioni, circa mezzo millisecondo sul portatile di
+riferimento contro il budget di 16 ms di un nuovo layout), è il passaggio stesso: ogni elemento
+della fila letto una volta, con il suo riquadro. Celle, colonne, incisione completa e aggiornamenti
+non cambiano (entro lo 0,1 %).
+
+**Chi la usa.** La scena continua ora aggiunge un pianoforte (righi in chiave di violino e di basso,
+le sue dinamiche sul rigo superiore) sotto violino e violoncello, disegna ogni rigo a
+`row.staff_tops[s]`, e fa iniziare la seconda striscia `STRIP_GAP` (4 spazi) sotto l'inchiostro più
+basso della prima, letto con `ink_extent` (E4); i `STAFF_TOPS` fissi non ci sono più, e la scena è
+alta 700 pixel invece di 430.
+
+**Test.** `tests/vertical.rs` (7 test): righi tranquilli alle loro due distanze minime, un rigo da
+solo senza nulla di unito, inchiostro nelle stesse colonne che allontana i righi (e il margine
+mantenuto tra i pezzi d'inchiostro più vicini), lo stesso inchiostro in battute diverse che lascia
+la distanza minima (il profilo all'opera), le stanghette unite solo nel pianoforte con la linea
+d'inizio e una graffa dell'altezza giusta, una dinamica del pianoforte centrata tra i righi, e una
+che non ci sta che allarga la distanza e resta a `PADDING` dalle note di entrambi i righi. Ignorare
+l'inchiostro in `gaps`, o non allungare le stanghette, fa fallire ciascuno un test.
+`tests/staves.rs` ora esclude la linea d'inizio dai controlli che ogni stanghetta resti sul suo
+rigo. `tests/smufl_font.rs` concede alla graffa 0,02 spazi tra il riquadro del contorno e quello dei
+metadati (0,01 per ogni altro glifo): le sue curve finiscono in punti di controllo 0,012 spazi oltre
+l'inchiostro, come misura anche fontTools.
+
+**Un errore del motore trovato per strada.** Una nuova esecuzione dell'oracolo ha trovato un caso
+in cui `walk` si fermava troppo presto: togliere una battuta toglie anche una legatura di valore che
+vi entra, quindi la battuta prima viene incisa di nuovo; la propagazione partiva allora da lì,
+vedeva invariato il contesto successivo e si fermava, prima di arrivare alla battuta dopo quella
+tolta, che teneva le alterazioni portate fuori dalla battuta tolta. Ora `walk` non si ferma mai
+prima della battuta da cui il piano dice di controllare (`walk_from`), e vi salta quando nessuna
+battuta in sospeso viene prima. Il caso è in `oracle.proptest-regressions`, rieseguito a ogni
+esecuzione.
 
 #### Le travature (`beam`)
 

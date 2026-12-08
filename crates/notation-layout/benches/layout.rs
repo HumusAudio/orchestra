@@ -49,7 +49,7 @@ use orchestra_core_time::{BarIndex, Meter, MeterChange};
 use orchestra_notation_layout::cell::{self, Cell, Options};
 use orchestra_notation_layout::column::BarColumns;
 use orchestra_notation_layout::engraver::{Engraver, Update};
-use orchestra_notation_layout::line::{BarInput, PlacedBar, PrefixGaps, place};
+use orchestra_notation_layout::line::{BarInput, PlacedRow, PrefixGaps, place};
 use orchestra_notation_layout::text::Words;
 use orchestra_test_scores::{Instruments, Size, plain};
 use orchestra_text::Faces;
@@ -160,7 +160,7 @@ fn columns(input: Engraved) -> (Engraved, Vec<BarColumns>) {
 #[library_benchmark]
 #[bench::normal(spaced(Size::Normal))]
 #[bench::full_normal(spaced_full(Size::Normal))]
-fn row(mut input: Spaced) -> (Spaced, Vec<PlacedBar>) {
+fn row(mut input: Spaced) -> (Spaced, PlacedRow) {
     let placed = place_row(&mut input);
     black_box((input, placed))
 }
@@ -172,7 +172,7 @@ fn warmed(mut input: Spaced) -> Spaced {
 }
 
 // The ten measured bars of every staff placed in one row.
-fn place_row(input: &mut Spaced) -> Vec<PlacedBar> {
+fn place_row(input: &mut Spaced) -> PlacedRow {
     let (doc, staves, cells, columns, words) = input;
     let inputs: Vec<BarInput<'_>> = (FIRST..FIRST + COUNT)
         .filter_map(|b| {

@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.39, approvata dal proprietario il 2026-12-07.**
+> **Stato di questo documento: v1.41, approvata dal proprietario il 2026-12-08.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1303,7 +1303,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.19d2 | **Espressioni come dinamiche a testo libero** (*dolce*, *espress.*, "p dolce"): nessun oggetto nuovo, nessun cambio di formato (ADR-0024 §15) | ✅ PR #153 | 0,5 |
 | F2.20a1 | **Più voci sullo stesso rigo**: gambi per voce, pause spostate, teste che si toccano spostate di lato, unisoni condivisi; tutto nella cella, nessun cambio del file | ✅ | 1 |
 | F2.20a2a1 | **Coordinate per rigo**: in ogni battuta disposta una lista di elementi per rigo, nelle coordinate del rigo; la posizione dei righi tenuta a parte (precisazione di EG9, opzione A del proprietario); nessun limite al numero di righi | ✅ PR #156 | 1 |
-| F2.20a2a2 | **Distanza fra i righi e pianoforte**: distanza dall'ingombro reale con un profilo per colonne (D1), minimi 6 spazi fra strumenti e 5 nel pianoforte, margine 1,5 (D2), uguale su tutta la riga (D3); graffa e stanghetta attraverso i righi di uno strumento (D4); dinamiche fra i due righi | ⬜ | 1 |
+| F2.20a2a2 | **Distanza fra i righi e pianoforte**: distanza dall'ingombro reale con un profilo per colonne (D1), minimi 6 spazi fra strumenti e 5 nel pianoforte, margine 1,5 (D2), uguale su tutta la riga (D3); graffa e stanghetta attraverso i righi di uno strumento (D4); dinamiche fra i due righi | ✅ PR #157 | 1 |
 | F2.20a2b | **Gruppi di strumenti**: parentesi quadre (e sotto-parentesi) nel documento, formato v3 con migrazione, comandi, ADR; parentesi disegnate e stanghette attraverso il gruppo | ⬜ | 1 |
 | F2.20a3 | **Sistemi e interruzioni di riga** (S3): vista a pagine, interruzioni forzate come prima scelta di incisione nel file (nuova versione con migrazione), nuove interruzioni dal sistema modificato in poi ≤ 1 ms (EG5) | ⬜ | 1–2 |
 | F2.20a4 | **Indice degli oggetti disegnati** con la cache di S4 (ADR-0056 EG3, spostato da F2.19b) e indice per posizione delle legature di portamento (D10 di F2.19c1) | ⬜ | 0,5–1 |
@@ -1500,6 +1500,13 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   proprietario ha scelto **B** e approvato ADR-0024 §15. Nessuna modifica al codice: due test fissano
   incisione e playback. Il file resta alla versione 2. Con F2.19d1, F2.19d e quindi tutto F2.19 sono
   fatti.
+- **F2.20a2a2** **Fatto il 2026-12-07.** D1–D4 ed E1–E4 come raccomandate (ADR-0056 R51–R54):
+  graffa di Bravura come nuovo tipo di elemento, linea d'inizio attraverso tutti i righi, dinamiche
+  del pianoforte al centro fra i righi, strisce dello screenshot a 4 spazi dall'ingombro precedente.
+  Trovato dall'oracolo: `Engraver::walk` si fermava prima della battuta dopo una battuta cancellata
+  (errore già su `main`), corretto. Benchmark: riga normale +68 %, riga della partitura completa
+  +26 % (circa mezzo millisecondo contro i 16 ms); il proprietario ha scelto l'opzione A
+  (accettare con il trailer `Bench-regression: accepted`) e rimandato l'opzione B a F2.20a3.
 - **F2.20a2** Diviso dal proprietario il 2026-12-07 in F2.20a2a (distanze e pianoforte, senza
   cambiare il file) e F2.20a2b (gruppi di strumenti, formato v3); D1–D4 come raccomandate. Poi,
   trovato all'inizio del lavoro: con la y misurata dal primo rigo le coordinate a 16 bit (±128
@@ -1569,6 +1576,9 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   interruzioni dal sistema modificato in poi, **≤ 1 ms sulla partitura pesante** (EG5: forza di
   ogni riga risolta in modo esatto, coda fermata quando le interruzioni tornano a coincidere); la
   riottimizzazione completa come comando esplicito.
+- **F2.20a3** Da F2.20a2a2 (opzione B, rimandata dal proprietario): ogni cella tiene in S1 il
+  proprio profilo verticale e la riga si limita a unirli, così le righe in cache dei sistemi
+  recuperano il costo accettato in F2.20a2a2 (riga normale +68 %, partitura completa +26 %).
 - **F2.21** Da F2.18b1: il ponte verso il disegno (`ui::record_items`) disegna le linee del rigo, i
   gambi e le stanghette come comandi di linea, il cui spessore il renderer arrotonda una volta sola
   ai pixel (ADR-0039 D7); i rettangoli pieni, allineati bordo per bordo, davano gambi di 1 o 2 pixel.
@@ -1946,3 +1956,4 @@ raccomandato.
 | 2026-12-06 | 1.38 | F2.19d2 fatto (espressioni come dinamiche a testo libero, strada B, ADR-0024 §15), quindi F2.19d e F2.19 fatti; nota in "Oltre" sui testi di tecnica; prossimo passo F2.20 | proprietario |
 | 2026-12-07 | 1.39 | F2.20 diviso dal proprietario in F2.20a1 (più voci su un rigo), F2.20a2 (più righi e accollature), F2.20a3 (sistemi e interruzioni di riga), F2.20a4 (indice degli oggetti disegnati); F2.20a1 fatto (ADR-0056 R44–R48; costi più vecchi della cella tolti con l'opzione B); limiti noti annotati; prossimo passo F2.20a2 | proprietario |
 | 2026-12-07 | 1.40 | F2.20a2 diviso dal proprietario in F2.20a2a1 (coordinate per rigo, opzione A, ADR-0056 R49–R50), F2.20a2a2 (distanze, graffa e pianoforte; D1–D4 come raccomandate) e F2.20a2b (gruppi di strumenti, formato v3); F2.20a2a1 fatto; prossimo passo F2.20a2a2 | proprietario |
+| 2026-12-08 | 1.41 | F2.20a2a2 fatto (PR #157; distanza fra i righi dall'ingombro, graffa e stanghette del pianoforte, dinamiche fra i righi; ADR-0056 R51–R54; regressione dei benchmark accettata, opzione A); nota in F2.20a3 (profili per cella, opzione B); prossimo passo F2.20a2b | proprietario |

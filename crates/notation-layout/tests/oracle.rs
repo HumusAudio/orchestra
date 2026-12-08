@@ -67,7 +67,7 @@ use orchestra_core_time::{
 };
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
-use orchestra_notation_layout::line::{BarInput, PlacedBar, PrefixGaps, place};
+use orchestra_notation_layout::line::{BarInput, PlacedRow, PrefixGaps, place};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
 
@@ -847,7 +847,7 @@ fn check(engraver: &Engraver, doc: &Document) -> Result<(), String> {
 
 /// Every bar of the document placed in rows of three by `engraver`'s cells and columns, each
 /// staff's items in its own list and coordinates (F2.20a2a1).
-fn rows(engraver: &Engraver, doc: &Document) -> Vec<Vec<PlacedBar>> {
+fn rows(engraver: &Engraver, doc: &Document) -> Vec<PlacedRow> {
     let staves = engraver.staves();
     engraver
         .bars()

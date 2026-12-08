@@ -681,6 +681,12 @@ impl Engraver {
                 (None, None) => continue,
             };
             let last_pending = pending.last().copied().unwrap_or(0);
+            // Where the context checks of the plan's walk begin (bars inserted or removed, a clef
+            // or key change): the walk must reach it even when it starts earlier, at a pending
+            // bar. Found by the oracle (F2.20a2a2): a bar engraved again before a deleted one
+            // (a tie into the deleted bar removed) let the early cutoff stop there, so the bar
+            // that came after the deleted one kept the accidentals carried out of it.
+            let walk_from = walk.unwrap_or(0);
             let mut b = start;
             while b < self.bars.len() {
                 let forced = pending.binary_search(&b).is_ok();
@@ -703,17 +709,22 @@ impl Engraver {
                     // Inside a change's reach: an unchanged context here proves nothing about the
                     // next bar (the change may be hidden here only), so compare that one too.
                     b += 1;
-                } else if b >= last_pending {
-                    // Early cutoff: the context is unchanged, past every reach, and nothing later
-                    // is pending.
+                } else if b >= last_pending && b >= walk_from {
+                    // Early cutoff: the context is unchanged, past every reach, past the walk's
+                    // start, and nothing later is pending.
                     break;
                 } else {
-                    // Jump to the next pending bar.
-                    b = pending
+                    // Jump to the next pending bar, or to the walk's start if it comes first.
+                    let next_pending = pending
                         .iter()
                         .copied()
                         .find(|&p| p > b)
                         .unwrap_or(self.bars.len());
+                    b = if walk_from > b {
+                        next_pending.min(walk_from)
+                    } else {
+                        next_pending
+                    };
                 }
             }
         }
