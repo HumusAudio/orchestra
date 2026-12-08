@@ -1,8 +1,7 @@
 # ADR-0058 — Instrument groups: brackets and sub-brackets over consecutive tracks, file version 3
 
-- **Status:** Proposed (SCALETTA F2.20a2b1; the owner approved choices G1–G4 and G6 of the
-  analysis as recommended on 2026-12-08; the details below GR5–GR8 await the owner's approval of
-  this text).
+- **Status:** Accepted (owner, 2026-12-08; SCALETTA F2.20a2b1: choices G1–G4 and G6 of the
+  analysis approved as recommended, then this text, with the details GR5–GR8, after the code).
 - **Date:** 2026-12-08
 - **Refines:** ADR-0022 §2 (what the document holds: a list of groups next to the tracks),
   ADR-0026 §5 and §9 (three new commands, a new flag of the change set), ADR-0029 (format

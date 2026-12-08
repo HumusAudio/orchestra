@@ -11,8 +11,8 @@
   measured; R12 on 2026-11-06, when the property test of the commands found its case.
 - **Precision** §13 (ottava lines, F2.19c2a) approved by the owner on 2026-12-06 with ADR-0024
   §14 (choices O5 and O6).
-- **Precision** §14 (instrument groups, F2.20a2b1) proposed with ADR-0058 on 2026-12-08, pending
-  the owner's approval together with it.
+- **Precision** §14 (instrument groups, F2.20a2b1) approved by the owner on 2026-12-08 with
+  ADR-0058.
 - **Date:** 2026-11-04
 - **Refines:** ADR-0003 §4–§6 (every modification is a reversible command, one history, caches
   invalidated by fine-grained notifications), ADR-0022 §1 and §8 (undo re-inserts objects with
@@ -384,7 +384,7 @@ The ottava lines of ADR-0024 §14 join the commands as one more kind of mark, wi
   `op` 23) on a rich document that holds a line; `add_ottava` joins the editor benchmarks
   (≈ 7 800 instructions per command on the heavy score).
 
-### 14. Precision made in F2.20a2b1: instrument groups (proposed with ADR-0058, 2026-12-08)
+### 14. Precision made in F2.20a2b1: instrument groups (approved by the owner on 2026-12-08)
 
 - **A new kind of object.** `Object::Group` / `ObjectRef::Group` (ADR-0058 GR1): one list of the
   document sorted by ID; the edit checks only that both tracks exist (tracks are never removed

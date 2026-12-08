@@ -11,8 +11,8 @@
   (section "Precisions I1–I10").
 - **Precision** "Version 2" (F2.19c2a, the ottava lines of ADR-0024 §14) approved by the owner on
   2026-12-06 (choice O7): the first format change, made as S8 and S11 prescribe.
-- **Precision** "Version 3" (F2.20a2b1, the instrument groups of ADR-0058; the owner's choice G4
-  of 2026-12-08), its text pending the owner's approval with ADR-0058.
+- **Precision** "Version 3" (F2.20a2b1, the instrument groups of ADR-0058) approved by the owner
+  on 2026-12-08 (choice G4, then this text with ADR-0058).
 - **Date:** 2026-11-06
 - **Completes:** ADR-0010 (its "Proposed part": the concrete format). ADR-0010's accepted policy
   (format version in a header, migrations `vN → vN+1`, golden files, refusal of newer files,
