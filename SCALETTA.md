@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.42, approvata dal proprietario il 2026-12-08.**
+> **Stato di questo documento: v1.43, approvata dal proprietario il 2026-12-08.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1304,7 +1304,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.20a1 | **Più voci sullo stesso rigo**: gambi per voce, pause spostate, teste che si toccano spostate di lato, unisoni condivisi; tutto nella cella, nessun cambio del file | ✅ | 1 |
 | F2.20a2a1 | **Coordinate per rigo**: in ogni battuta disposta una lista di elementi per rigo, nelle coordinate del rigo; la posizione dei righi tenuta a parte (precisazione di EG9, opzione A del proprietario); nessun limite al numero di righi | ✅ PR #156 | 1 |
 | F2.20a2a2 | **Distanza fra i righi e pianoforte**: distanza dall'ingombro reale con un profilo per colonne (D1), minimi 6 spazi fra strumenti e 5 nel pianoforte, margine 1,5 (D2), uguale su tutta la riga (D3); graffa e stanghetta attraverso i righi di uno strumento (D4); dinamiche fra i due righi | ✅ PR #157 | 1 |
-| F2.20a2b1 | **Gruppi di strumenti nel documento**: parentesi quadre e sotto-parentesi come intervalli di tracce consecutive (G1), stanghette unite per gruppo con un'opzione (G2), solo gruppi espliciti (G3), comandi, formato v3 con migrazione e file golden (G4), ADR; gruppi nella partitura di prova completa (G6) | ⬜ | 1 |
+| F2.20a2b1 | **Gruppi di strumenti nel documento**: parentesi quadre e sotto-parentesi come intervalli di tracce consecutive (G1), stanghette unite per gruppo con un'opzione (G2), solo gruppi espliciti (G3), comandi, formato v3 con migrazione e file golden (G4), ADR; gruppi nella partitura di prova completa (G6) | ✅ PR #158 | 1 |
 | F2.20a2b2 | **Gruppi di strumenti disegnati**: parentesi e sotto-parentesi di Bravura, stanghette attraverso il gruppo, posizione della graffa del pianoforte in un gruppo (G5, da decidere con le fonti) | ⬜ | 0,5–1 |
 | F2.20a3 | **Sistemi e interruzioni di riga** (S3): vista a pagine, interruzioni forzate come prima scelta di incisione nel file (nuova versione con migrazione), nuove interruzioni dal sistema modificato in poi ≤ 1 ms (EG5) | ⬜ | 1–2 |
 | F2.20a4 | **Indice degli oggetti disegnati** con la cache di S4 (ADR-0056 EG3, spostato da F2.19b) e indice per posizione delle legature di portamento (D10 di F2.19c1) | ⬜ | 0,5–1 |
@@ -1964,3 +1964,4 @@ raccomandato.
 | 2026-12-07 | 1.40 | F2.20a2 diviso dal proprietario in F2.20a2a1 (coordinate per rigo, opzione A, ADR-0056 R49–R50), F2.20a2a2 (distanze, graffa e pianoforte; D1–D4 come raccomandate) e F2.20a2b (gruppi di strumenti, formato v3); F2.20a2a1 fatto; prossimo passo F2.20a2a2 | proprietario |
 | 2026-12-08 | 1.41 | F2.20a2a2 fatto (PR #157; distanza fra i righi dall'ingombro, graffa e stanghette del pianoforte, dinamiche fra i righi; ADR-0056 R51–R54; regressione dei benchmark accettata, opzione A); nota in F2.20a3 (profili per cella, opzione B); prossimo passo F2.20a2b | proprietario |
 | 2026-12-08 | 1.42 | F2.20a2b diviso dal proprietario in F2.20a2b1 (gruppi nel documento, formato v3) e F2.20a2b2 (gruppi disegnati); G1–G4 e G6 approvati; nota sui gruppi automatici per famiglia | proprietario |
+| 2026-12-08 | 1.43 | F2.20a2b1 fatto (PR #158; gruppi di strumenti nel documento, comandi, file versione 3; ADR-0058 approvato con le precisazioni ADR-0026 §14 e ADR-0029 "Versione 3"); prossimo passo F2.20a2b2 | proprietario |
