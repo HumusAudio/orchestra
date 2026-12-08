@@ -33,10 +33,10 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0023](0023-pitch-spelling-intervals-keys.md) | Pitch with spelling, intervals, key signatures, transposition | Accepted |
 | [0024](0024-voice-content.md) | What a voice contains: events, note values, tuplets, ties, grace notes, markings, offsets | Accepted (precisions §14: ottava lines, F2.19c2a; §15: expressions are free-text dynamics, F2.19d2) |
 | [0025](0025-form.md) | The form: repeats, voltas, jumps, bar repeats and pass-specific playing | Accepted |
-| [0026](0026-commands-undo-notifications.md) | Commands, one undo history, fine-grained change notifications | Accepted (precisions §12, F2.12a5b; §13, F2.19c2a) |
+| [0026](0026-commands-undo-notifications.md) | Commands, one undo history, fine-grained change notifications | Accepted (precisions §12, F2.12a5b; §13, F2.19c2a; §14, F2.20a2b1, proposed) |
 | [0027](0027-playback-rules-v0.md) | Playback rules v0: from the written intent to the played notes | Accepted (precision §16, 2026-11-23; §17, F2.12a4b2) |
 | [0028](0028-daw-move-tolerance-threshold.md) | Moving a note from the DAW side: tolerance threshold, performance-only edits, pass offsets | Accepted |
-| [0029](0029-project-file-format-v1.md) | Project file format v1: plain JSON, a schema of its own, strict loading | Accepted (precision: version 2, F2.19c2a) |
+| [0029](0029-project-file-format-v1.md) | Project file format v1: plain JSON, a schema of its own, strict loading | Accepted (precisions: version 2, F2.19c2a; version 3, F2.20a2b1, proposed) |
 | [0030](0030-macos-ci-not-blocking-merges.md) | macOS CI no longer blocks merges; it still decides when work is done | Accepted |
 | [0031](0031-test-scores-crate.md) | A test-only crate for the reference scores | Accepted |
 | [0032](0032-midi-file-export-v0.md) | MIDI file export v0: Standard MIDI File 1.0, written by us | Accepted (E9 amended by ADR-0033) |
@@ -65,3 +65,4 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0055](0055-expect-instead-of-allow.md) | Silencing a lint: `#[expect]`, never `#[allow]` | Accepted |
 | [0056](0056-engraving-architecture.md) | Engraving architecture: four cached stages, cells with early cutoff, lazy systems | Accepted (precision F2.17a; engraving rules v0, F2.18a; beams, F2.18c1; cutoff reach and beat layout per bar, F2.18b2b; chord marks, F2.19a1; tuplets, F2.19a2; grace notes, F2.19a3; ties, F2.19b1; slurs, F2.19b2; dynamics and hairpins, F2.19c1; ottava lines, F2.19c2b; the score's words, F2.19d1; voices on a staff, F2.20a1; staff coordinates in a row, F2.20a2a1; vertical spacing of a row, F2.20a2a2) |
 | [0057](0057-score-text-face.md) | Score text: a bundled italic face, shaped by the engraver, one item per glyph (supersedes part of ADR-0044 TX3) | Accepted |
+| [0058](0058-instrument-groups.md) | Instrument groups: brackets and sub-brackets over consecutive tracks, file version 3 | Proposed |

@@ -49,6 +49,7 @@ use crate::document::{Document, DocumentBuilder, DocumentError, Placement};
 use crate::dynamic::{Dynamic, Hairpin};
 use crate::event::{EventBody, PlacedEvent, Tie, Tuplet};
 use crate::form::{BarNumbering, RepeatEnd, RepeatStart, Volta};
+use crate::group::Group;
 use crate::id::{
     BarId, ClefId, IdCounter, IdSet, InstrumentId, KeyChangeId, StaffId, TempoMarkId, TrackId,
     TupletId, VoiceId,
@@ -100,6 +101,8 @@ pub struct DocumentParts {
     pub numbering: BarNumbering,
     /// The tracks, top to bottom.
     pub tracks: Vec<TrackParts>,
+    /// The instrument groups (ADR-0058), by ID.
+    pub groups: Vec<Group>,
     /// The project's tolerance threshold for the DAW move (ADR-0028 §1).
     pub tolerance: Tolerance,
     /// The per-track tolerance overrides, in the document's order.
@@ -199,6 +202,7 @@ impl Document {
             jumps: self.form.jumps.clone(),
             numbering: self.form.numbering,
             tracks: self.tracks.iter().map(|t| self.track_parts(t)).collect(),
+            groups: self.groups.clone(),
             tolerance: self.tolerance.project(),
             track_tolerances: self.tolerance.per_track().to_vec(),
         }
@@ -289,6 +293,7 @@ impl Document {
         loader.events(parts)?;
         loader.links(parts)?;
         loader.form(parts)?;
+        loader.groups(parts)?;
         let mut builder = loader.builder;
         builder.doc.ids.end_script();
         let doc = builder.build()?;
@@ -407,6 +412,17 @@ impl Loader {
                     b.add_key_override(track.instrument, mark.bar(), mark.offset(), *mark.value())
                 })?;
             }
+        }
+        Ok(())
+    }
+
+    /// The instrument groups (ADR-0058), once every track exists. O(groups × tracks), each as in
+    /// the builder; whether they are well formed is checked by `validate` when the builder ends.
+    fn groups(&mut self, parts: &DocumentParts) -> Result<(), DocumentError> {
+        for group in &parts.groups {
+            self.call(&[group.id().get()], |b| {
+                b.add_group(group.kind(), group.first(), group.last())
+            })?;
         }
         Ok(())
     }

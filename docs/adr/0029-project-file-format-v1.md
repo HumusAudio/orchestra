@@ -11,6 +11,8 @@
   (section "Precisions I1–I10").
 - **Precision** "Version 2" (F2.19c2a, the ottava lines of ADR-0024 §14) approved by the owner on
   2026-12-06 (choice O7): the first format change, made as S8 and S11 prescribe.
+- **Precision** "Version 3" (F2.20a2b1, the instrument groups of ADR-0058; the owner's choice G4
+  of 2026-12-08), its text pending the owner's approval with ADR-0058.
 - **Date:** 2026-11-06
 - **Completes:** ADR-0010 (its "Proposed part": the concrete format). ADR-0010's accepted policy
   (format version in a header, migrations `vN → vN+1`, golden files, refusal of newer files,
@@ -401,6 +403,24 @@ The first change of the format, made as S8 ("every addition is a new version") a
   same documents; `tests/golden/v2/` holds `ottavas` (the six kinds, lines that touch, two staves at
   once) and today's `everything`. The golden test walks every version, and checks the bytes of the
   current one.
+
+## Precision: version 3 (F2.20a2b1, owner's choice G4 of 2026-12-08)
+
+The second change of the format, made exactly as version 2:
+
+- **What changed.** The document gains `groups`, the instrument groups of ADR-0058, omitted when
+  empty: one record per line, `{"id", "kind", "first", "last", "barlines"}`, with `kind` one of
+  `"bracket"`, `"sub_bracket"`, `first` and `last` track IDs, and `barlines` (`"joined"` or
+  `"separate"`) written for every bracket (a setting, S6) and never for a sub-bracket; the loader
+  refuses either mismatch as a schema error. `orchestra_format` is 3.
+- **The migration `v2 → v3`** changes nothing but the version number, as `v1 → v2`: a version-2
+  file holds no groups. A version-1 file goes through both steps.
+- **The schema's names.** `DocumentV3` (it gained a field) and the new `GroupV3`; every other
+  record keeps its name.
+- **Golden files.** `tests/golden/v1/` and `v2/` stay as they were and load through the chain;
+  `tests/golden/v3/` holds `groups` (two brackets, both barline choices, two sub-brackets, created
+  out of order) and today's `everything`. The `everything` document of each version is today's
+  without what later versions added.
 
 ## Alternatives rejected
 

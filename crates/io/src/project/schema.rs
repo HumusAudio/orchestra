@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The schema of the current version of the project file, version 2 (ADR-0029; owner's choices
-//! I1–I6 of 2026-11-06; version 2: F2.19c2a, ADR-0029 precision of 2026-12-06).
+//! The schema of the current version of the project file, version 3 (ADR-0029; owner's choices
+//! I1–I6 of 2026-11-06; version 2: F2.19c2a, ADR-0029 precision of 2026-12-06; version 3:
+//! F2.20a2b1, ADR-0058).
 //!
 //! # What this is
 //! Plain structs with serde derives that mirror the JSON text one to one. They are **not** the
@@ -25,7 +26,8 @@
 //! The suffix of a record's name (`SlurV1`, `TrackV2`) is the format version in which **its own
 //! fields** last changed, not the current version: version 2 added one list to a track, so only
 //! [`TrackV2`] and the new [`OttavaV2`] carry a 2, and every record that version 2 left as it was
-//! keeps its name (and its diff stays empty). A record is renamed only when its fields change;
+//! keeps its name (and its diff stays empty); version 3 added one list to the document, so
+//! [`DocumentV3`] and the new [`GroupV3`] carry a 3. A record is renamed only when its fields change;
 //! the old shape then lives on only in the migration that converts it (ADR-0029 S11).
 //!
 //! # What each version added
@@ -33,15 +35,18 @@
 //! - **Version 2** (F2.19c2a): the ottava lines of each track (`ottavas`, [`OttavaV2`]), omitted
 //!   when there are none. A version-1 file therefore reads as a version-2 file without lines; the
 //!   migration `v1 → v2` only raises the version number (`crate::project::migrate`).
+//! - **Version 3** (F2.20a2b1, ADR-0058): the instrument groups of the document (`groups`,
+//!   [`GroupV3`]), omitted when there are none. A version-2 file reads as a version-3 file
+//!   without groups; the migration `v2 → v3` again only raises the version number.
 
 use serde::{Deserialize, Serialize};
 
 use super::codec::{
-    ArpeggioName, ArticulationName, BarKindName, BracketName, ClefText, Dur, FermataName,
-    GraceAttachName, GraceKindName, GroupingText, HairpinKindName, HairpinStyleName, LevelName,
-    MarkerKindName, MeterText, ModeName, NumberingName, OrnamentText, OttavaKindName, PitchText,
-    Rat, RepeatsName, RestText, SlurPlacementName, SpanName, ToleranceText, TupletNumberName,
-    ValueText,
+    ArpeggioName, ArticulationName, BarKindName, BarlinesName, BracketName, ClefText, Dur,
+    FermataName, GraceAttachName, GraceKindName, GroupLevelName, GroupingText, HairpinKindName,
+    HairpinStyleName, LevelName, MarkerKindName, MeterText, ModeName, NumberingName, OrnamentText,
+    OttavaKindName, PitchText, Rat, RepeatsName, RestText, SlurPlacementName, SpanName,
+    ToleranceText, TupletNumberName, ValueText,
 };
 
 /// Whether a vector is empty (serde helper for omitted lists).
@@ -72,7 +77,7 @@ pub(crate) struct FileV1 {
     /// Required.
     pub(crate) next_id: NextId,
     /// What belongs to the whole score.
-    pub(crate) document: DocumentV1,
+    pub(crate) document: DocumentV3,
     /// The tracks, top to bottom.
     pub(crate) tracks: Vec<TrackV2>,
     /// The project's settings.
@@ -85,10 +90,10 @@ pub(crate) struct FileV1 {
 #[serde(transparent)]
 pub(crate) struct NextId(pub(crate) Option<u64>);
 
-/// What belongs to the whole score.
+/// What belongs to the whole score. Version 3 added `groups`.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct DocumentV1 {
+pub(crate) struct DocumentV3 {
     /// The meter map.
     pub(crate) meter: MeterMapV1,
     /// The bars' IDs, in score order.
@@ -118,6 +123,9 @@ pub(crate) struct DocumentV1 {
     /// The jumps.
     #[serde(default, skip_serializing_if = "is_empty")]
     pub(crate) jumps: Vec<JumpV1>,
+    /// The instrument groups, by ID (version 3).
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub(crate) groups: Vec<GroupV3>,
     /// The bar-numbering style: a setting, always written (ADR-0029 S6).
     pub(crate) numbering: NumberingName,
 }
@@ -428,6 +436,26 @@ pub(crate) struct JumpV1 {
     /// Its own text, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) text: Option<String>,
+}
+
+/// An instrument group: a bracket or a sub-bracket over consecutive tracks (version 3, ADR-0058).
+///
+/// `barlines` is a bracket's setting, so it is always written for a bracket (ADR-0029 S6) and
+/// never for a sub-bracket, whose barlines follow its bracket: `convert` refuses either mismatch.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct GroupV3 {
+    /// Its ID.
+    pub(crate) id: u64,
+    /// Bracket or sub-bracket.
+    pub(crate) kind: GroupLevelName,
+    /// The ID of its first (highest) track.
+    pub(crate) first: u64,
+    /// The ID of its last (lowest) track.
+    pub(crate) last: u64,
+    /// A bracket's barlines: joined or separate. Absent for a sub-bracket.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) barlines: Option<BarlinesName>,
 }
 
 /// One track and its instrument. Version 2 added `ottavas`.

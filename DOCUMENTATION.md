@@ -2466,6 +2466,83 @@ ottava command's change set rebuilds nothing and changes nothing.
 instructions per command on the heavy score (the sorted insertion, rule 6b over the instrument's
 lines, the change set).
 
+#### Instrument groups
+
+`src/group.rs` (step F2.20a2b1, ADR-0058, the owner's choices G1–G4 and G6 of 2026-12-08) adds the
+**brackets** and **sub-brackets** of a score to the model. In an orchestral score the woodwinds,
+the brass and the strings each stand inside a thick bracket at the left of every system, and the
+barlines run through the whole family; inside a bracket a thin sub-bracket joins a smaller set
+(Violin I and II, the four horns). That is a fact of the score, not of a view, so it lives in the
+document, is saved in the file and changes only through commands, with undo. This step puts it in
+the model; drawing it is F2.20a2b2.
+
+A group is a small value, and the document keeps one list of them, `Document::groups()`, sorted by
+ID:
+
+```rust
+pub struct Group {
+    id: GroupId,      // from the document's one counter
+    kind: GroupKind,  // Bracket { barlines_joined } or SubBracket
+    first: TrackId,   // the highest track it covers
+    last: TrackId,    // the lowest; `first` itself for a group of one track
+}
+```
+
+A group names **the first and the last track**, so it always covers tracks that stand next to each
+other: a bracket cannot be drawn over a hole. Two alternatives were rejected: a "group" field on
+every track (the same fact written once per track, which a bug or a hand-edited file could make
+contradictory) and a tree of groups of any depth (scores use two levels). A group joins whole
+tracks, never single staves: a piano inside a bracket comes with both its staves.
+
+**The barlines** (G2) are a choice of the bracket: `barlines_joined: true`, the default
+(`GroupKind::BRACKET`), runs them through the whole group as in an orchestra; `false` stops them at
+each instrument, as in a choir, whose lyrics need the space between the staves. A sub-bracket has no
+choice of its own and follows its bracket, so the two never contradict each other. Nothing is
+grouped automatically by family (G3): the model does not know an instrument's family yet; that will
+come with the library of instruments, as a command that adds these same groups.
+
+**The rules** are rule **14** of `validate` (`Document::check_groups`): the first track does not
+come after the last (`Violation::GroupTracksReversed`); two brackets never share a track, nor do
+two sub-brackets (`Violation::GroupOverlap`); every sub-bracket lies inside a bracket
+(`Violation::SubBracketOutside`). The check turns each group into a span of track positions, sorts
+the brackets and the sub-brackets by their first position, so that "no shared track" is a check of
+neighbours, and finds the bracket around a sub-bracket with a binary search (the last bracket
+starting at or before it must also end at or after it): O(t + g log g) for t tracks and g groups,
+and nothing allocated for a document without groups.
+
+**The commands** are three: `Command::AddGroup(GroupSpec)` (a new ID; the tracks are checked before
+the ID is taken, so an unknown track spends none), `Command::ChangeGroup { group, to }` (same ID,
+new kind and tracks) and `Command::RemoveGroup(group)`, which for a bracket first removes the
+sub-brackets inside it, all in one step that undo reverses whole. A result that breaks rule 14 is
+**refused**, never repaired: shrinking a bracket so that a sub-bracket sticks out is refused, not
+followed by a shrunk sub-bracket, as for the marks. The primitive edit (`Object::Group`) checks only
+that both tracks exist (tracks are never removed today, so undo can always put a group back); the
+rest is the local check after the command, which looks at every group whenever one changed,
+removals included. The builder has `add_group(kind, first, last)`, and checks the rules when it
+builds, so a sub-bracket may be added before its bracket.
+
+**What the change set says.** `ChangeSet::groups_changed()` is true when a group was inserted,
+removed or replaced: engraving will place every row again. A group changes no sound, no cell and no
+form, so playback reads nothing there. `ChangeSet` now has four independent flags (form, groups,
+tolerance, the tempo map); clippy's `struct_excessive_bools` is silenced with `#[expect]` and that
+reason, since any combination is possible.
+
+**When tracks come and go.** No command adds, removes or reorders tracks yet. ADR-0058 GR7 already
+says what those commands must do: a removed first or last track shrinks its group, an empty group
+disappears (a bracket with its sub-brackets), a track inserted inside a group joins it, and a move
+that would split a group must say what happens to it.
+
+**Tests.** `src/group_tests.rs` (7 cases, on a small orchestra of seven tracks with a piano in the
+middle): an orchestral layout built step by step, with change sets that name the group and report
+nothing else; brackets sharing a track refused in four ways, touching ones accepted; sub-brackets
+outside, sticking out or across two brackets refused, overlapping sub-brackets refused; tracks in
+the wrong order and an unknown track refused, the latter spending no ID; changes that keep the ID
+and refuse a sub-bracket left outside; the removal cascade and its undo; the builder and the loader
+checking the same rules. The property test of the commands draws a 25th kind of command (`op` 24):
+random brackets and sub-brackets added, changed and removed among all the other commands, with
+`validate`, the indices and the save–load round trip checked after every step. No benchmark: a
+group command is a rare user action, not a hot path.
+
 ### orchestra-playback
 
 Derives what is played from what is written: unrolled repeats and jumps, merged ties, dynamics
@@ -3995,8 +4072,9 @@ so both draw the same views.
 
 #### The project file
 
-`crates/io/src/project/` implements the project file, today in **version 2** (ADR-0029, with the
-owner's choices I1–I10 of 2026-11-06; version 2 added the ottava lines in F2.19c2a): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
+`crates/io/src/project/` implements the project file, today in **version 3** (ADR-0029, with the
+owner's choices I1–I10 of 2026-11-06; version 2 added the ottava lines in F2.19c2a, version 3 the
+instrument groups in F2.20a2b1): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
 `serde_json`, which only this crate uses (the model has no serialisation dependency, S4). The
 public API is four functions:
 
@@ -4021,7 +4099,7 @@ object with full names.
 
 ```json
 {
-  "orchestra_format": 2,
+  "orchestra_format": 3,
   "written_by": "Orchestra 0.0.0",
   "next_id": 94,
   "document": {
@@ -4076,7 +4154,11 @@ object with full names.
   record's suffix is the version in which **its own fields** last changed: version 2 added the
   `ottavas` list to a track, so only `TrackV2` and the new `OttavaV2` (`{"id", "bar", "at",
   "end_bar", "end_at", "staff", "kind"}`, the kind written as the printed sign, `"8va"` to
-  `"22mb"`) carry a 2, and every other record keeps its `V1` name; structural absences
+  `"22mb"`) carry a 2; version 3 added the `groups` list to the document, so `DocumentV3` and the
+  new `GroupV3` carry a 3 (`{"id", "kind", "first", "last", "barlines"}`: `kind` is `"bracket"`
+  or `"sub_bracket"`, `first` and `last` are track IDs, `barlines` is `"joined"` or `"separate"`,
+  written for every bracket and never for a sub-bracket, and `convert.rs` refuses either
+  mismatch). Every other record keeps its `V1` name; structural absences
   (no dots, no tie, zero offsets, empty lists) are omitted, settings (the tolerance, the numbering
   style, a tuplet's bracket and number, a hairpin's style) always written (S6). The counter's
   `next_id` is a newtype, so that a missing field is an error and `null` means "exhausted".
@@ -4119,8 +4201,12 @@ file and compares it with its document, IDs and counter included, and, for the c
 checks that saving the document gives the file's very bytes. Since F2.19c2a `tests/golden/v2/`
 holds two more: `ottavas` (the six kinds on one staff, two lines that touch, a line on each staff
 of a piano at once) and today's `everything`, whose code adds three lines at the very end, so
-that the version-1 `everything` is the same document without them (`build(false)`) and shares
-every ID. The table `GOLDEN` gives each version its documents, and the test walks all of them. It also checks that
+that the version-1 `everything` is the same document without them and shares every ID. Since
+F2.20a2b1 `tests/golden/v3/` holds `groups` (two brackets, one with joined and one with separate
+barlines, and two sub-brackets, created out of top-to-bottom order so that the file shows the list
+sorted by ID) and today's `everything`, which ends with three groups. `build(n)` builds
+`everything` as format version `n` knew it: `build(1)` without lines and groups, `build(2)`
+without groups. The table `GOLDEN` gives each version its documents, and the test walks all of them. It also checks that
 every file of every `vN/` directory loads, that every truncation of every golden file is refused,
 and that random JSON values put anywhere in the `everything` file never panic. The files are
 written by an ignored test that never overwrites an existing file:
@@ -4133,9 +4219,9 @@ A file of an older version takes a slower path when it is loaded: the generic JS
 chain of migrations of `src/project/migrate.rs` (`MIGRATIONS[k]` migrates version `k + 1` to
 `k + 2`, each a pure function on the tree; the engine, `src/migration.rs`, shared with the settings
 file since F2.12a2, sets `orchestra_format` after each step),
-then the current schema. The chain has one step, `v1 → v2`, which changes nothing but the version
-number (a version-1 file has no ottava lines, and its tree is already a valid version-2 tree); it
-is still a function, so that the chain's length is checked against `FORMAT_VERSION` and a forgotten
+then the current schema. The chain has two steps, `v1 → v2` and `v2 → v3`, both of which change
+nothing but the version number (a version-1 file has no ottava lines, a version-2 file no groups,
+and each tree is already a valid tree of the next version); each is still a function, so that the chain's length is checked against `FORMAT_VERSION` and a forgotten
 step is an error. Why a new version for an optional list at all: a version-1 reader refuses
 unknown fields (S8), so an older Orchestra would call the file damaged; with the bump it says the
 file was made with a newer version. The machinery is also
@@ -4145,11 +4231,15 @@ missing step is `LoadError::Migration { from, reason }`, with `reason` a typed `
 `&'static str` written by the migration), as ADR-0029 S11 prescribes, so that the interface can
 map each case to a Fluent key. Each format change adds its
 function to the chain and a `tests/golden/vN/` directory; the files of the older versions stay as
-they are and must keep loading into the same documents, as those of `v1/` do through `v1 → v2`.
+they are and must keep loading into the same documents, as those of `v1/` and `v2/` do through the
+chain.
 `tests/project_cases.rs` reads the ottava lines strictly: an unknown sign or a missing staff is a
 schema error with its line, a line going backwards or overlapping another of its staff is the
 model's error, and a line listed under the wrong track is not the description the model would
-write (`NotCanonical`).
+write (`NotCanonical`). The groups are read strictly too (`groups_are_read_strictly`): an unknown
+level or barline name, a missing field, a bracket without `barlines` and a sub-bracket with them
+are schema errors; a group naming no track is `UnknownTrack`; a sub-bracket across two brackets
+and a bracket stretched over another are the model's rule-14 violations.
 
 **Saving safely** (S13; the steps live in `src/safe_write.rs`, shared with the MIDI export). `save` writes a temporary file `.<name>.<process id>.<serial>.tmp` in the
 target's directory, syncs it, renames it over the target, then syncs the directory where the platform needs
@@ -8626,7 +8716,9 @@ Since the bytes are those of the project file, a new **format version** changes 
 any change to the scores: on 2026-12-06 (F2.19c2a, version 2) all six fingerprints, the two full
 ones included, changed only because the file now starts with `"orchestra_format": 2`. The lengths
 stayed the same, and with that one byte set back to `1` the old hashes came back exactly; the new
-constants carry that note beside them.
+constants carry that note beside them. On 2026-12-08 (F2.20a2b1, version 3) the same happened to
+the four plain fingerprints (`"orchestra_format": 3`, lengths unchanged, the old hashes back with
+the byte set to `2`).
 
 The random choices come from a three-line xorshift written in the crate, not from `rand`: the only
 requirement is that the same seed gives the same score forever, on every platform and Rust
@@ -8691,7 +8783,17 @@ flag an overfull bar. Today the normal score has 3 396 events and 3 939 notehead
 75 811 and 77 225.
 
 `tests/full_fingerprint.rs` pins the output of both sizes like the plain preset's (length and
-FNV-1a of the saved bytes), with the same helper, now in `tests/common/mod.rs`. The owner chose
+FNV-1a of the saved bytes), with the same helper, now in `tests/common/mod.rs`. Since F2.20a2b1
+(G6) both sizes group their instruments as real scores do, the groups added last so that every
+other ID is unchanged: in the normal score the woodwinds, the horn alone and the strings each in a
+bracket, the two violins in a sub-bracket (`CHAMBER_GROUPS`); in the heavy one a bracket per family
+with a sub-bracket over each set of one instrument, flutes, oboes, clarinets and bassoons in
+pairs, the four horns, the trumpets, the trombones and the violins (`ORCHESTRA_GROUPS`); timpani,
+piano and harp stand outside. Their fingerprints were updated that day, after checking that with
+the groups removed, the counter lowered by their number and the version set to 2 the bytes give
+exactly the old values. The coverage test now asks for a bracket and a sub-bracket too; a bracket
+with separate barlines (a choir's layout) joins the deliberate exclusions, as no instrumental
+piece uses it. The owner chose
 this density on 2026-11-07, about half the plain preset's, because it is what a real score has;
 the plain preset still measures the dense case.
 

@@ -20,9 +20,12 @@
 //!   machinery sets ([`v1_to_v2`]). It still exists as a function, rather than as a rule "missing
 //!   steps are identities", so that the chain's length is checked against `FORMAT_VERSION` and a
 //!   forgotten step of a later version is an error, never a silent pass.
+//! - **`v2 → v3`** (F2.20a2b1, ADR-0058): version 3 adds the instrument groups of the document,
+//!   as a list omitted when empty. Again a version-2 tree is already a valid version-3 tree, so
+//!   the step changes nothing but the version number ([`v2_to_v3`]).
 //!
-//! The golden files of version 1 (`tests/golden/v1/`) are read through it in the tests, those of
-//! version 2 (`tests/golden/v2/`) directly. The machinery itself is also tested with a test-only
+//! The golden files of versions 1 and 2 (`tests/golden/v1/`, `tests/golden/v2/`) are read
+//! through the chain in the tests, those of version 3 (`tests/golden/v3/`) directly. The machinery itself is also tested with a test-only
 //! chain below (ADR-0029 S11).
 //!
 //! # Cost
@@ -38,7 +41,7 @@ pub use crate::migration::MigrationError;
 
 /// The chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Its length is always
 /// `FORMAT_VERSION - 1` (checked by a unit test).
-pub(crate) const MIGRATIONS: [Migration; 1] = [v1_to_v2];
+pub(crate) const MIGRATIONS: [Migration; 2] = [v1_to_v2, v2_to_v3];
 
 /// `v1 → v2` (F2.19c2a): nothing to change. Version 2 only added the optional `ottavas` list of a
 /// track, which a version-1 file never has; the machinery then sets `orchestra_format` to 2.
@@ -57,6 +60,19 @@ fn v1_to_v2(tree: Value) -> Result<Value, MigrationError> {
     } else {
         Err(MigrationError::NotAnObject)
     }
+}
+
+/// `v2 → v3` (F2.20a2b1, ADR-0058): nothing to change. Version 3 only added the optional `groups`
+/// list of the document, which a version-2 file never has; the machinery then sets
+/// `orchestra_format` to 3. O(1).
+///
+/// As for [`v1_to_v2`], a version-2 file with a hand-written `groups` list is read by the
+/// version-3 schema with its strict checks, so nothing invalid comes in this way.
+///
+/// # Errors
+/// [`MigrationError::NotAnObject`] if the tree is not an object.
+fn v2_to_v3(tree: Value) -> Result<Value, MigrationError> {
+    v1_to_v2(tree)
 }
 
 /// The key of the format version, which every step updates (ADR-0029 S5).
@@ -118,6 +134,26 @@ mod tests {
         assert!(matches!(
             migrate_with(json!([1]), 1, 2, &MIGRATIONS),
             Err(LoadError::Migration { from: 1, .. })
+        ));
+    }
+
+    /// `v2 → v3` keeps everything and raises the version, and a version-1 tree goes through both
+    /// steps; a tree that is not an object is refused at version 2.
+    #[test]
+    fn version_2_becomes_version_3() {
+        let v2 = json!({"orchestra_format": 2, "document": {"bars": [5]}, "tracks": []});
+        assert_eq!(
+            migrate_with(v2, 2, 3, &MIGRATIONS).ok(),
+            Some(json!({"orchestra_format": 3, "document": {"bars": [5]}, "tracks": []}))
+        );
+        let v1 = json!({"orchestra_format": 1, "tracks": [{"id": 3}]});
+        assert_eq!(
+            migrate_with(v1, 1, 3, &MIGRATIONS).ok(),
+            Some(json!({"orchestra_format": 3, "tracks": [{"id": 3}]}))
+        );
+        assert!(matches!(
+            migrate_with(json!([1]), 2, 3, &MIGRATIONS),
+            Err(LoadError::Migration { from: 2, .. })
         ));
     }
 

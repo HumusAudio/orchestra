@@ -70,6 +70,9 @@
 //! - `ottava` (SCALETTA F2.19c2a, ADR-0024 §14): the [`Ottava`] lines of each staff, kept in
 //!   their instrument's list. Display only: pitches are stored as they sound, so a line changes
 //!   where a note is drawn, never what it plays.
+//! - `group` (SCALETTA F2.20a2b1, ADR-0058): the instrument [`Group`]s, brackets and
+//!   sub-brackets over consecutive tracks, kept in one list of the document, added, changed and
+//!   removed by their own commands.
 //!
 //! ## What this crate must NOT do
 //! - Lay out notation, render anything, play audio or touch files: those are separate crates that
@@ -105,6 +108,9 @@ mod editor;
 mod editor_tests;
 mod event;
 mod form;
+mod group;
+#[cfg(test)]
+mod group_tests;
 mod id;
 mod jump;
 mod mark_command;
@@ -156,8 +162,9 @@ pub use form::{
     BarLabel, BarNumbering, Form, FormSections, MAX_PLAYS, PassSet, RepeatEnd, RepeatSection,
     RepeatStart, SectionVolta, Volta,
 };
+pub use group::{Group, GroupKind, GroupSpec};
 pub use id::{
-    BarId, BarRepeatId, ClefId, DynamicId, EventId, HairpinId, IdHasher, IdMap, IdSet,
+    BarId, BarRepeatId, ClefId, DynamicId, EventId, GroupId, HairpinId, IdHasher, IdMap, IdSet,
     InstrumentId, JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId,
     StaffId, TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
 };

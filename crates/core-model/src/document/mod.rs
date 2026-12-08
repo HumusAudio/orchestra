@@ -53,9 +53,10 @@ use orchestra_core_time::{BarIndex, Duration, MeterMap, Position, TempoMap};
 
 use crate::event::{Chord, Event, EventBody, Note, PlacedEvent, RestValue, Tie};
 use crate::form::Form;
+use crate::group::Group;
 use crate::id::{
-    BarId, EventId, IdCounter, IdMap, IdRefs, InstrumentId, KeyChangeId, NoteId, SlurId, StaffId,
-    TempoMarkId, TrackId, VoiceId,
+    BarId, EventId, GroupId, IdCounter, IdMap, IdRefs, InstrumentId, KeyChangeId, NoteId, SlurId,
+    StaffId, TempoMarkId, TrackId, VoiceId,
 };
 use crate::marks::{Clef, KeyOverride, KeySignature, MarkList, ScorePoint};
 use crate::pitch::Key;
@@ -209,6 +210,10 @@ pub struct Document {
     pub(crate) bars: BarList,
     /// The tracks, top to bottom as the score lists them.
     pub(crate) tracks: Vec<Track>,
+    /// The instrument groups, brackets and sub-brackets over consecutive tracks (ADR-0058),
+    /// sorted by ID (creation order), so that removing a group and inserting it back gives the
+    /// same list. A handful per score: a vector scanned linearly beats any index.
+    pub(crate) groups: Vec<Group>,
     /// Derived index (ADR-0022 §1): where each event is. Rebuilt at load, never saved.
     pub(crate) events: IdMap<EventId, EventLocation>,
     /// Derived index: which event each notehead belongs to.
@@ -270,6 +275,7 @@ impl Document {
             key_changes,
             bars,
             tracks,
+            groups,
             events,
             notes,
             slur_index,
@@ -289,6 +295,7 @@ impl Document {
             key_changes: other_key_changes,
             bars: other_bars,
             tracks: other_tracks,
+            groups: other_groups,
             events: other_events,
             notes: other_notes,
             slur_index: other_slur_index,
@@ -305,6 +312,7 @@ impl Document {
             && key_changes == other_key_changes
             && bars == other_bars
             && tracks == other_tracks
+            && groups == other_groups
             && events == other_events
             && notes == other_notes
             && slur_index == other_slur_index
@@ -435,6 +443,21 @@ impl Document {
     /// The track with this ID. O(tracks).
     pub fn track(&self, id: TrackId) -> Option<&Track> {
         self.tracks.iter().find(|t| t.id == id)
+    }
+
+    /// Where a track stands in the score, counted from 0 at the top. O(tracks).
+    pub fn track_position(&self, id: TrackId) -> Option<usize> {
+        self.tracks.iter().position(|t| t.id == id)
+    }
+
+    /// The instrument groups (brackets and sub-brackets, ADR-0058), sorted by ID. O(1).
+    pub fn groups(&self) -> &[Group] {
+        &self.groups
+    }
+
+    /// The group with this ID. O(groups): a handful per score.
+    pub fn group(&self, id: GroupId) -> Option<&Group> {
+        self.groups.iter().find(|g| g.id() == id)
     }
 
     /// The instrument with this ID. O(tracks).

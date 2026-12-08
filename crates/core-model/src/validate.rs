@@ -51,6 +51,9 @@
 //! 13. **The meter map ends with the bars** (ADR-0029 S10): no meter change, irregular bar, beat
 //!     grouping, uncounted bar or numbering restart at a bar index the document does not have
 //!     (the initial meter at index 0 excepted).
+//! 14. **Instrument groups** (ADR-0058): each group's tracks exist and its first track does not
+//!     come after its last; two brackets never share a track; every sub-bracket lies inside a
+//!     bracket, and two sub-brackets never share a track (`crate::group`).
 //!
 //! `DocumentBuilder::build` calls it, so no invalid document can exist (owner's decision of
 //! 2026-11-02); the loader of saved documents (`Document::from_parts`, ADR-0029 S4) replays the
@@ -66,8 +69,8 @@ use crate::document::{Document, DocumentError, Instrument, Voice, is_whole_bar_r
 use crate::dynamic::DynamicScope;
 use crate::event::{EventBody, Note, PlacedEvent, Tie};
 use crate::id::{
-    BarRepeatId, EventId, HairpinId, IdMap, InstrumentId, JumpId, NoteId, OttavaId, PassRuleId,
-    RepeatId, SlurId, StaffId, TempoMarkId, TrackId, VoiceId, VoltaId,
+    BarRepeatId, EventId, GroupId, HairpinId, IdMap, InstrumentId, JumpId, NoteId, OttavaId,
+    PassRuleId, RepeatId, SlurId, StaffId, TempoMarkId, TrackId, VoiceId, VoltaId,
 };
 use crate::marking::GraceAttach;
 use crate::marks::point_key;
@@ -154,6 +157,13 @@ pub enum Violation {
     /// The meter map has an entry (a meter change, an irregular bar, a beat grouping, an uncounted
     /// bar or a numbering restart) at this bar index, which is not a bar of the document (rule 13).
     MeterChangePastLastBar(u32),
+    /// The first track of this instrument group comes after its last track (rule 14).
+    GroupTracksReversed(GroupId),
+    /// This instrument group shares a track with another group of its level: two brackets, or two
+    /// sub-brackets (rule 14). Named is the lower of the two in the score.
+    GroupOverlap(GroupId),
+    /// This sub-bracket does not lie inside a bracket (rule 14).
+    SubBracketOutside(GroupId),
 }
 
 impl fmt::Display for Violation {
@@ -329,6 +339,19 @@ impl fmt::Display for Violation {
                 f,
                 "the meter map has an entry at bar index {index}, past the last bar"
             ),
+            Self::GroupTracksReversed(id) => write!(
+                f,
+                "the first track of group {} comes after its last track",
+                id.get()
+            ),
+            Self::GroupOverlap(id) => write!(
+                f,
+                "group {} shares a track with another group of its level",
+                id.get()
+            ),
+            Self::SubBracketOutside(id) => {
+                write!(f, "sub-bracket {} does not lie inside a bracket", id.get())
+            }
         }
     }
 }
@@ -398,6 +421,8 @@ impl Document {
         self.check_daw_data(&owner)?;
         // Rule 13: nothing in the meter map past the last bar.
         self.check_meter_map_extent()?;
+        // Rule 14: the instrument groups.
+        self.check_groups()?;
         // Rule 7: the walk that derives the tempo map checks the rules of the marks. The map
         // itself is not rebuilt (the builder derived it when each mark was added), so nothing is
         // allocated.
@@ -430,6 +455,84 @@ impl Document {
                 return Err(DocumentError::Invalid(Violation::MeterChangePastLastBar(
                     index.get(),
                 )));
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks rule 14 (ADR-0058): the instrument groups are well formed (see `crate::group`).
+    ///
+    /// # How
+    /// Each group becomes a span of track positions (first, last); the brackets and the
+    /// sub-brackets are sorted by their first position, so that "no two share a track" is a check
+    /// of neighbours (a span must start after the previous one ends), and the bracket around a
+    /// sub-bracket is found by a binary search: the last bracket starting at or before it, which
+    /// must also end at or after it. A sub-bracket that only touches a bracket's edge from outside
+    /// therefore fails, as it should.
+    ///
+    /// # Complexity
+    /// O(t) to map the t tracks to their positions, O(g log g) for the g groups (a handful; at most
+    /// two per track by these very rules). Allocates the map and two small vectors, and nothing at
+    /// all for a document without groups, the common case.
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownTrack`] for a group naming a track the document does not have (the
+    /// edits refuse it, but a hand-written file goes through here too), else
+    /// [`DocumentError::Invalid`] with [`Violation::GroupTracksReversed`],
+    /// [`Violation::GroupOverlap`] or [`Violation::SubBracketOutside`].
+    pub(crate) fn check_groups(&self) -> Result<(), DocumentError> {
+        if self.groups().is_empty() {
+            return Ok(());
+        }
+        let mut position: IdMap<TrackId, usize> =
+            IdMap::with_capacity_and_hasher(self.tracks().len(), BuildHasherDefault::default());
+        for (at, track) in self.tracks().iter().enumerate() {
+            position.insert(track.id(), at);
+        }
+        let find = |track: TrackId| {
+            position
+                .get(&track)
+                .copied()
+                .ok_or(DocumentError::UnknownTrack(track))
+        };
+        // (first position, last position, ID), one list per level.
+        let mut brackets: Vec<(usize, usize, GroupId)> = Vec::new();
+        let mut subs: Vec<(usize, usize, GroupId)> = Vec::new();
+        for group in self.groups() {
+            let (first, last) = (find(group.first())?, find(group.last())?);
+            if first > last {
+                return Err(DocumentError::Invalid(Violation::GroupTracksReversed(
+                    group.id(),
+                )));
+            }
+            let level = if group.kind().is_bracket() {
+                &mut brackets
+            } else {
+                &mut subs
+            };
+            level.push((first, last, group.id()));
+        }
+        brackets.sort_unstable();
+        subs.sort_unstable();
+        for level in [&brackets, &subs] {
+            for pair in level.windows(2) {
+                if let [before, after] = pair
+                    && after.0 <= before.1
+                {
+                    return Err(DocumentError::Invalid(Violation::GroupOverlap(after.2)));
+                }
+            }
+        }
+        for &(first, last, id) in &subs {
+            // The brackets are disjoint and sorted, so only the last one starting at or before
+            // the sub-bracket can contain it.
+            let candidates = brackets.partition_point(|b| b.0 <= first);
+            let inside = candidates
+                .checked_sub(1)
+                .and_then(|i| brackets.get(i))
+                .is_some_and(|b| b.1 >= last);
+            if !inside {
+                return Err(DocumentError::Invalid(Violation::SubBracketOutside(id)));
             }
         }
         Ok(())
@@ -758,6 +861,9 @@ impl Document {
     /// - **The form** (rules 8–11): the form checks, once, if any form marking was inserted or
     ///   replaced (they also check the pass rules, and the bar repeats against the music:
     ///   ADR-0026 X4).
+    /// - **Instrument groups** (rule 14): every group, once, if any group was inserted, removed or
+    ///   replaced ([`check_groups`](Self::check_groups)): unlike a mark, removing a bracket can
+    ///   leave its sub-brackets outside any bracket.
     ///
     /// Dynamics, clef and key changes and key overrides have no rule beyond what their edit
     /// checks (one per point and scope). Removed marks need no check: a removal ends with the
@@ -829,6 +935,11 @@ impl Document {
             for instrument in self.instruments() {
                 self.check_bar_repeats_and_pass_rules(instrument)?;
             }
+        }
+        if changes.groups_changed() {
+            // Rule 14, whole: a handful of groups, and a removal can break it too (a bracket
+            // taken away from under its sub-brackets), unlike the removal of a mark.
+            self.check_groups()?;
         }
         Ok(())
     }

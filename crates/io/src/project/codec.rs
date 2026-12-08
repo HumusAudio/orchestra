@@ -685,6 +685,43 @@ named!(
     }
 );
 
+/// The level of an instrument group as the file names it (format version 3, ADR-0058).
+///
+/// A file-only enum, not the model's `GroupKind`: the model folds the bracket's barline choice
+/// into its kind (`Bracket { barlines_joined }`), while the file writes the level and the
+/// barlines as two fields, so that each reads as one plain word. `convert` joins them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GroupLevel {
+    /// A bracket.
+    Bracket,
+    /// A sub-bracket, inside a bracket.
+    SubBracket,
+}
+
+named!(
+    /// The level of an instrument group (format version 3, ADR-0058).
+    GroupLevelName(GroupLevel), "\"bracket\" or \"sub_bracket\"", {
+        GroupLevel::Bracket => "bracket", GroupLevel::SubBracket => "sub_bracket",
+    }
+);
+
+/// Whether a bracket's barlines run through the whole group, as the file names it (format
+/// version 3, ADR-0058, owner's choice G2). File-only, like [`GroupLevel`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Barlines {
+    /// Through the whole group (the usual layout of an orchestral score).
+    Joined,
+    /// Stopping at each instrument (the layout of a choir).
+    Separate,
+}
+
+named!(
+    /// Whether a bracket's barlines are joined (format version 3, ADR-0058).
+    BarlinesName(Barlines), "\"joined\" or \"separate\"", {
+        Barlines::Joined => "joined", Barlines::Separate => "separate",
+    }
+);
+
 #[cfg(test)]
 mod tests {
     //! Round trips and refusals of the text forms; the file-level tests are in `tests/`.
