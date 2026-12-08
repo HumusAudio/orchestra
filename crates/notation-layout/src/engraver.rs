@@ -20,6 +20,7 @@
 //! | bars inserted or removed | new cells engraved, removed ones dropped, contexts checked from the first moved bar |
 //! | an ottava line inserted, removed or moved (`ottavas_changed`) | the cells of its staff from the bar of its start to the bar of its end, before and after (F2.19c2b: the noteheads under it move) |
 //! | tempo marks, form, dynamics, slurs | nothing in S1/S2 (barlines are placed in S4; spanners come with F2.19) |
+//! | instrument groups (`groups_changed`, F2.20a2b2) | nothing in S1/S2: brackets, braces and the barlines joined through a group are drawn when a row is placed (S4), which reads the groups from the document |
 //!
 //! ## Why a reach before the early cutoff (F2.18b2b)
 //! The early cutoff stops at the first cell whose context is unchanged, assuming that nothing

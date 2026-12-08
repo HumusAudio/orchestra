@@ -3787,7 +3787,7 @@ vectors per row whatever its number of staves.
 
 - every barline of a staff whose next staff belongs to the same instrument goes on down to that
   staff's top line (a piano's barlines cross the space between its staves; different instruments
-  keep separate barlines until instrument groups exist, F2.20a2b);
+  keep separate barlines unless a bracket joins them, F2.20a2b2, below);
 - in the row's first bar, a thin line at the left edge joins all the staves (E2: the "systemic
   barline" every engraver draws);
 - an instrument with several staves gets a brace left of that line (E1): Bravura's `brace` glyph
@@ -3845,6 +3845,76 @@ reaching the bar after the deleted one, which kept the accidentals carried out o
 `walk` now never stops before the bar its plan said to check from (`walk_from`), and jumps there
 when nothing pending comes first. The case is in `oracle.proptest-regressions`, replayed on every
 run.
+
+#### Instrument groups drawn (`vertical`, F2.20a2b2)
+
+The groups of ADR-0058 (brackets and sub-brackets over consecutive tracks, in the document since
+F2.20a2b1) are now drawn when a row is placed, following the owner's choices G5 (option A) and
+H1–H4 after reading Dorico's manual and LilyPond's documentation (ADR-0056 R55–R57).
+
+**How the staves are linked.** `line::links` replaces `joined_staves`: one pass over the document's
+tracks gives the track position of every staff (a hash map, instead of a search of the instruments
+for each staff of the row), and from it `vertical::Links`:
+
+```rust
+pub(crate) struct Links {
+    pub(crate) instrument: Vec<bool>, // staves k and k + 1 belong to one instrument
+    pub(crate) barlines: Vec<bool>,   // the barlines of staff k run on down to staff k + 1
+    pub(crate) groups: Vec<Span>,     // the groups as ranges of the row's staves
+}
+let bracket_left = -(BRACKET_GAP + ItemKind::Bracket.thickness());                  // -0.75
+let sub_left = bracket_left - SUB_BRACKET_GAP - ItemKind::SubBracket.thickness();   // -1.16
+```
+
+Two staves belong to one instrument exactly when they belong to one track (a track plays one
+instrument). A bracket whose barlines are joined sets `barlines` through all its staves; with
+separate barlines (a choir) only each instrument's own staves are joined; a sub-bracket follows its
+bracket; staves in no group keep their own barlines. `gaps` and the dynamics still read
+`instrument` alone, so the distances do not change.
+
+**The columns left of the staves (H1, H2, G5).** In the row's first bar, right to left from the
+start line:
+
+- each **bracket**: a thick line (`ItemKind::Bracket`, Bravura's 0.5) 0.25 left of the start line
+  (`BRACKET_GAP`), from its first staff's top line to its last staff's bottom line, with Bravura's
+  `bracketTop` and `bracketBottom` glyphs (U+E003, U+E004, added to `smufl`) on its ends: their
+  baseline lies across the line's end, and the hooks curl over the start of the staves;
+- each **sub-bracket** 0.25 further left (`SUB_BRACKET_GAP`): a thin line (`ItemKind::SubBracket`,
+  0.16) and two square hooks (`ItemKind::SubBracketHook`) running right to the start line, across
+  the bracket, as Dorico draws them by default; the line reaches half its thickness beyond the
+  hooks, so the corners are square;
+- the **brace** of an instrument inside a bracket stands `BRACE_GAP` left of the outermost column
+  the row uses (the sub-brackets', if the row has any, else the brackets'): brackets stay against
+  the staves, every bracket of a system at one x, and the brace moves out (G5 = A). An instrument
+  outside every bracket keeps its brace next to the start line.
+
+Like the joined barlines, each line is one item per staff, in that staff's list, so no item is
+ever as tall as a system; the three new line kinds take their thickness from Bravura and
+`orchestra-ui` draws them like any other line (no change there). They are drawn after the
+distances, so a group never moves a staff. Their target is the group's ID, for selection later. A
+change of the groups changes nothing in the cells and columns (the engraver's table says so): the
+row reads the groups when it is placed.
+
+**A bug fixed on the way.** The line at the row's start had one piece per space between staves,
+so it stopped at the last staff's top line instead of crossing it (visible on the screenshot since
+F2.20a2a2). The last staff now has its piece, down to its own bottom line.
+
+**What it costs.** Benchmark `row` against `main`: +1.0 % on the normal reference score (1.51
+million instructions) and +1.2 % on the full one (1.77 million, with its four groups), the rest
+within the usual noise: the groups add a few items per row, and the hash map of `links` costs
+about what the instrument search it replaces did.
+
+**Who uses it.** The continuous scene puts its three instruments in a bracket (barlines joined)
+and the violin and cello in a sub-bracket: the piano's brace stands left of both. It reads the
+three tracks' IDs from the built document (`tracks()`, in score order) and adds the two groups
+with the builder's `add_group`, so the scene goes through the same rules as a loaded file.
+
+**Tests.** `tests/vertical.rs` gains six tests: a bracket's barlines, line and hooks (one piece per
+staff, first bar only, the group as target); separate barlines joining only the piano, whose brace
+moves left of the bracket; a sub-bracket left of its bracket, its square hooks, the brace left of
+it; a brace outside every bracket staying next to the start line; the same distances with and
+without groups; a one-staff score still showing its bracket. Never moving a grouped brace, or not
+running the barlines through a bracket, each fails two of them.
 
 #### Beams (`beam`)
 

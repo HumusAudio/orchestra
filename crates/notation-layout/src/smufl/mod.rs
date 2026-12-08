@@ -359,8 +359,14 @@ glyphs! {
     WiggleArpeggiatoUpArrow = "wiggleArpeggiatoUpArrow", '\u{EAAD}', "The last segment of an upward arpeggio, ending in its arrow.";
     WiggleArpeggiatoDownArrow = "wiggleArpeggiatoDownArrow", '\u{EAAE}', "The first segment of a downward arpeggio, starting with its arrow.";
     // Staff brackets (range "Staff brackets and dividers", U+E000–U+E00F; F2.20a2a2): the brace
-    // joining the staves of one instrument, drawn scaled to their height (`ItemKind::Brace`).
+    // joining the staves of one instrument, drawn scaled to their height (`ItemKind::Brace`), and
+    // the two ends of a bracket (F2.20a2b2).
     Brace = "brace", '\u{E000}', "The brace at the start of a multi-staff instrument's staves (a piano's).";
+    // The ends of a bracket (F2.20a2b2, ADR-0058): the hooks curling right over the start of the
+    // staves, their baseline across the bracket's thick line (x 0 … 0.5, Bravura's bracket
+    // thickness), so that each sits on one end of the line drawn between them (`ItemKind::Bracket`).
+    BracketTop = "bracketTop", '\u{E003}', "The top end of a bracket, curling up and right from its thick line.";
+    BracketBottom = "bracketBottom", '\u{E004}', "The bottom end of a bracket, curling down and right from its thick line.";
 }
 
 /// Generates [`Anchor`] from one list, with the same guarantees as `glyphs!`.

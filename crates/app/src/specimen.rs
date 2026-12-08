@@ -51,16 +51,18 @@
 //! second voice in two bars: in bar 6, under the first voice's whole-bar rest (moved up, hanging
 //! from a ledger line), quarters with a staccato below the stem and a rest moved down; in bar 10,
 //! quarters under the dotted half, the first a second below it (the dotted half moves right, its
-//! dot right of both voices). It is the picture on which the provisional distances are tuned by
-//! eye.
+//! dot right of both voices). Since F2.20a2b2 the three instruments stand in a bracket (barlines
+//! joined through all of them), the violin and the cello also in a sub-bracket, and the piano's
+//! brace stands left of both (ADR-0056 R55–R57). It is the picture on which the provisional
+//! distances are tuned by eye.
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign,
     Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, EventId, Fermata,
-    Grace, GraceAttach, GraceKind, HairpinKind, HairpinShape, HairpinStyle, Interval, Key,
-    Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind, Pitch, Placement, RestValue,
-    ScorePoint, SlurPlacement, StaffId, Step, TempoMark, Tie, TraditionalKey, TremoloStrokes,
-    Tuplet, TupletBracket, TupletDisplay, TupletNumber, VoiceId,
+    Grace, GraceAttach, GraceKind, GroupKind, HairpinKind, HairpinShape, HairpinStyle, Interval,
+    Key, Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind, Pitch, Placement,
+    RestValue, ScorePoint, SlurPlacement, StaffId, Step, TempoMark, Tie, TrackId, TraditionalKey,
+    TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber, VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_invariant::ok_or_bug;
@@ -521,6 +523,18 @@ fn demo_document() -> Option<(Document, [StaffId; 4])> {
         RestValue::WholeBar,
     ))?;
     let [piano_upper, piano_lower] = add_piano(&mut b, &bars)?;
+    // The instrument groups (F2.20a2b2, ADR-0058): a bracket over the three instruments, barlines
+    // joined, and a sub-bracket over the violin and the cello. The piano's brace stands left of
+    // both (choice G5 = A), which is what the owner checks by eye here.
+    let tracks: Vec<TrackId> = b
+        .document()
+        .tracks()
+        .iter()
+        .map(orchestra_core_model::Track::id)
+        .collect();
+    let [violin_track, cello_track, piano_track] = <[TrackId; 3]>::try_from(tracks).ok()?;
+    ok_or_bug(b.add_group(GroupKind::BRACKET, violin_track, piano_track))?;
+    ok_or_bug(b.add_group(GroupKind::SubBracket, violin_track, cello_track))?;
     Some((
         ok_or_bug(b.build())?,
         [violin_staff, cello_staff, piano_upper, piano_lower],

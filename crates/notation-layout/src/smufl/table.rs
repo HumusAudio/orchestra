@@ -1499,6 +1499,24 @@ pub(super) static METRICS: [GlyphMetrics; Glyph::COUNT] = [
         },
         anchors(&[]),
     ),
+    // bracketTop
+    GlyphMetrics::new(
+        1.876,
+        BBox {
+            sw: Point::new(0.0, 0.0),
+            ne: Point::new(1.876, 1.18),
+        },
+        anchors(&[]),
+    ),
+    // bracketBottom
+    GlyphMetrics::new(
+        1.876,
+        BBox {
+            sw: Point::new(0.0, -1.18),
+            ne: Point::new(1.876, 0.0),
+        },
+        anchors(&[]),
+    ),
 ];
 
 /// The engraving defaults of Bravura, in staff spaces (SMuFL `engravingDefaults`).

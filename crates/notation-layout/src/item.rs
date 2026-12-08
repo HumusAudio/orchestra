@@ -161,6 +161,21 @@ pub enum ItemKind {
     /// glyph's outline as a path at that scale (the drawing layer has glyph runs at one size each,
     /// and a brace is one per system).
     Brace,
+    /// One piece of a bracket's thick line (F2.20a2b2, ADR-0058, choice H2): vertical, from the
+    /// item's point downwards, Bravura's bracket thickness (0.5 staff space). A bracket is drawn
+    /// as one piece per staff it spans, each from that staff's top line down to the next staff's
+    /// (the last to its own bottom line), like the barlines joined across staves (ADR-0056 R54):
+    /// so no item is ever as tall as a whole system. Its two ends are glyphs
+    /// ([`Glyph::BracketTop`], [`Glyph::BracketBottom`]).
+    Bracket,
+    /// One piece of a sub-bracket's vertical line (F2.20a2b2): vertical, from the item's point
+    /// downwards, Bravura's sub-bracket thickness (0.16 staff space); one piece per staff, as
+    /// [`ItemKind::Bracket`].
+    SubBracket,
+    /// A sub-bracket's square end (F2.20a2b2): horizontal, from the item's point to the right,
+    /// Bravura's sub-bracket thickness; it runs from the sub-bracket's line to the line at the
+    /// start of the row, across the bracket (Dorico's default).
+    SubBracketHook,
 }
 
 /// The height of a tie's curve, staff spaces, from its length (F2.19b1, owner's choice: the height
@@ -186,6 +201,7 @@ impl ItemKind {
                 | Self::BracketHorizontal
                 | Self::OttavaDash
                 | Self::HairpinDash
+                | Self::SubBracketHook
         )
     }
 
@@ -208,6 +224,8 @@ impl ItemKind {
             Self::SmallBeam => ENGRAVING_DEFAULTS.beam_thickness * SMALL_SCALE,
             Self::HairpinLine | Self::HairpinDash => ENGRAVING_DEFAULTS.hairpin_thickness,
             Self::OttavaDash | Self::OttavaHook => ENGRAVING_DEFAULTS.octave_line_thickness,
+            Self::Bracket => ENGRAVING_DEFAULTS.bracket_thickness,
+            Self::SubBracket | Self::SubBracketHook => ENGRAVING_DEFAULTS.sub_bracket_thickness,
             // A tie's or a slur's thickness varies along it: its middle's, the widest.
             Self::TieAbove | Self::TieBelow => ENGRAVING_DEFAULTS.tie_midpoint_thickness,
             Self::SlurAbove | Self::SlurBelow | Self::SlurPeak => {
