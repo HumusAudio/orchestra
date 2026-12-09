@@ -55,6 +55,13 @@
 //! joined through all of them), the violin and the cello also in a sub-bracket, and the piano's
 //! brace stands left of both (ADR-0056 R55–R57). It is the picture on which the provisional
 //! distances are tuned by eye.
+//!
+//! ## The page view (step F2.20a3a)
+//! A third scene, `engraving-pages`, shows the same document on the first page of the page view:
+//! an A4 page with 15 mm margins and 7 mm staves, the bars broken into systems by the optimal
+//! line breaking (S3, `notation_layout::breaking`), each system justified to the line width at
+//! its own force and ended, before a break, by the courtesy signs of what changes next; the
+//! systems stacked from the top margin (`notation_layout::page`).
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign,
@@ -70,11 +77,12 @@ use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
 use orchestra_notation_layout::item::Item;
 use orchestra_notation_layout::line::{BarInput, PrefixGaps, place};
+use orchestra_notation_layout::page::{PageGeometry, PageView};
 use orchestra_notation_layout::primitive::{
     Barline, barline, clef, key_signature, staff, time_signature,
 };
 use orchestra_notation_layout::text::Words;
-use orchestra_ui::{ColorToken, DisplayList, Point, Rect, SegmentId, record_items};
+use orchestra_ui::{ColorToken, DisplayList, Point, Rect, SegmentId, StrokeStyle, record_items};
 
 use crate::screenshots::SceneContext;
 
@@ -1055,6 +1063,74 @@ pub(crate) fn record_engraving_continuous(
                         CONTINUOUS_SPACE,
                         ColorToken::Text,
                     );
+                }
+            }
+        }
+    });
+}
+
+// The page view (F2.20a3a)
+// =================================================================================================
+
+/// The size of the page scene, logical pixels: one A4 page at [`PAGE_SCALE`] with a margin of
+/// [`PAGE_BACKDROP`] around it.
+pub(crate) const PAGES_WIDTH: f32 = 210.0 * PAGE_SCALE + 2.0 * PAGE_BACKDROP;
+
+/// See [`PAGES_WIDTH`].
+pub(crate) const PAGES_HEIGHT: f32 = 297.0 * PAGE_SCALE + 2.0 * PAGE_BACKDROP;
+
+/// Logical pixels per millimetre of the page: a 7 mm staff is 24.5 pixels high, a staff space
+/// 6.125 pixels, about the continuous scene's size.
+const PAGE_SCALE: f32 = 3.5;
+
+/// The backdrop around the page, logical pixels.
+const PAGE_BACKDROP: f32 = 24.0;
+
+/// Records the page scene: the demonstration document on the page view's first page (A4, 15 mm
+/// margins, 7 mm staves: `PageGeometry::default`), broken into systems by the optimal line
+/// breaking (S3), each system placed at its force and ended by the courtesy signs of a break,
+/// the systems stacked from the top margin (F2.20a3a, decisions P1–P6). Not in the guides: like
+/// the other engraving scenes, it is for checking the engraving by eye.
+pub(crate) fn record_engraving_pages(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let Some((doc, _)) = demo_document() else {
+        return;
+    };
+    let engraver = Engraver::new(&doc, Options::default());
+    let mut words = Words::new(&context.faces);
+    let geometry = PageGeometry::default();
+    let view = PageView::new(&doc, &engraver, &mut words, geometry, PrefixGaps::default());
+    // Logical pixels per staff space, and the page's corner.
+    let space = geometry.space() * PAGE_SCALE;
+    let page = Rect::new(
+        bounds.x0 + PAGE_BACKDROP,
+        bounds.y0 + PAGE_BACKDROP,
+        bounds.x0 + PAGE_BACKDROP + geometry.width * PAGE_SCALE,
+        bounds.y0 + PAGE_BACKDROP + geometry.height * PAGE_SCALE,
+    );
+    // The content area's corner: inside the left and top margins.
+    let left = page.x0 + geometry.margins.left * PAGE_SCALE;
+    let top = page.y0 + geometry.margins.top * PAGE_SCALE;
+    list.record(SegmentId(1), |rec| {
+        // The scene's surface (every screenshot's corner is the theme's surface, ADR-0041 S3),
+        // the page outlined on it; the white paper of ADR-0014 §4 comes with the view (F2.21).
+        rec.fill_rect(bounds, ColorToken::Surface);
+        rec.stroke_rect(page, StrokeStyle::new(1.0), ColorToken::Border);
+        let Some(first) = view.pages().first() else {
+            return;
+        };
+        for (system, system_top) in view
+            .systems()
+            .get(first.systems.clone())
+            .unwrap_or_default()
+            .iter()
+            .zip(&first.tops)
+        {
+            for bar in &system.row {
+                // Each staff's items at its own top line, as the row spaced them.
+                for (items, staff_top) in bar.staves.iter().zip(&system.row.staff_tops) {
+                    let origin =
+                        Point::new(left + bar.x * space, top + (system_top + staff_top) * space);
+                    record_items(rec, &context.faces, items, origin, space, ColorToken::Text);
                 }
             }
         }

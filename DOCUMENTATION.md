@@ -4099,6 +4099,94 @@ bar x 0.0 width 22.678001
   bar 40 up to the next meter change 7.9 million (200 cells, 20 columns). Columns dominate the
   bigger edits (≈ 150 000 instructions each): the optimisation noted for F2.23.
 
+#### Systems and pages (`breaking`, `page`, F2.20a3a)
+
+Step F2.20a3a brings the **page view** of ADR-0056 EG10: the bars broken into systems (S3), each
+system placed at its own force so that it is exactly as wide as the line, the systems stacked on
+pages. Decisions P1–P9 were approved by the owner on 2026-12-09; the rules are ADR-0056 R58–R63.
+
+**A bar's measures.** A system of bars `i..=j` is as wide as the sum of each bar's spacing width
+under the system's force (`BarColumns::width`, piecewise linear) plus parts that do not depend on
+the force. `line::bar_metrics` measures those once per bar, by drawing into scratch lists with the
+same functions the row uses, so the breaking and the placed systems agree by construction:
+
+```rust
+pub struct BarMetrics {
+    pub line_start: f32, // spacing start when the bar starts a system (full prefix)
+    pub inside: f32,     // spacing start inside a system (its own changes, or the lead)
+    pub barline: f32,    // width after the spacing inside a system
+    pub at_break: f32,   // width after the spacing before a line break (courtesy signs)
+}
+```
+
+Measuring was 97 % of breaking the heavy score at first: two shortcuts (a bar without changes at
+its start has no prefix inside a system, and announces nothing before a break; a barline is as
+wide on every staff) took the opening of the heavy score from 177 to 73 million instructions.
+
+**The force, solved exactly.** The width of a system is convex and piecewise linear in the force.
+`breaking::solve` starts at the highest threshold of its bars, where every spring stretches and the
+width is a straight line, and if the root is lower it follows Newton's method **from the right
+with the left derivative** (`BarColumns::stretch_below`): the tangent of a convex function lies
+under it, so each step lands at or right of the root and either reaches the root's piece or
+crosses a threshold. Two or three steps, only `+ − × ÷` (EG8); the prototype's bisection is gone. `solve` and
+`line::close_at_break` are private: the public documentation names them in plain code, never as
+links, so `cargo doc` raises no warning for them.
+
+**The best breaks (P1, P2, P3).** Each system costs the square of its force's distance from 1
+(compression weighted twice), plus a penalty of 0.1 per system; a run that does not fit at its
+minimum widths is not allowed unless it is one bar. The last system is stretched only when it is
+more than half full (Dorico's default). The breaks minimise the total, like LilyPond's optimal
+breaker: a dynamic programme **from the end**, each entry the least cost from a bar to the end
+and the number of bars of its first system:
+
+```rust
+let breaker = Breaker::new(&doc, &engraver, BreakSetting { line_width, gaps });
+for system in breaker.systems() {
+    // system.first, system.bars, system.force, system.ends_at_break
+}
+```
+
+**After an edit (EG5).** An entry depends only on the bars after it. When bars `e₀..=e₁` change,
+every entry after `e₁` is still right and the systems before the one holding `e₀` stay; so
+`Breaker::apply` solves again only from `e₁` down to the first bar of that system, then follows
+the kept entries, which meet the old breaks again by themselves. The entries before that bar may
+be stale: the breaker keeps `valid_from` and computes them only when a later edit needs them, or
+in `Breaker::reoptimise`, the explicit full re-optimisation. Entries store a **count** of bars,
+not an index, so bars inserted before an entry move it without recomputing it. What is measured
+again: the changed bars and the bar before each (its barline and courtesy signs read the next
+bar), the inserted run, every bar from `meter_from`, everything after a change of the form, and
+around clef and key marks touched, where they were and where they are. The engraver's `Update`
+gives the positions (`changed_at`) and the bars whose columns really changed (`widths_changed`):
+a pitch moved within the same rhythm moves no break.
+
+**Courtesy signs and system starts (P4).** `line::place_row` takes a `RowSetting` whose
+`ends_system` makes the row a system ending at a break: the barline a break shows (a start repeat
+moves to the next system), a small change clef before it, the key (with its naturals) and the time
+signature after it (Gould). The time signature no longer repeats at every system's start, only at
+the first bar and at changes; `place` is `place_row` without a break, as before.
+
+**Pages (P5, P6).** `page::PageGeometry` holds the page in millimetres (default A4, 15 mm margins,
+7 mm staves) and converts to staff spaces. `PageView` holds the breaker, every system placed and
+the pages: systems fill each page from the top margin, 4 staff spaces of ink apart; a full enough
+page (60 %) that is not the last shares the room left between its systems; a system taller than
+the page stands alone, marked `overflow`. After an edit a placed system is reused when its bars,
+force and ending are the same and the edit did not touch it (its bars or their neighbours, every
+system after an S4 object such as a slur or after a meter change), cautious until the index of
+F2.20a4.
+
+**Tests and measures.** `tests/systems.rs` checks exact widths, optimality against an independent
+forward programme, local updates against a fresh breaking, courtesy signs and pages. The oracle
+(`tests/oracle.rs`) keeps a page view on a narrow page and compares, after every step, the
+measures, the kept optima, the systems and every placed system with fresh ones: on 6 000 cases it
+found three gaps of the first version (a key equal to the key in force changes no cell but the
+barline before it; a key mark changes the naturals of every later key change; a meter change
+touches placed systems) and a bug of the engine already on `main` (bars inserted next to a tuplet
+across a barline: the neighbour's tuplet is now engraved again). Benchmarks: breaking the normal
+score 2.8 million instructions, the heavy one 73 million; **one note re-broken 0.05 million on the
+normal score and 0.15 million on the heavy one** (≈ 0.15 ms, EG5's target is 1 ms); the page view of
+the normal score opened, every system placed, 23 million. The screenshot `engraving-pages` shows
+the demonstration document on its first page.
+
 #### Engraved items into the display list (`record_items`)
 
 `crates/ui/src/score.rs` is the one bridge between engraving and drawing (F2.17b, ADR-0056 EG7):

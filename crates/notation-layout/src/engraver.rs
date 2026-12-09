@@ -82,6 +82,15 @@ pub struct Update {
     pub changed_bars: Vec<BarId>,
     /// The first bar whose columns changed, if any: line breaking starts again from its system.
     pub widths_from: Option<BarIndex>,
+    /// The positions of `changed_bars` in the bar order after the change, same order (F2.20a3a):
+    /// the breaking measures again the prefixes and barlines of these bars and of the bars before
+    /// them without searching the bar list.
+    pub changed_at: Vec<BarIndex>,
+    /// The positions of the bars whose columns differ from before, ascending (F2.20a3a): their
+    /// widths changed, so the breaking solves again from the systems holding them (EG5). A bar
+    /// whose cells changed but whose columns are equal (a pitch moved within the same rhythm)
+    /// is not listed: its system keeps its width.
+    pub widths_changed: Vec<BarIndex>,
 }
 
 /// The engraving caches of one document.
@@ -347,6 +356,8 @@ impl Engraver {
             update.columns = self.columns.len();
             update.changed_bars.clone_from(&self.bars);
             update.widths_from = Some(BarIndex::new(0));
+            update.changed_at = (0..self.bars.len()).map(Self::index).collect();
+            update.widths_changed.clone_from(&update.changed_at);
             return update;
         }
         let mut plan = Plan::new(self.staves.len());
@@ -410,6 +421,34 @@ impl Engraver {
         }
         for (b, bar) in self.bars.iter().enumerate().skip(same) {
             if !self.columns.contains_key(bar) {
+                for s in 0..self.staves.len() {
+                    plan.dirty(s, b);
+                }
+            }
+        }
+        // The bars on both sides of the inserted or removed run now have another neighbour. A
+        // cell's tuplets depend on its neighbours (a tuplet across a barline shows no bracket,
+        // ADR-0056 R22, as in `mark_cells`), so a neighbour holding tuplets is engraved again.
+        // Found by the oracle (F2.20a3a): a bar inserted after a bar whose tuplet ran into the
+        // next one left that bar's tuplet marked as crossing. Only then: plain bars stay as
+        // they are.
+        let after = self
+            .bars
+            .iter()
+            .enumerate()
+            .skip(same)
+            .find(|(_, bar)| self.columns.contains_key(*bar))
+            .map(|(b, _)| b);
+        for b in [same.checked_sub(1), after].into_iter().flatten() {
+            let Some(bar) = self.bars.get(b) else {
+                continue;
+            };
+            let tuplets = self.staves.iter().any(|staff| {
+                self.cells
+                    .get(&(*staff, *bar))
+                    .is_some_and(|c| !c.tuplets.is_empty())
+            });
+            if tuplets {
                 for s in 0..self.staves.len() {
                     plan.dirty(s, b);
                 }
@@ -738,15 +777,19 @@ impl Engraver {
     fn update_columns(&mut self, doc: &Document, bars: &[usize], update: &mut Update) {
         for &b in bars {
             update.columns += 1;
-            if self.build_columns(doc, b) && update.widths_from.is_none() {
-                // `bars` is ascending: the first changed bar is the earliest.
-                update.widths_from = Some(Self::index(b));
+            if self.build_columns(doc, b) {
+                if update.widths_from.is_none() {
+                    // `bars` is ascending: the first changed bar is the earliest.
+                    update.widths_from = Some(Self::index(b));
+                }
+                update.widths_changed.push(Self::index(b));
             }
         }
         update.changed_bars = bars
             .iter()
             .filter_map(|&b| self.bars.get(b).copied())
             .collect();
+        update.changed_at = bars.iter().map(|&b| Self::index(b)).collect();
     }
 
     /// Where a clef change is now in the document: its staff and bar.

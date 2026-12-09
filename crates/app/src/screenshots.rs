@@ -171,9 +171,10 @@ const PREFERENCES_HEIGHT: f32 = 600.0;
 /// Phase 2A) the guides show every one of them, through `screenshot(…)` in their Typst sources
 /// (ADR-0041 S2): the demonstration window's menus and tooltip, the title bar, the dialogs, the
 /// Preferences' sections and the theme editor. The views of the score and the DAW will add theirs.
-/// Two scenes are **not** in the guides: `engraving-specimen` (F2.17b), a sheet of every engraving
-/// primitive, and `engraving-continuous` (F2.18b1), real music through the engraving pipeline;
-/// both are for checking the engraving by eye, and come last.
+/// Three scenes are **not** in the guides: `engraving-specimen` (F2.17b), a sheet of every engraving
+/// primitive, `engraving-continuous` (F2.18b1), real music through the engraving pipeline, and
+/// `engraving-pages` (F2.20a3a), the same music on a page of the page view; they are for checking
+/// the engraving by eye, and come last.
 pub const SCENES: &[Scene] = &[
     Scene {
         name: "demo-window",
@@ -306,6 +307,12 @@ pub const SCENES: &[Scene] = &[
         width: crate::specimen::CONTINUOUS_WIDTH,
         height: crate::specimen::CONTINUOUS_HEIGHT,
         record: Record::Plain(crate::specimen::record_engraving_continuous),
+    },
+    Scene {
+        name: "engraving-pages",
+        width: crate::specimen::PAGES_WIDTH,
+        height: crate::specimen::PAGES_HEIGHT,
+        record: Record::Plain(crate::specimen::record_engraving_pages),
     },
 ];
 

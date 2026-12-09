@@ -4408,6 +4408,99 @@ bar x 0.0 width 22.678001
   7,9 milioni (200 celle, 20 colonne). Nelle modifiche più grandi dominano le colonne (≈ 150 000
   istruzioni ciascuna): l'ottimizzazione annotata per F2.23.
 
+#### Sistemi e pagine (`breaking`, `page`, F2.20a3a)
+
+Il passo F2.20a3a porta la **vista a pagine** di ADR-0056 EG10: le battute ripartite in sistemi
+(S3), ogni sistema disposto alla sua forza così da essere largo esattamente quanto la riga, i
+sistemi impilati sulle pagine. Le decisioni P1–P9 le ha approvate il proprietario il 2026-12-09;
+le regole sono ADR-0056 R58–R63.
+
+**Le misure di una battuta.** Un sistema con le battute `i..=j` è largo quanto la somma della
+larghezza della spaziatura di ogni battuta alla forza del sistema (`BarColumns::width`, lineare a
+tratti) più parti che non dipendono dalla forza. `line::bar_metrics` le misura una volta per
+battuta, disegnando in liste di appoggio con le stesse funzioni che usa la riga, così ripartizione e
+sistemi disposti coincidono per costruzione:
+
+```rust
+pub struct BarMetrics {
+    pub line_start: f32, // spacing start when the bar starts a system (full prefix)
+    pub inside: f32,     // spacing start inside a system (its own changes, or the lead)
+    pub barline: f32,    // width after the spacing inside a system
+    pub at_break: f32,   // width after the spacing before a line break (courtesy signs)
+}
+```
+
+All'inizio la misura era il 97 % della ripartizione della partitura pesante: due scorciatoie (una
+battuta senza cambi al suo inizio non ha prefisso dentro un sistema e non annuncia nulla prima di
+un a capo; una stanghetta è larga uguale su ogni rigo) hanno portato l'apertura della pesante da 177
+a 73 milioni di istruzioni.
+
+**La forza, risolta in modo esatto.** La larghezza di un sistema è convessa e lineare a tratti
+nella forza. `breaking::solve` parte dalla soglia più alta delle sue battute, dove ogni molla si
+allunga e la larghezza è una retta, e se la radice sta più in basso segue il metodo di Newton
+**da destra con la derivata sinistra** (`BarColumns::stretch_below`): la tangente di una funzione
+convessa le sta sotto, quindi ogni passo cade sulla radice o alla sua destra, e o raggiunge il
+tratto della radice o supera una soglia. Due o tre passi, solo `+ − × ÷` (EG8); la bisezione del
+prototipo non c'è più. `solve` e `line::close_at_break` sono private: la documentazione pubblica
+le nomina come codice semplice, mai come collegamenti, così `cargo doc` non dà avvisi per loro.
+
+**Le interruzioni migliori (P1, P2, P3).** Ogni sistema costa il quadrato della distanza della sua
+forza da 1 (la compressione pesa il doppio) più una penalità di 0,1 per sistema; una sequenza che
+non entra alle larghezze minime non è ammessa, salvo se è una battuta sola. L'ultimo sistema si
+allarga solo se è pieno più della metà (il predefinito di Dorico). Le interruzioni rendono minimo
+il totale, come l'interruttore ottimo di LilyPond: una programmazione dinamica **dalla fine**, ogni
+voce il costo minimo da una battuta alla fine e il numero di battute del suo primo sistema:
+
+```rust
+let breaker = Breaker::new(&doc, &engraver, BreakSetting { line_width, gaps });
+for system in breaker.systems() {
+    // system.first, system.bars, system.force, system.ends_at_break
+}
+```
+
+**Dopo una modifica (EG5).** Una voce dipende solo dalle battute dopo di lei. Quando cambiano le
+battute `e₀..=e₁`, ogni voce dopo `e₁` resta giusta e i sistemi prima di quello che contiene `e₀`
+restano; quindi `Breaker::apply` risolve di nuovo solo da `e₁` giù fino alla prima battuta di quel
+sistema, poi segue le voci tenute, che ritrovano da sole le vecchie interruzioni. Le voci prima di
+quella battuta possono essere vecchie: l'interruttore tiene `valid_from` e le calcola solo quando
+una modifica successiva ne ha bisogno, oppure in `Breaker::reoptimise`, la riottimizzazione completa
+esplicita. Le voci tengono un **numero** di battute, non un indice, così battute inserite prima di
+una voce la spostano senza ricalcolarla. Che cosa si misura di nuovo: le battute cambiate e quella
+prima di ciascuna (la sua stanghetta e i segni di cortesia leggono la battuta dopo), la sequenza
+inserita, ogni battuta da `meter_from`, tutto dopo un cambio della forma, e attorno ai cambi di
+chiave e d'armatura toccati, dove stavano e dove stanno. L'`Update` del motore dà le posizioni
+(`changed_at`) e le battute le cui colonne sono cambiate davvero (`widths_changed`): un'altezza
+cambiata nello stesso ritmo non sposta nessuna interruzione.
+
+**Segni di cortesia e inizio dei sistemi (P4).** `line::place_row` riceve un `RowSetting` il cui
+`ends_system` fa della riga un sistema che finisce con un a capo: la stanghetta che mostra un a
+capo (un ritornello d'inizio passa al sistema dopo), una chiave di cambio piccola prima di essa,
+l'armatura (con i suoi bequadri) e il metro dopo (Gould). Il metro non si ripete più all'inizio di
+ogni sistema, solo alla prima battuta e ai cambi; `place` è `place_row` senza a capo, come prima.
+
+**Pagine (P5, P6).** `page::PageGeometry` tiene la pagina in millimetri (predefinita A4, margini di
+15 mm, righi di 7 mm) e converte in spazi. `PageView` tiene l'interruttore, ogni sistema disposto e
+le pagine: i sistemi riempiono ogni pagina dal margine superiore, a 4 spazi d'inchiostro l'uno
+dall'altro; una pagina abbastanza piena (60 %) che non è l'ultima distribuisce lo spazio avanzato
+fra i suoi sistemi; un sistema più alto della pagina sta da solo, segnato `overflow`. Dopo una
+modifica un sistema disposto si riusa quando le battute, la forza e la fine sono le stesse e la
+modifica non lo ha toccato (le sue battute o le vicine, ogni sistema dopo un oggetto di S4 come una
+legatura o dopo un cambio di metro), con prudenza fino all'indice di F2.20a4.
+
+**Test e misure.** `tests/systems.rs` controlla larghezze esatte, ottimalità contro una
+programmazione in avanti indipendente, aggiornamenti locali contro una ripartizione fresca, segni
+di cortesia e pagine. L'oracolo (`tests/oracle.rs`) tiene una vista a pagine su una pagina stretta e
+confronta, dopo ogni passo, misure, voci tenute, sistemi e ogni sistema disposto con quelli freschi:
+su 6 000 casi ha trovato tre buchi della prima versione (un'armatura uguale a quella in vigore non
+cambia nessuna cella ma la stanghetta prima di lei; un cambio d'armatura cambia i bequadri di ogni
+cambio successivo; un cambio di metro tocca i sistemi disposti) e un errore del motore già su
+`main` (battute inserite accanto a un gruppo irregolare oltre la stanghetta: il gruppo della vicina
+ora si incide di nuovo). Benchmark: ripartizione della partitura normale 2,8 milioni di istruzioni,
+della pesante 73 milioni; **una nota ripartita di nuovo 0,05 milioni sulla normale e 0,15 milioni
+sulla pesante** (≈ 0,15 ms, l'obiettivo di EG5 è 1 ms); la vista a pagine della normale aperta, ogni
+sistema disposto, 23 milioni. Lo screenshot `engraving-pages` mostra il documento dimostrativo
+sulla sua prima pagina.
+
 #### Gli elementi incisi nella lista di disegno (`record_items`)
 
 `crates/ui/src/score.rs` è l'unico ponte fra incisione e disegno (F2.17b, ADR-0056 EG7): registra

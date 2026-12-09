@@ -21,6 +21,13 @@
 //!   end), a key change near the end (every staff, its last bars), 8/8 from bar 40 (the beat
 //!   layout compared bar by bar, the section's bars engraved again). One note is the case that
 //!   matters while typing; the others are the bigger edits a user makes less often.
+//! - `breaking` (F2.20a3a): the line breaking of a whole score (S3) on the default A4 page: every
+//!   bar measured, the optimal breaks from bar 0.
+//! - `rebreaking` (F2.20a3a): the breaking's update after one note whose accidental widens its
+//!   bar (bar 50 normal, 500 heavy), the engine already updated: ADR-0056 EG5's target, ≤ 1 ms on
+//!   the heavy score.
+//! - `pages` (F2.20a3a): the page view of the normal score opened: breaking, every system placed,
+//!   the pages stacked.
 //!
 //! # Budgets (CLAUDE.md §5, with the rule of F1.16c: about one instruction per nanosecond)
 //! Re-engraving after one note touches one cell, one column and the systems in view (ADR-0056
@@ -46,10 +53,12 @@ use orchestra_core_model::{
     MeterMode, Mode, Pitch, ScorePoint, StaffId, Step,
 };
 use orchestra_core_time::{BarIndex, Meter, MeterChange};
+use orchestra_notation_layout::breaking::{BreakSetting, BreakUpdate, Breaker};
 use orchestra_notation_layout::cell::{self, Cell, Options};
 use orchestra_notation_layout::column::BarColumns;
 use orchestra_notation_layout::engraver::{Engraver, Update};
 use orchestra_notation_layout::line::{BarInput, PlacedRow, PrefixGaps, place};
+use orchestra_notation_layout::page::{PageGeometry, PageView};
 use orchestra_notation_layout::text::Words;
 use orchestra_test_scores::{Instruments, Size, plain};
 use orchestra_text::Faces;
@@ -292,9 +301,102 @@ fn update(input: Edited) -> (Edited, Update) {
     black_box(((editor, engraver, change), update))
 }
 
+// The setting of the breaking: the default page's line width (A4, 15 mm margins, 7 mm staves).
+fn break_setting() -> BreakSetting {
+    BreakSetting {
+        line_width: PageGeometry::default().line_width(),
+        gaps: PrefixGaps::default(),
+    }
+}
+
+// A score with its cells and columns in the engine, ready to be broken.
+type Broken = (Document, Engraver);
+
+// The engine of `size` (F2.20a3a).
+fn engine(size: Size) -> Broken {
+    let doc = plain(size, Instruments::Plain);
+    let engraver = Engraver::new(&doc, Options::default());
+    (doc, engraver)
+}
+
+// The line breaking of a whole score (S3, F2.20a3a): every bar measured, the optimal breaks from
+// bar 0. What opening a score in the page view costs the breaking.
+#[library_benchmark]
+#[bench::normal(engine(Size::Normal))]
+#[bench::heavy(engine(Size::Heavy))]
+fn breaking(input: Broken) -> (Broken, Breaker) {
+    let breaker = Breaker::new(black_box(&input.0), &input.1, break_setting());
+    black_box((input, breaker))
+}
+
+// The input of a re-breaking: the editor after the command, the engine already updated, the
+// breaker as it was before, the command's change and the engine's update.
+type Rebreak = (Editor, Engraver, Breaker, ChangeSet, Update);
+
+// A note sharpened in bar `bar` (its accidental widens the bar), the engine updated, the breaker
+// one command behind (F2.20a3a, EG5).
+fn rebreak(size: Size, bar: u32) -> Rebreak {
+    let mut editor = Editor::new(plain(size, Instruments::Plain));
+    let mut engraver = Engraver::new(editor.document(), Options::default());
+    let breaker = Breaker::new(editor.document(), &engraver, break_setting());
+    let change = sharpen(editor.document(), bar)
+        .and_then(|c| editor.execute(&c).ok())
+        .unwrap_or_default();
+    let update = engraver.apply(editor.document(), &change);
+    (editor, engraver, breaker, change, update)
+}
+
+// The first chord of the last staff's voice in `bar` sharpened to F♯5.
+fn sharpen(doc: &Document, bar: u32) -> Option<Command> {
+    let voice = doc.tracks().last()?.instrument().voices().first()?;
+    let placed = voice.events_at(BarIndex::new(bar));
+    let (event, note) = placed.iter().find_map(|p| {
+        let note = p.event().chord()?.notes().next()?;
+        Some((p.event().id(), note.id()))
+    })?;
+    Some(Command::ChangeEvent {
+        event,
+        change: EventChange::Pitch {
+            note,
+            pitch: Pitch::new(Step::F, Alteration::chromatic(1).ok()?, 5),
+        },
+    })
+}
+
+// The breaking after one note (EG5's target: ≤ 1 ms on the heavy score): the bar and the bar
+// before it measured, the optima of the edited system solved again, the systems followed.
+#[library_benchmark]
+#[bench::note_normal(rebreak(Size::Normal, 50))]
+#[bench::note_heavy(rebreak(Size::Heavy, 500))]
+fn rebreaking(input: Rebreak) -> (Rebreak, BreakUpdate) {
+    let (editor, engraver, mut breaker, change, update) = input;
+    let out = breaker.apply(black_box(editor.document()), &engraver, &change, &update);
+    black_box(((editor, engraver, breaker, change, update), out))
+}
+
+// A score's page view opened (F2.20a3a): the breaking, every system placed, the pages stacked.
+// The normal score only: on the heavy one every one of its 343 systems is placed, a case for
+// the lazy systems of F2.21 (EG6), not for the budget of an edit.
+#[library_benchmark]
+#[bench::normal(engine(Size::Normal))]
+fn pages(input: Broken) -> (Broken, PageView) {
+    let faces = faces();
+    let mut words = Words::new(&faces);
+    let view = PageView::new(
+        black_box(&input.0),
+        &input.1,
+        &mut words,
+        PageGeometry::default(),
+        PrefixGaps::default(),
+    );
+    black_box((input, view))
+}
+
 library_benchmark_group!(
     name = layout,
-    benchmarks = [cells, columns, row, full, update]
+    benchmarks = [
+        cells, columns, row, full, update, breaking, rebreaking, pages
+    ]
 );
 
 main!(library_benchmark_groups = layout);

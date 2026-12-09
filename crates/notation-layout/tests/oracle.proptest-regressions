@@ -8,3 +8,6 @@ cc b606e55a5d68e465fb49c55667be1f715c9fdace457ecb47122940678fe47554 # shrinks to
 cc e5c09b5a2888048f48900c88b80ba8533516d31041048a7998247c6bee06b09a # shrinks to (false, [(10, 16, 0), (15, 30, 18), (15, 14, 0), (16, 20, 0)])
 cc 9375fef154c5f5cff1423e54bd794c0b24524b910e9a21c543696c34053dd828 # shrinks to (false, [(10, 0, 37), (10, 18, 47), (20, 27, 0), (21, 0, 38), (21, 0, 36)])
 cc 8f58aec3e7b0e9a754d3265b4481adf762026f73f76f953d19d5d9df0b469f8b # shrinks to (false, [(10, 42, 4), (14, 10, 24), (11, 0, 43), (12, 0, 56)])
+cc 782daf075fa0d444cf7d951f4bda8ddcffc90106cd376dd9ef1cd17d171fd724 # shrinks to (false, [(8, 31, 62), (8, 6, 1)])
+cc cb11354fb8b5f716b3613e97da43a4790d07fd70ce701e054045348b4bf1fb4d # shrinks to (false, [(10, 45, 37), (11, 0, 23), (11, 0, 27), (24, 5, 30), (10, 39, 29)])
+cc 619ba786d87606a586ee8a8c9bf4ec6ab4aafce84c8cf136c029916a0f981201 # shrinks to (false, [(10, 0, 10), (20, 0, 0), (21, 0, 4), (14, 32, 6), (21, 0, 4), (11, 0, 20)])
