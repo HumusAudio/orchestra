@@ -73,6 +73,9 @@
 //! - `group` (SCALETTA F2.20a2b1, ADR-0058): the instrument [`Group`]s, brackets and
 //!   sub-brackets over consecutive tracks, kept in one list of the document, added, changed and
 //!   removed by their own commands.
+//! - `breaks` (SCALETTA F2.20a3b, ADR-0059): the forced system and page breaks
+//!   ([`SystemBreak`]), the first engraving choice of the document (ADR-0056 EG11), one list of
+//!   the document set and removed by [`Command::SetBreak`].
 //!
 //! ## What this crate must NOT do
 //! - Lay out notation, render anything, play audio or touch files: those are separate crates that
@@ -91,6 +94,9 @@
 #![deny(clippy::indexing_slicing)]
 
 mod bar_repeat;
+mod breaks;
+#[cfg(test)]
+mod breaks_tests;
 mod chain;
 mod change;
 mod command;
@@ -138,6 +144,7 @@ mod tolerance;
 mod validate;
 
 pub use bar_repeat::{BarRepeat, BarRepeatSpan, PassRule};
+pub use breaks::{BreakKind, SystemBreak};
 pub use change::{ChangeSet, OttavaReach};
 pub use command::{Command, EventChange, NewBody, NewEvent};
 pub use content::Chunk;
@@ -164,9 +171,9 @@ pub use form::{
 };
 pub use group::{Group, GroupKind, GroupSpec};
 pub use id::{
-    BarId, BarRepeatId, ClefId, DynamicId, EventId, GroupId, HairpinId, IdHasher, IdMap, IdSet,
-    InstrumentId, JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId,
-    StaffId, TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
+    BarId, BarRepeatId, BreakId, ClefId, DynamicId, EventId, GroupId, HairpinId, IdHasher, IdMap,
+    IdSet, InstrumentId, JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId,
+    SlurId, StaffId, TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
 };
 pub use jump::{Jump, JumpFires, JumpSpec, JumpTarget, Marker, MarkerKind, RepeatsAfterJump};
 pub use mark_command::{MarkSpec, NewVolta};

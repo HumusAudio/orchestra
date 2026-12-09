@@ -24,9 +24,9 @@
 use std::fmt;
 
 use orchestra_core_model::{
-    Alteration, Arpeggio, Articulation, BarNumbering, BarRepeatSpan, BaseValue, Clef, ClefSign,
-    DynamicLevel, Fermata, GraceAttach, GraceKind, HairpinKind, HairpinStyle, MarkerKind, Mode,
-    NoteValue, Ornament, OttavaKind, Pitch, RepeatsAfterJump, RestValue, SlurPlacement, Step,
+    Alteration, Arpeggio, Articulation, BarNumbering, BarRepeatSpan, BaseValue, BreakKind, Clef,
+    ClefSign, DynamicLevel, Fermata, GraceAttach, GraceKind, HairpinKind, HairpinStyle, MarkerKind,
+    Mode, NoteValue, Ornament, OttavaKind, Pitch, RepeatsAfterJump, RestValue, SlurPlacement, Step,
     Tolerance, TremoloStrokes, TupletBracket, TupletNumber,
 };
 use orchestra_core_time::{BarKind, BeatGrouping, Duration, Meter, Rational};
@@ -697,6 +697,13 @@ pub(crate) enum GroupLevel {
     /// A sub-bracket, inside a bracket.
     SubBracket,
 }
+
+named!(
+    /// What a forced break starts (format version 4, ADR-0059).
+    BreakKindName(BreakKind), "\"system\" or \"page\"", {
+        BreakKind::System => "system", BreakKind::Page => "page",
+    }
+);
 
 named!(
     /// The level of an instrument group (format version 3, ADR-0058).

@@ -24,7 +24,9 @@
 //! hairpins) is covered as well. Since F2.19c2b ottava lines too (op 26): added on any staff, over
 //! a part of a bar or several bars (so across the rows), moved, given another kind and removed;
 //! the cells under them change (their noteheads move by the line's octaves) and the rows draw
-//! the lines. The beat layout is there because
+//! the lines. Since F2.20a3b forced breaks too (op 27): a system break, a page break or none
+//! before any bar (the first bar's is refused), which the page view's breaking must follow like
+//! a fresh one. The beat layout is there because
 //! the oracle's first run found a bug in it: a 3/4 bar rewritten as 6/8 keeps its length, so no
 //! note moves, yet every beam changes; the cell's context now carries the bar's beat counting.
 //!
@@ -53,13 +55,13 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use orchestra_core_model::{
-    Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign, Command,
-    Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, Editor, EventChange,
-    EventId, Fermata, Grace, GraceAttach, GraceKind, HairpinKind, HairpinShape, HairpinStyle,
-    Initial, Interval, Key, KeyOverride, KeySignature, MarkSpec, MeterMode, Metronome, Mode,
-    NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Ornament, OtherDynamic, OttavaKind, Pitch,
-    Placement, RestValue, ScorePoint, StaffId, Step, TempoMark, Tie, TremoloStrokes, Tuplet,
-    TupletBracket, TupletDisplay, TupletId, TupletNumber, VoiceId,
+    Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, BreakKind, Clef,
+    ClefSign, Command, Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement,
+    Editor, EventChange, EventId, Fermata, Grace, GraceAttach, GraceKind, HairpinKind,
+    HairpinShape, HairpinStyle, Initial, Interval, Key, KeyOverride, KeySignature, MarkSpec,
+    MeterMode, Metronome, Mode, NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Ornament,
+    OtherDynamic, OttavaKind, Pitch, Placement, RestValue, ScorePoint, StaffId, Step, TempoMark,
+    Tie, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletId, TupletNumber, VoiceId,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -77,7 +79,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
 
 /// How many kinds of step there are (see [`step`]): `0..UNDO` are commands, then undo and redo.
-const OPS: u8 = 27;
+const OPS: u8 = 28;
 
 /// The op that undoes the last command.
 const UNDO: u8 = 18;
@@ -237,10 +239,22 @@ fn step(doc: &Document, op: u8, a: usize, b: usize, known: &[TupletId]) -> Optio
         24 => grace_step(doc, a, b, bar),
         25 => dynamics_step(doc, a, b, bar),
         26 => ottava_step(doc, a, b, bar),
+        27 => Some(break_step(a, bar)),
         6..=9 | 15 | 16 => mark_step(doc, op, a, b, bar),
         10..=14 => bar_step(doc, op, a, b, bar),
         _ => None,
     }
+}
+
+/// The step on forced breaks (op 27, F2.20a3b, ADR-0059): a system break, a page break or none
+/// before `bar`. On the first bar a break is refused, which the acceptance count tolerates.
+const fn break_step(a: usize, bar: BarId) -> Command {
+    let kind = match a % 3 {
+        0 => Some(BreakKind::System),
+        1 => Some(BreakKind::Page),
+        _ => None,
+    };
+    Command::SetBreak { bar, kind }
 }
 
 /// The steps on events (ops 0–5): enter, delete, pitch, value, staff, tie.

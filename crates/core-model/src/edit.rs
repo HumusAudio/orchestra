@@ -56,6 +56,7 @@ use orchestra_core_time::{
 };
 
 use crate::bar_repeat::{BarRepeat, PassRule};
+use crate::breaks::SystemBreak;
 use crate::change::{ChangeSet, OttavaReach};
 use crate::content::Chunk;
 use crate::document::{
@@ -66,9 +67,9 @@ use crate::event::{Chord, MAX_TUPLET_DEPTH, Note, PlacedEvent, Tie, Tuplet};
 use crate::form::{BarNumbering, MAX_PLAYS, RepeatEnd, RepeatStart, Volta};
 use crate::group::Group;
 use crate::id::{
-    BarId, BarRepeatId, ClefId, DynamicId, EventId, GroupId, HairpinId, IdSet, InstrumentId,
-    JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId, StaffId,
-    TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
+    BarId, BarRepeatId, BreakId, ClefId, DynamicId, EventId, GroupId, HairpinId, IdSet,
+    InstrumentId, JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId,
+    StaffId, TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
 };
 use crate::jump::{Jump, Marker};
 use crate::marking::PerformanceOffsets;
@@ -78,6 +79,7 @@ use crate::pitch::Key;
 use crate::slur::Slur;
 use crate::tempo_mark::{TempoMark, TempoMarkChange};
 use crate::tolerance::Tolerance;
+use crate::validate::Violation;
 
 // ------------------------------------------------------------------------------------------------
 // The vocabulary
@@ -128,6 +130,8 @@ pub enum ObjectRef {
     PassRule(PassRuleId),
     /// An instrument group: a bracket or a sub-bracket over consecutive tracks (ADR-0058).
     Group(GroupId),
+    /// A forced system or page break (ADR-0059).
+    Break(BreakId),
     /// The tempo mark at the very start of the score.
     InitialTempo,
     /// The key at the very start of the score.
@@ -181,6 +185,7 @@ impl ObjectRef {
             Self::BarRepeat(id) => Some(id.get()),
             Self::PassRule(id) => Some(id.get()),
             Self::Group(id) => Some(id.get()),
+            Self::Break(id) => Some(id.get()),
             Self::InitialTempo | Self::InitialKey | Self::InitialClef(_) | Self::Numbering => None,
         }
     }
@@ -277,6 +282,8 @@ pub enum Object {
     },
     /// An instrument group of the document (ADR-0058); its tracks are named inside it.
     Group(Group),
+    /// A forced system or page break (ADR-0059); its bar is named inside it.
+    Break(SystemBreak),
 }
 
 impl Object {
@@ -302,6 +309,7 @@ impl Object {
             Self::BarRepeat(r) => ObjectRef::BarRepeat(r.id()),
             Self::PassRule { rule, .. } => ObjectRef::PassRule(rule.id()),
             Self::Group(group) => ObjectRef::Group(group.id()),
+            Self::Break(b) => ObjectRef::Break(b.id()),
         }
     }
 
@@ -331,6 +339,18 @@ impl Object {
                 first: ottava.start().bar,
                 last: ottava.end().bar,
             }),
+            _ => None,
+        }
+    }
+
+    /// The bar whose forced break this object is, if it is one: setting, changing or removing a
+    /// break changes where the systems start, which the change set reports so that engraving
+    /// breaks the lines again from there (ADR-0059). Read from the object itself, like
+    /// [`ottava_reach`](Self::ottava_reach), because a removed break is no longer in the
+    /// document. O(1).
+    const fn break_bar(&self) -> Option<BarId> {
+        match self {
+            Self::Break(b) => Some(b.bar()),
             _ => None,
         }
     }
@@ -732,6 +752,7 @@ impl Document {
                 .find_in_instruments(|i| i.pass_rules.iter().position(|r| r.id() == id))
                 .is_some(),
             ObjectRef::Group(id) => self.group(id).is_some(),
+            ObjectRef::Break(id) => self.breaks.iter().any(|b| b.id() == id),
             ObjectRef::InitialTempo
             | ObjectRef::InitialKey
             | ObjectRef::InitialClef(_)
@@ -811,6 +832,8 @@ impl Document {
         let loudness = object.loudness_instrument();
         // The passage of an ottava line, for engraving (F2.19c2a O6), read for the same reason.
         let reach = object.ottava_reach();
+        // The bar of a forced break, for engraving (ADR-0059), read for the same reason.
+        let broken = object.break_bar();
         match object {
             Object::Event {
                 voice,
@@ -843,12 +866,16 @@ impl Document {
             Object::BarRepeat(repeat) => self.place_bar_repeat(repeat)?,
             Object::PassRule { instrument, rule } => self.place_pass_rule(instrument, rule)?,
             Object::Group(group) => self.place_group(group)?,
+            Object::Break(b) => self.place_break(b)?,
         }
         if let Some(instrument) = loudness {
             changes.dynamics(instrument);
         }
         if let Some(reach) = reach {
             changes.ottava(reach);
+        }
+        if let Some(bar) = broken {
+            changes.break_at(bar);
         }
         changes.insert(name);
         Ok(())
@@ -1154,6 +1181,28 @@ impl Document {
             return Err(DocumentError::DuplicateMark);
         }
         insert_sorted(&mut form.markers, marker, key);
+        Ok(())
+    }
+
+    /// Places a forced break (ADR-0059) in the document's list, sorted by ID. Part of
+    /// [`place_object`](Self::place_object).
+    ///
+    /// # What it checks
+    /// Only that its bar exists, so that no break ever names a bar the document does not have
+    /// (bars are removed only by `RemoveBars`, which refuses bars that still carry a break). That
+    /// the bar is not the first and has no other break are the rules of the command and of
+    /// `validate` (rule 15), checked when the transaction ends.
+    ///
+    /// # Complexity
+    /// O(log bars) for the bar, O(k) to insert among the k breaks (a handful).
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownBar`]; on error nothing changed.
+    fn place_break(&mut self, b: SystemBreak) -> Result<(), DocumentError> {
+        if self.bars.index_of(b.bar()).is_none() {
+            return Err(DocumentError::UnknownBar(b.bar()));
+        }
+        insert_sorted(&mut self.breaks, b, SystemBreak::id);
         Ok(())
     }
 
@@ -1523,6 +1572,14 @@ impl Document {
                     .ok_or(unknown)?;
                 Object::Marker(self.form.markers.remove(i))
             }
+            ObjectRef::Break(id) => {
+                let i = self
+                    .breaks
+                    .iter()
+                    .position(|b| b.id() == id)
+                    .ok_or(unknown)?;
+                Object::Break(self.breaks.remove(i))
+            }
             ObjectRef::Group(id) => {
                 let i = self
                     .groups
@@ -1569,6 +1626,9 @@ impl Document {
         }
         if let Some(reach) = object.ottava_reach() {
             changes.ottava(reach);
+        }
+        if let Some(bar) = object.break_bar() {
+            changes.break_at(bar);
         }
         changes.remove(name);
         Ok(object)
@@ -2068,11 +2128,14 @@ impl Document {
         {
             busy(bar)?;
         }
+        for b in &self.breaks {
+            busy(b.bar())?;
+        }
         Ok(())
     }
 
     /// Checks that no clef, key or tempo change sits at the very start of `bar`, which is about to
-    /// become the first bar of the score. O(staves + log of each list).
+    /// become the first bar of the score, and that no forced break stands on it (ADR-0059). O(staves + log of each list).
     fn check_nothing_at_start_of(&self, bar: BarId) -> Result<(), DocumentError> {
         let at_start = |b: BarId, offset: Duration| b == bar && offset.is_zero();
         let clash = self
@@ -2093,6 +2156,10 @@ impl Document {
             });
         if clash {
             Err(DocumentError::DuplicateMark)
+        } else if self.breaks.iter().any(|b| b.bar() == bar) {
+            // A forced break cannot open the score (rule 15): the command that deletes the first
+            // bars removes it first (`crate::breaks::remove_breaks_on`).
+            Err(DocumentError::Invalid(Violation::BreakOnFirstBar(bar)))
         } else {
             Ok(())
         }

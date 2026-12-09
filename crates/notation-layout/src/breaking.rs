@@ -62,6 +62,20 @@
 //! starts: inserting or removing bars before an entry shifts its index but leaves its meaning,
 //! so the entries after an inserted bar are moved, never recomputed.
 //!
+//! ## Forced breaks (F2.20a3b, ADR-0059, decision B7 approved by the owner on 2026-12-09)
+//! A forced break of the document before bar `f` is a **fixed point**: no system holds both bar
+//! `f − 1` and bar `f`, so a system always starts at `f`. The programme does not change: the runs
+//! tried from a bar `i` stop before the first forced break after `i` (one binary search in the
+//! sorted positions of the breaks), and the scores of the segments between forced breaks add up
+//! as before. The system before a forced break is **justified** like any other (Dorico's and
+//! MuseScore's behaviour): only the last system of the score keeps its natural spacing (P3). A
+//! page break is a system break that also starts a new page: [`System::starts_page`], read by
+//! the page view.
+//!
+//! After an edit, a break set, changed or removed before bar `f` counts as a change of the widths
+//! of bars `f − 1` and `f`: the update runs exactly as for a note, from the system holding bar
+//! `f − 1`, and the systems before it stay (EG5).
+//!
 //! ## What is measured again after an edit
 //! The [`Update`] of the engraver says which bars changed. The breaking measures again
 //! ([`bar_metrics`]) those bars and the bar before each (its barline and courtesy signs read the
@@ -82,7 +96,7 @@
 
 use std::collections::BTreeMap;
 
-use orchestra_core_model::{BarId, ChangeSet, Document, ObjectRef};
+use orchestra_core_model::{BarId, BreakKind, ChangeSet, Document, ObjectRef};
 use orchestra_core_time::BarIndex;
 
 use crate::cell::Options;
@@ -136,6 +150,9 @@ pub struct System {
     /// Whether it ends at a line break (every system but the last one): its last bar shows the
     /// barline of a break and the courtesy signs (P4).
     pub ends_at_break: bool,
+    /// Whether a forced page break stands before its first bar (ADR-0059): the page view starts
+    /// a new page with it.
+    pub starts_page: bool,
 }
 
 /// How a run of bars fits on one line (the result of `solve` plus the cost).
@@ -207,6 +224,10 @@ pub struct Breaker {
     /// force changes no cell, yet the barline before it becomes double. A `BTreeMap` because
     /// `ObjectRef` is ordered; a few dozen marks in a score.
     marks: BTreeMap<ObjectRef, BarId>,
+    /// The forced breaks of the document (ADR-0059) as (position of the bar they stand before,
+    /// kind), sorted by position: read from the document at every update, O(k log n) for k
+    /// breaks, a handful.
+    forced: Vec<(usize, BreakKind)>,
 }
 
 impl Breaker {
@@ -222,6 +243,7 @@ impl Breaker {
             valid_from: 0,
             systems: Vec::new(),
             marks: BTreeMap::new(),
+            forced: Vec::new(),
         };
         breaker.rebuild(doc, engraver);
         breaker
@@ -292,6 +314,7 @@ impl Breaker {
     /// Measures every bar and runs the whole programme.
     fn rebuild(&mut self, doc: &Document, engraver: &Engraver) {
         self.marks = marks_of(doc);
+        self.forced = forced_of(doc);
         self.bars = engraver.bars().to_vec();
         self.metrics = (0..self.bars.len())
             .map(|b| self.measure(doc, engraver, b))
@@ -382,6 +405,8 @@ impl Breaker {
         }
         // The clef and key marks touched: the bars around where each was and where it is now.
         self.mark_dirty(doc, change, &mut dirty);
+        // The forced breaks, read again (a handful); positions may have moved with the bars.
+        self.forced = forced_of(doc);
         dirty.sort_unstable();
         dirty.dedup();
         dirty.retain(|&b| b < n);
@@ -399,6 +424,17 @@ impl Breaker {
             }
         }
         moved.extend(update.widths_changed.iter().map(|b| b.get() as usize));
+        // A forced break set, changed or removed before bar `f`: as if bars `f − 1` and `f`
+        // changed width (module docs, "Forced breaks"). A bar gone with its break was spliced.
+        for bar in change.breaks_changed() {
+            if let Some(at) = doc.bars().index_of(*bar) {
+                let f = at.get() as usize;
+                moved.push(f);
+                if let Some(before) = f.checked_sub(1) {
+                    moved.push(before);
+                }
+            }
+        }
         moved.retain(|&b| b < n);
         let (Some(&low), Some(&high)) = (moved.iter().min(), moved.iter().max()) else {
             return out;
@@ -585,7 +621,9 @@ impl Breaker {
         for i in (bottom..=top.min(n - 1)).rev() {
             let mut best: Option<Entry> = None;
             columns.clear();
-            for j in i..n {
+            // A run from `i` stops before the first forced break after `i` (module docs).
+            let end = self.segment_end(i);
+            for j in i..end {
                 let Some(fit) = self.fit_run(engraver, i, j, &mut columns) else {
                     break;
                 };
@@ -615,6 +653,13 @@ impl Breaker {
         // The entries below `bottom` may read the ones just computed: from here on only these
         // and the ones after them are known to be right.
         self.valid_from = bottom;
+    }
+
+    /// The end (exclusive) of the segment holding bar `i`: the position of the first forced break
+    /// after `i`, or the number of bars. O(log k) for k forced breaks.
+    fn segment_end(&self, i: usize) -> usize {
+        let next = self.forced.partition_point(|&(f, _)| f <= i);
+        self.forced.get(next).map_or(self.bars.len(), |&(f, _)| f)
     }
 
     /// How bars `i..=j` fit on one line, given the columns of `i..j` already in `columns` (the
@@ -663,15 +708,39 @@ impl Breaker {
                 break;
             };
             let bars = (entry.bars as usize).clamp(1, n - i);
+            let starts_page = self
+                .forced
+                .binary_search_by_key(&i, |&(f, _)| f)
+                .ok()
+                .and_then(|k| self.forced.get(k))
+                .is_some_and(|&(_, kind)| kind == BreakKind::Page);
             out.push(System {
                 first: i,
                 bars,
                 force: entry.force,
                 ends_at_break: i + bars < n,
+                starts_page,
             });
             i += bars;
         }
     }
+}
+
+/// The forced breaks of `doc` as (position of their bar, kind), sorted by position (module docs,
+/// "Forced breaks"). A break whose bar the document does not have is skipped (a valid document
+/// has none). O(k log k) for k breaks (each bar's position by the bar table's hash map).
+fn forced_of(doc: &Document) -> Vec<(usize, BreakKind)> {
+    let mut out: Vec<(usize, BreakKind)> = doc
+        .breaks()
+        .iter()
+        .filter_map(|b| {
+            doc.bars()
+                .index_of(b.bar())
+                .map(|at| (at.get() as usize, b.kind()))
+        })
+        .collect();
+    out.sort_unstable();
+    out
 }
 
 /// The bar of every clef change, key change and key override of `doc`. O(marks).

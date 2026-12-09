@@ -11,7 +11,8 @@
 //!   [`KeyChangeId`], and since F1.09c [`SlurId`]): the compiler rejects a `StaffId` where a
 //!   `VoiceId` is expected, although both are plain `u64` values underneath. The rest of F1.09c
 //!   adds the IDs of dynamics, hairpins and tempo marks (ADR-0024), F2.19c2a those of ottava
-//!   lines ([`OttavaId`]), F2.20a2b1 those of instrument groups ([`GroupId`]).
+//!   lines ([`OttavaId`]), F2.20a2b1 those of instrument groups ([`GroupId`]), F2.20a3b those of
+//!   forced breaks ([`BreakId`]).
 //! - `IdMap` (crate-private): a hash map keyed by IDs with a cheap hasher, for the derived indices
 //!   (`ID → where the object is`, ADR-0022 §1).
 //!
@@ -338,6 +339,11 @@ define_id!(
     /// The identity of an instrument group of the document: a bracket or a sub-bracket over
     /// consecutive tracks (ADR-0058).
     GroupId
+);
+define_id!(
+    /// The identity of a forced system or page break of the document (ADR-0059): the first
+    /// engraving choice it keeps (ADR-0056 EG11).
+    BreakId
 );
 
 // ------------------------------------------------------------------------------------------------

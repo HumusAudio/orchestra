@@ -399,6 +399,22 @@ The ottava lines of ADR-0024 §14 join the commands as one more kind of mark, wi
   a group command is a rare user action, O(t + g log g) for t tracks and g groups (at most two
   per track by rule 14), not a hot path (CLAUDE.md §5).
 
+### 15. Precision made in F2.20a3b: forced breaks (approved by the owner on 2026-12-09)
+
+- **A new kind of object.** `Object::Break` / `ObjectRef::Break` (ADR-0059 BR3): one list of the
+  document sorted by ID; the edit checks only that the bar exists, the rest is rule 15 of
+  `validate` (never on the first bar, one per bar at most).
+- **One command.** `SetBreak { bar, kind }` puts, changes (same ID) or removes the break before a
+  bar; asking for what is there records no step (ADR-0059 BR4).
+- **Deleting bars (§6).** The breaks on the deleted run go with it, and so does the break on the
+  bar that becomes the first one; a meter rewrite deletes the breaks of the bars it drops
+  (ADR-0059 BR5). `RemoveBars` refuses bars that still carry a break.
+- **The change set** gains `breaks_changed()`, the bars of the breaks set, changed or removed:
+  the line breaking re-breaks from there; playback reads nothing (ADR-0059 BR6).
+- **Tests.** The property test of the commands draws break commands (its `op` 25). The command is
+  a rare user action; the hot path it starts, the re-breaking, has its benchmark
+  (`rebreaking/break_heavy`).
+
 ## Alternatives rejected
 
 - **Trait objects with hand-written `do`/`undo`** (classic command pattern): every command carries

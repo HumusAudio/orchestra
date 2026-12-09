@@ -52,6 +52,7 @@ use orchestra_core_time::{
 };
 
 use crate::bar_repeat::BarRepeat;
+use crate::breaks::{self, BreakKind};
 use crate::chain::{chain_ids, push_parts, tie_to_next};
 use crate::daw_command::{self, MovePlayed, ResizePlayed};
 use crate::document::{Document, DocumentError, Placement};
@@ -258,6 +259,14 @@ pub enum Command {
     },
     /// Removes a group; a bracket takes the sub-brackets inside it with it (ADR-0058).
     RemoveGroup(GroupId),
+    /// Puts a forced break of `kind` before `bar`, changes the kind of the one already there, or
+    /// removes it with `kind` `None` (ADR-0059). Refused on the first bar of the score.
+    SetBreak {
+        /// The bar that opens the new system or page.
+        bar: BarId,
+        /// The break, or `None` for no break.
+        kind: Option<BreakKind>,
+    },
 }
 
 /// A new event: where it goes and what it is (the input of [`Command::EnterEvent`]).
@@ -397,6 +406,7 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         Command::AddGroup(spec) => group::add_group(tx, *spec),
         Command::ChangeGroup { group, to } => group::change_group(tx, *group, *to),
         Command::RemoveGroup(group) => group::remove_group(tx, *group),
+        Command::SetBreak { bar, kind } => breaks::set_break(tx, *bar, *kind),
     }
 }
 
@@ -1646,6 +1656,10 @@ fn delete_bars(tx: &mut Transaction<'_>, at: BarIndex, count: u32) -> Result<(),
     clip_form(tx, &cut)?;
     carry_state(tx, &cut)?;
     carry_tempo(tx, &cut)?;
+    // The forced breaks on the run go with it (ADR-0059, B5), and so does the break on the bar
+    // that becomes the first of the score when the run starts it (rule 15).
+    let opens = if cut.first == 0 { cut.next } else { None };
+    breaks::remove_breaks_on(tx, |bar| cut.gone.contains(&bar) || Some(bar) == opens)?;
 
     // 6. The bars, now empty.
     tx.apply(Edit::RemoveBars { at, count })?;

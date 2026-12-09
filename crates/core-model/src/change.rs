@@ -93,6 +93,12 @@ pub struct ChangeSet {
     /// replaced: engraving places every row again, since a group changes which barlines join and
     /// what stands left of the staves. Playback reads nothing here: a group changes no sound.
     groups: bool,
+    /// The bars whose forced break (ADR-0059) was set, changed or removed, sorted, without
+    /// duplicates: engraving breaks the lines again from the earliest of them. Read from the break
+    /// itself while the edit applies it, since a removed break no longer says where it was. A bar
+    /// named here may have been removed since (a break deleted with its bar): a consumer skips the
+    /// bars it cannot find. Playback reads nothing here: a break changes no sound.
+    breaks: Vec<BarId>,
     /// Whether the tolerance thresholds of the DAW move changed (ADR-0028 §1): nothing derived
     /// depends on them today, but the DAW view shows them.
     tolerance: bool,
@@ -169,6 +175,12 @@ impl ChangeSet {
         self.groups
     }
 
+    /// The bars whose forced break was set, changed or removed, sorted (ADR-0059). O(1).
+    #[must_use]
+    pub fn breaks_changed(&self) -> &[BarId] {
+        &self.breaks
+    }
+
     /// Whether the tolerance thresholds changed (ADR-0028 §1). O(1).
     #[must_use]
     pub const fn tolerance_changed(&self) -> bool {
@@ -188,6 +200,7 @@ impl ChangeSet {
             && self.dynamics.is_empty()
             && self.ottavas.is_empty()
             && !self.groups
+            && self.breaks.is_empty()
             && !self.tolerance
     }
 
@@ -212,6 +225,7 @@ impl ChangeSet {
             dynamics,
             ottavas,
             groups,
+            breaks,
             tolerance,
             tempo_dirty,
             notes_gone,
@@ -226,6 +240,7 @@ impl ChangeSet {
         dynamics.clear();
         ottavas.clear();
         *groups = false;
+        breaks.clear();
         *tolerance = false;
         *tempo_dirty = false;
         notes_gone.clear();
@@ -259,6 +274,14 @@ impl ChangeSet {
     pub(crate) fn ottava(&mut self, reach: OttavaReach) {
         if self.ottavas.last() != Some(&reach) {
             self.ottavas.push(reach);
+        }
+    }
+
+    /// Records the bar of a forced break set, changed or removed (ADR-0059). O(1) amortised; a
+    /// repeat of the last entry is dropped at once, the rest when the lists are tidied.
+    pub(crate) fn break_at(&mut self, bar: BarId) {
+        if self.breaks.last() != Some(&bar) {
+            self.breaks.push(bar);
         }
     }
 
@@ -333,6 +356,9 @@ impl ChangeSet {
         for reach in other.ottavas {
             self.ottava(reach);
         }
+        for bar in other.breaks {
+            self.break_at(bar);
+        }
         self.tempo_dirty |= other.tempo_dirty;
         self.notes_gone.extend(other.notes_gone);
     }
@@ -374,6 +400,7 @@ impl ChangeSet {
         tidy(&mut self.replaced);
         tidy(&mut self.dynamics);
         tidy(&mut self.ottavas);
+        tidy(&mut self.breaks);
         tidy(&mut self.notes_gone);
     }
 }

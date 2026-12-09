@@ -54,6 +54,8 @@
 //! 14. **Instrument groups** (ADR-0058): each group's tracks exist and its first track does not
 //!     come after its last; two brackets never share a track; every sub-bracket lies inside a
 //!     bracket, and two sub-brackets never share a track (`crate::group`).
+//! 15. **Forced breaks** (ADR-0059): each break stands on a bar of the document that is not the
+//!     first, and no bar has two breaks (`crate::breaks`).
 //!
 //! `DocumentBuilder::build` calls it, so no invalid document can exist (owner's decision of
 //! 2026-11-02); the loader of saved documents (`Document::from_parts`, ADR-0029 S4) replays the
@@ -69,7 +71,7 @@ use crate::document::{Document, DocumentError, Instrument, Voice, is_whole_bar_r
 use crate::dynamic::DynamicScope;
 use crate::event::{EventBody, Note, PlacedEvent, Tie};
 use crate::id::{
-    BarRepeatId, EventId, GroupId, HairpinId, IdMap, InstrumentId, JumpId, NoteId, OttavaId,
+    BarId, BarRepeatId, EventId, GroupId, HairpinId, IdMap, InstrumentId, JumpId, NoteId, OttavaId,
     PassRuleId, RepeatId, SlurId, StaffId, TempoMarkId, TrackId, VoiceId, VoltaId,
 };
 use crate::marking::GraceAttach;
@@ -164,6 +166,11 @@ pub enum Violation {
     GroupOverlap(GroupId),
     /// This sub-bracket does not lie inside a bracket (rule 14).
     SubBracketOutside(GroupId),
+    /// A forced break stands on the first bar of the score, where a system starts anyway (rule
+    /// 15).
+    BreakOnFirstBar(BarId),
+    /// This bar has two forced breaks; a page break already implies the system break (rule 15).
+    TwoBreaksOnBar(BarId),
 }
 
 impl fmt::Display for Violation {
@@ -352,6 +359,14 @@ impl fmt::Display for Violation {
             Self::SubBracketOutside(id) => {
                 write!(f, "sub-bracket {} does not lie inside a bracket", id.get())
             }
+            Self::BreakOnFirstBar(bar) => write!(
+                f,
+                "a forced break stands on bar {}, the first of the score",
+                bar.get()
+            ),
+            Self::TwoBreaksOnBar(bar) => {
+                write!(f, "bar {} has two forced breaks", bar.get())
+            }
         }
     }
 }
@@ -423,6 +438,8 @@ impl Document {
         self.check_meter_map_extent()?;
         // Rule 14: the instrument groups.
         self.check_groups()?;
+        // Rule 15: the forced breaks.
+        self.check_breaks()?;
         // Rule 7: the walk that derives the tempo map checks the rules of the marks. The map
         // itself is not rebuilt (the builder derived it when each mark was added), so nothing is
         // allocated.
@@ -940,6 +957,11 @@ impl Document {
             // Rule 14, whole: a handful of groups, and a removal can break it too (a bracket
             // taken away from under its sub-brackets), unlike the removal of a mark.
             self.check_groups()?;
+        }
+        if !changes.breaks_changed().is_empty() {
+            // Rule 15, whole: a handful of breaks. Removing one can break no rule, but a change
+            // set does not say which were removed by bar, and the check costs next to nothing.
+            self.check_breaks()?;
         }
         Ok(())
     }

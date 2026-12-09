@@ -23,9 +23,12 @@
 //! - **`v2 → v3`** (F2.20a2b1, ADR-0058): version 3 adds the instrument groups of the document,
 //!   as a list omitted when empty. Again a version-2 tree is already a valid version-3 tree, so
 //!   the step changes nothing but the version number ([`v2_to_v3`]).
+//! - **`v3 → v4`** (F2.20a3b, ADR-0059): version 4 adds the `layout` section of the file, the
+//!   engraving choices (today the forced breaks), omitted when empty. Once more a version-3 tree
+//!   is already a valid version-4 tree ([`v3_to_v4`]).
 //!
-//! The golden files of versions 1 and 2 (`tests/golden/v1/`, `tests/golden/v2/`) are read
-//! through the chain in the tests, those of version 3 (`tests/golden/v3/`) directly. The machinery itself is also tested with a test-only
+//! The golden files of versions 1 to 3 (`tests/golden/v1/` to `tests/golden/v3/`) are read
+//! through the chain in the tests, those of version 4 (`tests/golden/v4/`) directly. The machinery itself is also tested with a test-only
 //! chain below (ADR-0029 S11).
 //!
 //! # Cost
@@ -41,7 +44,7 @@ pub use crate::migration::MigrationError;
 
 /// The chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Its length is always
 /// `FORMAT_VERSION - 1` (checked by a unit test).
-pub(crate) const MIGRATIONS: [Migration; 2] = [v1_to_v2, v2_to_v3];
+pub(crate) const MIGRATIONS: [Migration; 3] = [v1_to_v2, v2_to_v3, v3_to_v4];
 
 /// `v1 → v2` (F2.19c2a): nothing to change. Version 2 only added the optional `ottavas` list of a
 /// track, which a version-1 file never has; the machinery then sets `orchestra_format` to 2.
@@ -72,6 +75,19 @@ fn v1_to_v2(tree: Value) -> Result<Value, MigrationError> {
 /// # Errors
 /// [`MigrationError::NotAnObject`] if the tree is not an object.
 fn v2_to_v3(tree: Value) -> Result<Value, MigrationError> {
+    v1_to_v2(tree)
+}
+
+/// `v3 → v4` (F2.20a3b, ADR-0059): nothing to change. Version 4 only added the optional `layout`
+/// section of the file (the engraving choices: the forced breaks), which a version-3 file never
+/// has; the machinery then sets `orchestra_format` to 4. O(1).
+///
+/// As for [`v1_to_v2`], a version-3 file with a hand-written `layout` section is read by the
+/// version-4 schema with its strict checks, so nothing invalid comes in this way.
+///
+/// # Errors
+/// [`MigrationError::NotAnObject`] if the tree is not an object.
+fn v3_to_v4(tree: Value) -> Result<Value, MigrationError> {
     v1_to_v2(tree)
 }
 
@@ -154,6 +170,26 @@ mod tests {
         assert!(matches!(
             migrate_with(json!([1]), 2, 3, &MIGRATIONS),
             Err(LoadError::Migration { from: 2, .. })
+        ));
+    }
+
+    /// `v3 → v4` keeps everything and raises the version, and a version-1 tree goes through the
+    /// three steps; a tree that is not an object is refused at version 3.
+    #[test]
+    fn version_3_becomes_version_4() {
+        let v3 = json!({"orchestra_format": 3, "document": {"groups": []}, "tracks": []});
+        assert_eq!(
+            migrate_with(v3, 3, 4, &MIGRATIONS).ok(),
+            Some(json!({"orchestra_format": 4, "document": {"groups": []}, "tracks": []}))
+        );
+        let v1 = json!({"orchestra_format": 1, "tracks": [{"id": 3}]});
+        assert_eq!(
+            migrate_with(v1, 1, 4, &MIGRATIONS).ok(),
+            Some(json!({"orchestra_format": 4, "tracks": [{"id": 3}]}))
+        );
+        assert!(matches!(
+            migrate_with(json!([1]), 3, 4, &MIGRATIONS),
+            Err(LoadError::Migration { from: 3, .. })
         ));
     }
 

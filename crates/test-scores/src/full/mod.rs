@@ -22,7 +22,9 @@
 //!   staves.
 //!
 //! Both sizes group their instruments with brackets and sub-brackets as real scores do
-//! ([`CHAMBER_GROUPS`], [`ORCHESTRA_GROUPS`]; ADR-0058, SCALETTA F2.20a2b1).
+//! ([`CHAMBER_GROUPS`], [`ORCHESTRA_GROUPS`]; ADR-0058, SCALETTA F2.20a2b1), and lay their
+//! movements out with forced breaks (ADR-0059, SCALETTA F2.20a3b): a page break before section C
+//! and before every movement but the first, a system break before the coda.
 //!
 //! # What it deliberately leaves out
 //! Three things of the "everything" document of the golden files that no plausible piece has
@@ -48,7 +50,7 @@ mod marks;
 mod music;
 mod plan;
 
-use orchestra_core_model::{BarId, Document, DocumentBuilder, GroupKind, Tolerance};
+use orchestra_core_model::{BarId, BreakKind, Document, DocumentBuilder, GroupKind, Tolerance};
 
 use crate::Size;
 use ensemble::Built;
@@ -132,6 +134,19 @@ pub fn score(size: Size) -> Document {
                 .unwrap()
         };
         b.add_group(kind, track(first), track(last)).unwrap();
+    }
+    // The forced breaks (ADR-0059, SCALETTA F2.20a3b B10), after the groups for the same reason:
+    // in every movement a page break before section C and a system break before the coda, and a
+    // page break before every movement but the first, as an engraver would lay a suite out.
+    for m in 0..movements {
+        let at = |local: u32| bars[usize::try_from(m * plan::BARS + local).unwrap()];
+        if m > 0 {
+            b.add_break(at(0), BreakKind::Page).unwrap();
+        }
+        b.add_break(at(plan::Section::C.start()), BreakKind::Page)
+            .unwrap();
+        b.add_break(at(plan::Section::Coda.start()), BreakKind::System)
+            .unwrap();
     }
     b.build().unwrap()
 }

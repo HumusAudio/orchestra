@@ -1,0 +1,67 @@
+{
+  "orchestra_format": 4,
+  "written_by": "Orchestra 0.0.0",
+  "next_id": 14,
+  "document": {
+    "meter": {
+      "initial": {
+        "meter": "4/4"
+      }
+    },
+    "bars": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "tempo": {
+      "id": 1,
+      "change": {
+        "immediate": {
+          "unit": "1/4",
+          "bpm": "100",
+          "shown": true
+        }
+      }
+    },
+    "key": {
+      "fifths": 0,
+      "mode": "major"
+    },
+    "numbering": "continue"
+  },
+  "tracks": [
+    {
+      "id": 8,
+      "instrument": 9,
+      "name": "Flute",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 10,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 11,
+          "home_staff": 10
+        }
+      ]
+    }
+  ],
+  "layout": {
+    "breaks": [
+      {"id":12,"bar":6,"kind":"page"},
+      {"id":13,"bar":4,"kind":"system"}
+    ]
+  },
+  "settings": {
+    "tolerance": "1/32"
+  }
+}

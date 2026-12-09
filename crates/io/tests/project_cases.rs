@@ -22,7 +22,7 @@ mod everything;
 // The plain preset of the reference scores (ADR-0031): `plain(size, instruments)`.
 use orchestra_test_scores::{Instruments, Size, plain};
 
-use orchestra_core_model::{Document, DocumentError, GroupId, OttavaId, Violation};
+use orchestra_core_model::{BarId, Document, DocumentError, GroupId, OttavaId, Violation};
 use orchestra_io::{FORMAT_VERSION, LoadError, from_bytes, load, save, to_bytes};
 
 /// Saves and loads a document, checking that nothing changes: same bytes after a second save,
@@ -270,7 +270,7 @@ fn ottava_lines_are_read_strictly() {
     // takes the counter's next value, raised by one).
     let overlapping = format!(
         "{line},\n        {}",
-        line.replace("\"id\":94", "\"id\":100")
+        line.replace("\"id\":94", "\"id\":102")
             .replace("\"at\":\"0\"", "\"at\":\"1/4\"")
     );
     let modified = edit(&text, line, &backwards);
@@ -278,21 +278,21 @@ fn ottava_lines_are_read_strictly() {
         refused(&modified),
         LoadError::Document(DocumentError::OttavaNotForward)
     );
-    let modified = edit(&text, line, &overlapping).replace("\"next_id\": 100", "\"next_id\": 101");
+    let modified = edit(&text, line, &overlapping).replace("\"next_id\": 102", "\"next_id\": 103");
     assert_eq!(
         refused(&modified),
         LoadError::Document(DocumentError::Invalid(Violation::OttavaOverlap(
-            OttavaId::from_raw(100).unwrap()
+            OttavaId::from_raw(102).unwrap()
         )))
     );
     // A line listed under the piano but drawn on the flute's staff (22): the model keeps lines in
     // their staff's instrument, so the description is not the one it would write.
     let foreign = format!(
         "{line},\n        {}",
-        line.replace("\"id\":94", "\"id\":100")
+        line.replace("\"id\":94", "\"id\":102")
             .replace("\"staff\":16", "\"staff\":22")
     );
-    let modified = edit(&text, line, &foreign).replace("\"next_id\": 100", "\"next_id\": 101");
+    let modified = edit(&text, line, &foreign).replace("\"next_id\": 102", "\"next_id\": 103");
     assert_eq!(
         refused(&modified),
         LoadError::Document(DocumentError::NotCanonical)
@@ -303,12 +303,12 @@ fn ottava_lines_are_read_strictly() {
     let lower = "{\"id\":95,\"bar\":7,\"at\":\"1/4\",\"end_bar\":9,\"end_at\":\"0\",\"staff\":17,\"kind\":\"15mb\"}";
     let touching = format!(
         "{lower},\n        {}",
-        line.replace("\"id\":94", "\"id\":100").replace(
+        line.replace("\"id\":94", "\"id\":102").replace(
             "\"bar\":7,\"at\":\"0\",\"end_bar\":8,\"end_at\":\"1/2\"",
             "\"bar\":8,\"at\":\"1/2\",\"end_bar\":9,\"end_at\":\"0\""
         )
     );
-    let modified = edit(&text, lower, &touching).replace("\"next_id\": 100", "\"next_id\": 101");
+    let modified = edit(&text, lower, &touching).replace("\"next_id\": 102", "\"next_id\": 103");
     let doc = from_bytes(modified.as_bytes()).unwrap();
     assert_eq!(doc.tracks()[0].instrument().ottavas().len(), 3);
 }
@@ -371,6 +371,55 @@ fn groups_are_read_strictly() {
             GroupId::from_raw(98).unwrap()
         )))
     );
+}
+
+/// Forced breaks (version 4, F2.20a3b, ADR-0059): an unknown kind, a missing field, an unknown
+/// field of a break or of the `layout` section are schema errors; a break on the first bar, two on
+/// one bar, or one naming no bar are refused by the model with their typed errors. In the
+/// "everything" file the first bar is 2, the page break (100) stands on bar 10 and the system
+/// break (101) on bar 6.
+#[test]
+fn breaks_are_read_strictly() {
+    let text = everything_text();
+    let page = "{\"id\":100,\"bar\":10,\"kind\":\"page\"}";
+    let system = "{\"id\":101,\"bar\":6,\"kind\":\"system\"}";
+    assert!(
+        text.contains(page) && text.contains(system) && text.contains("\"bars\": [\n      2,"),
+        "the file changed: update the test"
+    );
+    for (from, to) in [
+        (page, page.replace("\"page\"", "\"column\"")),
+        (page, page.replace(",\"bar\":10", "")),
+        (page, page.replace('}', ",\"bar_number\":4}")),
+        (
+            "\"layout\": {",
+            "\"layout\": {\n    \"stems\": [],".to_owned(),
+        ),
+    ] {
+        let error = refused(&edit(&text, from, &to));
+        assert!(matches!(error, LoadError::Schema { .. }), "{to}: {error:?}");
+    }
+    let bar = |raw: u64| BarId::from_raw(raw).unwrap();
+    for (to, expected) in [
+        (
+            page.replace("\"bar\":10", "\"bar\":2"),
+            DocumentError::Invalid(Violation::BreakOnFirstBar(bar(2))),
+        ),
+        (
+            page.replace("\"bar\":10", "\"bar\":6"),
+            DocumentError::Invalid(Violation::TwoBreaksOnBar(bar(6))),
+        ),
+        (
+            page.replace("\"bar\":10", "\"bar\":99"),
+            DocumentError::UnknownBar(bar(99)),
+        ),
+    ] {
+        assert_eq!(
+            refused(&edit(&text, page, &to)),
+            LoadError::Document(expected),
+            "{to}"
+        );
+    }
 }
 
 /// Saving over an existing file replaces it, leaves no temporary file, and loads back.

@@ -31,7 +31,8 @@
 //! ## Pages (decision P6)
 //! Systems fill each page in order, the first one's highest ink at the top margin, each next one
 //! [`SYSTEM_GAP`] staff spaces below the previous one's lowest ink. A system that does not fit
-//! below the others starts a new page; a system taller than the page stands alone on its page,
+//! below the others starts a new page, and so does a system with a forced page break before it
+//! (F2.20a3b, ADR-0059: [`System::starts_page`]); a system taller than the page stands alone on its page,
 //! marked [`Page::overflow`] (never split: a system is one line of music). On every page but the
 //! last, when the systems fill at least [`PAGE_FILL`] of the height, the room left is shared
 //! evenly between them (vertical justification, Gould); the last page starts at the top and
@@ -365,7 +366,10 @@ impl PageView {
             } else {
                 bottom + SYSTEM_GAP
             };
-            if !ink_tops.is_empty() && y + tall > height {
+            // A system that does not fit below the others starts a new page, and so does one
+            // with a forced page break before it (ADR-0059).
+            let new_page = system.system.starts_page || y + tall > height;
+            if !ink_tops.is_empty() && new_page {
                 pages.push(Self::page(
                     &self.systems,
                     first..k,
@@ -469,6 +473,9 @@ impl Touched {
                     | ObjectRef::ClefChange(_)
                     | ObjectRef::KeyChange(_)
                     | ObjectRef::KeyOverride(_)
+                    // A forced break draws nothing inside a system: the systems whose bars or
+                    // ending it changes differ from the old ones and are placed again anyway.
+                    | ObjectRef::Break(_)
             )
         };
         let all = update.rebuilt

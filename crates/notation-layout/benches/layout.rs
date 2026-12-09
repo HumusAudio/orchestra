@@ -25,7 +25,8 @@
 //!   bar measured, the optimal breaks from bar 0.
 //! - `rebreaking` (F2.20a3a): the breaking's update after one note whose accidental widens its
 //!   bar (bar 50 normal, 500 heavy), the engine already updated: ADR-0056 EG5's target, ≤ 1 ms on
-//!   the heavy score.
+//!   the heavy score. `break_heavy` (F2.20a3b): the update after a forced system break set before
+//!   bar 500 of the heavy score (ADR-0059), which moves the breaks without changing any width.
 //! - `pages` (F2.20a3a): the page view of the normal score opened: breaking, every system placed,
 //!   the pages stacked.
 //!
@@ -49,8 +50,8 @@ use std::hint::black_box;
 
 use gungraun::prelude::*;
 use orchestra_core_model::{
-    Alteration, ChangeSet, Clef, ClefSign, Command, Document, Editor, EventChange, Key, MarkSpec,
-    MeterMode, Mode, Pitch, ScorePoint, StaffId, Step,
+    Alteration, BreakKind, ChangeSet, Clef, ClefSign, Command, Document, Editor, EventChange, Key,
+    MarkSpec, MeterMode, Mode, Pitch, ScorePoint, StaffId, Step,
 };
 use orchestra_core_time::{BarIndex, Meter, MeterChange};
 use orchestra_notation_layout::breaking::{BreakSetting, BreakUpdate, Breaker};
@@ -336,10 +337,27 @@ type Rebreak = (Editor, Engraver, Breaker, ChangeSet, Update);
 // A note sharpened in bar `bar` (its accidental widens the bar), the engine updated, the breaker
 // one command behind (F2.20a3a, EG5).
 fn rebreak(size: Size, bar: u32) -> Rebreak {
+    rebreak_with(size, bar, sharpen)
+}
+
+// The same with a forced system break set before `bar` (F2.20a3b, ADR-0059): the edit that moves
+// the breaks without changing any width.
+fn rebreak_forced(size: Size, bar: u32) -> Rebreak {
+    rebreak_with(size, bar, |doc, bar| {
+        Some(Command::SetBreak {
+            bar: doc.bars().id_at(BarIndex::new(bar))?,
+            kind: Some(BreakKind::System),
+        })
+    })
+}
+
+// The input of `rebreaking`: the score, its engraver and breaking, and the command `edit` makes
+// for `bar` executed, followed by the engraver.
+fn rebreak_with(size: Size, bar: u32, edit: fn(&Document, u32) -> Option<Command>) -> Rebreak {
     let mut editor = Editor::new(plain(size, Instruments::Plain));
     let mut engraver = Engraver::new(editor.document(), Options::default());
     let breaker = Breaker::new(editor.document(), &engraver, break_setting());
-    let change = sharpen(editor.document(), bar)
+    let change = edit(editor.document(), bar)
         .and_then(|c| editor.execute(&c).ok())
         .unwrap_or_default();
     let update = engraver.apply(editor.document(), &change);
@@ -368,6 +386,7 @@ fn sharpen(doc: &Document, bar: u32) -> Option<Command> {
 #[library_benchmark]
 #[bench::note_normal(rebreak(Size::Normal, 50))]
 #[bench::note_heavy(rebreak(Size::Heavy, 500))]
+#[bench::break_heavy(rebreak_forced(Size::Heavy, 500))]
 fn rebreaking(input: Rebreak) -> (Rebreak, BreakUpdate) {
     let (editor, engraver, mut breaker, change, update) = input;
     let out = breaker.apply(black_box(editor.document()), &engraver, &change, &update);
