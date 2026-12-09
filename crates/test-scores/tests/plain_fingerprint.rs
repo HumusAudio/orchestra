@@ -29,6 +29,11 @@
 //! of version 2 (`0x6e81_187f_bc38_656c`, `0x493d_77c6_00b6_d8e6`, `0xd2bf_b83d_c69d_66f3`,
 //! `0xb5ce_5440_d9a1_8f7f`), checked that day; the lengths did not change.
 //!
+//! Updated on 2026-12-09 (F2.20a3b) for the file's **version 4** (ADR-0059), not for the preset,
+//! which has no forced breaks: with `"orchestra_format": 3` the four hashes are exactly those of
+//! version 3 (`0x277b_f61b_c4b0_d29b`, `0x638a_a2f2_1834_036f`, `0xff33_8b3b_7328_cdd2`,
+//! `0x47bc_29ed_e267_49da`), checked that day; the lengths did not change.
+//!
 //! # Cost
 //! Linear in the size of the documents: the heavy ones take most of the time (about 7 seconds in
 //! a debug build on the development machine, generation and saving together).
@@ -50,13 +55,13 @@ fn the_normal_plain_score_is_unchanged() {
         Size::Normal,
         Instruments::Plain,
         836_643,
-        0x277b_f61b_c4b0_d29b,
+        0x664c_f343_04ef_81fa,
     );
     assert_fingerprint(
         Size::Normal,
         Instruments::WithEditing,
         836_998,
-        0x638a_a2f2_1834_036f,
+        0x2fc8_28a6_2fcd_dce4,
     );
 }
 
@@ -67,13 +72,13 @@ fn the_heavy_plain_score_is_unchanged() {
         Size::Heavy,
         Instruments::Plain,
         25_361_550,
-        0xff33_8b3b_7328_cdd2,
+        0x0cde_da71_20d1_973d,
     );
     assert_fingerprint(
         Size::Heavy,
         Instruments::WithEditing,
         25_361_910,
-        0x47bc_29ed_e267_49da,
+        0x5817_6af0_8af1_14f1,
     );
 }
 

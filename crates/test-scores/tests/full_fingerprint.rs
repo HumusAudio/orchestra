@@ -30,6 +30,13 @@
 //! lengths of version 2 (`0x21a5_c18e_9523_7821`, 509 739; `0x48d4_5590_1efd_2938`,
 //! 11 997 030): nothing but the groups changed.
 //!
+//! Updated on 2026-12-09 (F2.20a3b) for the **forced breaks** the preset now has (ADR-0059,
+//! decision B10: 2 in the normal score, 29 in the heavy one, added last) and the file's
+//! **version 4**. Checked that day: with the breaks taken out, the counter's next ID lowered by
+//! their number and `"orchestra_format": 3`, the bytes give exactly the hashes and lengths of
+//! version 3 (`0x1bca_f706_f626_5b5f`, 510 061; `0x16fd_831a_cbf7_6cbe`, 11 997 837): nothing
+//! but the breaks changed.
+//!
 //! # Cost
 //! Dominated by the heavy score: generation and saving take a few seconds in a debug build.
 
@@ -43,8 +50,8 @@ fn the_normal_full_score_is_unchanged() {
     common::assert_fingerprint(
         "full(Normal)",
         &full(Size::Normal),
-        510_061,
-        0x1bca_f706_f626_5b5f,
+        510_187,
+        0xae66_6374_f779_536d,
     );
 }
 
@@ -54,7 +61,7 @@ fn the_heavy_full_score_is_unchanged() {
     common::assert_fingerprint(
         "full(Heavy)",
         &full(Size::Heavy),
-        11_997_837,
-        0x16fd_831a_cbf7_6cbe,
+        11_999_200,
+        0x5628_611b_dd10_fd00,
     );
 }
