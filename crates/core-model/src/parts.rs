@@ -45,6 +45,7 @@ use std::num::NonZeroU64;
 use orchestra_core_time::MeterMap;
 
 use crate::bar_repeat::{BarRepeat, PassRule};
+use crate::breaks::SystemBreak;
 use crate::document::{Document, DocumentBuilder, DocumentError, Placement};
 use crate::dynamic::{Dynamic, Hairpin};
 use crate::event::{EventBody, PlacedEvent, Tie, Tuplet};
@@ -103,6 +104,8 @@ pub struct DocumentParts {
     pub tracks: Vec<TrackParts>,
     /// The instrument groups (ADR-0058), by ID.
     pub groups: Vec<Group>,
+    /// The forced system and page breaks (ADR-0059), by ID.
+    pub breaks: Vec<SystemBreak>,
     /// The project's tolerance threshold for the DAW move (ADR-0028 §1).
     pub tolerance: Tolerance,
     /// The per-track tolerance overrides, in the document's order.
@@ -203,6 +206,7 @@ impl Document {
             numbering: self.form.numbering,
             tracks: self.tracks.iter().map(|t| self.track_parts(t)).collect(),
             groups: self.groups.clone(),
+            breaks: self.breaks.clone(),
             tolerance: self.tolerance.project(),
             track_tolerances: self.tolerance.per_track().to_vec(),
         }
@@ -294,6 +298,7 @@ impl Document {
         loader.links(parts)?;
         loader.form(parts)?;
         loader.groups(parts)?;
+        loader.breaks(parts)?;
         let mut builder = loader.builder;
         builder.doc.ids.end_script();
         let doc = builder.build()?;
@@ -422,6 +427,17 @@ impl Loader {
         for group in &parts.groups {
             self.call(&[group.id().get()], |b| {
                 b.add_group(group.kind(), group.first(), group.last())
+            })?;
+        }
+        Ok(())
+    }
+
+    /// The forced breaks (ADR-0059), once every bar exists. O(k log bars), each as in the builder;
+    /// rule 15 is checked by `validate` when the builder ends.
+    fn breaks(&mut self, parts: &DocumentParts) -> Result<(), DocumentError> {
+        for b in &parts.breaks {
+            self.call(&[b.id().get()], |builder| {
+                builder.add_break(b.bar(), b.kind())
             })?;
         }
         Ok(())

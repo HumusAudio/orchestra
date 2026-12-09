@@ -14,6 +14,10 @@
 //!   signature does not repeat at a system's start.
 //! - Pages: tops in order, full pages justified to the content height, a system taller than the
 //!   page alone on its page and marked.
+//! - Forced breaks (F2.20a3b, ADR-0059, B7): a system starts at every forced break and none
+//!   crosses one; the breaks between them are still optimal; the system before a forced break is
+//!   justified; a page break starts a page; setting, moving and removing breaks updates the
+//!   breaking like a fresh one, from the system before the break.
 
 #![expect(
     clippy::expect_used,
@@ -21,8 +25,8 @@
 )]
 
 use orchestra_core_model::{
-    Alteration, Clef, ClefSign, Command, Document, Editor, EventChange, Key, MarkSpec, MeterMode,
-    Mode, Pitch, ScorePoint, Step,
+    Alteration, BreakKind, Clef, ClefSign, Command, Document, Editor, EventChange, Key, MarkSpec,
+    MeterMode, Mode, Pitch, ScorePoint, Step,
 };
 use orchestra_core_time::{BarIndex, Meter, MeterChange};
 use orchestra_notation_layout::breaking::{BreakSetting, Breaker};
@@ -101,12 +105,21 @@ fn the_breaks_are_optimal() {
         },
     );
     let n = doc.bars().len();
+    // The forced breaks of the full score (F2.20a3b): no run may cross one.
+    let forced: Vec<usize> = doc
+        .breaks()
+        .iter()
+        .map(|b| doc.bars().index_of(b.bar()).expect("bar").get() as usize)
+        .collect();
+    assert!(!forced.is_empty(), "the full score has forced breaks");
+    let crosses = |i: usize, j: usize| forced.iter().any(|&f| i < f && f < j);
     // Forward: `least[j]` is the least cost of breaking bars 0..j, over every run ending at j.
     let mut least = vec![f64::INFINITY; n + 1];
     least[0] = 0.0;
     for j in 1..=n {
         for i in 0..j {
             if least[i].is_finite()
+                && !crosses(i, j)
                 && let Some(fit) = breaker.fit_of(&engraver, i, j - i)
             {
                 least[j] = least[j].min(least[i] + fit.cost);
@@ -131,6 +144,161 @@ fn the_breaks_are_optimal() {
         })
         .sum();
     assert!((total - kept).abs() < 1e-9, "{total} against {kept}");
+}
+
+/// The plain normal score with forced breaks: system breaks before bars 7 and 21, a page break
+/// before bar 20 (so bar 20 is a system of one bar, justified alone), a page break before bar 60.
+fn with_breaks() -> Document {
+    let mut editor = Editor::new(plain(Size::Normal, Instruments::Plain));
+    for (b, kind) in [
+        (7, BreakKind::System),
+        (20, BreakKind::Page),
+        (21, BreakKind::System),
+        (60, BreakKind::Page),
+    ] {
+        let bar = editor
+            .document()
+            .bars()
+            .id_at(BarIndex::new(b))
+            .expect("bar");
+        editor
+            .execute(&Command::SetBreak {
+                bar,
+                kind: Some(kind),
+            })
+            .expect("a break");
+    }
+    editor.document().clone()
+}
+
+#[test]
+fn forced_breaks_are_fixed_points() {
+    let doc = with_breaks();
+    let engraver = Engraver::new(&doc, Options::default());
+    let view = view(&doc, &engraver, PageGeometry::default());
+    let breaker = view.breaker();
+    let starts: Vec<usize> = breaker.systems().iter().map(|s| s.first).collect();
+    for f in [7, 20, 21, 60] {
+        assert!(starts.contains(&f), "a system starts at {f}: {starts:?}");
+    }
+    // Pages start exactly at the page breaks (and wherever a page is full).
+    for system in breaker.systems() {
+        assert_eq!(system.starts_page, [20, 60].contains(&system.first));
+    }
+    for (k, placed) in view.systems().iter().enumerate() {
+        if placed.system.starts_page {
+            assert!(
+                view.pages().iter().any(|p| p.systems.start == k),
+                "system {k} opens a page"
+            );
+        }
+    }
+    // The systems before the breaks, the one-bar system 20 included, are as wide as the line.
+    let line = view.geometry().line_width();
+    for placed in view.systems() {
+        if placed.system.ends_at_break {
+            let width = row_width(&placed.row);
+            assert!((width - line).abs() < 1e-3, "{:?}: {width}", placed.system);
+        }
+    }
+    // Optimal under the constraint: a forward programme that skips every run crossing a forced
+    // break finds the same least cost.
+    let n = doc.bars().len();
+    let crosses = |i: usize, j: usize| [7, 20, 21, 60].iter().any(|&f| i < f && f < j);
+    let mut least = vec![f64::INFINITY; n + 1];
+    least[0] = 0.0;
+    for j in 1..=n {
+        for i in 0..j {
+            if least[i].is_finite()
+                && !crosses(i, j)
+                && let Some(fit) = breaker.fit_of(&engraver, i, j - i)
+            {
+                least[j] = least[j].min(least[i] + fit.cost);
+            }
+        }
+    }
+    let (kept, _, _) = breaker.optimum(0).expect("bar 0");
+    assert!(
+        (kept - least[n]).abs() < 1e-9,
+        "{kept} against {}",
+        least[n]
+    );
+}
+
+#[test]
+fn breaks_set_moved_and_removed_follow_a_fresh_breaking() {
+    let mut editor = Editor::new(with_breaks());
+    let mut engraver = Engraver::new(editor.document(), Options::default());
+    let mut breaker = Breaker::new(
+        editor.document(),
+        &engraver,
+        BreakSetting {
+            line_width: PageGeometry::default().line_width(),
+            gaps: PrefixGaps::default(),
+        },
+    );
+    let bar = |editor: &Editor, b: u32| {
+        editor
+            .document()
+            .bars()
+            .id_at(BarIndex::new(b))
+            .expect("bar")
+    };
+    let steps = [
+        (
+            bar(&editor, 45),
+            Some(BreakKind::System),
+            "system break at 45",
+        ),
+        (bar(&editor, 7), None, "no break at 7"),
+        (
+            bar(&editor, 60),
+            Some(BreakKind::System),
+            "page to system at 60",
+        ),
+        (bar(&editor, 3), Some(BreakKind::Page), "page break at 3"),
+    ];
+    for (b, kind, step) in steps {
+        let before = breaker.systems().to_vec();
+        let at = editor.document().bars().index_of(b).expect("bar").get() as usize;
+        let out = run(
+            &mut editor,
+            &mut engraver,
+            &mut breaker,
+            &Command::SetBreak { bar: b, kind },
+            step,
+        );
+        // EG5: every system ending before the bar before the break is kept.
+        for (old, new) in before.iter().zip(breaker.systems()) {
+            if old.first + old.bars >= at.saturating_sub(1) {
+                break;
+            }
+            assert_eq!(old, new, "{step}");
+        }
+        assert!(out.tried <= 400, "{step}: {out:?}");
+    }
+    // A break goes with its bars, and inserting bars moves the breaks after them.
+    for (command, step) in [
+        (
+            Command::DeleteBars {
+                at: BarIndex::new(44),
+                count: 3,
+            },
+            "delete the bars of the break at 45",
+        ),
+        (
+            Command::InsertBars {
+                at: BarIndex::new(10),
+                count: 2,
+            },
+            "insert two bars at 10",
+        ),
+    ] {
+        run(&mut editor, &mut engraver, &mut breaker, &command, step);
+    }
+    breaker.reoptimise(&engraver);
+    let fresh = Breaker::new(editor.document(), &engraver, breaker.setting());
+    assert_eq!(breaker.systems(), fresh.systems());
 }
 
 /// Checks `breaker` against a fresh breaking of the editor's document: the same measures, the

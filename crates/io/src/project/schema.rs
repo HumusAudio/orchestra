@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The schema of the current version of the project file, version 3 (ADR-0029; owner's choices
+//! The schema of the current version of the project file, version 4 (ADR-0029; owner's choices
 //! I1–I6 of 2026-11-06; version 2: F2.19c2a, ADR-0029 precision of 2026-12-06; version 3:
-//! F2.20a2b1, ADR-0058).
+//! F2.20a2b1, ADR-0058; version 4: F2.20a3b, ADR-0059).
 //!
 //! # What this is
 //! Plain structs with serde derives that mirror the JSON text one to one. They are **not** the
@@ -27,7 +27,9 @@
 //! fields** last changed, not the current version: version 2 added one list to a track, so only
 //! [`TrackV2`] and the new [`OttavaV2`] carry a 2, and every record that version 2 left as it was
 //! keeps its name (and its diff stays empty); version 3 added one list to the document, so
-//! [`DocumentV3`] and the new [`GroupV3`] carry a 3. A record is renamed only when its fields change;
+//! [`DocumentV3`] and the new [`GroupV3`] carry a 3; version 4 added one section to the file, so
+//! [`FileV4`] and the new [`LayoutV4`] and [`BreakV4`] carry a 4. A record is renamed only when its
+//! fields change;
 //! the old shape then lives on only in the migration that converts it (ADR-0029 S11).
 //!
 //! # What each version added
@@ -38,15 +40,21 @@
 //! - **Version 3** (F2.20a2b1, ADR-0058): the instrument groups of the document (`groups`,
 //!   [`GroupV3`]), omitted when there are none. A version-2 file reads as a version-3 file
 //!   without groups; the migration `v2 → v3` again only raises the version number.
+//! - **Version 4** (F2.20a3b, ADR-0059): the **engraving choices** of the score (ADR-0056
+//!   EG11) in a section of their own, `layout` ([`LayoutV4`]), next to the tracks and the
+//!   settings: today the forced system and page breaks ([`BreakV4`]); the stem directions of
+//!   F2.22 and the spacing of F2.20b will join it. The section is omitted when it holds nothing,
+//!   so a version-3 file reads as a version-4 file without breaks, and the migration `v3 → v4`
+//!   again only raises the version number.
 
 use serde::{Deserialize, Serialize};
 
 use super::codec::{
-    ArpeggioName, ArticulationName, BarKindName, BarlinesName, BracketName, ClefText, Dur,
-    FermataName, GraceAttachName, GraceKindName, GroupLevelName, GroupingText, HairpinKindName,
-    HairpinStyleName, LevelName, MarkerKindName, MeterText, ModeName, NumberingName, OrnamentText,
-    OttavaKindName, PitchText, Rat, RepeatsName, RestText, SlurPlacementName, SpanName,
-    ToleranceText, TupletNumberName, ValueText,
+    ArpeggioName, ArticulationName, BarKindName, BarlinesName, BracketName, BreakKindName,
+    ClefText, Dur, FermataName, GraceAttachName, GraceKindName, GroupLevelName, GroupingText,
+    HairpinKindName, HairpinStyleName, LevelName, MarkerKindName, MeterText, ModeName,
+    NumberingName, OrnamentText, OttavaKindName, PitchText, Rat, RepeatsName, RestText,
+    SlurPlacementName, SpanName, ToleranceText, TupletNumberName, ValueText,
 };
 
 /// Whether a vector is empty (serde helper for omitted lists).
@@ -67,7 +75,7 @@ const fn is_false(b: &bool) -> bool {
 /// version before anything else (ADR-0029 S5).
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct FileV1 {
+pub(crate) struct FileV4 {
     /// The format version: [`FORMAT_VERSION`](crate::FORMAT_VERSION) when written; an older
     /// file is migrated to it before it is read into this struct.
     pub(crate) orchestra_format: u32,
@@ -80,8 +88,40 @@ pub(crate) struct FileV1 {
     pub(crate) document: DocumentV3,
     /// The tracks, top to bottom.
     pub(crate) tracks: Vec<TrackV2>,
+    /// The engraving choices of the score (version 4, ADR-0059), omitted when there are none.
+    #[serde(default, skip_serializing_if = "LayoutV4::is_empty")]
+    pub(crate) layout: LayoutV4,
     /// The project's settings.
     pub(crate) settings: SettingsV1,
+}
+
+/// The engraving choices of the score (version 4, ADR-0059; ADR-0056 EG11): how it looks on
+/// paper, chosen deliberately by the user, apart from what is written and what is played.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LayoutV4 {
+    /// The forced system and page breaks, by ID.
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub(crate) breaks: Vec<BreakV4>,
+}
+
+impl LayoutV4 {
+    /// Whether the section holds nothing, so that it is left out of the file (ADR-0029 S6). O(1).
+    pub(crate) const fn is_empty(&self) -> bool {
+        self.breaks.is_empty()
+    }
+}
+
+/// A forced break before a bar (version 4, ADR-0059).
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BreakV4 {
+    /// Its ID.
+    pub(crate) id: u64,
+    /// The ID of the bar that opens the new system or page.
+    pub(crate) bar: u64,
+    /// `"system"` or `"page"`.
+    pub(crate) kind: BreakKindName,
 }
 
 /// The counter's next value, `null` when exhausted. A newtype so that the field is **required**:

@@ -9,6 +9,7 @@ use std::num::NonZeroU64;
 use orchestra_core_time::{Duration, MeterMap, TempoMap};
 
 use crate::bar_repeat::{BarRepeat, BarRepeatSpan, PassRule};
+use crate::breaks::{BreakKind, SystemBreak};
 use crate::change::ChangeSet;
 use crate::command::chord_from;
 use crate::content::{Chunk, VoiceContent};
@@ -20,7 +21,7 @@ use crate::event::{
 use crate::form::{BarNumbering, Form, PassSet, RepeatEnd, RepeatStart, Volta};
 use crate::group::{Group, GroupKind};
 use crate::id::{
-    BarId, BarRepeatId, ClefId, DynamicId, EventId, GroupId, HairpinId, IdCounter, IdMap,
+    BarId, BarRepeatId, BreakId, ClefId, DynamicId, EventId, GroupId, HairpinId, IdCounter, IdMap,
     InstrumentId, JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId,
     StaffId, TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
 };
@@ -162,6 +163,7 @@ impl DocumentBuilder {
                 bars: BarList::new(),
                 tracks: Vec::new(),
                 groups: Vec::new(),
+                breaks: Vec::new(),
                 events: IdMap::default(),
                 notes: IdMap::default(),
                 slur_index: IdMap::default(),
@@ -1003,6 +1005,27 @@ impl DocumentBuilder {
             )))
         })?;
         Ok(GroupId::from_counter(raw))
+    }
+
+    /// Adds a forced break of `kind` before `bar` and returns its ID (ADR-0059). Whether the bar
+    /// is not the first and has no other break is checked by [`build`](Self::build) (rule 15 of
+    /// [`Document::validate`]).
+    ///
+    /// # Complexity
+    /// O(log bars) for the bar, O(k) to insert among the k breaks.
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownBar`], [`DocumentError::IdsExhausted`]. The builder is unchanged on
+    /// error.
+    pub fn add_break(&mut self, bar: BarId, kind: BreakKind) -> Result<BreakId, DocumentError> {
+        let raw = self.insert_new(|raw| {
+            Ok(Object::Break(SystemBreak::new(
+                BreakId::from_counter(raw),
+                bar,
+                kind,
+            )))
+        })?;
+        Ok(BreakId::from_counter(raw))
     }
 
     /// Adds a start repeat (‖:) at the start of `bar` and returns its ID (ADR-0025 §2). How it

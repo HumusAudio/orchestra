@@ -340,6 +340,14 @@ pub(crate) fn rewrite(
         span,
     }))?;
     if new_count < old_count {
+        // The forced breaks on the bars no longer needed go with them (ADR-0059, B5): the music
+        // they stood before has moved into the bars kept.
+        let tail = region
+            .ids
+            .get(usize::try_from(new_count).unwrap_or(usize::MAX)..)
+            .unwrap_or(&[])
+            .to_vec();
+        crate::breaks::remove_breaks_on(tx, |bar| tail.contains(&bar))?;
         tx.apply(Edit::RemoveBars {
             at: BarIndex::new(region.first.saturating_add(new_count)),
             count: old_count.saturating_sub(new_count),

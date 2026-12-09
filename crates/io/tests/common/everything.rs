@@ -15,14 +15,16 @@
 //! with two voltas, a pass rule, a segno, a Fine and a D.S. al Fine, a bar repeat; a pass-specific
 //! offset, a per-track tolerance and a non-default numbering style. Version 2 adds ottava lines,
 //! version 3 instrument groups (a bracket of the piano alone with joined barlines, a bracket of
-//! the flute and the horn with separate barlines, a sub-bracket of the flute inside it).
+//! the flute and the horn with separate barlines, a sub-bracket of the flute inside it), version 4
+//! forced breaks (a system break and a page break).
 //!
 //! # One document per version
 //! [`everything`] is the document of the **current** format version, with every object that
 //! version can save; `build(n)` is the same document as format version `n` knew it, without what
-//! later versions added: `build(1)` without the ottava lines and the groups, `build(2)` without
-//! the groups. Those are the documents of the older golden files, which are never written again
-//! (`golden_docs::everything_v1` and `everything_v2`, kept there because only the golden test
+//! later versions added: `build(1)` without the ottava lines, the groups and the breaks,
+//! `build(2)` without the groups and the breaks, `build(3)` without the breaks. Those are the
+//! documents of the older golden files, which are never written again
+//! (`golden_docs::everything_v1` to `everything_v3`, kept there because only the golden test
 //! uses them). The objects of each version are added after those of the previous ones, so the
 //! documents share every ID up to them.
 
@@ -35,12 +37,12 @@
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarNumbering, BarRepeatSpan, BaseValue,
-    Clef, Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, DynamicScope,
-    Fermata, Grace, GraceAttach, GraceKind, GradualMark, GroupKind, HairpinKind, HairpinShape,
-    HairpinStyle, Interval, JumpFires, JumpSpec, JumpTarget, Key, KeyOverride, KeySignature,
-    MarkerKind, Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind, PassSet,
-    PerformanceOffsets, Pitch, Placement, RepeatsAfterJump, RestValue, ScorePoint, SlurPlacement,
-    Step, TempoMark, TempoMarkChange, Tie, Tolerance, TremoloStrokes, Tuplet,
+    BreakKind, Clef, Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement,
+    DynamicScope, Fermata, Grace, GraceAttach, GraceKind, GradualMark, GroupKind, HairpinKind,
+    HairpinShape, HairpinStyle, Interval, JumpFires, JumpSpec, JumpTarget, Key, KeyOverride,
+    KeySignature, MarkerKind, Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind,
+    PassSet, PerformanceOffsets, Pitch, Placement, RepeatsAfterJump, RestValue, ScorePoint,
+    SlurPlacement, Step, TempoMark, TempoMarkChange, Tie, Tolerance, TremoloStrokes, Tuplet,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -101,7 +103,7 @@ fn meters() -> MeterMap {
 
 /// The document of the current format version (see the module documentation).
 pub(crate) fn everything() -> Document {
-    build(3)
+    build(4)
 }
 
 /// The document as format version `version` knew it (see the module documentation).
@@ -518,6 +520,13 @@ pub(crate) fn build(version: u32) -> Document {
         )
         .unwrap();
         b.add_group(GroupKind::SubBracket, flute, flute).unwrap();
+    }
+
+    // Version 4: the forced breaks, one of each kind; the page break created first, so the file
+    // shows that the breaks are listed by ID, not by bar.
+    if version >= 4 {
+        b.add_break(bars[8], BreakKind::Page).unwrap();
+        b.add_break(bars[4], BreakKind::System).unwrap();
     }
     b.build().unwrap()
 }

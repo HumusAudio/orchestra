@@ -422,6 +422,22 @@ The second change of the format, made exactly as version 2:
   out of order) and today's `everything`. The `everything` document of each version is today's
   without what later versions added.
 
+## Precision: version 4 (F2.20a3b, owner's choice B6 of 2026-12-09)
+
+The third change of the format, made exactly as versions 2 and 3:
+
+- **What changed.** The file gains a section `layout`, between `tracks` and `settings`, for the
+  engraving choices of ADR-0056 EG11 (ADR-0059 BR8), omitted when it holds nothing. Today it holds
+  `breaks`, the forced breaks, one record per line, `{"id", "bar", "kind"}` with `bar` a bar ID
+  and `kind` `"system"` or `"page"`. `orchestra_format` is 4.
+- **The migration `v3 → v4`** changes nothing but the version number: a version-3 file holds no
+  breaks. A version-1 file goes through the three steps.
+- **The schema's names.** `FileV4` (it gained a field) and the new `LayoutV4` and `BreakV4`; every
+  other record keeps its name.
+- **Golden files.** `tests/golden/v1/` to `v3/` stay as they were and load through the chain;
+  `tests/golden/v4/` holds `breaks` (a system break and a page break, created out of order) and
+  today's `everything`.
+
 ## Alternatives rejected
 
 Listed with each choice: RON, binary encodings, XML, SQLite, a format of our own (S1); a zip in

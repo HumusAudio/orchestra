@@ -2543,6 +2543,54 @@ random brackets and sub-brackets added, changed and removed among all the other 
 `validate`, the indices and the save–load round trip checked after every step. No benchmark: a
 group command is a rare user action, not a hot path.
 
+#### Forced breaks
+
+`src/breaks.rs` (step F2.20a3b, ADR-0059, the owner's choices B1–B10 of 2026-12-09) adds the first
+**engraving choice** of the document (ADR-0056 EG11): a forced **system break** ("a new line of
+music starts at this bar") or **page break** ("a new page starts here", which implies the system
+break). Like the groups, it is a fact of the score that the user decides, so it lives in the
+document, is saved and undone; unlike the written intent, it changes neither what is written nor
+what is played. The document keeps one list, `Document::breaks()`, sorted by ID, and
+`Document::break_at(bar)` finds the break of a bar:
+
+```rust
+pub struct SystemBreak {
+    id: BreakId,     // from the document's one counter
+    bar: BarId,      // the bar that opens the new system (or page)
+    kind: BreakKind, // System or Page
+}
+
+editor.execute(&Command::SetBreak { bar, kind: Some(BreakKind::Page) })?; // set or change
+editor.execute(&Command::SetBreak { bar, kind: None })?;                  // remove
+```
+
+A break stands **before the bar that opens the new system**, named by its ID (B2): inserting or
+deleting bars before it leaves it with the music it was put before. **Rule 15** of `validate`
+(`Document::check_breaks`): never on the first bar (`Violation::BreakOnFirstBar`), at most one per
+bar (`Violation::TwoBreaksOnBar`). **One command**, `SetBreak` (B4), puts, changes (same ID) or
+removes the break of a bar; asking for what is already there records no step, and a break on the
+first bar is refused before an ID is taken.
+
+**A break goes with its bar** (B5). `DeleteBars` removes the breaks on the deleted run, and the
+break on the bar that becomes the first one when the run starts the score; a meter rewrite that
+needs fewer bars removes the breaks of the bars it drops. Both go through
+`breaks::remove_breaks_on`. The primitive edit `RemoveBars` refuses bars that still carry a break,
+so no transaction can leave a break dangling.
+
+**What the change set says.** `ChangeSet::breaks_changed()` lists the bars whose break was set,
+changed or removed, read from the break while the edit applies it (a removed break no longer says
+where it was). The line breaking re-breaks from there (see "Systems and pages"); the cells and
+columns ignore it; playback reads nothing there.
+
+**Tests.** `src/breaks_tests.rs` (6 cases): set, changed and removed with their change sets;
+refused on the first bar and on an unknown bar; kept on its bar when bars are inserted; deleted with
+its bars and when its bar becomes the first one; dropped by a meter rewrite; the builder and the
+loader checking the same rules. The property test of the commands draws a 26th kind of command
+(`op` 25). `crates/playback/tests/break_cases.rs` holds playback to "no sound" (B9): on 16 random
+scores, a break before every bar, half of them turned into page breaks, then all removed, with
+every undo and redo, leave the performance identical, computed from scratch and updated from the
+change set.
+
 ### orchestra-playback
 
 Derives what is played from what is written: unrolled repeats and jumps, merged ties, dynamics
@@ -4187,6 +4235,24 @@ normal score and 0.15 million on the heavy one** (≈ 0.15 ms, EG5's target is 1
 the normal score opened, every system placed, 23 million. The screenshot `engraving-pages` shows
 the demonstration document on its first page.
 
+**Forced breaks (F2.20a3b, ADR-0059 BR7).** A forced break of the document before bar `f` is a
+fixed point: no system holds both `f − 1` and `f`. The programme is the same; the runs tried from a
+bar stop before the first forced break after it (`segment_end`, a binary search in the sorted
+positions the breaker reads from the document at every update). The system before a forced break
+is justified like any other; `System::starts_page` marks a system after a page break, and the page
+view starts a new page with it. After an edit, a break set, changed or removed before `f` counts as
+a change of the widths of `f − 1` and `f`, so the update runs from the system holding `f − 1` and
+the systems before it stay (EG5); a break changes no drawing inside a system, so it does not make
+every placed system "touched". `tests/systems.rs` checks that a system starts at every forced
+break, that the breaks between them are still optimal (the forward programme skips the runs that
+cross a forced break; the optimality test on the full score, which now has forced breaks, does the
+same), that the systems before the breaks are as wide as the line, that page breaks
+open pages, and that breaks set, moved and removed follow a fresh breaking; the oracle draws break
+commands too (`op` 27). Setting a break before bar 500 of the heavy score costs 32 000
+instructions (`rebreaking/break_heavy`, ≈ 0.03 ms). The demonstration document has a forced break
+before bar 9, so `engraving-pages` shows a system ending with the courtesy key of D major and the
+cello's courtesy tenor clef.
+
 #### Engraved items into the display list (`record_items`)
 
 `crates/ui/src/score.rs` is the one bridge between engraving and drawing (F2.17b, ADR-0056 EG7):
@@ -4230,9 +4296,9 @@ so both draw the same views.
 
 #### The project file
 
-`crates/io/src/project/` implements the project file, today in **version 3** (ADR-0029, with the
+`crates/io/src/project/` implements the project file, today in **version 4** (ADR-0029, with the
 owner's choices I1–I10 of 2026-11-06; version 2 added the ottava lines in F2.19c2a, version 3 the
-instrument groups in F2.20a2b1): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
+instrument groups in F2.20a2b1, version 4 the `layout` section with the forced breaks in F2.20a3b): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
 `serde_json`, which only this crate uses (the model has no serialisation dependency, S4). The
 public API is four functions:
 
@@ -4257,7 +4323,7 @@ object with full names.
 
 ```json
 {
-  "orchestra_format": 3,
+  "orchestra_format": 4,
   "written_by": "Orchestra 0.0.0",
   "next_id": 94,
   "document": {
@@ -4316,7 +4382,10 @@ object with full names.
   new `GroupV3` carry a 3 (`{"id", "kind", "first", "last", "barlines"}`: `kind` is `"bracket"`
   or `"sub_bracket"`, `first` and `last` are track IDs, `barlines` is `"joined"` or `"separate"`,
   written for every bracket and never for a sub-bracket, and `convert.rs` refuses either
-  mismatch). Every other record keeps its `V1` name; structural absences
+  mismatch); version 4 added a section to the file, `layout`, between the tracks and the
+  settings, for the engraving choices of EG11, so `FileV4` and the new `LayoutV4` and `BreakV4`
+  carry a 4 (`"layout": {"breaks": [{"id", "bar", "kind"}]}`, `kind` `"system"` or `"page"`, the
+  section omitted when empty). Every other record keeps its `V1` name; structural absences
   (no dots, no tie, zero offsets, empty lists) are omitted, settings (the tolerance, the numbering
   style, a tuplet's bracket and number, a hairpin's style) always written (S6). The counter's
   `next_id` is a newtype, so that a missing field is an error and `null` means "exhausted".
@@ -4362,9 +4431,11 @@ of a piano at once) and today's `everything`, whose code adds three lines at the
 that the version-1 `everything` is the same document without them and shares every ID. Since
 F2.20a2b1 `tests/golden/v3/` holds `groups` (two brackets, one with joined and one with separate
 barlines, and two sub-brackets, created out of top-to-bottom order so that the file shows the list
-sorted by ID) and today's `everything`, which ends with three groups. `build(n)` builds
-`everything` as format version `n` knew it: `build(1)` without lines and groups, `build(2)`
-without groups. The table `GOLDEN` gives each version its documents, and the test walks all of them. It also checks that
+sorted by ID) and the `everything` of version 3, which ends with three groups. Since F2.20a3b
+`tests/golden/v4/` holds `breaks` (a system break and a page break, the page break created first so
+that the file shows the list sorted by ID) and today's `everything`, which ends with two breaks.
+`build(n)` builds `everything` as format version `n` knew it: `build(1)` without lines, groups and
+breaks, `build(2)` without groups and breaks, `build(3)` without breaks. The table `GOLDEN` gives each version its documents, and the test walks all of them. It also checks that
 every file of every `vN/` directory loads, that every truncation of every golden file is refused,
 and that random JSON values put anywhere in the `everything` file never panic. The files are
 written by an ignored test that never overwrites an existing file:
@@ -4377,9 +4448,10 @@ A file of an older version takes a slower path when it is loaded: the generic JS
 chain of migrations of `src/project/migrate.rs` (`MIGRATIONS[k]` migrates version `k + 1` to
 `k + 2`, each a pure function on the tree; the engine, `src/migration.rs`, shared with the settings
 file since F2.12a2, sets `orchestra_format` after each step),
-then the current schema. The chain has two steps, `v1 → v2` and `v2 → v3`, both of which change
-nothing but the version number (a version-1 file has no ottava lines, a version-2 file no groups,
-and each tree is already a valid tree of the next version); each is still a function, so that the chain's length is checked against `FORMAT_VERSION` and a forgotten
+then the current schema. The chain has three steps, `v1 → v2`, `v2 → v3` and `v3 → v4`, all of
+which change nothing but the version number (a version-1 file has no ottava lines, a version-2
+file no groups, a version-3 file no breaks, and each tree is already a valid tree of the next
+version); each is still a function, so that the chain's length is checked against `FORMAT_VERSION` and a forgotten
 step is an error. Why a new version for an optional list at all: a version-1 reader refuses
 unknown fields (S8), so an older Orchestra would call the file damaged; with the bump it says the
 file was made with a newer version. The machinery is also
@@ -8876,7 +8948,12 @@ ones included, changed only because the file now starts with `"orchestra_format"
 stayed the same, and with that one byte set back to `1` the old hashes came back exactly; the new
 constants carry that note beside them. On 2026-12-08 (F2.20a2b1, version 3) the same happened to
 the four plain fingerprints (`"orchestra_format": 3`, lengths unchanged, the old hashes back with
-the byte set to `2`).
+the byte set to `2`), and on 2026-12-09 (F2.20a3b, version 4) once more (`"orchestra_format": 4`,
+the old hashes back with the byte set to `3`). The full scores changed those days for their own
+reasons too, each checked the same way: with the new objects taken out (the groups in F2.20a2b1,
+the forced breaks in F2.20a3b: a page break before section C and before every movement but the
+first, a system break before the coda) and the counter lowered by their number, the bytes of the
+previous version came back exactly.
 
 The random choices come from a three-line xorshift written in the crate, not from `rand`: the only
 requirement is that the same seed gives the same score forever, on every platform and Rust

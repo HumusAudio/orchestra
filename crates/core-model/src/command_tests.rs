@@ -30,6 +30,7 @@ use orchestra_core_time::{
 use proptest::prelude::*;
 
 use crate::bar_repeat::BarRepeatSpan;
+use crate::breaks::BreakKind;
 use crate::command::{Command, EventChange, NewBody, NewEvent};
 use crate::document::{Document, DocumentBuilder, DocumentError, Placement};
 use crate::dynamic::{DynamicLevel, DynamicMark, DynamicPlacement, HairpinShape};
@@ -1090,6 +1091,9 @@ fn random_command(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command>
     let v = NoteValue::new(values[a % 4], u8::try_from(b % 2).ok()?).ok()?;
     let steps = [Step::C, Step::D, Step::E, Step::F, Step::G];
     let event = events.get(a % events.len().max(1)).copied();
+    if op % OPS == 25 {
+        return random_break_command(doc, a, b);
+    }
     if op % OPS == 24 {
         return random_group_command(doc, a, b);
     }
@@ -1188,8 +1192,8 @@ fn tempo(bpm: i64) -> Tempo {
 
 /// How many kinds of random command there are: 9 on events and bars (part 2a), 12 on marks,
 /// form markings, tuplets and per-bar data (part 2b), 2 on bar lengths (F1.11c), 1 on ottava
-/// lines (F2.19c2a), 1 on instrument groups (F2.20a2b1).
-const OPS: u8 = 25;
+/// lines (F2.19c2a), 1 on instrument groups (F2.20a2b1), 1 on forced breaks (F2.20a3b).
+const OPS: u8 = 26;
 
 /// Every mark and form marking of the document, in a stable order: what a random
 /// [`Command::ChangeMark`] or [`Command::RemoveMark`] picks from.
@@ -1271,6 +1275,21 @@ fn all_marks(doc: &Document) -> Vec<ObjectRef> {
     marks.extend(form.markers().iter().map(|x| ObjectRef::Marker(x.id())));
     marks.extend(form.jumps().iter().map(|x| ObjectRef::Jump(x.id())));
     marks
+}
+
+/// One random command on forced breaks (`op` 25, F2.20a3b, ADR-0059): a system break, a page
+/// break or none before any bar (the first bar's is refused, the same kind again changes
+/// nothing). Together with the commands that insert, delete and rewrite bars, this exercises the
+/// breaks that go with their bars.
+fn random_break_command(doc: &Document, a: usize, b: usize) -> Option<Command> {
+    let bars = doc.bars().ids();
+    let bar = *bars.get(a % bars.len().max(1))?;
+    let kind = match b % 3 {
+        0 => Some(BreakKind::System),
+        1 => Some(BreakKind::Page),
+        _ => None,
+    };
+    Some(Command::SetBreak { bar, kind })
 }
 
 /// One random command on instrument groups (`op` 24, F2.20a2b1, ADR-0058): a new bracket or

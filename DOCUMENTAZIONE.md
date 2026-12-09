@@ -2722,6 +2722,58 @@ comando (`op` 24): parentesi e sotto-parentesi casuali aggiunte, cambiate e tolt
 gli altri comandi, con `validate`, gli indici e il giro salva–carica controllati dopo ogni passo.
 Nessun benchmark: un comando sui gruppi è un'azione rara dell'utente, non un percorso caldo.
 
+#### Interruzioni forzate
+
+`src/breaks.rs` (passo F2.20a3b, ADR-0059, le scelte B1–B10 del proprietario del 2026-12-09)
+aggiunge la prima **scelta di incisione** del documento (ADR-0056 EG11): un'**interruzione di
+sistema** forzata ("da questa battuta comincia un nuovo rigo di musica") o un'**interruzione di
+pagina** ("da qui una pagina nuova", che comprende l'a capo). Come i gruppi, è un fatto della
+partitura deciso dall'utente, quindi sta nel documento, si salva e si annulla; a differenza
+dell'intento scritto, non cambia né ciò che è scritto né ciò che si suona. Il documento tiene un
+solo elenco, `Document::breaks()`, ordinato per ID, e `Document::break_at(bar)` trova
+l'interruzione di una battuta:
+
+```rust
+pub struct SystemBreak {
+    id: BreakId,     // from the document's one counter
+    bar: BarId,      // the bar that opens the new system (or page)
+    kind: BreakKind, // System or Page
+}
+
+editor.execute(&Command::SetBreak { bar, kind: Some(BreakKind::Page) })?; // set or change
+editor.execute(&Command::SetBreak { bar, kind: None })?;                  // remove
+```
+
+Un'interruzione sta **prima della battuta che apre il nuovo sistema**, indicata con il suo ID (B2):
+inserire o cancellare battute prima di lei la lascia con la musica davanti a cui era stata messa.
+**Regola 15** di `validate` (`Document::check_breaks`): mai sulla prima battuta
+(`Violation::BreakOnFirstBar`), al massimo una per battuta (`Violation::TwoBreaksOnBar`). **Un solo
+comando**, `SetBreak` (B4), mette, cambia (stesso ID) o toglie l'interruzione di una battuta;
+chiedere ciò che c'è già non registra nessun passo, e un'interruzione sulla prima battuta è
+rifiutata prima di prendere un ID.
+
+**Un'interruzione se ne va con la sua battuta** (B5). `DeleteBars` toglie le interruzioni del tratto
+cancellato, e quella della battuta che diventa la prima quando il tratto comincia la partitura;
+una riscrittura del metro che ha bisogno di meno battute toglie le interruzioni delle battute che
+lascia cadere. Entrambi passano da `breaks::remove_breaks_on`. La modifica elementare `RemoveBars`
+rifiuta battute che portano ancora un'interruzione, così nessuna transazione può lasciarne una
+appesa.
+
+**Cosa dice il change set.** `ChangeSet::breaks_changed()` elenca le battute la cui interruzione è
+stata messa, cambiata o tolta, lette dall'interruzione mentre la modifica la applica
+(un'interruzione tolta non dice più dov'era). La ripartizione in sistemi riparte da lì (vedi
+"Sistemi e pagine"); celle e colonne la ignorano; la riproduzione lì non legge nulla.
+
+**Test.** `src/breaks_tests.rs` (6 casi): messa, cambiata e tolta con i loro change set; rifiutata
+sulla prima battuta e su una battuta sconosciuta; tenuta sulla sua battuta quando si inseriscono
+battute; cancellata con le sue battute e quando la sua battuta diventa la prima; lasciata cadere da
+una riscrittura del metro; builder e caricatore che controllano le stesse regole. Il test di
+proprietà dei comandi estrae un ventiseiesimo tipo di comando (`op` 25).
+`crates/playback/tests/break_cases.rs` tiene la riproduzione al "nessun suono" (B9): su 16
+partiture casuali, un'interruzione prima di ogni battuta, metà poi trasformate in interruzioni di
+pagina, infine tutte tolte, con ogni annullamento e ripristino, lasciano l'esecuzione identica,
+calcolata da zero e aggiornata dal change set.
+
 ### orchestra-playback
 
 Ricava ciò che si suona da ciò che è scritto: ritornelli e salti srotolati, legature di valore
@@ -4501,6 +4553,27 @@ sulla pesante** (≈ 0,15 ms, l'obiettivo di EG5 è 1 ms); la vista a pagine del
 sistema disposto, 23 milioni. Lo screenshot `engraving-pages` mostra il documento dimostrativo
 sulla sua prima pagina.
 
+**Interruzioni forzate (F2.20a3b, ADR-0059 BR7).** Un'interruzione forzata del documento prima
+della battuta `f` è un punto fisso: nessun sistema contiene sia `f − 1` sia `f`. La programmazione è
+la stessa; i tratti provati da una battuta si fermano prima della prima interruzione forzata dopo
+di lei (`segment_end`, una ricerca binaria nelle posizioni ordinate che la ripartizione legge dal
+documento a ogni aggiornamento). Il sistema prima di un'interruzione forzata è giustificato come
+ogni altro; `System::starts_page` segna un sistema dopo un'interruzione di pagina, e la vista a
+pagine comincia con lui una pagina nuova. Dopo una modifica, un'interruzione messa, cambiata o
+tolta prima di `f` conta come un cambio di larghezza di `f − 1` e `f`, quindi l'aggiornamento parte
+dal sistema che contiene `f − 1` e i sistemi prima restano (EG5); un'interruzione non cambia nulla
+del disegno dentro un sistema, quindi non rende "toccati" tutti i sistemi disposti.
+`tests/systems.rs` controlla che un sistema cominci a ogni interruzione forzata, che le
+interruzioni fra di loro restino ottime (la programmazione in avanti salta i tratti che attraversano
+un'interruzione forzata; il test di ottimalità sulla partitura "full", che ora ha interruzioni
+forzate, fa lo stesso), che i sistemi prima delle interruzioni siano larghi quanto la riga, che le
+interruzioni di pagina aprano pagine, e che interruzioni messe, spostate e tolte seguano una
+ripartizione fresca; anche l'oracolo estrae comandi di interruzione (`op` 27). Mettere
+un'interruzione prima della battuta 500 della partitura pesante costa 32 000 istruzioni
+(`rebreaking/break_heavy`, ≈ 0,03 ms). Il documento dimostrativo ha un'interruzione forzata prima
+della battuta 9, così `engraving-pages` mostra un sistema che finisce con l'armatura di cortesia di
+re maggiore e la chiave di tenore di cortesia del violoncello.
+
 #### Gli elementi incisi nella lista di disegno (`record_items`)
 
 `crates/ui/src/score.rs` è l'unico ponte fra incisione e disegno (F2.17b, ADR-0056 EG7): registra
@@ -4546,9 +4619,10 @@ gli altri; da F2.05 è una libreria più due binari, `orchestra` e lo strumento 
 
 #### Il file di progetto
 
-`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 3** (ADR-0029, con le
+`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 4** (ADR-0029, con le
 scelte I1–I10 del proprietario del 2026-11-06; la versione 2 ha aggiunto le linee d'ottava in
-F2.19c2a, la versione 3 i gruppi di strumenti in F2.20a2b1): un solo file JSON UTF-8, `.orchestra`, scritto con
+F2.19c2a, la versione 3 i gruppi di strumenti in F2.20a2b1, la versione 4 la sezione `layout` con
+le interruzioni forzate in F2.20a3b): un solo file JSON UTF-8, `.orchestra`, scritto con
 `serde` e `serde_json`, che usa solo questo crate (il modello non ha dipendenze di
 serializzazione, S4). L'API pubblica è fatta di quattro funzioni:
 
@@ -4573,7 +4647,7 @@ ornamenti `"trill[1]"`, `"tremolo[3]"`; tutto ciò che è raro è un oggetto con
 
 ```json
 {
-  "orchestra_format": 3,
+  "orchestra_format": 4,
   "written_by": "Orchestra 0.0.0",
   "next_id": 94,
   "document": {
@@ -4632,8 +4706,11 @@ ornamenti `"trill[1]"`, `"tremolo[3]"`; tutto ciò che è raro è un oggetto con
   `groups` al documento, quindi `DocumentV3` e il nuovo `GroupV3` portano un 3 (`{"id", "kind",
   "first", "last", "barlines"}`: `kind` è `"bracket"` o `"sub_bracket"`, `first` e `last` sono ID
   di tracce, `barlines` è `"joined"` o `"separate"`, scritto per ogni parentesi e mai per una
-  sotto-parentesi, e `convert.rs` rifiuta entrambi gli errori). Ogni altro record tiene il suo
-  nome `V1`; le assenze
+  sotto-parentesi, e `convert.rs` rifiuta entrambi gli errori); la versione 4 ha aggiunto una
+  sezione al file, `layout`, fra le tracce e le impostazioni, per le scelte di incisione di EG11,
+  quindi `FileV4` e i nuovi `LayoutV4` e `BreakV4` portano un 4 (`"layout": {"breaks": [{"id",
+  "bar", "kind"}]}`, `kind` `"system"` o `"page"`, la sezione omessa quando è vuota). Ogni altro
+  record tiene il suo nome `V1`; le assenze
   strutturali (nessun punto, nessuna legatura, scostamenti a zero, elenchi vuoti) si omettono, le
   impostazioni (la tolleranza, lo stile di numerazione, parentesi e numero di un gruppo
   irregolare, lo stile di una forcella) si scrivono sempre (S6). Il `next_id` del contatore è un
@@ -4685,9 +4762,12 @@ stesso momento) e l'`everything` di oggi, il cui codice aggiunge tre linee propr
 l'`everything` della versione 1 è lo stesso documento senza di esse e ne condivide ogni ID. Da
 F2.20a2b1 `tests/golden/v3/` contiene `groups` (due parentesi, una con stanghette unite e una con
 stanghette separate, e due sotto-parentesi, create fuori dall'ordine dall'alto in basso così che il
-file mostri l'elenco ordinato per ID) e l'`everything` di oggi, che finisce con tre gruppi.
-`build(n)` costruisce `everything` come lo conosceva la versione `n` del formato: `build(1)` senza
-linee e senza gruppi, `build(2)` senza gruppi. La tabella `GOLDEN` dà a ogni versione i suoi documenti, e il test le percorre tutte. Controlla anche che ogni file di ogni cartella `vN/` si carichi,
+file mostri l'elenco ordinato per ID) e l'`everything` della versione 3, che finisce con tre
+gruppi. Da F2.20a3b `tests/golden/v4/` contiene `breaks` (un'interruzione di sistema e una di
+pagina, quella di pagina creata per prima così che il file mostri l'elenco ordinato per ID) e
+l'`everything` di oggi, che finisce con due interruzioni. `build(n)` costruisce `everything` come
+lo conosceva la versione `n` del formato: `build(1)` senza linee, gruppi e interruzioni, `build(2)`
+senza gruppi e interruzioni, `build(3)` senza interruzioni. La tabella `GOLDEN` dà a ogni versione i suoi documenti, e il test le percorre tutte. Controlla anche che ogni file di ogni cartella `vN/` si carichi,
 che ogni troncamento di ogni file golden venga rifiutato, e che valori JSON casuali messi in un
 punto qualunque del file `everything` non causino mai un panico. I file li scrive un test ignorato
 che non sovrascrive mai un file esistente:
@@ -4700,9 +4780,10 @@ Un file di una versione più vecchia segue una strada più lenta quando viene ca
 generico, la catena delle migrazioni di `src/project/migrate.rs` (`MIGRATIONS[k]` migra dalla
 versione `k + 1` alla `k + 2`, ognuna una funzione pura sull'albero; il motore,
 `src/migration.rs`, in comune con il file delle impostazioni da F2.12a2, imposta `orchestra_format`
-dopo ogni passo), poi lo schema corrente. La catena ha due passi, `v1 → v2` e `v2 → v3`, che non
-cambiano nulla tranne il numero di versione (un file della versione 1 non ha linee d'ottava, uno
-della versione 2 non ha gruppi, e ogni albero è già un albero valido della versione successiva);
+dopo ogni passo), poi lo schema corrente. La catena ha tre passi, `v1 → v2`, `v2 → v3` e `v3 → v4`, che
+non cambiano nulla tranne il numero di versione (un file della versione 1 non ha linee d'ottava,
+uno della versione 2 non ha gruppi, uno della versione 3 non ha interruzioni, e ogni albero è già
+un albero valido della versione successiva);
 ognuno è comunque una funzione, così la lunghezza della catena si
 controlla contro `FORMAT_VERSION` e un passo dimenticato è un errore. Perché una versione nuova
 per un elenco facoltativo: un lettore della versione 1 rifiuta i campi sconosciuti (S8), quindi un
@@ -9492,7 +9573,13 @@ senza che le partiture cambino: il 2026-12-06 (F2.19c2a, versione 2) tutte e sei
 lunghezze sono rimaste uguali, e rimettendo quel byte a `1` si ritrovano esattamente i vecchi hash;
 le nuove costanti portano questa nota accanto. Il 2026-12-08 (F2.20a2b1, versione 3) è successo lo
 stesso alle quattro impronte "plain" (`"orchestra_format": 3`, lunghezze invariate, i vecchi hash
-ritrovati rimettendo il byte a `2`).
+ritrovati rimettendo il byte a `2`), e il 2026-12-09 (F2.20a3b, versione 4) ancora una volta
+(`"orchestra_format": 4`, i vecchi hash ritrovati rimettendo il byte a `3`). Quei giorni le
+partiture "full" sono cambiate anche per motivi propri, ognuno controllato allo stesso modo:
+togliendo gli oggetti nuovi (i gruppi in F2.20a2b1, le interruzioni forzate in F2.20a3b:
+un'interruzione di pagina prima della sezione C e prima di ogni movimento tranne il primo, una di
+sistema prima della coda) e abbassando il contatore del loro numero, tornano esattamente i byte
+della versione precedente.
 
 Le scelte casuali vengono da uno xorshift di tre righe scritto nel crate, non da `rand`: l'unico
 requisito è che lo stesso seme dia la stessa partitura per sempre, su ogni piattaforma e versione di

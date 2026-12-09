@@ -6,7 +6,7 @@
 //! # The format, in short
 //! The file is one plain UTF-8 JSON file (ADR-0029 S1, ADR-0029 S2), written deterministically
 //! with one record per line (ADR-0029 S3, ADR-0029 I9). Its first member is the format version,
-//! `"orchestra_format": 3` today (ADR-0029 S5; [`FORMAT_VERSION`]); bars, events and marks are named by their saved IDs (ADR-0029 S7, ADR-0029 I6);
+//! `"orchestra_format": 4` today (ADR-0029 S5; [`FORMAT_VERSION`]); bars, events and marks are named by their saved IDs (ADR-0029 S7, ADR-0029 I6);
 //! exact values are canonical strings (ADR-0029 S6, ADR-0029 I4, ADR-0029 I5). The schema is
 //! `schema`, separate from the model's memory layout (ADR-0029 S4); `convert` maps it to and from
 //! the model's `DocumentParts`, and `Document::from_parts` checks the result as the builder checks
@@ -16,15 +16,16 @@
 //! 1. The size: more than [`MAX_FILE_BYTES`] is refused before anything is read (ADR-0029 S9).
 //! 2. The version, from the first bytes (`header`): newer → [`LoadError::NewerFormat`], a
 //!    compressed container too; not a project → [`LoadError::NotAProject`].
-//! 3. The JSON into the current schema (version 3), strictly: unknown fields, wrong types, non-canonical
+//! 3. The JSON into the current schema (version 4), strictly: unknown fields, wrong types, non-canonical
 //!    values are refused with their line and column (ADR-0029 S8).
 //! 4. The schema into `DocumentParts` (`convert`), then `Document::from_parts`.
 //!
 //! Nothing is ever partially loaded: every step either succeeds or the whole load fails. A file
 //! of an older version takes a slower path at step 3: the generic JSON tree, the chain of
-//! migrations (`migrate`), then the current schema (ADR-0029 S11). The chain has two steps today,
-//! `v1 → v2` (F2.19c2a: the ottava lines, which a version-1 file cannot hold) and `v2 → v3`
-//! (F2.20a2b1: the instrument groups, ADR-0058).
+//! migrations (`migrate`), then the current schema (ADR-0029 S11). The chain has three steps today:
+//! `v1 → v2` (F2.19c2a: the ottava lines, which a version-1 file cannot hold), `v2 → v3`
+//! (F2.20a2b1: the instrument groups, ADR-0058) and `v3 → v4` (F2.20a3b: the `layout` section
+//! with the forced breaks, ADR-0059).
 //!
 //! # Saving (`save`)
 //! The bytes are written to a temporary file in the target's directory, synced, then renamed over
@@ -57,7 +58,9 @@ pub use migrate::MigrationError;
 ///   version" instead of refusing an unknown field as a damaged file.
 /// - **3** (F2.20a2b1, ADR-0058): the instrument groups of the document, brackets and
 ///   sub-brackets over consecutive tracks.
-pub const FORMAT_VERSION: u32 = 3;
+/// - **4** (F2.20a3b, ADR-0059): the engraving choices of the score in a `layout` section, today
+///   the forced system and page breaks.
+pub const FORMAT_VERSION: u32 = 4;
 
 /// The extension of a project file, without the dot (ADR-0029 S14): `Name.orchestra`. The file
 /// choosers' filter uses it (ADR-0050 DG4, F2.12a5a), so the program has one spelling of it.
@@ -246,7 +249,7 @@ pub fn from_bytes(bytes: &[u8]) -> Result<Document, LoadError> {
         });
     }
     let body = bytes.strip_prefix(header::BOM).unwrap_or(bytes);
-    let file: schema::FileV1 = if found == u64::from(FORMAT_VERSION) {
+    let file: schema::FileV4 = if found == u64::from(FORMAT_VERSION) {
         // The fast path: the current version, straight into the typed schema.
         serde_json::from_slice(body).map_err(json_error)?
     } else {

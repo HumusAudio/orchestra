@@ -61,15 +61,17 @@
 //! an A4 page with 15 mm margins and 7 mm staves, the bars broken into systems by the optimal
 //! line breaking (S3, `notation_layout::breaking`), each system justified to the line width at
 //! its own force and ended, before a break, by the courtesy signs of what changes next; the
-//! systems stacked from the top margin (`notation_layout::page`).
+//! systems stacked from the top margin (`notation_layout::page`). Since F2.20a3b the document has
+//! a forced system break before bar 9 (ADR-0059), so the system before it ends with the courtesy
+//! key of D major and the cello's courtesy tenor clef.
 
 use orchestra_core_model::{
-    Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, Clef, ClefSign,
-    Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, EventId, Fermata,
-    Grace, GraceAttach, GraceKind, GroupKind, HairpinKind, HairpinShape, HairpinStyle, Interval,
-    Key, Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind, Pitch, Placement,
-    RestValue, ScorePoint, SlurPlacement, StaffId, Step, TempoMark, Tie, TrackId, TraditionalKey,
-    TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber, VoiceId,
+    Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, BreakKind, Clef,
+    ClefSign, Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, EventId,
+    Fermata, Grace, GraceAttach, GraceKind, GroupKind, HairpinKind, HairpinShape, HairpinStyle,
+    Interval, Key, Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind, Pitch,
+    Placement, RestValue, ScorePoint, SlurPlacement, StaffId, Step, TempoMark, Tie, TrackId,
+    TraditionalKey, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber, VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_invariant::ok_or_bug;
@@ -543,6 +545,11 @@ fn demo_document() -> Option<(Document, [StaffId; 4])> {
     let [violin_track, cello_track, piano_track] = <[TrackId; 3]>::try_from(tracks).ok()?;
     ok_or_bug(b.add_group(GroupKind::BRACKET, violin_track, piano_track))?;
     ok_or_bug(b.add_group(GroupKind::SubBracket, violin_track, cello_track))?;
+    // A forced system break before bar 9 (F2.20a3b, ADR-0059, B10), where the key turns to D major
+    // and the cello's clef changes: the page view's system before it ends with the courtesy key
+    // and clef, which the owner checks by eye in `engraving-pages`. Added last, so every other ID
+    // stays what it was; the continuous views ignore it.
+    ok_or_bug(b.add_break(*bars.get(8)?, BreakKind::System))?;
     Some((
         ok_or_bug(b.build())?,
         [violin_staff, cello_staff, piano_upper, piano_lower],

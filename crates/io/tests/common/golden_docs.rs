@@ -4,7 +4,8 @@
 //! for version 1, one small document per kind of saved object, plus the "everything" document of
 //! `everything.rs` as version 1 knew it; for version 2, one document of the ottava lines it added,
 //! plus "everything" as version 2 knew it; for version 3, one document of the instrument groups it
-//! added, plus the "everything" document of today. Each golden file `tests/golden/vN/<name>.orchestra`
+//! added, plus "everything" as version 3 knew it; for version 4, one document of the forced
+//! breaks it added, plus the "everything" document of today. Each golden file `tests/golden/vN/<name>.orchestra`
 //! was written once from the document built here and is **never regenerated**: the test loads it and compares the result
 //! with the document built by this code, IDs included. If the model, the builder or the writer
 //! ever change what these documents are or how version 1 is read, the golden test fails: that is
@@ -23,7 +24,7 @@ use std::num::NonZeroU64;
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BarNumbering, BarRepeatSpan,
-    BaseValue, Clef, ClefSign, Document, DocumentBuilder, DynamicLevel, DynamicMark,
+    BaseValue, BreakKind, Clef, ClefSign, Document, DocumentBuilder, DynamicLevel, DynamicMark,
     DynamicPlacement, DynamicScope, Fermata, Grace, GraceAttach, GraceKind, GradualMark, GroupKind,
     HairpinKind, HairpinShape, HairpinStyle, InstrumentId, Interval, JumpFires, JumpSpec,
     JumpTarget, Key, KeyOverride, KeySignature, MarkerKind, Metronome, Mode, NoteValue, Ornament,
@@ -49,6 +50,12 @@ fn everything_v1() -> Document {
 /// version 3 added.
 fn everything_v2() -> Document {
     build(2)
+}
+
+/// The document of the version-3 golden file "everything": today's without the forced breaks
+/// that version 4 added.
+fn everything_v3() -> Document {
+    build(3)
 }
 
 /// A golden file's name and the function that builds its document.
@@ -80,11 +87,19 @@ pub(crate) const GOLDEN_V2: [Golden; 2] = [("ottavas", ottavas), ("everything", 
 
 /// The golden documents of version 3 (F2.20a2b1, ADR-0058), by file name, in the order the files
 /// were written: the instrument groups version 3 added, and the "everything" document with them.
-pub(crate) const GOLDEN_V3: [Golden; 2] = [("groups", groups), ("everything", everything)];
+pub(crate) const GOLDEN_V3: [Golden; 2] = [("groups", groups), ("everything", everything_v3)];
+
+/// The golden documents of version 4 (F2.20a3b, ADR-0059), by file name, in the order the files
+/// were written: the forced breaks version 4 added, and the "everything" document with them.
+pub(crate) const GOLDEN_V4: [Golden; 2] = [("breaks", breaks), ("everything", everything)];
 
 /// The golden documents of every version, by version: what the golden test walks.
-pub(crate) const GOLDEN: [(u32, &[Golden]); 3] =
-    [(1, &GOLDEN_V1), (2, &GOLDEN_V2), (3, &GOLDEN_V3)];
+pub(crate) const GOLDEN: [(u32, &[Golden]); 4] = [
+    (1, &GOLDEN_V1),
+    (2, &GOLDEN_V2),
+    (3, &GOLDEN_V3),
+    (4, &GOLDEN_V4),
+];
 
 /// The duration `n/den` of a whole note.
 fn d(n: i64, den: i64) -> Duration {
@@ -1003,6 +1018,16 @@ fn groups() -> Document {
         tracks[5],
     )
     .unwrap();
+    s.b.build().unwrap()
+}
+
+/// Forced breaks (version 4, ADR-0059): six bars of 4/4, a system break before the third bar and
+/// a page break before the fifth, the page break created first so the file shows that the breaks
+/// are listed by ID, not by bar.
+fn breaks() -> Document {
+    let mut s = base(6);
+    s.b.add_break(s.bars[4], BreakKind::Page).unwrap();
+    s.b.add_break(s.bars[2], BreakKind::System).unwrap();
     s.b.build().unwrap()
 }
 

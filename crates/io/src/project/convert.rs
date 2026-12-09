@@ -21,33 +21,33 @@
 //! index while loading.
 
 use orchestra_core_model::{
-    ArticulationSet, BarId, BarRepeat, BarRepeatId, CellParts, Chord, ClefId, DocumentParts,
-    Dynamic, DynamicId, DynamicMark, DynamicPlacement, DynamicScope, Event, EventBody, EventId,
-    Grace, GradualMark, Group, GroupId, GroupKind, Hairpin, HairpinId, HairpinShape, IdMap,
-    InstrumentId, Interval, Jump, JumpFires, JumpId, JumpSpec, JumpTarget, Key, KeyChangeId,
-    KeyOverride, KeySignature, Mark, Marker, MarkerId, Metronome, Note, NoteId, OtherDynamic,
-    Ottava, OttavaId, PassOffset, PassRule, PassRuleId, PassSet, PerformanceOffsets, PlacedEvent,
-    RepeatEnd, RepeatId, RepeatStart, Rest, ScorePoint, Slur, SlurId, SlurPlacement, StaffId,
-    StaffParts, TempoMark, TempoMarkChange, TempoMarkId, Tie, TrackId, TrackParts, Tuplet,
-    TupletDisplay, TupletId, VoiceId, VoiceParts, Volta, VoltaId,
+    ArticulationSet, BarId, BarRepeat, BarRepeatId, BreakId, CellParts, Chord, ClefId,
+    DocumentParts, Dynamic, DynamicId, DynamicMark, DynamicPlacement, DynamicScope, Event,
+    EventBody, EventId, Grace, GradualMark, Group, GroupId, GroupKind, Hairpin, HairpinId,
+    HairpinShape, IdMap, InstrumentId, Interval, Jump, JumpFires, JumpId, JumpSpec, JumpTarget,
+    Key, KeyChangeId, KeyOverride, KeySignature, Mark, Marker, MarkerId, Metronome, Note, NoteId,
+    OtherDynamic, Ottava, OttavaId, PassOffset, PassRule, PassRuleId, PassSet, PerformanceOffsets,
+    PlacedEvent, RepeatEnd, RepeatId, RepeatStart, Rest, ScorePoint, Slur, SlurId, SlurPlacement,
+    StaffId, StaffParts, SystemBreak, TempoMark, TempoMarkChange, TempoMarkId, Tie, TrackId,
+    TrackParts, Tuplet, TupletDisplay, TupletId, VoiceId, VoiceParts, Volta, VoltaId,
 };
 use orchestra_core_time::{BarIndex, Duration, IrregularBar, MeterChange, MeterMap, Tempo};
 
 use super::codec::{
-    ArpeggioName, ArticulationName, BarKindName, Barlines, BarlinesName, BracketName, ClefText,
-    Dur, FermataName, GraceAttachName, GraceKindName, GroupLevel, GroupLevelName, GroupingText,
-    HairpinKindName, HairpinStyleName, LevelName, MarkerKindName, MeterText, ModeName,
-    NumberingName, OrnamentText, OttavaKindName, PitchText, Rat, RepeatsName, RestText,
-    SlurPlacementName, SpanName, ToleranceText, TupletNumberName, ValueText,
+    ArpeggioName, ArticulationName, BarKindName, Barlines, BarlinesName, BracketName,
+    BreakKindName, ClefText, Dur, FermataName, GraceAttachName, GraceKindName, GroupLevel,
+    GroupLevelName, GroupingText, HairpinKindName, HairpinStyleName, LevelName, MarkerKindName,
+    MeterText, ModeName, NumberingName, OrnamentText, OttavaKindName, PitchText, Rat, RepeatsName,
+    RestText, SlurPlacementName, SpanName, ToleranceText, TupletNumberName, ValueText,
 };
 use super::schema::{
-    BarGroupingV1, BarRepeatV1, CellV1, ClefChangeV1, DocumentV3, DynamicV1, EventV1, FileV1,
-    GraceV1, GradualV1, GroupV3, HairpinV1, InitialTempoV1, IntervalV1, IrregularV1, JumpFiresV1,
-    JumpTargetV1, JumpV1, KeyChangeV1, KeyOverrideMarkV1, KeyOverrideV1, KeyV1, LetRing, MarkerV1,
-    MeterChangeV1, MeterMapV1, MeterV1, MetronomeV1, NextId, NoteV1, OffsetsV1, OttavaV2,
-    PassOffsetV1, PassRuleV1, RepeatEndV1, RepeatStartV1, RestartV1, SettingsV1, SlurV1, StaffV1,
-    TempoChangeV1, TempoMarkV1, TempoV1, TieV1, TrackToleranceV1, TrackV2, TupletV1, VoiceV1,
-    VoltaV1,
+    BarGroupingV1, BarRepeatV1, BreakV4, CellV1, ClefChangeV1, DocumentV3, DynamicV1, EventV1,
+    FileV4, GraceV1, GradualV1, GroupV3, HairpinV1, InitialTempoV1, IntervalV1, IrregularV1,
+    JumpFiresV1, JumpTargetV1, JumpV1, KeyChangeV1, KeyOverrideMarkV1, KeyOverrideV1, KeyV1,
+    LayoutV4, LetRing, MarkerV1, MeterChangeV1, MeterMapV1, MeterV1, MetronomeV1, NextId, NoteV1,
+    OffsetsV1, OttavaV2, PassOffsetV1, PassRuleV1, RepeatEndV1, RepeatStartV1, RestartV1,
+    SettingsV1, SlurV1, StaffV1, TempoChangeV1, TempoMarkV1, TempoV1, TieV1, TrackToleranceV1,
+    TrackV2, TupletV1, VoiceV1, VoltaV1,
 };
 use super::{FORMAT_VERSION, LoadError, SaveError};
 
@@ -80,8 +80,8 @@ const ACCENT_MARKS: [(DynamicMark, &str); 11] = [
 /// # Errors
 /// [`SaveError::Encode`] if the meter map names a bar index the document does not have, which a
 /// valid document never does (rule 13).
-pub(crate) fn to_file(parts: &DocumentParts) -> Result<FileV1, SaveError> {
-    Ok(FileV1 {
+pub(crate) fn to_file(parts: &DocumentParts) -> Result<FileV4, SaveError> {
+    Ok(FileV4 {
         orchestra_format: FORMAT_VERSION,
         written_by: WRITTEN_BY.to_owned(),
         next_id: NextId(parts.next_id.map(std::num::NonZeroU64::get)),
@@ -160,6 +160,7 @@ pub(crate) fn to_file(parts: &DocumentParts) -> Result<FileV1, SaveError> {
             numbering: NumberingName(parts.numbering),
         },
         tracks: parts.tracks.iter().map(track_to_file).collect(),
+        layout: layout_to_file(parts),
         settings: SettingsV1 {
             tolerance: ToleranceText(parts.tolerance),
             track_tolerances: parts
@@ -172,6 +173,21 @@ pub(crate) fn to_file(parts: &DocumentParts) -> Result<FileV1, SaveError> {
                 .collect(),
         },
     })
+}
+
+/// The engraving choices in the file (version 4, ADR-0059): the forced breaks, by ID. O(breaks).
+fn layout_to_file(parts: &DocumentParts) -> LayoutV4 {
+    LayoutV4 {
+        breaks: parts
+            .breaks
+            .iter()
+            .map(|b| BreakV4 {
+                id: b.id().get(),
+                bar: b.bar().get(),
+                kind: BreakKindName(b.kind()),
+            })
+            .collect(),
+    }
 }
 
 /// An instrument group in the file (version 3, ADR-0058): the model's kind split into the level
@@ -714,7 +730,7 @@ impl Bars {
     clippy::too_many_lines,
     reason = "one short mapping per field of the schema: splitting it would scatter the mapping"
 )]
-pub(crate) fn to_parts(file: FileV1) -> Result<DocumentParts, LoadError> {
+pub(crate) fn to_parts(file: FileV4) -> Result<DocumentParts, LoadError> {
     let doc = file.document;
     let bars: Vec<BarId> = doc
         .bars
@@ -825,6 +841,18 @@ pub(crate) fn to_parts(file: FileV1) -> Result<DocumentParts, LoadError> {
             .groups
             .iter()
             .map(group_from_file)
+            .collect::<Result<_, LoadError>>()?,
+        breaks: file
+            .layout
+            .breaks
+            .iter()
+            .map(|b| {
+                Ok(SystemBreak::new(
+                    id(b.id, BreakId::from_raw)?,
+                    id(b.bar, BarId::from_raw)?,
+                    b.kind.0,
+                ))
+            })
             .collect::<Result<_, LoadError>>()?,
         tolerance: file.settings.tolerance.0,
         track_tolerances: file

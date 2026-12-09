@@ -51,6 +51,7 @@ use std::hash::Hash;
 
 use orchestra_core_time::{BarIndex, Duration, MeterMap, Position, TempoMap};
 
+use crate::breaks::SystemBreak;
 use crate::event::{Chord, Event, EventBody, Note, PlacedEvent, RestValue, Tie};
 use crate::form::Form;
 use crate::group::Group;
@@ -214,6 +215,9 @@ pub struct Document {
     /// sorted by ID (creation order), so that removing a group and inserting it back gives the
     /// same list. A handful per score: a vector scanned linearly beats any index.
     pub(crate) groups: Vec<Group>,
+    /// The forced system and page breaks (ADR-0059), the first engraving choice of the document
+    /// (ADR-0056 EG11), sorted by ID for the same reason as the groups. A handful per score.
+    pub(crate) breaks: Vec<SystemBreak>,
     /// Derived index (ADR-0022 §1): where each event is. Rebuilt at load, never saved.
     pub(crate) events: IdMap<EventId, EventLocation>,
     /// Derived index: which event each notehead belongs to.
@@ -276,6 +280,7 @@ impl Document {
             bars,
             tracks,
             groups,
+            breaks,
             events,
             notes,
             slur_index,
@@ -296,6 +301,7 @@ impl Document {
             bars: other_bars,
             tracks: other_tracks,
             groups: other_groups,
+            breaks: other_breaks,
             events: other_events,
             notes: other_notes,
             slur_index: other_slur_index,
@@ -313,6 +319,7 @@ impl Document {
             && bars == other_bars
             && tracks == other_tracks
             && groups == other_groups
+            && breaks == other_breaks
             && events == other_events
             && notes == other_notes
             && slur_index == other_slur_index
@@ -458,6 +465,17 @@ impl Document {
     /// The group with this ID. O(groups): a handful per score.
     pub fn group(&self, id: GroupId) -> Option<&Group> {
         self.groups.iter().find(|g| g.id() == id)
+    }
+
+    /// The forced system and page breaks (ADR-0059), sorted by ID. O(1).
+    pub fn breaks(&self) -> &[SystemBreak] {
+        &self.breaks
+    }
+
+    /// The forced break before `bar`, if any (ADR-0059; rule 15 allows one at most). O(breaks):
+    /// a handful per score.
+    pub fn break_at(&self, bar: BarId) -> Option<&SystemBreak> {
+        self.breaks.iter().find(|b| b.bar() == bar)
     }
 
     /// The instrument with this ID. O(tracks).
