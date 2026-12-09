@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.45, approvata dal proprietario il 2026-12-09.**
+> **Stato di questo documento: v1.46, approvata dal proprietario il 2026-12-09.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1307,7 +1307,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.20a2b1 | **Gruppi di strumenti nel documento**: parentesi quadre e sotto-parentesi come intervalli di tracce consecutive (G1), stanghette unite per gruppo con un'opzione (G2), solo gruppi espliciti (G3), comandi, formato v3 con migrazione e file golden (G4), ADR; gruppi nella partitura di prova completa (G6) | ✅ PR #158 | 1 |
 | F2.20a2b2 | **Gruppi di strumenti disegnati**: parentesi e sotto-parentesi di Bravura, stanghette attraverso il gruppo, posizione della graffa del pianoforte in un gruppo (G5, da decidere con le fonti) | ✅ PR #159 | 0,5–1 |
 | F2.20a3a | **Sistemi e pagine** (S3): ripartizione ottima con la forza esatta, nuove interruzioni dal sistema modificato in poi ≤ 1 ms (EG5), segni di cortesia agli a capo, vista a pagine A4 (P1–P9, ADR-0056 R58–R63) | ✅ PR #160 | 1,5–2 |
-| F2.20a3b | **Interruzioni forzate** come prima scelta di incisione nel file (comandi, nuova versione 4 con migrazione e file golden; punti fissi della ripartizione, EG5) | ⬜ | 1 |
+| F2.20a3b | **Interruzioni forzate** come prima scelta di incisione nel file (comandi, nuova versione 4 con migrazione e file golden; punti fissi della ripartizione, EG5; B1–B10, ADR-0059) | ✅ PR #161 | 1 |
 | F2.20a3c | **Profili per cella** (opzione B di F2.20a2a2, P7 di F2.20a3a): ogni cella tiene in S1 il proprio profilo verticale e la riga li unisce; misurare il guadagno sul costo accettato in F2.20a2a2 | ⬜ | 0,5–1 |
 | F2.20a4 | **Indice degli oggetti disegnati** con la cache di S4 (ADR-0056 EG3, spostato da F2.19b) e indice per posizione delle legature di portamento (D10 di F2.19c1) | ⬜ | 0,5–1 |
 | F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
@@ -1503,6 +1503,10 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   proprietario ha scelto **B** e approvato ADR-0024 §15. Nessuna modifica al codice: due test fissano
   incisione e playback. Il file resta alla versione 2. Con F2.19d1, F2.19d e quindi tutto F2.19 sono
   fatti.
+- **F2.20a3b** **Fatto il 2026-12-09.** Scelte B1–B10 come raccomandate (ADR-0059). Interruzioni
+  di sistema e di pagina prima di una battuta, legate al suo ID, cancellate con lei; file versione 4
+  con la sezione `layout`; punti fissi della ripartizione, il sistema prima giustificato. Mettere
+  un'interruzione sulla partitura pesante: 32 000 istruzioni.
 - **F2.20a3a** **Fatto il 2026-12-09.** F2.20a3 diviso dal proprietario in a3a (sistemi e pagine)
   e a3b (interruzioni forzate, file v4). Scelte P1–P9 come raccomandate (ADR-0056 R58–R63), salvo
   P7 (profili per cella), spostato in F2.20a3c. Trovati dall'oracolo: un'armatura uguale a quella in
@@ -1632,6 +1636,8 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   righe) concentra tutta l'applicazione in un solo oggetto, `Demo`. Con le viste vere va diviso
   per vista (notazione, DAW, Preferenze, file e recupero), ognuna con il suo stato e i suoi
   messaggi; `Demo` resta solo il collegamento fra di esse.
+- **F2.22** Da F2.20a3b (ADR-0059): i comandi da tastiera e da menu per mettere, cambiare e togliere
+  le interruzioni di sistema e di pagina (`Command::SetBreak` esiste già).
 - **F2.22** Da ADR-0026 §11 (X4, X6, X7), comandi composti rimandati qui: svuotare le battute e
   mettere la ripetizione di battuta; ritrascrivere le note dopo un cambio di armatura; trasformare
   le note di un gruppo irregolare in valori normali.
@@ -1773,6 +1779,9 @@ partitura" dei salti diventerà allora "l'inizio del movimento").
 Da F2.20a3a (ADR-0056 R59): un costo dei sistemi basato sullo spazio aggiunto invece che sulla
 forza, per le partiture in cui le distanze minime dominano sulle molle (la forza di un sistema della
 partitura pesante è circa 3 anche se aggiunge poco spazio).
+
+Da F2.20a3b (B1): "tieni insieme queste battute", cioè vietare un a capo dentro un tratto, come
+seconda scelta di incisione accanto alle interruzioni forzate.
 
 Scripting, tema ad alto contrasto, notazioni speciali (tablature, percussioni, notazione antica),
 collaborazione, supporto microtonale completo, internazionalizzazione oltre le 6 lingue.
@@ -1986,3 +1995,4 @@ raccomandato.
 | 2026-12-08 | 1.43 | F2.20a2b1 fatto (PR #158; gruppi di strumenti nel documento, comandi, file versione 3; ADR-0058 approvato con le precisazioni ADR-0026 §14 e ADR-0029 "Versione 3"); prossimo passo F2.20a2b2 | proprietario |
 | 2026-12-08 | 1.44 | F2.20a2b2 fatto (PR #159; parentesi, sotto-parentesi e graffa di uno strumento raggruppato spostata fuori, G5 = A; stanghette attraverso una parentesi; H1–H4; ADR-0056 R55–R57; corretta la linea d'inizio che non attraversava l'ultimo rigo); prossimo passo F2.20a3 | proprietario |
 | 2026-12-09 | 1.45 | F2.20a3 diviso dal proprietario in F2.20a3a (sistemi e pagine) e F2.20a3b (interruzioni forzate, file v4); F2.20a3a fatto (PR #160; P1–P9 come raccomandate, ADR-0056 R58–R63; corretto un errore del motore già su `main`, i gruppi irregolari vicini alle battute inserite); nuovo F2.20a3c (profili per cella, P7 rimandato); note in F2.21 (altezze dei sistemi fuori vista), F2.23 (prefisso d'inizio sistema in memoria) e in "Oltre" (costo dallo spazio aggiunto); prossimo passo F2.20a3b | proprietario |
+| 2026-12-09 | 1.46 | F2.20a3b fatto (PR #161; B1–B10 come raccomandate, ADR-0059 approvato con le precisazioni ADR-0026 §15 e ADR-0029 "Versione 4"; file versione 4 con la sezione `layout`; interruzioni nella partitura "full"); note in F2.22 (comandi da tastiera per le interruzioni) e in "Oltre" ("tieni insieme queste battute"); prossimo passo F2.20a3c | proprietario |

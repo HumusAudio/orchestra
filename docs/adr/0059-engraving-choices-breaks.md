@@ -1,6 +1,6 @@
 # ADR-0059 — Engraving choices in the document: forced system and page breaks, file version 4
 
-- **Status:** Proposed (owner, 2026-12-09; SCALETTA F2.20a3b: choices B1–B10 of the analysis
+- **Status:** Accepted (owner, 2026-12-09; SCALETTA F2.20a3b: choices B1–B10 of the analysis
   approved as recommended, then this text, with the details BR1–BR8, after the code).
 - **Date:** 2026-12-09
 - **Refines:** ADR-0056 EG11 (the engraving choices kept in the document: the first of them),

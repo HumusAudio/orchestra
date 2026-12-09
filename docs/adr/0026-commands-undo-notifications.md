@@ -399,7 +399,7 @@ The ottava lines of ADR-0024 §14 join the commands as one more kind of mark, wi
   a group command is a rare user action, O(t + g log g) for t tracks and g groups (at most two
   per track by rule 14), not a hot path (CLAUDE.md §5).
 
-### 15. Precision made in F2.20a3b: forced breaks (proposed to the owner on 2026-12-09)
+### 15. Precision made in F2.20a3b: forced breaks (approved by the owner on 2026-12-09)
 
 - **A new kind of object.** `Object::Break` / `ObjectRef::Break` (ADR-0059 BR3): one list of the
   document sorted by ID; the edit checks only that the bar exists, the rest is rule 15 of
