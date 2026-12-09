@@ -16,18 +16,24 @@
 //! known exactly, by its list, instead of being guessed from its height.
 //!
 //! Beams are drawn here, where the stems' x are final (F2.18c1, module `beam`): a cell's beamed
-//! stems are replaced by stems that meet their beam. Systems, breaking and the vertical spacing of
-//! staves come with F2.20a2a2 and F2.20a3: here every staff is drawn on its own, and the caller
-//! decides where each staff's top line goes.
+//! stems are replaced by stems that meet their beam. The vertical spacing of the staves is done at
+//! the end of the row (module `vertical`, F2.20a2a2); which bars make a system is decided by the
+//! breaking (module [`crate::breaking`], F2.20a3a).
 //!
 //! ## The prefix and the barlines
 //! - Each staff has its own barline, from its top line to its bottom line: the lines joining the
 //!   staves of one instrument (a piano's) come with F2.20a2a2, those of a group of instruments
 //!   with F2.20a2b (owner's choice D4 of F2.20a2: never across different instruments without a
 //!   group).
-//! - At the line's start every staff shows its clef, key signature and the time signature. Inside
-//!   the line a bar shows only what changes at its start: a clef change at offset 0 on that staff, a
-//!   key change, a meter change. Sections are aligned across staves (clef, then key, then time),
+//! - At the line's start every staff shows its clef and key signature, and the time signature at
+//!   the score's first bar or where the meter changes (Gould: never repeated at a system's start,
+//!   F2.20a3a). Inside the line a bar shows only what changes at its start: a clef change at
+//!   offset 0 on that staff, a key change, a meter change.
+//! - A row that ends a **system** of the page view ([`place_row`] with
+//!   [`RowSetting::ends_system`], F2.20a3a) ends with the barline of a line break and the courtesy
+//!   signs of what changes at the next bar (`close_at_break`); [`bar_metrics`] measures each
+//!   bar's widths that do not depend on the force, for the breaking (module
+//!   [`crate::breaking`]). Sections are aligned across staves (clef, then key, then time),
 //!   each as wide as its widest member, with the gaps of [`PrefixGaps`].
 //! - The barline at the end of a bar is: a repeat sign when a repeated section ends there and/or
 //!   the next one starts (both: the double repeat), final at the last bar of the document, double
@@ -44,8 +50,10 @@
 use std::num::NonZeroU64;
 
 use crate::text::Words;
-use orchestra_core_model::{BarId, Document, GroupKind, IdMap, KeySignature, StaffId, TrackId};
-use orchestra_core_time::BarIndex;
+use orchestra_core_model::{
+    BarId, Clef, Document, GroupKind, IdMap, KeySignature, StaffId, TrackId,
+};
+use orchestra_core_time::{BarIndex, Duration};
 use orchestra_invariant::ok_or_bug;
 
 use crate::beam;
@@ -56,7 +64,7 @@ use crate::column::BarColumns;
 use crate::dynamics;
 use crate::item::{Item, Shape};
 use crate::ottava;
-use crate::primitive::{Barline, barline, clef, key_change, staff, time_signature};
+use crate::primitive::{Barline, barline, clef, clef_change, key_change, staff, time_signature};
 use crate::slur;
 use crate::tie;
 use crate::tuplet;
@@ -87,6 +95,112 @@ impl Default for PrefixGaps {
             after: 1.5,
             bar_lead: 1.2,
         }
+    }
+}
+
+/// How a row is set besides its bars and force (F2.20a3a).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RowSetting {
+    /// The prefix's gaps.
+    pub gaps: PrefixGaps,
+    /// Written or concert pitch (the cells' options).
+    pub options: Options,
+    /// Whether a line break ends the row after its last bar (a system of the page view): its
+    /// barline becomes the one a break shows and the courtesy signs follow (decision P4). The
+    /// continuous view's rows never end at a break.
+    pub ends_system: bool,
+}
+
+/// The horizontal measures of one bar that do not depend on the force (F2.20a3a): what the
+/// breaking adds to the bars' spacing widths ([`BarColumns::width`]) to know a system's width.
+/// Measured by drawing into scratch lists with the very functions [`place_row`] uses, so the
+/// breaking and the placed rows agree by construction (up to the rounding of a different order of
+/// the same additions, far below a thousandth of a staff space).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BarMetrics {
+    /// Where the spacing starts when the bar starts a system: the full prefix (clef, key, the
+    /// time signature where shown), its gap, and a start repeat after it.
+    pub line_start: f32,
+    /// Where the spacing starts inside a system: the prefix of what changes at the bar, or the
+    /// bar's lead.
+    pub inside: f32,
+    /// The width after the spacing when the bar ends inside a system: its barline.
+    pub barline: f32,
+    /// The width after the spacing when a line break follows the bar: its barline as a break
+    /// shows it and the courtesy signs of the next bar's changes.
+    pub at_break: f32,
+}
+
+/// Measures [`BarMetrics`] of one bar (`input`) of `staves`. O(staves): the prefix drawn twice
+/// and the barline twice, into scratch lists. The breaking calls it once per bar on opening and
+/// once per bar whose cells changed afterwards (the bar before it too, whose barline and courtesy
+/// signs read it).
+#[must_use]
+pub fn bar_metrics(
+    doc: &Document,
+    staves: &[StaffId],
+    input: &BarInput<'_>,
+    gaps: PrefixGaps,
+    options: Options,
+) -> BarMetrics {
+    let Some(bar_id) = doc.bars().id_at(input.bar) else {
+        return BarMetrics {
+            line_start: 0.0,
+            inside: 0.0,
+            barline: 0.0,
+            at_break: 0.0,
+        };
+    };
+    // One scratch list per staff, cleared before each measure: the drawing functions only push.
+    let mut lists: Vec<Vec<Item>> = vec![Vec::new(); staves.len()];
+    let measure = |line_start: bool, lists: &mut Vec<Vec<Item>>| {
+        lists.iter_mut().for_each(Vec::clear);
+        bar_start(
+            doc,
+            staves,
+            (input, bar_id),
+            (line_start, gaps, options),
+            lists,
+        )
+        .1
+    };
+    let line_start = measure(true, &mut lists);
+    // Inside a system a bar without changes at its start has no prefix, only its lead (the
+    // usual case: skips the per-staff lookups of `draw_prefix`).
+    let inside = if changes_at_start(doc, staves, input.bar, bar_id) {
+        measure(false, &mut lists)
+    } else {
+        gaps.bar_lead
+    };
+    // A barline is as wide on every staff: measured once, into one scratch list.
+    let kind = barline_after(doc, input.bar);
+    let mut scratch = Vec::new();
+    let barline_width = barline(&mut scratch, 0.0, kind, &[0.0], None);
+    let next = BarIndex::new(input.bar.get().saturating_add(1));
+    let announces = doc
+        .bars()
+        .id_at(next)
+        .is_some_and(|id| changes_at_start(doc, staves, next, id));
+    let at_break = if announces {
+        lists.iter_mut().for_each(Vec::clear);
+        close_at_break(
+            doc,
+            staves,
+            (input, bar_id),
+            (gaps, options),
+            &mut lists,
+            0.0,
+        )
+    } else {
+        // What `close_at_break` does without courtesy signs: the barline a break shows.
+        scratch.clear();
+        barline(&mut scratch, 0.0, at_break(kind), &[0.0], None)
+    };
+    BarMetrics {
+        line_start,
+        inside,
+        barline: barline_width,
+        at_break,
     }
 }
 
@@ -218,6 +332,43 @@ pub fn place(
     gaps: PrefixGaps,
     options: Options,
 ) -> PlacedRow {
+    place_row(
+        doc,
+        words,
+        staves,
+        bars,
+        force,
+        RowSetting {
+            gaps,
+            options,
+            ends_system: false,
+        },
+    )
+}
+
+/// Like [`place`], with the whole [`RowSetting`]: when `setting.ends_system` is set, the row is a
+/// **system** of the page view that a line break ends after its last bar (F2.20a3a, decision P4):
+/// that bar's barline is the one a break shows (a start repeat moves to the next system, after its
+/// prefix) and the **courtesy signs** of what changes at the next bar close the row: a smaller
+/// clef before the barline, the key and time signatures after it (Gould, *Behind Bars*). The
+/// breaking (module [`crate::breaking`]) measures exactly these widths with [`bar_metrics`].
+///
+/// # Cost
+/// As [`place`], plus the courtesy lookups of one bar (a few logarithmic searches per staff).
+#[must_use]
+pub fn place_row(
+    doc: &Document,
+    words: &mut Words,
+    staves: &[StaffId],
+    bars: &[BarInput<'_>],
+    force: f32,
+    setting: RowSetting,
+) -> PlacedRow {
+    let RowSetting {
+        gaps,
+        options,
+        ends_system,
+    } = setting;
     let mut out = Vec::with_capacity(bars.len());
     let mut x = 0.0;
     let mut column_x = Vec::new();
@@ -310,7 +461,15 @@ pub fn place(
             collect_ties(cell, &moved_anchors, (out.len(), s), &mut ties);
         }
         let end = start + spacing_width;
-        let width = close_bar(&mut lists, end, barline_after(doc, input.bar), bar_id);
+        let at_break = ends_system && k + 1 == bars.len();
+        let width = close_any(
+            doc,
+            staves,
+            (input, bar_id),
+            (gaps, options, at_break),
+            &mut lists,
+            end,
+        );
         out.push(PlacedBar {
             bar: bar_id,
             x,
@@ -321,17 +480,51 @@ pub fn place(
         spots.push(dynamics::Spot { input, start });
         x += width;
     }
+    complete_row((doc, words), staves, (&across, &ties), (&spots, force), out)
+}
+
+/// Ends a bar of a row at `end`: the last bar of a system ends at a line break (`setting.2`):
+/// its barline as a break shows it, then the courtesy signs ([`close_at_break`], P4). Every other
+/// bar ends with its own barline ([`close_bar`]). Returns the bar's width.
+fn close_any(
+    doc: &Document,
+    staves: &[StaffId],
+    bar: (&BarInput<'_>, BarId),
+    setting: (PrefixGaps, Options, bool),
+    lists: &mut [Vec<Item>],
+    end: f32,
+) -> f32 {
+    let (input, bar_id) = bar;
+    let (gaps, options, at_break) = setting;
+    if at_break {
+        close_at_break(doc, staves, bar, (gaps, options), lists, end)
+    } else {
+        close_bar(lists, end, barline_after(doc, input.bar), bar_id)
+    }
+}
+
+/// What follows the placing of a row's bars: the spanners drawn across them ([`finish_row`]),
+/// then the vertical spacing of the staves ([`space_staves`]). Split from [`place_row`] only to
+/// keep each function short.
+fn complete_row(
+    source: (&Document, &mut Words),
+    staves: &[StaffId],
+    spanners: (&[tuplet::Part], &[tie::Placed]),
+    columns: (&[dynamics::Spot<'_>], f32),
+    mut out: Vec<PlacedBar>,
+) -> PlacedRow {
+    let (doc, words) = source;
     // Which neighbouring staves belong to one instrument, where barlines run through, and the
     // row's instrument groups (F2.20a2b2).
     let links = links(doc, staves);
     let deferred = finish_row(
         (doc, words),
         (staves, &links.instrument),
-        (&across, &ties),
-        (&spots, force),
+        spanners,
+        columns,
         &mut out,
     );
-    space_staves(doc, (&spots, force), (staves.len(), &links, &deferred), out)
+    space_staves(doc, columns, (staves.len(), &links, &deferred), out)
 }
 
 /// The vertical part of a placed row (F2.20a2a2): the distances between its staves from their
@@ -452,6 +645,165 @@ fn close_bar(lists: &mut [Vec<Item>], end: f32, kind: Barline, bar: BarId) -> f3
         staff_lines(items, width);
     }
     width
+}
+
+/// The barline a line break shows after a bar whose own barline is `kind` (P4): a start repeat
+/// belongs to the next system, where it is drawn after the prefix ([`bar_start`]), so the
+/// system ends with a single barline instead (or with the end repeat of a double repeat).
+const fn at_break(kind: Barline) -> Barline {
+    match kind {
+        Barline::RepeatStart => Barline::Single,
+        Barline::RepeatBoth => Barline::RepeatEnd,
+        other => other,
+    }
+}
+
+/// Ends the last bar of a system at `end` (bar-local, where its spacing ends) and returns the
+/// bar's width (F2.20a3a, P4). Gould, *Behind Bars*: before a line break the next system's
+/// changes are announced by **courtesy signs**: a clef change at the next bar's start by a small
+/// change clef **before** the barline, a key or time signature change **after** it, the key with
+/// its cancelling naturals as inside a line ([`key_change`]). The barline is the one a break shows
+/// ([`at_break`]); the staff lines run on under the courtesy signs, half a staff space past
+/// them. Nothing more than [`close_bar`] when the next bar changes nothing or there is none.
+///
+/// # Cost
+/// O(staves × (clef changes of the staff + key changes)) lookups, drawn into `lists`.
+fn close_at_break(
+    doc: &Document,
+    staves: &[StaffId],
+    bar: (&BarInput<'_>, BarId),
+    setting: (PrefixGaps, Options),
+    lists: &mut [Vec<Item>],
+    end: f32,
+) -> f32 {
+    let (input, bar_id) = bar;
+    let (gaps, options) = setting;
+    let kind = at_break(barline_after(doc, input.bar));
+    let next = BarIndex::new(input.bar.get().saturating_add(1));
+    let Some(next_id) = doc.bars().id_at(next) else {
+        return close_bar(lists, end, kind, bar_id);
+    };
+    // The usual bar announces nothing: no clef, key or meter changes at the next bar's start.
+    // Found out with scans of the (short) lists of marks before any lookup per staff: measured on
+    // the heavy score, the lookups of every staff's keys were 40 % of measuring the bars.
+    if !changes_at_start(doc, staves, next, next_id) {
+        return close_bar(lists, end, kind, bar_id);
+    }
+    // The clefs: a change at offset 0 of the next bar, on the staves that have one.
+    let mut x = end;
+    let mut clef_width = 0.0_f32;
+    for (staff, items) in staves.iter().zip(lists.iter_mut()) {
+        let change = doc.staff(*staff).and_then(|(_, s)| {
+            s.clef_changes()
+                .as_slice()
+                .iter()
+                .find(|m| m.bar() == next_id && m.offset().is_zero())
+                .map(|m| *m.value())
+        });
+        if let Some(clef) = change {
+            clef_width = clef_width.max(clef_change(items, x, clef, None));
+        }
+    }
+    if clef_width > 0.0 {
+        x += clef_width + gaps.before;
+    }
+    // The barline, on every staff (the same width on each).
+    let mut sign = 0.0;
+    for items in lists.iter_mut() {
+        sign = barline(items, x, kind, &[0.0], bar_target(bar_id));
+    }
+    x += sign;
+    // The keys: each staff's key at the end of this bar and at the start of the next one,
+    // written or at concert pitch as the cells read them; shown where they differ.
+    let keys: Vec<Option<(KeySignature, KeySignature, Clef)>> = staves
+        .iter()
+        .zip(&input.cells)
+        .map(|(staff, cell)| {
+            let old = key_before(doc, *staff, next, options)?;
+            let (instrument, _) = doc.staff(*staff)?;
+            let new = if options.concert_pitch {
+                doc.instrument_key_at(instrument.id(), next_id, Duration::ZERO)
+            } else {
+                doc.written_key_at(instrument.id(), next_id, Duration::ZERO)
+            };
+            let new = ok_or_bug(new)?;
+            // The clef the key is drawn on: the next bar's, when it changes at its start.
+            let clef = clef_at_start(doc, *staff, next_id).unwrap_or(cell.context.clef);
+            (old != new).then_some((old, new, clef))
+        })
+        .collect();
+    let mut after = x + gaps.before;
+    let mut any = false;
+    if keys.iter().any(Option::is_some) {
+        let mut key_width = 0.0_f32;
+        for (key, items) in keys.iter().zip(lists.iter_mut()) {
+            if let Some((old, new, clef)) = key {
+                key_width = key_width.max(key_change(items, after, *old, *new, *clef, None));
+            }
+        }
+        if key_width > 0.0 {
+            after += key_width;
+            any = true;
+        }
+    }
+    if doc.meter_map().meter_change_at(next).is_some()
+        && let Some(meter) = ok_or_bug(doc.meter_map().meter_at(next))
+    {
+        if any {
+            after += gaps.key_time;
+        }
+        let mut time_width = 0.0;
+        for items in lists.iter_mut() {
+            time_width = time_signature(items, after, &meter, None);
+        }
+        after += time_width;
+        any = true;
+    }
+    let width = if any { after + gaps.before } else { x };
+    for items in lists.iter_mut() {
+        staff_lines(items, width);
+    }
+    width
+}
+
+/// Whether anything a line break announces changes at the very start of `bar` (position
+/// `index`): a clef change on one of `staves`, a key change of the score, an instrument's own key,
+/// or the meter. Only then may a key differ across the barline before it: a key mark inside a bar
+/// is in force at its end too. O(marks) scans that stop early.
+fn changes_at_start(doc: &Document, staves: &[StaffId], index: BarIndex, bar: BarId) -> bool {
+    let at = |b: BarId, offset: Duration| b == bar && offset.is_zero();
+    doc.meter_map().meter_change_at(index).is_some()
+        || doc
+            .key_changes()
+            .as_slice()
+            .iter()
+            .any(|m| at(m.bar(), m.offset()))
+        || doc.tracks().iter().any(|t| {
+            let instrument = t.instrument();
+            instrument
+                .key_overrides()
+                .as_slice()
+                .iter()
+                .any(|m| at(m.bar(), m.offset()))
+                || instrument.staves().iter().any(|s| {
+                    staves.contains(&s.id())
+                        && s.clef_changes()
+                            .as_slice()
+                            .iter()
+                            .any(|m| at(m.bar(), m.offset()))
+                })
+        })
+}
+
+/// The clef a staff changes to at the very start of `bar`, if it changes there. O(clef changes
+/// of the staff).
+fn clef_at_start(doc: &Document, staff: StaffId, bar: BarId) -> Option<Clef> {
+    let (_, s) = doc.staff(staff)?;
+    s.clef_changes()
+        .as_slice()
+        .iter()
+        .find(|m| m.bar() == bar && m.offset().is_zero())
+        .map(|m| *m.value())
 }
 
 /// Pushes the five lines of one staff in a bar `width` staff spaces wide, in the staff's
@@ -722,8 +1074,10 @@ fn draw_prefix(
             .as_slice()
             .iter()
             .any(|m| m.bar() == bar_id && m.offset().is_zero());
-    let meter_shown =
-        line_start || (input.bar.get() > 0 && doc.meter_map().meter_change_at(input.bar).is_some());
+    // The time signature, unlike the clef and the key, is not repeated at every system's start
+    // (Gould, *Behind Bars*; F2.20a3a): only at the score's first bar and where the meter changes.
+    // (The first bar always "changes" the meter: the first branch keeps that case apart.)
+    let meter_shown = input.bar.get() == 0 || doc.meter_map().meter_change_at(input.bar).is_some();
 
     // Section widths: measured by drawing into scratch vectors, then placed.
     let mut scratch = Vec::new();

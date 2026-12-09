@@ -65,9 +65,14 @@ use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
     Rational, Tempo,
 };
+use orchestra_notation_layout::breaking::Breaker;
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
-use orchestra_notation_layout::line::{BarInput, PlacedRow, PrefixGaps, place};
+use orchestra_notation_layout::line::{
+    BarInput, PlacedRow, PrefixGaps, RowSetting, place, place_row,
+};
+use orchestra_notation_layout::page::{PageGeometry, PageView};
+use orchestra_notation_layout::text::Words;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
 
@@ -870,7 +875,7 @@ fn rows(engraver: &Engraver, doc: &Document) -> Vec<PlacedRow> {
                 .collect();
             place(
                 doc,
-                &mut orchestra_notation_layout::text::Words::new(
+                &mut Words::new(
                     &orchestra_text::Faces::bundled().expect("the bundled faces parse"),
                 ),
                 staves,
@@ -881,6 +886,100 @@ fn rows(engraver: &Engraver, doc: &Document) -> Vec<PlacedRow> {
             )
         })
         .collect()
+}
+
+/// A page narrow enough that the oracle's eight bars need three or four systems (F2.20a3a).
+fn narrow_page() -> PageGeometry {
+    PageGeometry {
+        width: 120.0,
+        ..PageGeometry::default()
+    }
+}
+
+/// Checks the page view against a fresh breaking of the document (F2.20a3a, EG5): the same
+/// measures, the same kept optima from where they are valid, every kept system still the fit of
+/// its bars, the systems from the first one at or after the valid bar exactly the fresh
+/// optimum's; and every placed system equal to a fresh placement of the same system, item for
+/// item (the cautious reuse of placed systems must never keep a stale one).
+fn check_pages(
+    view: &PageView,
+    engraver: &Engraver,
+    doc: &Document,
+    words: &mut Words,
+) -> Result<(), String> {
+    let breaker = view.breaker();
+    let fresh = Breaker::new(doc, engraver, breaker.setting());
+    if breaker.bars() != fresh.bars() {
+        return Err("the breaking's bars differ".to_owned());
+    }
+    if let Some((b, (kept, now))) = breaker
+        .metrics()
+        .iter()
+        .zip(fresh.metrics())
+        .enumerate()
+        .find(|(_, (a, b))| a != b)
+    {
+        return Err(format!(
+            "the measures of bar {b} differ: {kept:?}, fresh {now:?}"
+        ));
+    }
+    for i in breaker.valid_from()..doc.bars().len() {
+        if breaker.optimum(i) != fresh.optimum(i) {
+            return Err(format!("the kept optimum at bar {i} differs"));
+        }
+    }
+    for (k, system) in breaker.systems().iter().enumerate() {
+        if system.first >= breaker.valid_from() {
+            if breaker.systems().get(k..) != Some(fresh.path_from(system.first).as_slice()) {
+                return Err(format!("the systems from bar {} differ", system.first));
+            }
+            break;
+        }
+        let force = fresh
+            .fit_of(engraver, system.first, system.bars)
+            .map(|f| f.force.to_bits());
+        if force != Some(system.force.to_bits()) {
+            return Err(format!("the kept system at bar {} is stale", system.first));
+        }
+    }
+    if view.systems().len() != breaker.systems().len() {
+        return Err("placed systems and breaking disagree".to_owned());
+    }
+    for (placed, system) in view.systems().iter().zip(breaker.systems()) {
+        let inputs: Vec<BarInput<'_>> = (system.first..system.first + system.bars)
+            .filter_map(|b| {
+                let bar = *engraver.bars().get(b)?;
+                Some(BarInput {
+                    bar: BarIndex::new(u32::try_from(b).ok()?),
+                    cells: engraver
+                        .staves()
+                        .iter()
+                        .filter_map(|staff| engraver.cell(*staff, bar))
+                        .collect(),
+                    columns: engraver.columns(bar)?,
+                })
+            })
+            .collect();
+        let again = place_row(
+            doc,
+            words,
+            engraver.staves(),
+            &inputs,
+            system.force,
+            RowSetting {
+                gaps: PrefixGaps::default(),
+                options: engraver.options(),
+                ends_system: system.ends_at_break,
+            },
+        );
+        if placed.row != again {
+            return Err(format!(
+                "the placed system at bar {} is stale",
+                system.first
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Commands tried and accepted over the whole run (O1).
@@ -904,6 +1003,7 @@ fn the_engine_always_equals_a_fresh_engraving() {
         ..Config::default()
     };
     let mut runner = TestRunner::new(config);
+    let faces = orchestra_text::Faces::bundled().expect("the bundled faces parse");
     // A case: written or concert pitch, then 1 to 19 steps of `(op, a, b)`.
     let steps = (
         any::<bool>(),
@@ -913,6 +1013,15 @@ fn the_engine_always_equals_a_fresh_engraving() {
         let mut editor = Editor::new(start());
         let options = Options { concert_pitch };
         let mut engraver = Engraver::new(editor.document(), options);
+        // The page view (F2.20a3a): a narrow page, so that the eight bars need several systems.
+        let mut words = Words::new(&faces);
+        let mut view = PageView::new(
+            editor.document(),
+            &engraver,
+            &mut words,
+            narrow_page(),
+            PrefixGaps::default(),
+        );
         let mut known: Vec<TupletId> = Vec::new();
         for (op, a, b) in steps {
             // The `ChangeSet` of the step, or `None` if nothing changed (a refused command, an
@@ -944,8 +1053,11 @@ fn the_engine_always_equals_a_fresh_engraving() {
                     known.push(*t);
                 }
             }
-            engraver.apply(editor.document(), &change);
+            let update = engraver.apply(editor.document(), &change);
             check(&engraver, editor.document())
+                .map_err(|e| TestCaseError::fail(format!("after op {op} ({a}, {b}): {e}")))?;
+            view.apply(editor.document(), &engraver, &mut words, &change, &update);
+            check_pages(&view, &engraver, editor.document(), &mut words)
                 .map_err(|e| TestCaseError::fail(format!("after op {op} ({a}, {b}): {e}")))?;
         }
         Ok(())

@@ -681,3 +681,59 @@ R52 ("until groups exist") are completed here.
   any line. They are added once the distances are known, so they never move a staff. Their target
   is the group's ID, for selection. A change of the groups changes nothing in S1 and S2: the row
   reads the groups when it is placed.
+
+## Systems and pages (F2.20a3a, approved by the owner on 2026-12-09)
+
+Decisions P1–P9 of F2.20a3a, approved as recommended. Sources checked on 2026-12-09: LilyPond's
+optimal breaker (total fit, as Knuth and Plass's paragraphs), Dorico's manual (final systems
+justified only when more than 50 % full; default rastral size 7 mm), MuseScore's handbook
+(margins 15 mm on every page size), Gould, *Behind Bars* (courtesy signs before a line break; the
+time signature not repeated at a system's start; 3.7 mm as the smallest staff of a full score, as
+quoted in the MuseScore forums). Every number is provisional and changes without a new ADR. They
+complete EG5 and EG10.
+
+- **R58 — The force of a system, solved exactly (EG5).** A system's width is its bars' spacing
+  widths under its force plus parts measured once per bar (the full prefix of its first bar, the
+  other bars' own prefixes, the barlines, the end of a break), by the same drawing functions as the
+  placed row. The width is convex and piecewise linear in the force: the solve starts above every
+  threshold (a straight line) and goes down by Newton's method from the right with the left
+  derivative, which never passes the root and ends on its piece in a few steps. **Rejected:** the
+  prototype's bisection (2.1–4.4 ms per re-breaking, inexact).
+- **R59 — The cost of a system (P2, P3).** `(F − 1)²` for a force F ≥ 1, `2 · (1 − F)²` below
+  (crowded notes read worse than loose ones), plus 0.1 per system. A run that does not fit at its
+  minimum widths is forbidden unless it is one bar, engraved at force 0 with a cost of 10 000; a
+  run that cannot stretch costs 100. The last system keeps force 1 (cost 0.1) unless its natural
+  width fills more than half the line (Dorico's default), then it is justified like the others.
+  **Known limit:** where rods dominate the springs (dense staves of the heavy score) the force of
+  a justified system is high (about 3) even though it adds little space: the cost measures force,
+  not added space.
+- **R60 — Optimal breaks, kept from the end (P1, EG5).** The breaks minimise the sum of the costs
+  over the whole score: a dynamic programme from the last bar, each bar keeping the least cost to
+  the end and the number of bars of its first system (a count, so inserted bars move it without
+  recomputing it). After an edit only the entries from the highest bar whose measures or widths
+  changed down to the first bar of the system holding the lowest one are solved again; the
+  systems before are kept; the path then follows the kept entries, which meet the old breaks by
+  themselves. Entries before the edited system become stale and are solved again only when needed
+  or by the explicit re-optimisation from bar 0 (EG5's command). Measured: one note on the heavy
+  score re-broken in 0.15 million instructions (≈ 0.15 ms, EG5's target 1 ms). **Rejected:**
+  greedy filling (option B: uneven systems).
+- **R61 — The ends and starts of systems (P4).** Before a line break the last bar shows the
+  barline of a break (a start repeat moves to the next system, after its prefix; a double repeat
+  keeps its end) and the courtesy signs of the next bar: a change clef (SMuFL's smaller form)
+  before the barline, the key with its cancelling naturals and the time signature after it, the
+  staff lines 0.5 beyond them. Every system starts with clef and key; the time signature only at
+  the first bar and where the meter changes (a precision of the row's prefix of F2.18b1, which
+  showed it at every row's start).
+- **R62 — The page (P5).** Page size, margins and staff size are inputs of the layout in
+  millimetres (EG12): A4 portrait, 15 mm margins, 7 mm staves by default; the engraving converts
+  them into staff spaces. US Letter for en-US comes with the preferences.
+- **R63 — Pages (P6).** Systems fill each page in order, the first one's highest ink at the top
+  margin, each next one 4 staff spaces of ink below the previous one (the gap of the continuous
+  view's strips). A system that does not fit starts a page; one taller than the page stands alone
+  and is marked as overflowing, never split. A page that is not the last and whose systems fill at
+  least 60 % of its height shares the room left evenly between them; the last page keeps its
+  natural gaps. Heights are the placed systems' real ink, so every system is placed; the lazy
+  systems of EG6 (F2.21) will need an estimate for the systems out of view. Placed systems are
+  reused after an edit when their bars, force and ending are equal and the edit did not touch them
+  (their bars or the neighbouring ones, every system after an object drawn by S4 or after a meter
+  change), cautiously until the index of drawn objects (EG3, F2.20a4).

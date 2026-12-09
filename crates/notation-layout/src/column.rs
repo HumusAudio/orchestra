@@ -228,6 +228,36 @@ impl BarColumns {
         self.lead + force * stretched + at_minimum
     }
 
+    /// How fast the bar widens just **below** `force`: the sum of `inv` of the springs already
+    /// stretched there (threshold strictly below `force`), staff spaces per unit of force. The
+    /// left derivative of [`Self::width`], which the exact force solve of the breaking follows
+    /// down from the right (F2.20a3a, module [`crate::breaking`]). O(log s).
+    #[must_use]
+    pub fn stretch_below(&self, force: f32) -> f32 {
+        let m = self.thresholds.partition_point(|t| *t < force);
+        self.prefix_inv.get(m).copied().unwrap_or(0.0)
+    }
+
+    /// How fast the bar widens above every threshold: the sum of `inv` of every spring that can
+    /// stretch. O(1).
+    #[must_use]
+    pub fn stretch_total(&self) -> f32 {
+        self.prefix_inv.last().copied().unwrap_or(0.0)
+    }
+
+    /// The highest finite threshold: above it every spring that can stretch does, and the width
+    /// is linear in the force. 0 for a bar without springs. O(log s) (springs that never stretch
+    /// have an infinite threshold and sort last).
+    #[must_use]
+    pub fn last_threshold(&self) -> f32 {
+        let finite = self.thresholds.partition_point(|t| t.is_finite());
+        finite
+            .checked_sub(1)
+            .and_then(|i| self.thresholds.get(i))
+            .copied()
+            .unwrap_or(0.0)
+    }
+
     /// The x of every column under `force`, from the bar's spacing origin (the lead is included:
     /// the first column is at `lead`), into `out` (cleared first). O(c).
     pub fn column_x(&self, force: f32, out: &mut Vec<f32>) {

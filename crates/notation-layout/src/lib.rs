@@ -23,6 +23,8 @@
 //! - [`smufl`] (step F2.17a): the SMuFL metadata of Bravura (glyph boxes, anchors, engraving
 //!   defaults) for the glyphs the engraver uses, compiled in as a generated table.
 //!
+//! - [`breaking`] and [`page`] (step F2.20a3a): the line breaking (S3) and the page view.
+//!
 //! The architecture everything else follows is ADR-0056 (four cached stages: cells, columns,
 //! breaking, systems).
 //!
@@ -38,6 +40,7 @@
 #![deny(clippy::indexing_slicing)]
 
 mod beam;
+pub mod breaking;
 pub mod cell;
 pub mod column;
 pub mod dynamics;
@@ -46,6 +49,7 @@ pub mod item;
 pub mod line;
 mod numeric;
 pub mod ottava;
+pub mod page;
 pub mod primitive;
 pub mod slur;
 pub mod smufl;
