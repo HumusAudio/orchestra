@@ -348,6 +348,8 @@ pub(crate) fn rewrite(
             .unwrap_or(&[])
             .to_vec();
         crate::breaks::remove_breaks_on(tx, |bar| tail.contains(&bar))?;
+        // Their spacing factors too (ADR-0060, S6).
+        crate::spacing::remove_bar_spacings_on(tx, |bar| tail.contains(&bar))?;
         tx.apply(Edit::RemoveBars {
             at: BarIndex::new(region.first.saturating_add(new_count)),
             count: old_count.saturating_sub(new_count),

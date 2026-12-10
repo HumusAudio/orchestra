@@ -137,6 +137,9 @@ mod pass_offsets;
 mod pitch;
 mod rewrite;
 mod slur;
+mod spacing;
+#[cfg(test)]
+mod spacing_tests;
 mod tempo_mark;
 #[cfg(test)]
 mod test_util;
@@ -190,6 +193,10 @@ pub use pitch::{
     Alteration, Interval, Key, MidiNote, Mode, Pitch, PitchError, Quality, Step, TraditionalKey,
 };
 pub use slur::{Slur, SlurPlacement};
+pub use spacing::{
+    MAX_CONTRAST, MAX_FACTOR, MAX_PADDING, MIN_CONTRAST, MIN_FACTOR, MIN_PADDING, Spacing,
+    SpacingFactor,
+};
 pub use tempo_mark::{GradualMark, Metronome, TempoMark, TempoMarkChange};
 pub use tolerance::{Tolerance, ToleranceSettings};
 pub use validate::Violation;

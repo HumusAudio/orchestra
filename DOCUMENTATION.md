@@ -2591,6 +2591,71 @@ scores, a break before every bar, half of them turned into page breaks, then all
 every undo and redo, leave the performance identical, computed from scratch and updated from the
 change set.
 
+#### The spacing
+
+`src/spacing.rs` (step F2.20b1, ADR-0060, the owner's choices S1–S9 and option 1 of 2026-12-10)
+adds the second **engraving choice** of the document: how tight or loose the music is. The engraver
+gives each note an ideal space that grows with its duration, `s₀ · (1 + a · log₂(d / d₀))`, and
+keeps a minimum gap between neighbouring notes; the values tuned by eye in F2.18c1 become the
+document's defaults, which the user can change at three levels:
+
+```rust
+pub struct Spacing {
+    density: SpacingFactor, // a factor on every ideal space (the same as changing s₀), 50–200
+    contrast: u16,          // Gourlay's a in hundredths, 30–100 (70 = 0.7)
+    padding: u16,           // the minimum gap, hundredths of a staff space, 20–100 (45 = 0.45)
+}
+
+editor.execute(&Command::SetSpacing(Spacing::new(120, 70, 45)?))?;  // the whole score
+editor.execute(&Command::SetBarSpacing {                            // one bar, or a passage
+    bars: vec![bar_10, bar_11, bar_12],
+    factor: Some(SpacingFactor::new(80)?),                          // None takes them away
+})?;
+```
+
+**Why three values, not four.** A factor on every ideal space is exactly a new s₀, so the density
+replaces s₀ as a setting instead of standing next to it (S1). **Why whole numbers.** Every value is
+a `u16` of hundredths: two documents with the same choices are exactly equal (undo and the file's
+canonical check compare documents), the file never holds a decimal. A value outside its range
+cannot be built: `Spacing::new` and `SpacingFactor::new` refuse it with
+`Violation::SpacingOutOfRange`, so neither a command nor a file can bring one in.
+
+**A bar's factor is a property of the bar** (option 1). The document keeps
+`bar_spacing: IdMap<BarId, SpacingFactor>`: at most one factor per bar by construction, found in
+O(1) (`Document::bar_spacing(bar)`), no ID spent on it. A passage of 300 bars sets 300 factors, so
+an object with an ID per bar, as for the forced breaks, would have cost an ID each and a linear
+search per bar. `Document::bar_spacings()` lists them in score order (it walks the bars, so the
+order never depends on the hash map). The change set names a factor by its bar,
+`ObjectRef::BarSpacing(bar)`, and the global spacing as `ObjectRef::Spacing` (an
+`Edit::SetInitial` with `Initial::Spacing`, like the other values the document has once).
+`check_new` treats a bar's factor as new when the bar has none, since it has no ID to check.
+
+**The commands.** `SetSpacing` records nothing when the spacing is already the document's.
+`SetBarSpacing` makes one edit per bar at most (insert, replace or remove), skips bars that already
+have what is asked and bars named twice, and checks every bar before any edit: one unknown bar
+refuses the whole passage. All its edits are one undo step.
+
+**Bars that come and go.** Bars inserted **inside** a passage (the bars before and after them have
+the same factor) take it too (`spacing::extend_passage`, called by `InsertBars`); at the end of a
+passage, between two different factors or at either end of the score they take none, so appending
+bars never stretches a passage. Deleting bars removes their factors first
+(`spacing::remove_bar_spacings_on`, from `DeleteBars` and from a meter rewrite that drops bars),
+and the primitive `RemoveBars` refuses a bar that still carries one. **Rule 16** of `validate`:
+every bar with a factor is a bar of the document.
+
+Nothing reads the spacing yet but the file: the engraver will in F2.20b2 (the factors multiply the
+springs' length per unit of force, never their minimum lengths), and until then a spacing edit
+makes the page view place every system again. Playback never reads it.
+
+**Tests.** `src/spacing_tests.rs` (8 cases): the ranges at both ends; the global spacing set once;
+a passage set, changed in part (a bar named twice) and removed; an unknown bar refusing the
+passage; bars inserted inside a passage joining it and elsewhere not; a factor deleted with its
+bar and dropped by a meter rewrite; the builder and the loader keeping score order and refusing a
+description out of order or naming an unknown bar. Every command goes through `execute_checked`
+(valid, consistent, saved and loaded back, undo and redo exact). The property test of the commands
+draws a 27th kind of command (`op` 26): factors on runs of one to four bars, some out of range,
+and new global spacings.
+
 ### orchestra-playback
 
 Derives what is played from what is written: unrolled repeats and jumps, merged ties, dynamics
@@ -4465,9 +4530,10 @@ so both draw the same views.
 
 #### The project file
 
-`crates/io/src/project/` implements the project file, today in **version 4** (ADR-0029, with the
+`crates/io/src/project/` implements the project file, today in **version 5** (ADR-0029, with the
 owner's choices I1–I10 of 2026-11-06; version 2 added the ottava lines in F2.19c2a, version 3 the
-instrument groups in F2.20a2b1, version 4 the `layout` section with the forced breaks in F2.20a3b): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
+instrument groups in F2.20a2b1, version 4 the `layout` section with the forced breaks in F2.20a3b,
+version 5 the spacing in that section in F2.20b1): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
 `serde_json`, which only this crate uses (the model has no serialisation dependency, S4). The
 public API is four functions:
 
@@ -4554,7 +4620,12 @@ object with full names.
   mismatch); version 4 added a section to the file, `layout`, between the tracks and the
   settings, for the engraving choices of EG11, so `FileV4` and the new `LayoutV4` and `BreakV4`
   carry a 4 (`"layout": {"breaks": [{"id", "bar", "kind"}]}`, `kind` `"system"` or `"page"`, the
-  section omitted when empty). Every other record keeps its `V1` name; structural absences
+  section omitted when empty); version 5 added the spacing to that section (ADR-0060), so
+  `LayoutV5` and the new `SpacingV5` and `BarSpacingV5` carry a 5 (`"spacing": {"density",
+  "contrast", "padding"}`, whole hundredths, all three required, omitted when it is the default;
+  `"bar_spacing": [{"bar", "factor"}]`, one record per bar in score order, omitted when empty;
+  `FileV4` keeps its name, its own fields did not change). The migration `v4 → v5` only raises the
+  version number, and `tests/golden/v5/` holds `spacing` and today's `everything`. Every other record keeps its `V1` name; structural absences
   (no dots, no tie, zero offsets, empty lists) are omitted, settings (the tolerance, the numbering
   style, a tuplet's bracket and number, a hairpin's style) always written (S6). The counter's
   `next_id` is a newtype, so that a missing field is an error and `null` means "exhausted".
@@ -9118,7 +9189,9 @@ stayed the same, and with that one byte set back to `1` the old hashes came back
 constants carry that note beside them. On 2026-12-08 (F2.20a2b1, version 3) the same happened to
 the four plain fingerprints (`"orchestra_format": 3`, lengths unchanged, the old hashes back with
 the byte set to `2`), and on 2026-12-09 (F2.20a3b, version 4) once more (`"orchestra_format": 4`,
-the old hashes back with the byte set to `3`). The full scores changed those days for their own
+the old hashes back with the byte set to `3`), and on 2026-12-10 (F2.20b1, version 5) for all six
+(`"orchestra_format": 5`, lengths unchanged, the old hashes back with the byte set to `4`: the
+preset has no spacing choices). The full scores changed those days for their own
 reasons too, each checked the same way: with the new objects taken out (the groups in F2.20a2b1,
 the forced breaks in F2.20a3b: a page break before section C and before every movement but the
 first, a system break before the coda) and the counter lowered by their number, the bytes of the

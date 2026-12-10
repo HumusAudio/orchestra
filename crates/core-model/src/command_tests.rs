@@ -1091,6 +1091,9 @@ fn random_command(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command>
     let v = NoteValue::new(values[a % 4], u8::try_from(b % 2).ok()?).ok()?;
     let steps = [Step::C, Step::D, Step::E, Step::F, Step::G];
     let event = events.get(a % events.len().max(1)).copied();
+    if op % OPS == 26 {
+        return random_spacing_command(doc, a, b);
+    }
     if op % OPS == 25 {
         return random_break_command(doc, a, b);
     }
@@ -1192,8 +1195,9 @@ fn tempo(bpm: i64) -> Tempo {
 
 /// How many kinds of random command there are: 9 on events and bars (part 2a), 12 on marks,
 /// form markings, tuplets and per-bar data (part 2b), 2 on bar lengths (F1.11c), 1 on ottava
-/// lines (F2.19c2a), 1 on instrument groups (F2.20a2b1), 1 on forced breaks (F2.20a3b).
-const OPS: u8 = 26;
+/// lines (F2.19c2a), 1 on instrument groups (F2.20a2b1), 1 on forced breaks (F2.20a3b), 1 on the
+/// spacing (F2.20b1).
+const OPS: u8 = 27;
 
 /// Every mark and form marking of the document, in a stable order: what a random
 /// [`Command::ChangeMark`] or [`Command::RemoveMark`] picks from.
@@ -1275,6 +1279,32 @@ fn all_marks(doc: &Document) -> Vec<ObjectRef> {
     marks.extend(form.markers().iter().map(|x| ObjectRef::Marker(x.id())));
     marks.extend(form.jumps().iter().map(|x| ObjectRef::Jump(x.id())));
     marks
+}
+
+/// One random command on the spacing (`op` 26, F2.20b1, ADR-0060): a factor (sometimes out of
+/// range, which cannot be built, so a neutral command instead) or none on a passage of one to four
+/// bars, or a new global spacing. Together with the commands that insert, delete and rewrite bars,
+/// this exercises the passages that grow and the factors that go with their bars.
+fn random_spacing_command(doc: &Document, a: usize, b: usize) -> Option<Command> {
+    let bars = doc.bars().ids();
+    let first = a % bars.len().max(1);
+    let run = bars.get(first..(first + 1 + b % 4).min(bars.len()))?;
+    if b % 7 == 6 {
+        let density = u16::try_from(50 + (a * 13) % 151).ok()?;
+        let contrast = u16::try_from(30 + (b * 7) % 71).ok()?;
+        let padding = u16::try_from(20 + (a + b) % 81).ok()?;
+        return Some(Command::SetSpacing(
+            crate::spacing::Spacing::new(density, contrast, padding).ok()?,
+        ));
+    }
+    let factor = match b % 3 {
+        0 => None,
+        _ => crate::spacing::SpacingFactor::new(u16::try_from(40 + (a * 11) % 170).ok()?).ok(),
+    };
+    Some(Command::SetBarSpacing {
+        bars: run.to_vec(),
+        factor,
+    })
 }
 
 /// One random command on forced breaks (`op` 25, F2.20a3b, ADR-0059): a system break, a page

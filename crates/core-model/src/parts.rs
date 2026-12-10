@@ -62,6 +62,7 @@ use crate::ottava::Ottava;
 use crate::pass_offsets::PassOffset;
 use crate::pitch::{Interval, Key};
 use crate::slur::Slur;
+use crate::spacing::{Spacing, SpacingFactor};
 use crate::tempo_mark::TempoMark;
 use crate::tolerance::Tolerance;
 
@@ -106,6 +107,10 @@ pub struct DocumentParts {
     pub groups: Vec<Group>,
     /// The forced system and page breaks (ADR-0059), by ID.
     pub breaks: Vec<SystemBreak>,
+    /// The global spacing (ADR-0060).
+    pub spacing: Spacing,
+    /// The bars' spacing factors (ADR-0060), in score order, at most one per bar.
+    pub bar_spacing: Vec<(BarId, SpacingFactor)>,
     /// The project's tolerance threshold for the DAW move (ADR-0028 §1).
     pub tolerance: Tolerance,
     /// The per-track tolerance overrides, in the document's order.
@@ -207,6 +212,8 @@ impl Document {
             tracks: self.tracks.iter().map(|t| self.track_parts(t)).collect(),
             groups: self.groups.clone(),
             breaks: self.breaks.clone(),
+            spacing: self.spacing,
+            bar_spacing: self.bar_spacings().collect(),
             tolerance: self.tolerance.project(),
             track_tolerances: self.tolerance.per_track().to_vec(),
         }
@@ -299,6 +306,7 @@ impl Document {
         loader.form(parts)?;
         loader.groups(parts)?;
         loader.breaks(parts)?;
+        loader.spacing(parts)?;
         let mut builder = loader.builder;
         builder.doc.ids.end_script();
         let doc = builder.build()?;
@@ -439,6 +447,17 @@ impl Loader {
             self.call(&[b.id().get()], |builder| {
                 builder.add_break(b.bar(), b.kind())
             })?;
+        }
+        Ok(())
+    }
+
+    /// The spacing (ADR-0060), once every bar exists: the global values, then each bar's factor.
+    /// O(k) for the k bars with a factor, each an O(1) lookup; a bar named twice, or out of score
+    /// order, makes `to_parts` differ and the file is refused as not canonical.
+    fn spacing(&mut self, parts: &DocumentParts) -> Result<(), DocumentError> {
+        self.builder.set_spacing(parts.spacing);
+        for &(bar, factor) in &parts.bar_spacing {
+            self.builder.set_bar_spacing(bar, factor)?;
         }
         Ok(())
     }

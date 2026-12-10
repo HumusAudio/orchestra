@@ -5,7 +5,8 @@
 //! `everything.rs` as version 1 knew it; for version 2, one document of the ottava lines it added,
 //! plus "everything" as version 2 knew it; for version 3, one document of the instrument groups it
 //! added, plus "everything" as version 3 knew it; for version 4, one document of the forced
-//! breaks it added, plus the "everything" document of today. Each golden file `tests/golden/vN/<name>.orchestra`
+//! breaks it added, plus "everything" as version 4 knew it; for version 5, one document of the
+//! spacing it added, plus the "everything" document of today. Each golden file `tests/golden/vN/<name>.orchestra`
 //! was written once from the document built here and is **never regenerated**: the test loads it and compares the result
 //! with the document built by this code, IDs included. If the model, the builder or the writer
 //! ever change what these documents are or how version 1 is read, the golden test fails: that is
@@ -29,9 +30,9 @@ use orchestra_core_model::{
     HairpinKind, HairpinShape, HairpinStyle, InstrumentId, Interval, JumpFires, JumpSpec,
     JumpTarget, Key, KeyOverride, KeySignature, MarkerKind, Metronome, Mode, NoteValue, Ornament,
     OtherDynamic, OttavaKind, PassSet, PerformanceOffsets, Pitch, Placement, RepeatsAfterJump,
-    RestValue, ScorePoint, SlurPlacement, StaffId, Step, TempoMark, TempoMarkChange, Tie,
-    Tolerance, TrackId, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber,
-    VoiceId,
+    RestValue, ScorePoint, SlurPlacement, Spacing, SpacingFactor, StaffId, Step, TempoMark,
+    TempoMarkChange, Tie, Tolerance, TrackId, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay,
+    TupletNumber, VoiceId,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -56,6 +57,12 @@ fn everything_v2() -> Document {
 /// that version 4 added.
 fn everything_v3() -> Document {
     build(3)
+}
+
+/// The document of the version-4 golden file "everything": today's without the spacing that
+/// version 5 added.
+fn everything_v4() -> Document {
+    build(4)
 }
 
 /// A golden file's name and the function that builds its document.
@@ -91,14 +98,19 @@ pub(crate) const GOLDEN_V3: [Golden; 2] = [("groups", groups), ("everything", ev
 
 /// The golden documents of version 4 (F2.20a3b, ADR-0059), by file name, in the order the files
 /// were written: the forced breaks version 4 added, and the "everything" document with them.
-pub(crate) const GOLDEN_V4: [Golden; 2] = [("breaks", breaks), ("everything", everything)];
+pub(crate) const GOLDEN_V4: [Golden; 2] = [("breaks", breaks), ("everything", everything_v4)];
+
+/// The golden documents of version 5 (F2.20b1, ADR-0060), by file name, in the order the files
+/// were written: the spacing version 5 added, and the "everything" document with it.
+pub(crate) const GOLDEN_V5: [Golden; 2] = [("spacing", spacing), ("everything", everything)];
 
 /// The golden documents of every version, by version: what the golden test walks.
-pub(crate) const GOLDEN: [(u32, &[Golden]); 4] = [
+pub(crate) const GOLDEN: [(u32, &[Golden]); 5] = [
     (1, &GOLDEN_V1),
     (2, &GOLDEN_V2),
     (3, &GOLDEN_V3),
     (4, &GOLDEN_V4),
+    (5, &GOLDEN_V5),
 ];
 
 /// The duration `n/den` of a whole note.
@@ -1028,6 +1040,22 @@ fn breaks() -> Document {
     let mut s = base(6);
     s.b.add_break(s.bars[4], BreakKind::Page).unwrap();
     s.b.add_break(s.bars[2], BreakKind::System).unwrap();
+    s.b.build().unwrap()
+}
+
+/// The spacing (version 5, ADR-0060): six bars of 4/4, a looser global density with more contrast
+/// and the default padding, a tighter passage of two bars (the second and the third) and a looser
+/// last bar; the last bar's factor is set first, so the file shows that the factors are listed in
+/// score order, not in the order they were set.
+fn spacing() -> Document {
+    let mut s = base(6);
+    s.b.set_spacing(Spacing::new(120, 80, 45).unwrap());
+    s.b.set_bar_spacing(s.bars[5], SpacingFactor::new(150).unwrap())
+        .unwrap();
+    for bar in [s.bars[1], s.bars[2]] {
+        s.b.set_bar_spacing(bar, SpacingFactor::new(70).unwrap())
+            .unwrap();
+    }
     s.b.build().unwrap()
 }
 

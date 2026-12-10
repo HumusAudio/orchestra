@@ -26,9 +26,13 @@
 //! - **`v3 → v4`** (F2.20a3b, ADR-0059): version 4 adds the `layout` section of the file, the
 //!   engraving choices (today the forced breaks), omitted when empty. Once more a version-3 tree
 //!   is already a valid version-4 tree ([`v3_to_v4`]).
+//! - **`v4 → v5`** (F2.20b1, ADR-0060): version 5 adds the spacing to the `layout` section (the
+//!   global density, contrast and padding, omitted when they are the defaults, and the bars'
+//!   factors, omitted when there are none). A version-4 tree is already a valid version-5 tree
+//!   with the default spacing ([`v4_to_v5`]).
 //!
-//! The golden files of versions 1 to 3 (`tests/golden/v1/` to `tests/golden/v3/`) are read
-//! through the chain in the tests, those of version 4 (`tests/golden/v4/`) directly. The machinery itself is also tested with a test-only
+//! The golden files of versions 1 to 4 (`tests/golden/v1/` to `tests/golden/v4/`) are read
+//! through the chain in the tests, those of version 5 (`tests/golden/v5/`) directly. The machinery itself is also tested with a test-only
 //! chain below (ADR-0029 S11).
 //!
 //! # Cost
@@ -44,7 +48,7 @@ pub use crate::migration::MigrationError;
 
 /// The chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Its length is always
 /// `FORMAT_VERSION - 1` (checked by a unit test).
-pub(crate) const MIGRATIONS: [Migration; 3] = [v1_to_v2, v2_to_v3, v3_to_v4];
+pub(crate) const MIGRATIONS: [Migration; 4] = [v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5];
 
 /// `v1 → v2` (F2.19c2a): nothing to change. Version 2 only added the optional `ottavas` list of a
 /// track, which a version-1 file never has; the machinery then sets `orchestra_format` to 2.
@@ -88,6 +92,21 @@ fn v2_to_v3(tree: Value) -> Result<Value, MigrationError> {
 /// # Errors
 /// [`MigrationError::NotAnObject`] if the tree is not an object.
 fn v3_to_v4(tree: Value) -> Result<Value, MigrationError> {
+    v1_to_v2(tree)
+}
+
+/// `v4 → v5` (F2.20b1, ADR-0060): nothing to change. Version 5 only added two optional entries
+/// to the `layout` section (`spacing` and `bar_spacing`), which a version-4 file never has: it
+/// reads as a version-5 file with the default spacing; the machinery then sets
+/// `orchestra_format` to 5. O(1).
+///
+/// As for [`v1_to_v2`], a version-4 file with hand-written spacing entries is read by the
+/// version-5 schema with its strict checks (the model refuses a value out of range), so nothing
+/// invalid comes in this way.
+///
+/// # Errors
+/// [`MigrationError::NotAnObject`] if the tree is not an object.
+fn v4_to_v5(tree: Value) -> Result<Value, MigrationError> {
     v1_to_v2(tree)
 }
 

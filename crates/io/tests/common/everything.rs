@@ -16,16 +16,17 @@
 //! offset, a per-track tolerance and a non-default numbering style. Version 2 adds ottava lines,
 //! version 3 instrument groups (a bracket of the piano alone with joined barlines, a bracket of
 //! the flute and the horn with separate barlines, a sub-bracket of the flute inside it), version 4
-//! forced breaks (a system break and a page break).
+//! forced breaks (a system break and a page break), version 5 the spacing (a global spacing that
+//! is not the default, a passage of two bars and one bar alone).
 //!
 //! # One document per version
 //! [`everything`] is the document of the **current** format version, with every object that
 //! version can save; `build(n)` is the same document as format version `n` knew it, without what
-//! later versions added: `build(1)` without the ottava lines, the groups and the breaks,
-//! `build(2)` without the groups and the breaks, `build(3)` without the breaks. Those are the
-//! documents of the older golden files, which are never written again
-//! (`golden_docs::everything_v1` to `everything_v3`, kept there because only the golden test
-//! uses them). The objects of each version are added after those of the previous ones, so the
+//! later versions added: `build(1)` without the ottava lines, the groups, the breaks and the
+//! spacing, `build(2)` without the groups, the breaks and the spacing, `build(3)` without the
+//! breaks and the spacing, `build(4)` without the spacing. Those are the documents of the older
+//! golden files, which are never written again (`golden_docs::everything_v1` to
+//! `everything_v4`, kept there because only the golden test uses them). The objects of each version are added after those of the previous ones, so the
 //! documents share every ID up to them.
 
 #![expect(
@@ -42,7 +43,8 @@ use orchestra_core_model::{
     HairpinShape, HairpinStyle, Interval, JumpFires, JumpSpec, JumpTarget, Key, KeyOverride,
     KeySignature, MarkerKind, Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind,
     PassSet, PerformanceOffsets, Pitch, Placement, RepeatsAfterJump, RestValue, ScorePoint,
-    SlurPlacement, Step, TempoMark, TempoMarkChange, Tie, Tolerance, TremoloStrokes, Tuplet,
+    SlurPlacement, Spacing, SpacingFactor, Step, TempoMark, TempoMarkChange, Tie, Tolerance,
+    TremoloStrokes, Tuplet,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -103,7 +105,7 @@ fn meters() -> MeterMap {
 
 /// The document of the current format version (see the module documentation).
 pub(crate) fn everything() -> Document {
-    build(4)
+    build(5)
 }
 
 /// The document as format version `version` knew it (see the module documentation).
@@ -527,6 +529,18 @@ pub(crate) fn build(version: u32) -> Document {
     if version >= 4 {
         b.add_break(bars[8], BreakKind::Page).unwrap();
         b.add_break(bars[4], BreakKind::System).unwrap();
+    }
+
+    // Version 5: the spacing (ADR-0060): a tighter global density with less contrast and more
+    // padding, a looser passage of two bars, and one tighter bar alone.
+    if version >= 5 {
+        b.set_spacing(Spacing::new(90, 60, 50).unwrap());
+        for bar in [bars[2], bars[3]] {
+            b.set_bar_spacing(bar, SpacingFactor::new(130).unwrap())
+                .unwrap();
+        }
+        b.set_bar_spacing(bars[10], SpacingFactor::new(75).unwrap())
+            .unwrap();
     }
     b.build().unwrap()
 }

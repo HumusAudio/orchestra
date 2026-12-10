@@ -6,7 +6,7 @@
 //! # The format, in short
 //! The file is one plain UTF-8 JSON file (ADR-0029 S1, ADR-0029 S2), written deterministically
 //! with one record per line (ADR-0029 S3, ADR-0029 I9). Its first member is the format version,
-//! `"orchestra_format": 4` today (ADR-0029 S5; [`FORMAT_VERSION`]); bars, events and marks are named by their saved IDs (ADR-0029 S7, ADR-0029 I6);
+//! `"orchestra_format": 5` today (ADR-0029 S5; [`FORMAT_VERSION`]); bars, events and marks are named by their saved IDs (ADR-0029 S7, ADR-0029 I6);
 //! exact values are canonical strings (ADR-0029 S6, ADR-0029 I4, ADR-0029 I5). The schema is
 //! `schema`, separate from the model's memory layout (ADR-0029 S4); `convert` maps it to and from
 //! the model's `DocumentParts`, and `Document::from_parts` checks the result as the builder checks
@@ -60,7 +60,7 @@ pub use migrate::MigrationError;
 ///   sub-brackets over consecutive tracks.
 /// - **4** (F2.20a3b, ADR-0059): the engraving choices of the score in a `layout` section, today
 ///   the forced system and page breaks.
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 
 /// The extension of a project file, without the dot (ADR-0029 S14): `Name.orchestra`. The file
 /// choosers' filter uses it (ADR-0050 DG4, F2.12a5a), so the program has one spelling of it.

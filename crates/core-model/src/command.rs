@@ -72,6 +72,7 @@ use crate::marking::{
 use crate::marks::{Mark, ScorePoint, point_key};
 use crate::meter_command::{self, MeterMode};
 use crate::pitch::Pitch;
+use crate::spacing::{self, Spacing, SpacingFactor};
 use crate::tempo_mark::{Metronome, TempoMark, TempoMarkChange};
 use crate::tolerance::Tolerance;
 use crate::validate::Violation;
@@ -267,6 +268,18 @@ pub enum Command {
         /// The break, or `None` for no break.
         kind: Option<BreakKind>,
     },
+    /// Sets the global spacing: density, contrast and padding (ADR-0060). Setting the spacing the
+    /// document already has changes nothing and records no step.
+    SetSpacing(Spacing),
+    /// Gives every bar of `bars` the spacing factor `factor`, or takes their factors away with
+    /// `None` (ADR-0060): one bar, or a passage, undone in one step. Bars that already have what
+    /// is asked are left alone; a bar named twice counts once. Refused if a bar is unknown.
+    SetBarSpacing {
+        /// The bars, in any order.
+        bars: Vec<BarId>,
+        /// The factor, or `None` for the global spacing alone.
+        factor: Option<SpacingFactor>,
+    },
 }
 
 /// A new event: where it goes and what it is (the input of [`Command::EnterEvent`]).
@@ -407,6 +420,8 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         Command::ChangeGroup { group, to } => group::change_group(tx, *group, *to),
         Command::RemoveGroup(group) => group::remove_group(tx, *group),
         Command::SetBreak { bar, kind } => breaks::set_break(tx, *bar, *kind),
+        Command::SetSpacing(value) => spacing::set_spacing(tx, *value),
+        Command::SetBarSpacing { bars, factor } => spacing::set_bar_spacing(tx, bars, *factor),
     }
 }
 
@@ -1450,6 +1465,8 @@ fn insert_bars(tx: &mut Transaction<'_>, at: BarIndex, count: u32) -> Result<(),
         .get()
         .checked_sub(1)
         .and_then(|i| doc.bars().id_at(BarIndex::new(i)));
+    // The bar the new ones go before, for the spacing passage they may extend (ADR-0060, S5).
+    let after = doc.bars().id_at(at);
     if let (Some(before), Some(next)) = (before, doc.bars().id_at(at)) {
         for pair in doc.form().voltas().windows(2) {
             if let [earlier, later] = pair
@@ -1486,7 +1503,10 @@ fn insert_bars(tx: &mut Transaction<'_>, at: BarIndex, count: u32) -> Result<(),
         )?,
         None => Vec::new(),
     };
+    // The new bars, kept for the spacing passage after the edit has taken the list.
+    let new_bars = ids.clone();
     tx.apply(Edit::InsertBars { at, ids, meter })?;
+    spacing::extend_passage(tx, before, after, &new_bars)?;
     for edit in ends {
         tx.apply(edit)?;
     }
@@ -1660,6 +1680,8 @@ fn delete_bars(tx: &mut Transaction<'_>, at: BarIndex, count: u32) -> Result<(),
     // that becomes the first of the score when the run starts it (rule 15).
     let opens = if cut.first == 0 { cut.next } else { None };
     breaks::remove_breaks_on(tx, |bar| cut.gone.contains(&bar) || Some(bar) == opens)?;
+    // Their spacing factors go with them too (ADR-0060, S6).
+    spacing::remove_bar_spacings_on(tx, |bar| cut.gone.contains(&bar))?;
 
     // 6. The bars, now empty.
     tx.apply(Edit::RemoveBars { at, count })?;
