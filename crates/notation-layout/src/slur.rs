@@ -35,9 +35,10 @@
 
 use std::num::NonZeroU64;
 
-use orchestra_core_model::{Document, EventId, Instrument, SlurPlacement, StaffId};
+use orchestra_core_model::{Document, EventId, Instrument, Slur, SlurPlacement, StaffId};
 use orchestra_core_time::BarIndex;
 
+use crate::drawn::DrawnIndex;
 use crate::item::{Item, ItemKind, Shape};
 use crate::line::PlacedBar;
 use crate::smufl::ENGRAVING_DEFAULTS;
@@ -118,7 +119,20 @@ impl Anchor {
 /// Draws every slur of the row's instruments that starts or ends in the row, into the bar where it
 /// starts (or the first bar, for one coming in), on the staff of its first event and in that
 /// staff's coordinates (F2.20a2a1).
-pub(crate) fn draw_row(doc: &Document, staves: &[StaffId], row: &mut [PlacedBar]) {
+///
+/// # Which slurs (F2.20a4, D10 of F2.19c1)
+/// With the engraver's index of drawn objects (`drawn`), only the slurs listed under the row's
+/// bars are read: O(bars of the row + their slurs). Without it (a row placed outside an
+/// [`crate::engraver::Engraver`]'s views: tests, the specimen), every slur of the row's
+/// instruments is read and its two events looked up, O(slurs of the instruments), as before
+/// F2.20a4: the two ways draw the same slurs in the same order (per instrument, by ID), which
+/// the oracle checks.
+pub(crate) fn draw_row(
+    doc: &Document,
+    drawn: Option<&DrawnIndex>,
+    staves: &[StaffId],
+    row: &mut [PlacedBar],
+) {
     let mut instruments: Vec<&Instrument> = Vec::new();
     for staff in staves {
         if let Some((instrument, _)) = doc.staff(*staff)
@@ -138,9 +152,23 @@ pub(crate) fn draw_row(doc: &Document, staves: &[StaffId], row: &mut [PlacedBar]
         Some((in_row, index, found.event().staff()))
     };
     // (bar in the row, staff in the row, the slur's two items).
-    let mut drawn: Vec<(usize, usize, [Item; 2])> = Vec::new();
+    let mut curves: Vec<(usize, usize, [Item; 2])> = Vec::new();
     for instrument in &instruments {
-        for slur in instrument.slurs() {
+        let all = instrument.slurs();
+        // The slurs to read: from the index, those of the row's bars (looked up in the
+        // instrument's list, sorted by ID: O(log s) each); otherwise all of them.
+        let listed: Vec<&Slur> = match drawn {
+            Some(index) => index
+                .slurs_in(&row_bars, instrument.id())
+                .iter()
+                .filter_map(|id| {
+                    let k = all.binary_search_by_key(id, Slur::id).ok()?;
+                    all.get(k)
+                })
+                .collect(),
+            None => all.iter().collect(),
+        };
+        for slur in listed {
             let (Some(start), Some(end)) = (position(slur.start()), position(slur.end())) else {
                 continue;
             };
@@ -184,10 +212,10 @@ pub(crate) fn draw_row(doc: &Document, staves: &[StaffId], row: &mut [PlacedBar]
             };
             let target = NonZeroU64::new(slur.id().get());
             let curve = shape(p0, p1, above, &items, target);
-            drawn.push((first, staff, curve.map(|i| i.moved(-bar.x, 0.0))));
+            curves.push((first, staff, curve.map(|i| i.moved(-bar.x, 0.0))));
         }
     }
-    for (bar, staff, pair) in drawn {
+    for (bar, staff, pair) in curves {
         if let Some(items) = row.get_mut(bar).and_then(|b| b.staff_mut(staff)) {
             items.extend(pair);
         }

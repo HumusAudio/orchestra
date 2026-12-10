@@ -4323,8 +4323,8 @@ the pages: systems fill each page from the top margin, 4 staff spaces of ink apa
 page (60 %) that is not the last shares the room left between its systems; a system taller than
 the page stands alone, marked `overflow`. After an edit a placed system is reused when its bars,
 force and ending are the same and the edit did not touch it (its bars or their neighbours, every
-system after an S4 object such as a slur or after a meter change), cautious until the index of
-F2.20a4.
+system from a meter change on; since F2.20a4 the systems an S4 object such as a slur covers, read
+from the index of drawn objects below).
 
 **Tests and measures.** `tests/systems.rs` checks exact widths, optimality against an independent
 forward programme, local updates against a fresh breaking, courtesy signs and pages. The oracle
@@ -4356,6 +4356,71 @@ commands too (`op` 27). Setting a break before bar 500 of the heavy score costs 
 instructions (`rebreaking/break_heavy`, ≈ 0.03 ms). The demonstration document has a forced break
 before bar 9, so `engraving-pages` shows a system ending with the courtesy key of D major and the
 cello's courtesy tenor clef.
+
+#### The index of drawn objects (`drawn`, F2.20a4)
+
+Step F2.20a4 (ADR-0056 EG3 and R65). Slurs, dynamics, hairpins, ottava lines and tempo marks live
+in the document, outside every cell: S4 draws them when it places a row. When one of them is
+added, changed or removed, the page view must place again the systems that show it, where it was
+and where it is now. But the `ChangeSet` names a removed object by its ID alone, and the document
+no longer knows where it was. Until F2.20a4 the page view played safe and placed **every** system
+again: one dynamic cost all 29 systems of the normal score (about 7 ms) and all 343 of the heavy
+one (about a quarter of a second).
+
+The `Engraver` now owns a `DrawnIndex` (`src/drawn.rs`), built with the caches and kept in step by
+`Engraver::apply` (the table at the top of `engraver.rs` lists it next to the other `ChangeSet`
+entries):
+
+```rust
+pub struct DrawnIndex {
+    slurs: IdMap<SlurId, SlurPlace>,            // instrument + bars of the two events
+    slurs_at: IdMap<BarId, Vec<SlurId>>,        // per bar: the slurs starting or ending there
+    dynamics: IdMap<DynamicId, BarId>,
+    hairpins: IdMap<HairpinId, (BarId, BarId)>,
+    ottavas: IdMap<OttavaId, (BarId, BarId)>,
+    tempo_marks: IdMap<TempoMarkId, BarId>,
+}
+```
+
+How it follows an edit (`DrawnIndex::apply`):
+
+- a slur named by the `ChangeSet` is looked up in the model by ID (`Document::slur`) and updated
+  alone: the old place comes out of the index, the new one out of the document;
+- an event inserted or replaced may have **moved to another bar keeping its ID**
+  (`EventChange::Move`): the slurs on it change bars without being named, so they are checked too
+  (`Document::slurs_at`, one hash lookup per event);
+- dynamics, hairpins, ottava lines and tempo marks have no lookup by ID in the model (their lists
+  are sorted by position): a kind with a change is read again whole, a few instructions per
+  object; a kind without changes costs nothing, so an ordinary note pays nothing (a small `Kinds`
+  struct records, while the `ChangeSet` is read once, which of the four kinds changed).
+
+`apply` returns the spans (first bar, last bar) of every changed object, before and after. The
+engraver turns them into positions in the new bar order, `Update::drawn_spans`; a bar removed by
+the same change stands at the first moved position. In the page view, `Touched` places again every
+system overlapping a span, **the whole span**: a slur crossing a whole system is part of it too.
+The form, the instrument groups and a staff's first clef still touch everything (rare edits that
+change the look of the whole score).
+
+The same index answers a row's question about slurs (D10 of F2.19c1). `RowSetting` has a new field
+`drawn: Option<&DrawnIndex>`: the page view passes `Some(engraver.drawn())`, and `slur::draw_row`
+reads only the slurs listed under the row's bars (`DrawnIndex::slurs_in`), each found in its
+instrument's list by binary search. With `None` (a row placed alone, as `line::place` does) it
+reads every slur as before. The two ways draw the same slurs in the same order.
+
+**Tests.** The oracle gained two kinds of step: slurs (added from an event to one of the next six
+of its voice, removed, or the event under one moved to another bar: op 28) and tempo marks (added
+or removed: op 29). After every step it checks that the kept index equals one built afresh, and it
+compares every placed system with a fresh placement that reads **every** slur (`drawn: None`).
+Three injected bugs each fail it quickly: spans ignored by `Touched`, moved events not followed,
+the slurs of the index dropped from the row. `tests/systems.rs` checks that adding a dynamic in bar
+30 of the normal score, then undoing it, places exactly one system each time.
+
+**Measures.** The new benchmark `layout/repaging` adds a dynamic and updates the page view:
+**0.68 million instructions on the normal score** (bar 50) and **2.0 million on the heavy one**
+(bar 500), one system placed again each time; before, the same edit placed again 29 and 343
+systems (about 6.9 ms and 253 ms on the development machine). Nothing else moved by more than
+0.7 % (`row` +0.7 % and +0.4 %, `pages` +0.5 %: the `Option` passed down and, in the page view,
+the slurs looked up per row).
 
 #### Engraved items into the display list (`record_items`)
 

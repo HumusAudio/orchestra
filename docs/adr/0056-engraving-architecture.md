@@ -12,7 +12,8 @@
   the owner in F2.20a1, 2026-12-07; staff coordinates in a row approved by the owner in
   F2.20a2a1, 2026-12-07; the vertical spacing of a row approved by the owner in F2.20a2a2,
   2026-12-07; instrument groups drawn approved by the owner in F2.20a2b2, 2026-12-08; the ink of
-  a cell's columns approved by the owner in F2.20a3c, 2026-12-10). The owner approved its content point by
+  a cell's columns approved by the owner in F2.20a3c, 2026-12-10; the index of drawn objects
+  approved by the owner in F2.20a4, 2026-12-10). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -768,3 +769,35 @@ F2.20a3a). It completes R51: what the row's profile reads, not how it measures.
   change +6.5–7 %; placing a row −12.7 % (normal score) and −1.9 % (full), the pages −8.1 %, one
   note's update +1.2 %. **Rejected:** summing the ink while S1 draws the items (S1 keeps only a
   rough vertical extent there, so every item would still need its full box).
+
+## The index of drawn objects (F2.20a4, approved by the owner on 2026-12-10)
+
+The index foreseen by EG3 for the objects S4 draws, and point D10 of F2.19c1 (the slurs of a row
+found by position). Approved as recommended by the owner on 2026-12-10.
+
+- **R65 — The engraver keeps an index of what S4 draws, and the page view places again only the
+  systems it names.** The `Engraver` owns a `DrawnIndex` (module `drawn`): for every slur, its
+  instrument and the bars of its two events, plus, for every bar, the slurs that start or end in
+  it (by ID); for every dynamic and tempo mark its bar; for every hairpin and ottava line the bars
+  of its two ends. Bars are kept as `BarId`s. `Engraver::apply` follows the `ChangeSet`: a slur
+  named by it is looked up in the model by ID and updated alone; an event inserted or replaced
+  may have moved to another bar keeping its ID (`EventChange::Move`), so the slurs on it
+  (`Document::slurs_at`) are updated too; the other kinds have no lookup by ID in the model, so a
+  kind with a change is read again whole (a few instructions per object, nothing for a kind
+  without changes). `Update::drawn_spans` reports, as positions in the bar order after the
+  change, the first and last bars of every changed object where it was (the index) and where it
+  is (the document); a bar removed by the change is taken at the first moved position. The page
+  view places again every system that overlaps one of these spans, **the whole span** (a slur or
+  a hairpin crossing a whole system belongs to it too), and no longer every system. Still
+  "everything touched": the form, the instrument groups, a staff's first clef, and a rebuilt
+  engraver (rare edits that change the whole score's look). A row placed for the page view
+  reads the slurs of its own bars from the index (`RowSetting::drawn`); a row placed alone
+  (`drawn: None`) reads every slur as before, with the same result. No file-format change, no
+  field added to the `ChangeSet`. The property-based oracle gained slurs (added, removed, an
+  event under one moved) and tempo marks, compares the kept index with a fresh one and every
+  placed system with a fresh placement that reads every slur. **Measured before:** one dynamic
+  placed again all 29 systems of the normal score (about 6.9 ms) and all 343 of the heavy one
+  (about 253 ms on the development machine); a row's scan of every slur was 4.9 % of a
+  full-score row. **Measured after:** the same edit places one system, 0.68 million instructions
+  on the normal score and 2.0 million on the heavy one (`layout/repaging`); no other benchmark
+  moved by more than 0.7 %.

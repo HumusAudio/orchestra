@@ -61,6 +61,7 @@ use crate::cell::Options;
 use crate::cell::marks::MARK_PADDING;
 use crate::cell::{BeamGroup, Cell};
 use crate::column::BarColumns;
+use crate::drawn::DrawnIndex;
 use crate::dynamics;
 use crate::item::{Item, Shape, to_spaces, to_units};
 use crate::ottava;
@@ -100,7 +101,7 @@ impl Default for PrefixGaps {
 
 /// How a row is set besides its bars and force (F2.20a3a).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RowSetting {
+pub struct RowSetting<'a> {
     /// The prefix's gaps.
     pub gaps: PrefixGaps,
     /// Written or concert pitch (the cells' options).
@@ -109,6 +110,12 @@ pub struct RowSetting {
     /// barline becomes the one a break shows and the courtesy signs follow (decision P4). The
     /// continuous view's rows never end at a break.
     pub ends_system: bool,
+    /// The engraver's index of drawn objects (F2.20a4, [`Engraver::drawn`]), when the row is
+    /// placed for one of its views: the row then reads only the slurs of its own bars. `None`
+    /// reads every slur of the row's instruments, with the same result (a row placed alone).
+    ///
+    /// [`Engraver::drawn`]: crate::engraver::Engraver::drawn
+    pub drawn: Option<&'a DrawnIndex>,
 }
 
 /// The horizontal measures of one bar that do not depend on the force (F2.20a3a): what the
@@ -342,6 +349,7 @@ pub fn place(
             gaps,
             options,
             ends_system: false,
+            drawn: None,
         },
     )
 }
@@ -362,12 +370,13 @@ pub fn place_row(
     staves: &[StaffId],
     bars: &[BarInput<'_>],
     force: f32,
-    setting: RowSetting,
+    setting: RowSetting<'_>,
 ) -> PlacedRow {
     let RowSetting {
         gaps,
         options,
         ends_system,
+        drawn,
     } = setting;
     let mut out = Vec::with_capacity(bars.len());
     let mut x = 0.0;
@@ -484,7 +493,7 @@ pub fn place_row(
         x += width;
     }
     complete_row(
-        (doc, words),
+        (doc, drawn, words),
         staves,
         (&across, &ties),
         (&spots, force),
@@ -566,19 +575,19 @@ fn close_any(
 /// what their cells said of their ink (F2.20a3c). Split from [`place_row`] only to keep each
 /// function short.
 fn complete_row(
-    source: (&Document, &mut Words),
+    source: (&Document, Option<&DrawnIndex>, &mut Words),
     staves: &[StaffId],
     spanners: (&[tuplet::Part], &[tie::Placed]),
     columns: (&[dynamics::Spot<'_>], f32),
     placed: (Vec<PlacedBar>, &vertical::CellInk),
 ) -> PlacedRow {
-    let (doc, words) = source;
+    let (doc, drawn, words) = source;
     let (mut out, cell_ink) = placed;
     // Which neighbouring staves belong to one instrument, where barlines run through, and the
     // row's instrument groups (F2.20a2b2).
     let links = links(doc, staves);
     let deferred = finish_row(
-        (doc, words),
+        (doc, drawn, words),
         (staves, &links.instrument),
         spanners,
         columns,
@@ -887,19 +896,19 @@ fn staff_lines(items: &mut Vec<Item>, width: f32) {
 /// each bar's columns are), and last the ottava lines, outside everything of their staff, the
 /// dynamics included (F2.19c2b).
 fn finish_row(
-    source: (&Document, &mut Words),
+    source: (&Document, Option<&DrawnIndex>, &mut Words),
     staves: (&[StaffId], &[bool]),
     spanners: (&[tuplet::Part], &[tie::Placed]),
     columns: (&[dynamics::Spot<'_>], f32),
     out: &mut [PlacedBar],
 ) -> Vec<dynamics::Deferred> {
-    let (doc, words) = source;
+    let (doc, drawn, words) = source;
     let (staves, joined) = staves;
     let (across, ties) = spanners;
     let (spots, force) = columns;
     tuplet::draw_across(across, out);
     tie::draw_row(doc, staves, ties, out);
-    slur::draw_row(doc, staves, out);
+    slur::draw_row(doc, drawn, staves, out);
     // A staff with its instrument's next staff below it keeps its dynamics for later: they stand
     // between the two, once their distance is known (F2.20a2a2).
     let deferred = dynamics::draw_row((doc, words), (staves, joined), spots, force, out);

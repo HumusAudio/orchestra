@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.47, approvata dal proprietario il 2026-12-10.**
+> **Stato di questo documento: v1.48, approvata dal proprietario il 2026-12-10.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1309,7 +1309,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.20a3a | **Sistemi e pagine** (S3): ripartizione ottima con la forza esatta, nuove interruzioni dal sistema modificato in poi ≤ 1 ms (EG5), segni di cortesia agli a capo, vista a pagine A4 (P1–P9, ADR-0056 R58–R63) | ✅ PR #160 | 1,5–2 |
 | F2.20a3b | **Interruzioni forzate** come prima scelta di incisione nel file (comandi, nuova versione 4 con migrazione e file golden; punti fissi della ripartizione, EG5; B1–B10, ADR-0059) | ✅ PR #161 | 1 |
 | F2.20a3c | **Profili per cella** (opzione B di F2.20a2a2, P7 di F2.20a3a): ogni cella tiene in S1 il proprio profilo verticale e la riga li unisce; misurare il guadagno sul costo accettato in F2.20a2a2 | ✅ PR #162 | 0,5–1 |
-| F2.20a4 | **Indice degli oggetti disegnati** con la cache di S4 (ADR-0056 EG3, spostato da F2.19b) e indice per posizione delle legature di portamento (D10 di F2.19c1) | ⬜ | 0,5–1 |
+| F2.20a4 | **Indice degli oggetti disegnati** con la cache di S4 (ADR-0056 EG3, spostato da F2.19b) e indice per posizione delle legature di portamento (D10 di F2.19c1) | ✅ PR #163 | 0,5–1 |
 | F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
 | F2.21 | **Vista notazione**: scorrimento, zoom, selezione, pagina bianca opzionale (ADR-0014) | ⬜ | 2–3 |
 | F2.22 | **Inserimento note da tastiera** (step input) e modifica → comandi, undo/redo | ⬜ | 3 |
@@ -2012,3 +2012,4 @@ raccomandato.
 | 2026-12-09 | 1.45 | F2.20a3 diviso dal proprietario in F2.20a3a (sistemi e pagine) e F2.20a3b (interruzioni forzate, file v4); F2.20a3a fatto (PR #160; P1–P9 come raccomandate, ADR-0056 R58–R63; corretto un errore del motore già su `main`, i gruppi irregolari vicini alle battute inserite); nuovo F2.20a3c (profili per cella, P7 rimandato); note in F2.21 (altezze dei sistemi fuori vista), F2.23 (prefisso d'inizio sistema in memoria) e in "Oltre" (costo dallo spazio aggiunto); prossimo passo F2.20a3b | proprietario |
 | 2026-12-09 | 1.46 | F2.20a3b fatto (PR #161; B1–B10 come raccomandate, ADR-0059 approvato con le precisazioni ADR-0026 §15 e ADR-0029 "Versione 4"; file versione 4 con la sezione `layout`; interruzioni nella partitura "full"); note in F2.22 (comandi da tastiera per le interruzioni) e in "Oltre" ("tieni insieme queste battute"); prossimo passo F2.20a3c | proprietario |
 | 2026-12-10 | 1.47 | F2.20a3c fatto (PR #162; inchiostro delle colonne delle celle, opzione A, gambi e code contati a parte, ADR-0056 R64; ottimizzazione con l'opzione 3, regressione dei benchmark accettata); note in F2.21 (rettangoli per la stima delle altezze) e in F2.23 (costo dell'apertura); prossimo passo F2.20a4 | proprietario |
+| 2026-12-10 | 1.48 | F2.20a4 fatto (PR #163; indice degli oggetti disegnati nell'`Engraver`, sistemi ridisposti solo dove l'oggetto era ed è, legature della riga lette dall'indice, ADR-0056 R65; una dinamica da 343 sistemi a uno sulla partitura pesante); prossimo passo F2.20b | proprietario |
