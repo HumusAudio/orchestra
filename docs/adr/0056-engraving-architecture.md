@@ -11,7 +11,8 @@
   the score's words approved by the owner in F2.19d1, 2026-12-06; voices on a staff approved by
   the owner in F2.20a1, 2026-12-07; staff coordinates in a row approved by the owner in
   F2.20a2a1, 2026-12-07; the vertical spacing of a row approved by the owner in F2.20a2a2,
-  2026-12-07; instrument groups drawn approved by the owner in F2.20a2b2, 2026-12-08). The owner approved its content point by
+  2026-12-07; instrument groups drawn approved by the owner in F2.20a2b2, 2026-12-08; the ink of
+  a cell's columns approved by the owner in F2.20a3c, 2026-12-10). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -737,3 +738,33 @@ complete EG5 and EG10.
   reused after an edit when their bars, force and ending are equal and the edit did not touch them
   (their bars or the neighbouring ones, every system after an object drawn by S4 or after a meter
   change), cautiously until the index of drawn objects (EG3, F2.20a4).
+
+## The ink of a cell's columns (F2.20a3c, approved by the owner on 2026-12-10)
+
+Option A of F2.20a3c, chosen by the owner on 2026-12-10 (option B of F2.20a2a2, point P7 of
+F2.20a3a). It completes R51: what the row's profile reads, not how it measures.
+
+- **R64 — Each column of a cell sums up its ink outside the staff.** S1 keeps, in each rhythmic
+  column, one box above the top line and one below the bottom line (`ColumnInk`: left, right and
+  reach, `i16` item units relative to the column's x, rounded outwards; 12 bytes, a column grows
+  from 40 to 48 bytes). The box holds every item the row copies from the column as it is: beamed
+  stems and the marks on their stem side are left out (the row draws them again with the beams),
+  and so are **stems and flags**, whose thin, far ends would stand as deep as the whole column is
+  wide; the row counts those one by one while it copies them, by kind, without any lookup kept in
+  the cell. The row moves each box by the column's x rounded to an item unit, exactly as
+  `Item::moved` moves the items, and its profile reads the boxes instead of the copied items;
+  everything else in a staff's lists (prefixes, beams, redrawn stems, tuplets, ties, slurs,
+  dynamics, ottava lines, words) is read item by item as before. The result is never closer than
+  the exact profile, and a little more cautious sideways inside a column (a ledger line sticks out
+  about 0.4 staff spaces beyond its notehead, and the box carries the notehead's depth that far):
+  on the reference scores, rows of six bars, 4 of 153 distances grew by 0.4–1.0 staff spaces on
+  the plain score, 1 by 0.2 on the full one, the others by less than 0.02. **Rejected:** one
+  exact box per item (about 85 % of a cell's items leave the staff, so about 170 bytes more per
+  cell, beyond the ceiling of 1 250); one box per column with the stems inside (measured: distances
+  up to 3 staff spaces larger on the plain score); a faster `Item::bounds` alone (a smaller gain,
+  and nothing a lazy system's height estimate could use later, F2.21). **Cost, accepted by the
+  owner:** S1 looks at each item once more (about 16 instructions per item, after summing in
+  `f32` and rounding once per column): cells +8–11 %, the full engraving +6–7.5 %, a key or meter
+  change +6.5–7 %; placing a row −12.7 % (normal score) and −1.9 % (full), the pages −8.1 %, one
+  note's update +1.2 %. **Rejected:** summing the ink while S1 draws the items (S1 keeps only a
+  rough vertical extent there, so every item would still need its full box).

@@ -3964,6 +3964,110 @@ it; a brace outside every bracket staying next to the start line; the same dista
 without groups; a one-staff score still showing its bracket. Never moving a grouped brace, or not
 running the barlines through a bracket, each fails two of them.
 
+#### The ink of a cell's columns (`cell`, `vertical`, F2.20a3c)
+
+Since F2.20a2a2 the row measures how far apart its staves stand from a profile of their ink
+(`vertical::profile`, above). Until F2.20a3c that profile read every item of the row, one by one,
+with `Item::bounds`: profiled on 2026-12-10, it was about a fifth of placing a row, half of it in
+`bounds` alone. Yet most of those items come from the cells, which S1 engraves once and the cache
+keeps, while the row is placed again after every change and for every system the line breaking
+tries. So now the cell sums its ink up once, and the row reads the sums (owner's choice A of
+F2.20a3c; ADR-0056 R64).
+
+**What the cell keeps.** Each rhythmic column (`cell::Column`) has a new field `ink: ColumnInk`:
+one box above the top line and one below the bottom line, each an `Overhang` of three `i16` in item
+units (1/256 of a staff space), relative to the column's x:
+
+```rust
+pub struct Overhang {
+    pub left: i16,   // the box's left edge, from the column's x
+    pub right: i16,  // its right edge
+    pub reach: i16,  // above: the highest point (negative); below: the lowest (beyond 1 024)
+}
+pub struct ColumnInk {
+    pub above: Overhang,
+    pub below: Overhang,
+}
+```
+
+`ColumnInk::NONE` is a column with nothing outside the staff (empty boxes reaching the staff's own
+lines, so they change nothing); `ColumnInk::from_boxes` takes the boxes of a column's items and
+follows the profile's own rule: an item between the two outer lines adds nothing, one leaving the
+staff on one side widens that side's box only. `Draft::finish` calls `sum_up_ink` once the cell's
+items are final.
+
+Summing up costs S1 a pass over its items with `Item::bounds`, and a cell is cheap (about 2 600
+instructions): the first version made the `cells` benchmark 18 % dearer. Three changes, with the
+same result, brought that down (owner's option 3): the edges are kept in `f32` and rounded outwards
+once per column instead of once per item; the roundings (`units_floor`, `units_ceil`) cast to an
+integer and correct by one step instead of calling `f32::floor` and `f32::ceil`, which are calls
+into the C library; and the beamed stems need no list of their own, since they are stems (only the
+marks on their stem side do, a list empty and unallocated for most cells). A fourth try, rounding
+`item::to_units` without `roundf`, gained nothing and was left out. Summing the ink while S1 draws
+the items was weighed too: S1 keeps only a rough vertical extent there, so it would still need each
+item's full box, and it would touch every drawing function for little. A column grows from 40 to 48 bytes (7 of the 40 were padding): the
+memory test now measures 1 215 bytes per cell on the normal score and 1 166 on the heavy one, under
+the ceiling of 1 250.
+
+**What the cell leaves out.** Three kinds of items are not in the boxes, because the row handles
+them itself:
+
+- the marks on the stem side of beamed stems, which the row draws again once the beam's slope is
+  known (the list comes from `beam::stem_mark_items`, moved out of `line` and now shared by the row
+  and the cell, so the two can never disagree); the beamed stems themselves are stems, below;
+- **stems and flags** (`cell::stands_alone`, with the new `Glyph::is_flag`). A first version put
+  them in the boxes, and on the plain test score some staves stood up to 3 staff spaces farther
+  apart than before: the far end of a stem is an eighth of a staff space wide, but inside a box its
+  depth spread over the whole column (noteheads, ledger lines, accidentals, about 2 staff spaces).
+  The row now counts each stem and flag on its own while it copies it, recognised by its kind:
+  no lookup is kept in the cell, and the test costs almost nothing.
+
+**What the row does.** `line::place_row` fills a `vertical::CellInk` while it copies the cells:
+for each copied column, `add_column` moves its two boxes to the row's x; for each stem or flag,
+`add_item` adds its exact box; and for each bar and staff, `set_copied` records which part of the
+staff's list holds the items copied from the cell (everything the row adds afterwards is appended,
+never put in between). `vertical::profile` then reads, for each staff, the boxes, and only the
+items outside the copied ranges, one by one, as before (prefixes, beams, redrawn stems, tuplets,
+ties, slurs with their peaks, dynamics, ottava lines, words).
+
+```rust
+// In place_row, for every column of every cell:
+let base = column_base(cell, column, (columns, &column_x), (start, spacing_width));
+cell_ink.add_column(s, x + to_spaces(to_units(base)), &column.ink);
+```
+
+The box moves by the column's x **rounded to a unit**: `Item::moved` rounds each item's x to a
+unit, and since an item's x already is a whole number of units, every item of the column moves by
+exactly that amount. A first version widened each box by one unit instead, for safety, and that
+alone was enough to cross a profile column's edge now and then.
+
+**What changes on the page.** A box is a little more cautious sideways than the items it stands
+for, never less: a ledger line sticks out about 0.4 staff spaces beyond its notehead, and the box
+carries the notehead's depth that far. Measured on the reference scores, cut into rows of six bars:
+on the plain score 4 distances of 153 grew, by 0.4 to 1.0 staff spaces; on the full score 1, by
+0.2; the others changed by less than 0.02 staff spaces.
+
+**What it costs, what it saves.** Benchmarks against `main` (instructions): `row` −12.7 % on the
+normal reference score and −1.9 % on the full one (where slurs and dynamics weigh most), `pages`
+−8.1 %; `cells` +11.4 % (normal), +11.2 % (heavy), +8.0 % (full), so the full engraving +6–7.5 %
+and the updates that engrave many cells again (a key or meter change) +6.5–7 %; one note's update
++1.2 %; breaking, re-breaking and columns unchanged. What a cell pays is about 16 instructions per
+item, the price of looking at each item once in S1. An edit of one note gains (about +1 600
+instructions on its cell, about −190 000 for each row placed again); opening a score pays (on the
+normal score +3 million instructions in the cells, −1.7 million in the pages). The owner accepted
+the regression (`Bench-regression: accepted`).
+
+To make `place_row` fit clippy's hundred lines again, two of its pieces became functions of their
+own: `column_base` (where a cell's column stands in its bar, a whole-bar rest centred) and
+`draw_beams` (a cell's beams with their stems and stem-side marks).
+
+**Tests.** `tests/cell_ink.rs` (2 tests): on every cell of the plain and full test scores, every
+column's boxes hold the ink of every item they stand for, on the right side, and a column with no
+ink outside the staff has no box (more than a thousand items leave the staff in each score, so the
+check is not empty); and `ColumnInk::from_boxes` ignores an item inside the staff and opens only
+the side an item leaves it on. Every earlier test passes unchanged, among them the distances of
+`tests/vertical.rs` and the golden numbers.
+
 #### Beams (`beam`)
 
 Step F2.18c1. A beam's slope and every stem's length depend on where the stems finally stand, so

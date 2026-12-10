@@ -231,6 +231,19 @@ fn draw_levels(stems: &[Stem], up: bool, line: (f32, f32, f32), scale: f32, out:
     }
 }
 
+/// The items of a cell's marks on the stem side of beamed stems (F2.19a1), sorted for binary
+/// search: they wait for their beam. Empty, without allocating, without such marks. Shared by the
+/// row, which holds them back, and by the cell's sum of its ink (F2.20a3c), which leaves them out.
+pub(crate) fn stem_mark_items(cell: &Cell) -> Vec<usize> {
+    let mut items: Vec<usize> = cell
+        .beams
+        .iter()
+        .flat_map(|g| g.marks.iter().map(|(item, _)| *item))
+        .collect();
+    items.sort_unstable();
+    items
+}
+
 /// The stem items a cell's beam groups replace: their indices, to skip when copying the cell.
 pub(crate) fn beamed_stems(cell: &Cell) -> Vec<usize> {
     let mut all: Vec<usize> = cell

@@ -62,7 +62,7 @@ use crate::cell::marks::MARK_PADDING;
 use crate::cell::{BeamGroup, Cell};
 use crate::column::BarColumns;
 use crate::dynamics;
-use crate::item::{Item, Shape};
+use crate::item::{Item, Shape, to_spaces, to_units};
 use crate::ottava;
 use crate::primitive::{Barline, barline, clef, clef_change, key_change, staff, time_signature};
 use crate::slur;
@@ -380,10 +380,15 @@ pub fn place_row(
     let mut across: Vec<tuplet::Part> = Vec::new();
     // Where each placed bar's spacing starts, for the dynamics (F2.19c1): same order as `out`.
     let mut spots: Vec<dynamics::Spot<'_>> = Vec::with_capacity(bars.len());
+    // The ink the copied cells' columns hold outside the staves, and where their items lie in
+    // each staff's list, for the vertical profile (F2.20a3c, ADR-0056 R64).
+    let mut cell_ink = vertical::CellInk::new(staves.len(), bars.len());
     for (k, input) in bars.iter().enumerate() {
         let Some(bar_id) = doc.bars().id_at(input.bar) else {
             continue;
         };
+        // Every bar past this point is pushed to `out`, so the bar opened here is `out.len()`.
+        cell_ink.open_bar();
         // One list per staff (the cells come in the staves' order).
         let mut lists: Vec<Vec<Item>> = vec![Vec::new(); staves.len()];
         let (prefix, start) = bar_start(
@@ -412,18 +417,15 @@ pub fn place_row(
             let beamed = beam::beamed_stems(cell);
             let mut moved_stems: Vec<(usize, Item)> = Vec::with_capacity(beamed.len());
             // Marks on the stem side of beamed stems wait for their beam (F2.19a1).
-            let stem_marks = stem_mark_items(cell);
+            let stem_marks = beam::stem_mark_items(cell);
             let mut moved_marks: Vec<(usize, Item)> = Vec::with_capacity(stem_marks.len());
             for column in &cell.columns {
-                // A whole-bar rest (the cell's only column) is centred in the bar's spacing width
-                // on its own staff, whatever the other staves play (R8).
-                let whole_bar_rest = column.centred && cell.columns.len() == 1;
-                let base = if whole_bar_rest {
-                    start + (spacing_width - column.right) / 2.0
-                } else {
-                    let index = columns.index_of(column.offset);
-                    start + index.and_then(|i| column_x.get(i).copied()).unwrap_or(0.0)
-                };
+                let base = column_base(cell, column, (columns, &column_x), (start, spacing_width));
+                // The column's ink outside the staff, summed up by S1, in the row's x.
+                // `Item::moved` rounds each item's x to a unit; an item's x already is a whole
+                // number of units, so the moved x is the item's x plus `base` rounded to a unit,
+                // the same for the whole column: the boxes move by exactly that (F2.20a3c).
+                cell_ink.add_column(s, x + to_spaces(to_units(base)), &column.ink);
                 for index in (column.items.start as usize)..(column.items.end as usize) {
                     let Some(item) = cell.items.get(index) else {
                         continue;
@@ -437,20 +439,21 @@ pub fn place_row(
                     } else if stem_marks.binary_search(&index).is_ok() {
                         moved_marks.push((index, placed));
                     } else {
+                        // A stem or a flag, left out of its column's boxes (their thin, deep
+                        // ends would widen a box by the whole column), counts on its own.
+                        if crate::cell::stands_alone(item) {
+                            cell_ink.add_item(s, x, &placed);
+                        }
                         items.push(placed);
                     }
                 }
             }
+            // Everything copied from the cell lies from `staff_start` to here: the beamed stems
+            // and the marks on their stem side, held back, come after (with the beams), as do the
+            // tuplets and everything else the row draws.
+            cell_ink.set_copied(s, staff_start..items.len());
             // The beams, now that the stems' x are final.
-            for group in &cell.beams {
-                let stems: Vec<Item> = group
-                    .stems
-                    .iter()
-                    .filter_map(|i| moved_stems.iter().find(|(k, _)| k == i).map(|(_, it)| *it))
-                    .collect();
-                beam::draw(group, &stems, items, &mut edges);
-                clear_beam(group, &edges, &moved_marks, items);
-            }
+            draw_beams(cell, (&moved_stems, &moved_marks), items, &mut edges);
             draw_tuplets(
                 cell,
                 &moved_anchors,
@@ -480,7 +483,62 @@ pub fn place_row(
         spots.push(dynamics::Spot { input, start });
         x += width;
     }
-    complete_row((doc, words), staves, (&across, &ties), (&spots, force), out)
+    complete_row(
+        (doc, words),
+        staves,
+        (&across, &ties),
+        (&spots, force),
+        (out, &cell_ink),
+    )
+}
+
+/// A cell's item moved into its bar, with its index in the cell's items: what the row holds back
+/// to draw again (beamed stems, the marks on their stem side) or to anchor what it draws later
+/// (tuplets, ties).
+type Moved = (usize, Item);
+
+/// Draws a cell's beam groups into `items` (a staff's list), with their stems redrawn to meet
+/// them and the marks on their stem side moved clear of them (F2.18c1, F2.19a1). `moved` holds
+/// the beamed stems and those marks, already moved into the bar and held back from the list;
+/// `edges` is scratch space for the beams' outer edges, reused from group to group. O(groups ×
+/// stems of a group).
+fn draw_beams(
+    cell: &Cell,
+    moved: (&[Moved], &[Moved]),
+    items: &mut Vec<Item>,
+    edges: &mut Vec<f32>,
+) {
+    let (moved_stems, moved_marks) = moved;
+    for group in &cell.beams {
+        let stems: Vec<Item> = group
+            .stems
+            .iter()
+            .filter_map(|i| moved_stems.iter().find(|(k, _)| k == i).map(|(_, it)| *it))
+            .collect();
+        beam::draw(group, &stems, items, edges);
+        clear_beam(group, edges, moved_marks, items);
+    }
+}
+
+/// Where a cell's column stands in its bar, bar-local staff spaces: at its S2 column's x under the
+/// row's force (`placed`: the bar's S2 entry and the x of its columns), from where the bar's
+/// spacing starts (`spacing.0`). A whole-bar rest (the cell's only column) is centred in the
+/// bar's spacing width (`spacing.1`) on its own staff instead, whatever the other staves play
+/// (R8). O(log columns) for the lookup of the offset.
+fn column_base(
+    cell: &Cell,
+    column: &crate::cell::Column,
+    placed: (&BarColumns, &[f32]),
+    spacing: (f32, f32),
+) -> f32 {
+    let (columns, column_x) = placed;
+    let (start, spacing_width) = spacing;
+    if column.centred && cell.columns.len() == 1 {
+        start + (spacing_width - column.right) / 2.0
+    } else {
+        let index = columns.index_of(column.offset);
+        start + index.and_then(|i| column_x.get(i).copied()).unwrap_or(0.0)
+    }
 }
 
 /// Ends a bar of a row at `end`: the last bar of a system ends at a line break (`setting.2`):
@@ -504,16 +562,18 @@ fn close_any(
 }
 
 /// What follows the placing of a row's bars: the spanners drawn across them ([`finish_row`]),
-/// then the vertical spacing of the staves ([`space_staves`]). Split from [`place_row`] only to
-/// keep each function short.
+/// then the vertical spacing of the staves ([`space_staves`]). `placed` is the row's bars and
+/// what their cells said of their ink (F2.20a3c). Split from [`place_row`] only to keep each
+/// function short.
 fn complete_row(
     source: (&Document, &mut Words),
     staves: &[StaffId],
     spanners: (&[tuplet::Part], &[tie::Placed]),
     columns: (&[dynamics::Spot<'_>], f32),
-    mut out: Vec<PlacedBar>,
+    placed: (Vec<PlacedBar>, &vertical::CellInk),
 ) -> PlacedRow {
     let (doc, words) = source;
+    let (mut out, cell_ink) = placed;
     // Which neighbouring staves belong to one instrument, where barlines run through, and the
     // row's instrument groups (F2.20a2b2).
     let links = links(doc, staves);
@@ -524,27 +584,35 @@ fn complete_row(
         columns,
         &mut out,
     );
-    space_staves(doc, columns, (staves.len(), &links, &deferred), out)
+    space_staves(
+        doc,
+        columns,
+        (staves.len(), &links, &deferred),
+        (out, cell_ink),
+    )
 }
 
 /// The vertical part of a placed row (F2.20a2a2): the distances between its staves from their
 /// ink, then the dynamics deferred to stand between an instrument's staves (which may widen their
 /// distance), then what crosses the space between staves or stands left of them (joined
 /// barlines, the start line, brackets and sub-brackets, braces: F2.20a2b2). `staves` is the
-/// number of staves, how they are linked ([`vertical::Links`]) and the deferred dynamics. O(items + staves × columns): see module `vertical`.
+/// number of staves, how they are linked ([`vertical::Links`]) and the deferred dynamics;
+/// `placed`, the bars and the ink of their cells' columns ([`vertical::CellInk`], F2.20a3c).
+/// O(column boxes + items not copied from cells + staves × columns): see module `vertical`.
 fn space_staves(
     doc: &Document,
     columns: (&[dynamics::Spot<'_>], f32),
     staves: (usize, &vertical::Links, &[dynamics::Deferred]),
-    mut out: Vec<PlacedBar>,
+    placed: (Vec<PlacedBar>, &vertical::CellInk),
 ) -> PlacedRow {
+    let (mut out, cell_ink) = placed;
     let (spots, force) = columns;
     let (count, links, deferred) = staves;
     // The staves with dynamics to stand below them: their profiles are kept for `draw_between`.
     // `draw_row` defers them staff by staff, top to bottom; sorted anyway, as `gaps` needs.
     let mut keep: Vec<usize> = deferred.iter().map(|d| d.staff).collect();
     keep.sort_unstable();
-    let (mut gaps, between) = vertical::gaps(&out, &links.instrument, &keep);
+    let (mut gaps, between) = vertical::gaps(&out, cell_ink, &links.instrument, &keep);
     dynamics::draw_between(doc, spots, force, &mut out, deferred, &between, &mut gaps);
     vertical::join(&mut out, &gaps, links);
     PlacedRow {
@@ -851,18 +919,6 @@ fn tuplet_anchors(cell: &Cell) -> Vec<usize> {
         .collect();
     anchors.sort_unstable();
     anchors
-}
-
-/// The items of a cell's marks on the stem side of beamed stems (F2.19a1), sorted for binary
-/// search: they wait for their beam. Empty, without allocating, without such marks.
-fn stem_mark_items(cell: &Cell) -> Vec<usize> {
-    let mut items: Vec<usize> = cell
-        .beams
-        .iter()
-        .flat_map(|g| g.marks.iter().map(|(item, _)| *item))
-        .collect();
-    items.sort_unstable();
-    items
 }
 
 /// Records the ties starting in `cell` (`at`: bar of the row, staff of the row) with their notehead
