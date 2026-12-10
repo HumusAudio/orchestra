@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.46, approvata dal proprietario il 2026-12-09.**
+> **Stato di questo documento: v1.47, approvata dal proprietario il 2026-12-10.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1308,7 +1308,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.20a2b2 | **Gruppi di strumenti disegnati**: parentesi e sotto-parentesi di Bravura, stanghette attraverso il gruppo, posizione della graffa del pianoforte in un gruppo (G5, da decidere con le fonti) | ✅ PR #159 | 0,5–1 |
 | F2.20a3a | **Sistemi e pagine** (S3): ripartizione ottima con la forza esatta, nuove interruzioni dal sistema modificato in poi ≤ 1 ms (EG5), segni di cortesia agli a capo, vista a pagine A4 (P1–P9, ADR-0056 R58–R63) | ✅ PR #160 | 1,5–2 |
 | F2.20a3b | **Interruzioni forzate** come prima scelta di incisione nel file (comandi, nuova versione 4 con migrazione e file golden; punti fissi della ripartizione, EG5; B1–B10, ADR-0059) | ✅ PR #161 | 1 |
-| F2.20a3c | **Profili per cella** (opzione B di F2.20a2a2, P7 di F2.20a3a): ogni cella tiene in S1 il proprio profilo verticale e la riga li unisce; misurare il guadagno sul costo accettato in F2.20a2a2 | ⬜ | 0,5–1 |
+| F2.20a3c | **Profili per cella** (opzione B di F2.20a2a2, P7 di F2.20a3a): ogni cella tiene in S1 il proprio profilo verticale e la riga li unisce; misurare il guadagno sul costo accettato in F2.20a2a2 | ✅ PR #162 | 0,5–1 |
 | F2.20a4 | **Indice degli oggetti disegnati** con la cache di S4 (ADR-0056 EG3, spostato da F2.19b) e indice per posizione delle legature di portamento (D10 di F2.19c1) | ⬜ | 0,5–1 |
 | F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
 | F2.21 | **Vista notazione**: scorrimento, zoom, selezione, pagina bianca opzionale (ADR-0014) | ⬜ | 2–3 |
@@ -1503,6 +1503,15 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   proprietario ha scelto **B** e approvato ADR-0024 §15. Nessuna modifica al codice: due test fissano
   incisione e playback. Il file resta alla versione 2. Con F2.19d1, F2.19d e quindi tutto F2.19 sono
   fatti.
+- **F2.20a3c** **Fatto il 2026-12-10.** Profilato prima: il profilo era circa un quinto della
+  riga, e un rettangolo esatto per elemento non stava nella memoria (l'85 % degli elementi esce dal
+  rigo). Opzione A del proprietario: due rettangoli per colonna ritmica, sopra e sotto il rigo
+  (`ColumnInk`, 12 byte; 1 215 byte per cella), letti dalla riga invece degli elementi copiati
+  (ADR-0056 R64). Gambi e code contati a parte (nei rettangoli allontanavano i righi fino a 3
+  spazi). Distanze: 4 su 153 più larghe di 0,4–1,0 spazi sulla "plain", 1 di 0,2 sulla "full".
+  Celle +18 % nella prima versione; opzione 3 del proprietario (ottimizzare): finali riga −12,7 % /
+  −1,9 %, pagine −8,1 %, celle +8/+11 %, incisione completa +6/+7,5 %, cambi di armatura e di metro
+  +6,5/+7 %; regressione accettata dal proprietario (`Bench-regression: accepted`).
 - **F2.20a3b** **Fatto il 2026-12-09.** Scelte B1–B10 come raccomandate (ADR-0059). Interruzioni
   di sistema e di pagina prima di una battuta, legate al suo ID, cancellate con lei; file versione 4
   con la sezione `layout`; punti fissi della ripartizione, il sistema prima giustificato. Mettere
@@ -1604,9 +1613,15 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 - **F2.21** Da F2.20a3a: la vista a pagine impila i sistemi con la loro altezza vera, quindi oggi
   li dispone tutti; per incidere solo ciò che si vede (EG6) servirà una stima dell'altezza dei
   sistemi fuori vista (per esempio dai profili per cella di F2.20a3c).
+- **F2.21** Da F2.20a3c: per quella stima ci sono ora, oltre a `top` e `bottom` della cella, i
+  rettangoli dell'inchiostro di ogni colonna (`ColumnInk`), senza disporre la riga.
 - **F2.23** Da F2.20a3a: la ripartizione all'apertura della partitura pesante costa 73 milioni di
   istruzioni, quasi tutte nella misura del prefisso d'inizio sistema di ogni battuta; si può tenere
   in memoria per le battute con lo stesso contesto (chiavi, armature, metro, ritornello).
+- **F2.23** Da F2.20a3c: l'apertura della partitura costa +6/+7 % per i rettangoli dell'inchiostro
+  delle celle (circa 16 istruzioni per elemento in S1). Se l'apertura diventasse un problema, va
+  rivalutato il calcolo dell'inchiostro mentre S1 disegna gli elementi, oggi scartato (lì S1 ha solo
+  un'estensione verticale approssimata: servirebbe comunque il rettangolo completo di ogni elemento).
 - **F2.21** Da ADR-0056: sistemi incisi solo quando servono (EG6: subito quelli visibili più un
   margine), un segmento della lista di disegno per sistema (EG7), selezione per ID del modello.
 - **F2.17** Da F2.07b (2026-11-12): i simboli SMuFL si cercano **solo** in Bravura
@@ -1996,3 +2011,4 @@ raccomandato.
 | 2026-12-08 | 1.44 | F2.20a2b2 fatto (PR #159; parentesi, sotto-parentesi e graffa di uno strumento raggruppato spostata fuori, G5 = A; stanghette attraverso una parentesi; H1–H4; ADR-0056 R55–R57; corretta la linea d'inizio che non attraversava l'ultimo rigo); prossimo passo F2.20a3 | proprietario |
 | 2026-12-09 | 1.45 | F2.20a3 diviso dal proprietario in F2.20a3a (sistemi e pagine) e F2.20a3b (interruzioni forzate, file v4); F2.20a3a fatto (PR #160; P1–P9 come raccomandate, ADR-0056 R58–R63; corretto un errore del motore già su `main`, i gruppi irregolari vicini alle battute inserite); nuovo F2.20a3c (profili per cella, P7 rimandato); note in F2.21 (altezze dei sistemi fuori vista), F2.23 (prefisso d'inizio sistema in memoria) e in "Oltre" (costo dallo spazio aggiunto); prossimo passo F2.20a3b | proprietario |
 | 2026-12-09 | 1.46 | F2.20a3b fatto (PR #161; B1–B10 come raccomandate, ADR-0059 approvato con le precisazioni ADR-0026 §15 e ADR-0029 "Versione 4"; file versione 4 con la sezione `layout`; interruzioni nella partitura "full"); note in F2.22 (comandi da tastiera per le interruzioni) e in "Oltre" ("tieni insieme queste battute"); prossimo passo F2.20a3c | proprietario |
+| 2026-12-10 | 1.47 | F2.20a3c fatto (PR #162; inchiostro delle colonne delle celle, opzione A, gambi e code contati a parte, ADR-0056 R64; ottimizzazione con l'opzione 3, regressione dei benchmark accettata); note in F2.21 (rettangoli per la stima delle altezze) e in F2.23 (costo dell'apertura); prossimo passo F2.20a4 | proprietario |
