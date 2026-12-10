@@ -99,7 +99,7 @@ use orchestra_core_time::{BarIndex, BarPosition, Duration, Meter, Rational};
 use orchestra_invariant::ok_or_bug;
 
 use self::marks::Marks;
-use crate::item::{Item, ItemKind};
+use crate::item::{Item, ItemKind, Shape};
 use crate::primitive::{clef_change, key_change};
 use crate::smufl::{Anchor, ENGRAVING_DEFAULTS, Glyph, Point};
 
@@ -179,6 +179,183 @@ pub struct Column {
     pub items: Range<u32>,
     /// A whole-bar rest: S2 centres this column in the bar instead of spacing it.
     pub centred: bool,
+    /// The column's ink outside the staff, above and below (F2.20a3c, ADR-0056 R64): what the
+    /// row's vertical profile reads instead of every item of the column. Set by
+    /// [`Draft::finish`], once the cell's items are final.
+    pub ink: ColumnInk,
+}
+
+/// One side of a column's ink outside the staff (F2.20a3c, ADR-0056 R64): one box, from `left` to
+/// `right` around the column's x, reaching out to `reach` (y from the staff's top line, downwards).
+/// Every value is in item units ([`crate::item::UNITS_PER_SPACE`]-ths of a staff space), like
+/// the items themselves: three `i16`, 6 bytes.
+///
+/// # Why one box per side and per column?
+/// The row's profile (module `vertical`) needs, for each quarter staff space of the row's width,
+/// the highest ink above the staff and the lowest below it. Reading every item of every cell for
+/// that, with `Item::bounds`, was about a fifth of placing a row (measured on 2026-12-10). The cell
+/// knows its items long before the row does, and caches them: it can sum them up once. A list
+/// of exact boxes, one per item, would give the same profile, but about 85 % of a cell's items
+/// leave the staff (a notehead on the top line already reaches half a staff space above it), so
+/// that list would cost about 170 bytes per cell, beyond the memory ceiling of the cells
+/// (owner's choice A of F2.20a3c). One box per side and per column costs 12 bytes per column, and
+/// is a little cautious sideways: the box covers the column's whole outside ink at the height of
+/// its farthest point. A column is one or two staff spaces wide, so two staves may stand a little
+/// farther apart than the exact profile would put them, never closer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Overhang {
+    /// The box's left edge, item units from the column's x.
+    pub left: i16,
+    /// The box's right edge, item units from the column's x.
+    pub right: i16,
+    /// How far out the ink reaches: above the staff, the highest point (negative: above the top
+    /// line, 0 when nothing is there); below it, the lowest (beyond 4 staff spaces, 1 024 units,
+    /// the bottom line, which it is when nothing is there).
+    pub reach: i16,
+}
+
+/// A column's ink outside the staff (F2.20a3c, ADR-0056 R64): one [`Overhang`] above the top line,
+/// one below the bottom line. 12 bytes, which fit [`Column`] in 48 bytes (40 before, of which 7
+/// were padding).
+///
+/// What it holds: the boxes of the column's items as the row copies them (the beamed stems and
+/// the marks on their stem side are left out, as the row draws them again once its beams are
+/// known, and counts them then; so are stems and flags, which the row counts one by one: see
+/// [`stands_alone`]). The boxes are rounded outwards to whole item units. The row moves them by
+/// the column's x rounded to a unit, which is exactly how far `Item::moved` moves each item (an
+/// item's x is a whole number of units): the moved box holds the moved items' ink.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ColumnInk {
+    /// The ink above the top line.
+    pub above: Overhang,
+    /// The ink below the bottom line.
+    pub below: Overhang,
+}
+
+impl ColumnInk {
+    /// No ink outside the staff: the boxes are empty (left after right) and reach the staff's
+    /// own lines, so reading them changes no profile.
+    pub const NONE: Self = Self {
+        above: Overhang {
+            left: i16::MAX,
+            right: i16::MIN,
+            reach: 0,
+        },
+        below: Overhang {
+            left: i16::MAX,
+            right: i16::MIN,
+            reach: STAFF_BOTTOM_UNITS,
+        },
+    };
+
+    /// Whether some ink stands above the top line.
+    #[must_use]
+    pub const fn has_above(&self) -> bool {
+        self.above.reach < 0
+    }
+
+    /// Whether some ink stands below the bottom line.
+    #[must_use]
+    pub const fn has_below(&self) -> bool {
+        self.below.reach > STAFF_BOTTOM_UNITS
+    }
+
+    /// The ink of a column from its items' boxes (staff spaces, from [`Item::bounds`]: left, top,
+    /// right, bottom, with x from the column's x and y from the staff's top line). The rule is the
+    /// row profile's (module `vertical`): an item between the two outer lines adds nothing, one
+    /// leaving the staff on one side widens that side's box only.
+    ///
+    /// # Cost
+    /// O(boxes): a few comparisons each, in `f32`; the four edges and two reaches are rounded
+    /// outwards to whole units once, at the end (rounding each box's, as a first version did, was
+    /// a fifth of the cost this sum added to a cell).
+    pub fn from_boxes(boxes: impl IntoIterator<Item = (f32, f32, f32, f32)>) -> Self {
+        // Each side's running box: left, right, reach. An empty side has left after right.
+        let (mut above, mut below) = (
+            (f32::INFINITY, f32::NEG_INFINITY, 0.0_f32),
+            (f32::INFINITY, f32::NEG_INFINITY, STAFF_BOTTOM),
+        );
+        for (left, top, right, bottom) in boxes {
+            if top < 0.0 {
+                above = (above.0.min(left), above.1.max(right), above.2.min(top));
+            }
+            if bottom > STAFF_BOTTOM {
+                below = (below.0.min(left), below.1.max(right), below.2.max(bottom));
+            }
+        }
+        let mut ink = Self::NONE;
+        if above.2 < 0.0 {
+            ink.above = Overhang {
+                left: units_floor(above.0),
+                right: units_ceil(above.1),
+                reach: units_floor(above.2).min(-1),
+            };
+        }
+        if below.2 > STAFF_BOTTOM {
+            ink.below = Overhang {
+                left: units_floor(below.0),
+                right: units_ceil(below.1),
+                reach: units_ceil(below.2).max(STAFF_BOTTOM_UNITS + 1),
+            };
+        }
+        ink
+    }
+}
+
+/// The y of the staff's bottom line, staff spaces from its top line.
+const STAFF_BOTTOM: f32 = 4.0;
+
+/// The same in item units.
+const STAFF_BOTTOM_UNITS: i16 = 1024;
+
+/// Staff spaces to item units, rounded down (towards the top and the left: outwards for a top
+/// or a left edge). Saturating, as [`crate::item::to_units`]: a box is a few staff spaces from
+/// its column, far inside the ±128 staff spaces of an `i16`.
+///
+/// Without `f32::floor`, which is a call into the C library on the targets we build for (measured
+/// in F2.20a3c: the two roundings were a seventh of what summing up the ink added to a cell): the
+/// cast truncates towards zero, which is the floor for a non-negative value, and one step too high
+/// for a negative value with a fraction, which the comparison corrects.
+fn units_floor(spaces: f32) -> i16 {
+    let units = spaces * crate::item::UNITS_PER_SPACE;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "saturating float-to-int conversion; the value is far inside `i32`"
+    )]
+    let truncated = units as i32;
+    let floor = if f64::from(truncated) > f64::from(units) {
+        truncated - 1
+    } else {
+        truncated
+    };
+    saturate(floor)
+}
+
+/// Staff spaces to item units, rounded up (outwards for a bottom or a right edge). See
+/// [`units_floor`]: the cast is one step too low for a positive value with a fraction.
+fn units_ceil(spaces: f32) -> i16 {
+    let units = spaces * crate::item::UNITS_PER_SPACE;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "saturating float-to-int conversion; the value is far inside `i32`"
+    )]
+    let truncated = units as i32;
+    let ceil = if f64::from(truncated) < f64::from(units) {
+        truncated + 1
+    } else {
+        truncated
+    };
+    saturate(ceil)
+}
+
+/// An `i32` of item units clamped to the `i16` an item stores. O(1).
+fn saturate(units: i32) -> i16 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "clamped to the `i16` range first"
+    )]
+    let clamped = units.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+    clamped
 }
 
 /// A beam group found by S1 and drawn by S4 (F2.18c): the stems it joins, as indices into
@@ -1723,6 +1900,8 @@ fn open_column(cell: &mut Draft, offset: Duration) {
             right: 0.0,
             items: start..start,
             centred: false,
+            // Summed up by `Draft::finish`, once every item of the cell is final.
+            ink: ColumnInk::NONE,
         });
     }
 }
@@ -1873,7 +2052,7 @@ fn draw_change(cell: &mut Draft, change: &Change, clef_at: &dyn Fn(Duration) -> 
         let x = -edge - width;
         for item in drawn {
             let item = item.moved(x, 0.0);
-            if let crate::item::Shape::Glyph(glyph) = item.shape() {
+            if let Shape::Glyph(glyph) = item.shape() {
                 let (top, bottom) = glyph_span(glyph, item.y());
                 cell.top = cell.top.min(top);
                 cell.bottom = cell.bottom.max(bottom);
@@ -1912,7 +2091,7 @@ impl Draft {
     /// change, so it holds only what it uses (ADR-0056 EG9; the `shrink_to_fit` of F2.18c2, now
     /// with 8 bytes less per vector). At most one reallocation per vector, once per engraving.
     fn finish(self) -> Cell {
-        Cell {
+        let mut cell = Cell {
             context: self.context,
             carried_out: self.carried_out.into_boxed_slice(),
             columns: self.columns.into_boxed_slice(),
@@ -1923,7 +2102,60 @@ impl Draft {
             top: self.top,
             bottom: self.bottom,
             spans: self.spans.into_boxed_slice(),
-        }
+        };
+        sum_up_ink(&mut cell);
+        cell
+    }
+}
+
+/// Sums up each column's ink outside the staff into [`Column::ink`] (F2.20a3c, ADR-0056 R64), from
+/// the items the row copies as they are. Left out: stems and flags ([`stands_alone`], which the
+/// row counts one by one; the beamed stems, which the row draws again with their beams, are among
+/// them), and the marks on the stem side of beamed stems, which the row also draws again
+/// (`line::place_row` holds back the list built by the same function, `beam::stem_mark_items`,
+/// so the two can never disagree). A cell holds no slurs (S4 draws them), so the profile's rule
+/// for a slur and its peak never applies here.
+///
+/// # Cost
+/// O(items) calls of `Item::bounds`, once per engraved cell, which the cache then keeps: the
+/// row, placed again after every change and for every system tried by the line breaking, reads
+/// about five columns per cell instead of about twenty items. The list of stem-side marks is
+/// allocated only for a cell that has some.
+fn sum_up_ink(cell: &mut Cell) {
+    // The beamed stems are stems, which `stands_alone` already leaves out: only the marks on
+    // their stem side need a list, empty (without allocating) for most cells.
+    let stem_marks = crate::beam::stem_mark_items(cell);
+    let Cell { columns, items, .. } = cell;
+    for column in columns.iter_mut() {
+        let range = (column.items.start as usize)..(column.items.end as usize);
+        let first = range.start;
+        let column_items = items.get(range).unwrap_or_default();
+        column.ink = ColumnInk::from_boxes(
+            column_items
+                .iter()
+                .enumerate()
+                .filter(|&(k, item)| {
+                    !stands_alone(item)
+                        && (stem_marks.is_empty()
+                            || stem_marks.binary_search(&(first + k)).is_err())
+                })
+                .map(|(_, item)| item.bounds()),
+        );
+    }
+}
+
+/// Whether `item` is left out of its column's boxes and counted on its own by the row
+/// (F2.20a3c, ADR-0056 R64): a stem, or a flag at a stem's end. Their far ends are thin (a stem is
+/// about an eighth of a staff space wide, a flag one) and reach farthest from the staff: inside
+/// one box, they would stand as deep as the box is wide, over the noteheads, ledger lines and
+/// accidentals of their column (measured on the plain test score: staves up to 3 staff spaces
+/// farther apart than their ink needs). The row recognises them by kind while it copies them,
+/// without any lookup kept in the cell. O(1).
+pub(crate) fn stands_alone(item: &Item) -> bool {
+    match item.kind() {
+        ItemKind::Stem => true,
+        ItemKind::Glyph => matches!(item.shape(), Shape::Glyph(glyph) if glyph.is_flag()),
+        _ => false,
     }
 }
 

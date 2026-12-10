@@ -466,6 +466,25 @@ impl Glyph {
         // exists only because library code never panics, and is loud in debug builds.
         some_or(table::METRICS.get(self as usize), &EMPTY_METRICS)
     }
+
+    /// Whether the glyph is a flag (SMuFL's range "Flags", eighth to 128th, up or down): the
+    /// thin end of a stem, which the row's vertical profile counts on its own (F2.20a3c). O(1).
+    #[must_use]
+    pub const fn is_flag(self) -> bool {
+        matches!(
+            self,
+            Self::Flag8thUp
+                | Self::Flag8thDown
+                | Self::Flag16thUp
+                | Self::Flag16thDown
+                | Self::Flag32ndUp
+                | Self::Flag32ndDown
+                | Self::Flag64thUp
+                | Self::Flag64thDown
+                | Self::Flag128thUp
+                | Self::Flag128thDown
+        )
+    }
 }
 
 /// The line thicknesses and distances the font's designer recommends, in staff spaces (SMuFL's

@@ -4259,6 +4259,117 @@ partitura di un solo rigo che mostra comunque la sua parentesi. Non spostare la 
 strumento raggruppato, o non far passare le stanghette attraverso una parentesi, fa fallire due di
 essi ciascuno.
 
+#### L'inchiostro delle colonne di una cella (`cell`, `vertical`, F2.20a3c)
+
+Da F2.20a2a2 la riga misura quanto distano i suoi righi da un profilo del loro inchiostro
+(`vertical::profile`, sopra). Fino a F2.20a3c quel profilo leggeva ogni elemento della riga, uno
+per uno, con `Item::bounds`: profilato il 2026-12-10, era circa un quinto del costo di disporre una
+riga, metà solo in `bounds`. Eppure quasi tutti quegli elementi vengono dalle celle, che S1 incide
+una volta e la cache conserva, mentre la riga si dispone di nuovo dopo ogni modifica e per ogni
+sistema che la ripartizione prova. Quindi ora la cella riassume il suo inchiostro una volta sola, e
+la riga legge i riassunti (scelta A del proprietario in F2.20a3c; ADR-0056 R64).
+
+**Che cosa tiene la cella.** Ogni colonna ritmica (`cell::Column`) ha un campo nuovo
+`ink: ColumnInk`: un rettangolo sopra la prima linea e uno sotto l'ultima, ciascuno un `Overhang`
+di tre `i16` in unità degli elementi (1/256 di spazio), relativi alla x della colonna:
+
+```rust
+pub struct Overhang {
+    pub left: i16,   // the box's left edge, from the column's x
+    pub right: i16,  // its right edge
+    pub reach: i16,  // above: the highest point (negative); below: the lowest (beyond 1 024)
+}
+pub struct ColumnInk {
+    pub above: Overhang,
+    pub below: Overhang,
+}
+```
+
+`ColumnInk::NONE` è una colonna senza niente fuori dal rigo (rettangoli vuoti che arrivano alle
+linee del rigo stesso, quindi non cambiano nulla); `ColumnInk::from_boxes` prende i rettangoli degli
+elementi di una colonna e segue la regola del profilo: un elemento fra le due linee esterne non
+aggiunge nulla, uno che esce dal rigo da una parte allarga solo il rettangolo di quella parte.
+`Draft::finish` chiama `sum_up_ink` quando gli elementi della cella sono definitivi.
+
+Riassumere costa a S1 un giro sui suoi elementi con `Item::bounds`, e una cella costa poco (circa
+2 600 istruzioni): la prima versione rendeva il benchmark `cells` più caro del 18 %. Tre modifiche,
+con lo stesso risultato, l'hanno abbassato (opzione 3 del proprietario): gli estremi si tengono in
+`f32` e si arrotondano verso l'esterno una volta per colonna invece che per elemento; gli
+arrotondamenti (`units_floor`, `units_ceil`) convertono in intero e correggono di un passo invece
+di chiamare `f32::floor` e `f32::ceil`, che sono chiamate alla libreria C; e i gambi con travatura
+non hanno bisogno di una lista loro, perché sono gambi (ne serve una solo per i segni dalla parte
+del loro gambo, vuota e non allocata per quasi tutte le celle). Un quarto tentativo, arrotondare
+`item::to_units` senza `roundf`, non guadagnava nulla ed è stato lasciato fuori. Si è valutato
+anche di riassumere l'inchiostro mentre S1 disegna gli elementi: lì S1 tiene solo un'estensione
+verticale approssimata, quindi servirebbe comunque il rettangolo completo di ogni elemento, e si
+toccherebbero tutte le funzioni di disegno per poco. Una colonna passa da 40 a 48 byte (7 dei 40 erano riempimento): il test
+della memoria misura ora 1 215 byte per cella sulla partitura normale e 1 166 su quella pesante,
+sotto il tetto di 1 250.
+
+**Che cosa la cella lascia fuori.** Tre tipi di elementi non stanno nei rettangoli, perché li
+tratta la riga:
+
+- i segni dalla parte del gambo dei gambi con travatura, che la riga ridisegna quando conosce
+  l'inclinazione della travatura (la lista viene da `beam::stem_mark_items`, spostata fuori da
+  `line` e ora condivisa da riga e cella, così le due non possono mai divergere); i gambi con
+  travatura sono gambi, sotto;
+- **gambi e code** (`cell::stands_alone`, con il nuovo `Glyph::is_flag`). Una prima versione li
+  metteva nei rettangoli, e sulla partitura di prova "plain" alcuni righi finivano fino a 3 spazi
+  più lontani di prima: la punta di un gambo è larga un ottavo di spazio, ma dentro un rettangolo
+  la sua profondità si stendeva su tutta la colonna (teste, tagli addizionali, alterazioni, circa
+  2 spazi). Ora la riga conta ogni gambo e ogni coda per conto suo mentre li copia, riconoscendoli
+  dal tipo: nella cella non si tiene nessun elenco, e il controllo non costa quasi nulla.
+
+**Che cosa fa la riga.** `line::place_row` riempie un `vertical::CellInk` mentre copia le celle:
+per ogni colonna copiata, `add_column` sposta i suoi due rettangoli nella x della riga; per ogni
+gambo o coda, `add_item` aggiunge il suo rettangolo esatto; e per ogni battuta e rigo,
+`set_copied` registra quale parte della lista del rigo contiene gli elementi copiati dalla cella
+(tutto quello che la riga aggiunge dopo va in coda, mai in mezzo). `vertical::profile` legge poi,
+per ogni rigo, i rettangoli, e uno per uno, come prima, solo gli elementi fuori dagli intervalli
+copiati (prefissi, travature, gambi ridisegnati, gruppi irregolari, legature di valore, legature di
+portamento con il loro picco, dinamiche, linee d'ottava, testi).
+
+```rust
+// In place_row, for every column of every cell:
+let base = column_base(cell, column, (columns, &column_x), (start, spacing_width));
+cell_ink.add_column(s, x + to_spaces(to_units(base)), &column.ink);
+```
+
+Il rettangolo si sposta della x della colonna **arrotondata a un'unità**: `Item::moved` arrotonda
+a un'unità la x di ogni elemento, e siccome la x di un elemento è già un numero intero di unità,
+ogni elemento della colonna si sposta esattamente di quella quantità. Una prima versione invece
+allargava ogni rettangolo di un'unità, per sicurezza, e già questo bastava a scavalcare ogni tanto
+il bordo di una colonna del profilo.
+
+**Che cosa cambia sulla pagina.** Un rettangolo è un po' più prudente in orizzontale degli elementi
+che riassume, mai meno: un taglio addizionale sporge di circa 0,4 spazi oltre la sua testa, e il
+rettangolo porta la profondità della testa fin lì. Misurato sulle partiture di riferimento, divise
+in righe di sei battute: sulla partitura "plain" 4 distanze su 153 sono cresciute, da 0,4 a 1,0
+spazi; sulla "full" 1, di 0,2; le altre sono cambiate di meno di 0,02 spazi.
+
+**Che cosa costa, che cosa fa risparmiare.** Benchmark contro `main` (istruzioni): `row` −12,7 %
+sulla partitura di riferimento normale e −1,9 % su quella completa (dove pesano soprattutto legature
+e dinamiche), `pages` −8,1 %; `cells` +11,4 % (normale), +11,2 % (pesante), +8,0 % (completa),
+quindi l'incisione completa +6–7,5 % e gli aggiornamenti che incidono di nuovo molte celle (un cambio
+di armatura o di metro) +6,5–7 %; l'aggiornamento di una nota +1,2 %; ripartizione, nuova
+ripartizione e colonne invariate. Una cella paga circa 16 istruzioni per elemento, il prezzo di
+guardare ogni elemento una volta in S1. La modifica di una nota ci guadagna (circa +1 600 istruzioni
+sulla sua cella, circa −190 000 per ogni riga disposta di nuovo); l'apertura di una partitura paga
+(sulla partitura normale +3 milioni di istruzioni nelle celle, −1,7 milioni nelle pagine). Il
+proprietario ha accettato la regressione (`Bench-regression: accepted`).
+
+Per far stare di nuovo `place_row` nelle cento righe di clippy, due suoi pezzi sono diventati
+funzioni a sé: `column_base` (dove sta la colonna di una cella nella battuta, con la pausa di
+battuta intera centrata) e `draw_beams` (le travature di una cella con i loro gambi e i segni dalla
+parte del gambo).
+
+**Test.** `tests/cell_ink.rs` (2 test): su ogni cella delle partiture di prova "plain" e "full", i
+rettangoli di ogni colonna contengono l'inchiostro di ogni elemento che riassumono, dalla parte
+giusta, e una colonna senza inchiostro fuori dal rigo non ha rettangoli (in ogni partitura più di
+mille elementi escono dal rigo, quindi il controllo non è vuoto); e `ColumnInk::from_boxes` ignora
+un elemento dentro il rigo e apre solo la parte da cui un elemento esce. Tutti i test di prima passano
+senza modifiche, fra cui le distanze di `tests/vertical.rs` e i numeri golden.
+
 #### Le travature (`beam`)
 
 Passo F2.18c1. L'inclinazione di una travatura e la lunghezza di ogni gambo dipendono da dove i

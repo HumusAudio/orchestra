@@ -61,14 +61,27 @@
 //! most a few dozen staff spaces, so even a system of many staves never needs one long item
 //! (item lengths are `u16` of 1/256 staff space, 256 staff spaces at most).
 //!
+//! ## What the profile reads (F2.20a3c, ADR-0056 R64)
+//! The items a row copies from its cells are not read one by one: each rhythmic column of a cell
+//! already summed up its ink outside the staff in S1 ([`crate::cell::ColumnInk`], one box above
+//! and one below), and `line::place_row` moves those boxes into the row ([`CellInk`]) while it
+//! copies the items. Stems and flags stay out of the boxes and are counted one by one (their thin
+//! far ends would make a box too deep across its whole width), and so is everything the row
+//! draws itself. A box is a little more cautious sideways than the items it stands for, never
+//! less.
+//!
 //! ## Cost
-//! O(i + s × c) for the i items of the row, its s staves and its c columns (the row's width over
-//! [`STEP`]: a few hundred): one pass over each staff's items, one over the columns per pair of
-//! staves. Four column vectors are allocated per row, whatever its number of staves.
+//! O(b + i + s × c) for the b column boxes and the i items not copied from cells (plus the stems
+//! and flags) of the row, its s staves and its c columns (the row's width over [`STEP`]: a few
+//! hundred): one pass over each staff's boxes and items, one over the columns per pair of staves.
+//! Four column vectors are allocated per row, whatever its number of staves, and the boxes'
+//! vectors, one per staff.
 
 use std::num::NonZeroU64;
+use std::ops::Range;
 
-use crate::item::{Item, ItemKind};
+use crate::cell::ColumnInk;
+use crate::item::{Item, ItemKind, to_spaces};
 use crate::line::PlacedBar;
 use crate::smufl::Glyph;
 
@@ -128,11 +141,17 @@ fn columns(out: &[PlacedBar]) -> usize {
 }
 
 /// The distance from the bottom line of each staff to the top line of the next one, staff spaces:
-/// one entry fewer than the row's staves. `joined[k]` tells whether staves `k` and `k + 1` belong
+/// one entry fewer than the row's staves. `cells` sums up the ink of the items the row copied
+/// from its cells ([`CellInk`], F2.20a3c). `joined[k]` tells whether staves `k` and `k + 1` belong
 /// to one instrument (they then use [`MIN_INSIDE_INSTRUMENT`]). For each staff listed in `keep`
 /// (ascending: the staves with dynamics deferred to stand below them), the two profiles facing
 /// each other across the space below it are returned too ([`Between`]). See the module docs.
-pub(crate) fn gaps(out: &[PlacedBar], joined: &[bool], keep: &[usize]) -> (Vec<f32>, Vec<Between>) {
+pub(crate) fn gaps(
+    out: &[PlacedBar],
+    cells: &CellInk,
+    joined: &[bool],
+    keep: &[usize],
+) -> (Vec<f32>, Vec<Between>) {
     let staves = out.first().map_or(0, |b| b.staves.len());
     let mut kept = Vec::with_capacity(keep.len());
     if staves < 2 {
@@ -147,7 +166,7 @@ pub(crate) fn gaps(out: &[PlacedBar], joined: &[bool], keep: &[usize]) -> (Vec<f
     for staff in 0..staves {
         above.fill(0.0);
         below.fill(STAFF_HEIGHT);
-        profile(out, staff, (&mut above, &mut below));
+        profile(out, cells, staff, (&mut above, &mut below));
         if staff > 0 {
             // What the two staves need in each column: the upper one's ink below its bottom line,
             // the lower one's above its top line, and the margin between them.
@@ -176,13 +195,21 @@ pub(crate) fn gaps(out: &[PlacedBar], joined: &[bool], keep: &[usize]) -> (Vec<f
     (out_gaps, kept)
 }
 
-/// Fills one staff's profiles from its items in every bar of the row: `above` keeps, per column,
-/// the highest point of its ink (it starts at the top line, 0), `below` the lowest (it starts at
-/// the bottom line). A slur counts with its peak's height over its whole length (its curve lies
-/// between its ends and its peak: a little cautious near its ends, never too close). Staff lines
-/// and barlines lie inside the staff and are skipped. O(items + the columns of the items that
-/// leave the staff).
-fn profile(out: &[PlacedBar], staff: usize, profiles: (&mut [f32], &mut [f32])) {
+/// Fills one staff's profiles: `above` keeps, per column, the highest point of its ink (it starts
+/// at the top line, 0), `below` the lowest (it starts at the bottom line).
+///
+/// Two sources (F2.20a3c, ADR-0056 R64): the items the row copied from its cells are read through
+/// their columns' boxes ([`CellInk`]: about five per cell, already summed up by S1 and cached),
+/// and every other item of the staff's lists (prefixes, beams and the stems redrawn to meet them,
+/// marks on their stem side, tuplets, ties, slurs, dynamics, ottava lines, words, barlines at a
+/// break) one by one, as before. A slur counts with its peak's height over its whole length (its
+/// curve lies between its ends and its peak: a little cautious near its ends, never too close).
+/// Staff lines and barlines lie inside the staff and are skipped.
+///
+/// # Cost
+/// O(column boxes + items not from cells + the profile columns they cover). Before F2.20a3c every
+/// item of the row was read, with a call of `Item::bounds` each: about a fifth of placing a row.
+fn profile(out: &[PlacedBar], cells: &CellInk, staff: usize, profiles: (&mut [f32], &mut [f32])) {
     let (above, below) = profiles;
     let last = above.len().saturating_sub(1);
     // The column of an x: a float-to-integer cast truncates towards zero, which for the
@@ -197,8 +224,35 @@ fn profile(out: &[PlacedBar], staff: usize, profiles: (&mut [f32], &mut [f32])) 
         let k = (x * (1.0 / STEP)).clamp(0.0, f32::from(u16::MAX)) as usize;
         k.min(last)
     };
-    for bar in out {
-        let mut items = bar.staff(staff).iter().peekable();
+    // The cells' columns: each box already holds only ink outside the staff, on its side.
+    for ink in cells.boxes(staff) {
+        let (first, end) = (column(ink.left), column(ink.right));
+        let span = if ink.above {
+            above.get_mut(first..=end)
+        } else {
+            below.get_mut(first..=end)
+        };
+        let Some(span) = span else {
+            continue;
+        };
+        if ink.above {
+            for a in span {
+                *a = a.min(ink.reach);
+            }
+        } else {
+            for b in span {
+                *b = b.max(ink.reach);
+            }
+        }
+    }
+    for (index, bar) in out.iter().enumerate() {
+        // The staff's list without the items copied from its cell: before them the bar's prefix,
+        // after them what the row drew (all appended: nothing the row adds is put in between).
+        let list = bar.staff(staff);
+        let copied = cells.copied(index, staff);
+        let before = list.get(..copied.start).unwrap_or_default();
+        let after = list.get(copied.end..).unwrap_or(list);
+        let mut items = before.iter().chain(after).peekable();
         while let Some(item) = items.next() {
             let (left, mut top, right, mut bottom) = match item.kind() {
                 ItemKind::StaffLine | ItemKind::ThinBarline | ItemKind::ThickBarline => continue,
@@ -211,11 +265,11 @@ fn profile(out: &[PlacedBar], staff: usize, profiles: (&mut [f32], &mut [f32])) 
                 top = top.min(peak_top);
                 bottom = bottom.max(peak_bottom);
             }
-            // Most items (noteheads, stems, accidentals of notes on the staff) lie between the top
-            // and bottom lines, where the profiles start: they change nothing, so they cost no
-            // column. An item that leaves the staff on one side only updates that side. Measured
-            // in F2.20a2a2: writing every item's columns on both sides was half of a row's
-            // instructions; the result is the same, since `min(0, top)` with `top >= 0` is 0.
+            // Most items lie between the top and bottom lines, where the profiles start: they
+            // change nothing, so they cost no column. An item that leaves the staff on one side
+            // only updates that side. Measured in F2.20a2a2: writing every item's columns on both
+            // sides was half of a row's instructions; the result is the same, since `min(0, top)`
+            // with `top >= 0` is 0.
             if top >= 0.0 && bottom <= STAFF_HEIGHT {
                 continue;
             }
@@ -235,6 +289,129 @@ fn profile(out: &[PlacedBar], staff: usize, profiles: (&mut [f32], &mut [f32])) 
                 }
             }
         }
+    }
+}
+
+/// What a row's cells say about its ink outside the staves (F2.20a3c, ADR-0056 R64), gathered by
+/// `line::place_row` while it copies the cells' items into the bars: the boxes of every copied
+/// column ([`crate::cell::ColumnInk`]) moved to the row's x, staff by staff, and, for each bar and
+/// staff, which part of the staff's list holds the copied items, so that [`profile`] reads those
+/// through the boxes and never one by one.
+///
+/// # Memory
+/// One vector of boxes per staff (16 bytes per box, at most two per column) and one range per
+/// (bar, staff) of the row, allocated once per placed row and dropped with it: nothing is cached.
+pub(crate) struct CellInk {
+    /// The row's number of staves: the stride of `copied`.
+    staves: usize,
+    /// The boxes of each staff, in row coordinates.
+    boxes: Vec<Vec<InkBox>>,
+    /// For bar `b` and staff `s` of the row, at `b × staves + s`: the range of the staff's list
+    /// holding the items copied from the cell. Empty for a staff without a cell in that bar.
+    copied: Vec<Range<usize>>,
+}
+
+/// One box of a cell's ink outside its staff, moved into the row (F2.20a3c): x from the row's
+/// start, the reach from the staff's top line, staff spaces.
+#[derive(Debug, Clone, Copy)]
+struct InkBox {
+    /// The left edge.
+    left: f32,
+    /// The right edge.
+    right: f32,
+    /// How far out it reaches: the highest point above the staff, or the lowest below it.
+    reach: f32,
+    /// Above the top line (`true`) or below the bottom line.
+    above: bool,
+}
+
+impl CellInk {
+    /// Nothing gathered yet, for a row of `staves` staves and about `bars` bars (a capacity hint).
+    pub(crate) fn new(staves: usize, bars: usize) -> Self {
+        Self {
+            staves,
+            boxes: (0..staves).map(|_| Vec::new()).collect(),
+            copied: Vec::with_capacity(staves * bars),
+        }
+    }
+
+    /// Opens the next placed bar: every staff starts without copied items. Called once per bar
+    /// pushed to the row, in order, so that bar `b` of the row finds its ranges at `b × staves`.
+    pub(crate) fn open_bar(&mut self) {
+        self.copied.extend(std::iter::repeat_n(0..0, self.staves));
+    }
+
+    /// Records that, in the last opened bar, staff `staff`'s list holds the items copied from its
+    /// cell in `range`.
+    pub(crate) fn set_copied(&mut self, staff: usize, range: Range<usize>) {
+        let at = self.copied.len().saturating_sub(self.staves) + staff;
+        if let Some(slot) = self.copied.get_mut(at) {
+            *slot = range;
+        }
+    }
+
+    /// Adds the boxes of one copied column of staff `staff`, whose x in the row is `x` (the bar's
+    /// left edge plus the column's place in it). O(1).
+    pub(crate) fn add_column(&mut self, staff: usize, x: f32, ink: &ColumnInk) {
+        let Some(boxes) = self.boxes.get_mut(staff) else {
+            return;
+        };
+        for (side, above) in [(&ink.above, true), (&ink.below, false)] {
+            let present = if above {
+                ink.has_above()
+            } else {
+                ink.has_below()
+            };
+            if present {
+                boxes.push(InkBox {
+                    left: x + to_spaces(side.left),
+                    right: x + to_spaces(side.right),
+                    reach: to_spaces(side.reach),
+                    above,
+                });
+            }
+        }
+    }
+
+    /// Adds one item copied from a cell that its column's boxes leave out, a stem or a flag
+    /// ([`crate::cell::stands_alone`]), already moved into bar-local x; `bar_x` is the bar's left
+    /// edge in the row. Its own box counts, on the side or sides it leaves the staff, exactly as
+    /// [`profile`] counts the items it reads one by one. O(1).
+    pub(crate) fn add_item(&mut self, staff: usize, bar_x: f32, item: &Item) {
+        let (left, top, right, bottom) = item.bounds();
+        let Some(boxes) = self.boxes.get_mut(staff) else {
+            return;
+        };
+        if top < 0.0 {
+            boxes.push(InkBox {
+                left: bar_x + left,
+                right: bar_x + right,
+                reach: top,
+                above: true,
+            });
+        }
+        if bottom > STAFF_HEIGHT {
+            boxes.push(InkBox {
+                left: bar_x + left,
+                right: bar_x + right,
+                reach: bottom,
+                above: false,
+            });
+        }
+    }
+
+    /// The boxes of staff `staff`.
+    fn boxes(&self, staff: usize) -> &[InkBox] {
+        self.boxes.get(staff).map_or(&[][..], Vec::as_slice)
+    }
+
+    /// The range of copied items of bar `bar` (index in the row) and staff `staff`; empty when
+    /// nothing was recorded.
+    fn copied(&self, bar: usize, staff: usize) -> Range<usize> {
+        self.copied
+            .get(bar * self.staves + staff)
+            .cloned()
+            .unwrap_or(0..0)
     }
 }
 
