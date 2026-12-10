@@ -29,6 +29,9 @@
 //!   bar 500 of the heavy score (ADR-0059), which moves the breaks without changing any width.
 //! - `pages` (F2.20a3a): the page view of the normal score opened: breaking, every system placed,
 //!   the pages stacked.
+//! - `repaging` (F2.20a4): the page view's update after a dynamic added in bar 50 of the normal
+//!   score and bar 500 of the heavy one: the index of drawn objects names the one system to place
+//!   again (before F2.20a4, every system).
 //!
 //! # Budgets (CLAUDE.md §5, with the rule of F1.16c: about one instruction per nanosecond)
 //! Re-engraving after one note touches one cell, one column and the systems in view (ADR-0056
@@ -50,16 +53,17 @@ use std::hint::black_box;
 
 use gungraun::prelude::*;
 use orchestra_core_model::{
-    Alteration, BreakKind, ChangeSet, Clef, ClefSign, Command, Document, Editor, EventChange, Key,
-    MarkSpec, MeterMode, Mode, Pitch, ScorePoint, StaffId, Step,
+    Alteration, BreakKind, ChangeSet, Clef, ClefSign, Command, Document, DynamicLevel, DynamicMark,
+    DynamicPlacement, Editor, EventChange, Key, MarkSpec, MeterMode, Mode, Pitch, ScorePoint,
+    StaffId, Step,
 };
-use orchestra_core_time::{BarIndex, Meter, MeterChange};
+use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, Rational};
 use orchestra_notation_layout::breaking::{BreakSetting, BreakUpdate, Breaker};
 use orchestra_notation_layout::cell::{self, Cell, Options};
 use orchestra_notation_layout::column::BarColumns;
 use orchestra_notation_layout::engraver::{Engraver, Update};
 use orchestra_notation_layout::line::{BarInput, PlacedRow, PrefixGaps, place};
-use orchestra_notation_layout::page::{PageGeometry, PageView};
+use orchestra_notation_layout::page::{PageGeometry, PageUpdate, PageView};
 use orchestra_notation_layout::text::Words;
 use orchestra_test_scores::{Instruments, Size, plain};
 use orchestra_text::Faces;
@@ -411,10 +415,68 @@ fn pages(input: Broken) -> (Broken, PageView) {
     black_box((input, view))
 }
 
+// The input of a page view's update: the editor after the command, the engine already updated
+// (its index of drawn objects included), the page view one command behind, the shaper of words,
+// the command's change and the engine's update.
+type Repage = (Editor, Engraver, PageView, Words, ChangeSet, Update);
+
+// A dynamic (ff) added at the start of bar `bar` of the first instrument's first staff, with the
+// page view opened before it (F2.20a4).
+fn repage_dynamic(size: Size, bar: u32) -> Repage {
+    let mut editor = Editor::new(plain(size, Instruments::Plain));
+    let mut engraver = Engraver::new(editor.document(), Options::default());
+    let faces = faces();
+    let mut words = Words::new(&faces);
+    let view = PageView::new(
+        editor.document(),
+        &engraver,
+        &mut words,
+        PageGeometry::default(),
+        PrefixGaps::default(),
+    );
+    let change = add_dynamic(editor.document(), bar)
+        .and_then(|c| editor.execute(&c).ok())
+        .unwrap_or_default();
+    let update = engraver.apply(editor.document(), &change);
+    (editor, engraver, view, words, change, update)
+}
+
+// The command adding an ff at the start of bar `bar`, on the first instrument's first staff.
+fn add_dynamic(doc: &Document, bar: u32) -> Option<Command> {
+    let instrument = doc.tracks().first()?.instrument();
+    Some(Command::AddMark(MarkSpec::Dynamic {
+        instrument: instrument.id(),
+        at: ScorePoint::new(
+            doc.bars().id_at(BarIndex::new(bar))?,
+            Duration::from_rational(Rational::ZERO),
+        ),
+        placement: DynamicPlacement::instrument(instrument.staves().first()?.id()),
+        mark: DynamicMark::Level(DynamicLevel::Ff),
+    }))
+}
+
+// The page view after a dynamic is added (F2.20a4, ADR-0056 R65): the breaking sees no width
+// change, and the index of drawn objects names the one system to place again. Before F2.20a4
+// every system was placed again (29 on the normal score, 343 on the heavy one).
+#[library_benchmark]
+#[bench::dynamic_normal(repage_dynamic(Size::Normal, 50))]
+#[bench::dynamic_heavy(repage_dynamic(Size::Heavy, 500))]
+fn repaging(input: Repage) -> (Repage, PageUpdate) {
+    let (editor, engraver, mut view, mut words, change, update) = input;
+    let out = view.apply(
+        black_box(editor.document()),
+        &engraver,
+        &mut words,
+        &change,
+        &update,
+    );
+    black_box(((editor, engraver, view, words, change, update), out))
+}
+
 library_benchmark_group!(
     name = layout,
     benchmarks = [
-        cells, columns, row, full, update, breaking, rebreaking, pages
+        cells, columns, row, full, update, breaking, rebreaking, pages, repaging
     ]
 );
 

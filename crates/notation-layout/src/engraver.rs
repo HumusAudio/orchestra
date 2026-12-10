@@ -19,7 +19,7 @@
 //! | `meter_from` | every bar from there compared with the **beat layout** kept per bar (length and [`BeatCounting`]); the bars that changed are engraved again on every staff |
 //! | bars inserted or removed | new cells engraved, removed ones dropped, contexts checked from the first moved bar |
 //! | an ottava line inserted, removed or moved (`ottavas_changed`) | the cells of its staff from the bar of its start to the bar of its end, before and after (F2.19c2b: the noteheads under it move) |
-//! | tempo marks, form, dynamics, slurs | nothing in S1/S2 (barlines are placed in S4; spanners come with F2.19) |
+//! | tempo marks, form, dynamics, slurs, hairpins | nothing in S1/S2 (barlines and spanners are placed in S4); since F2.20a4 the index of drawn objects ([`DrawnIndex`]) follows slurs, dynamics, hairpins, ottava lines and tempo marks, and [`Update::drawn_spans`] names the bars where a changed one was and is, so the page view places again only those systems |
 //! | instrument groups (`groups_changed`, F2.20a2b2) | nothing in S1/S2: brackets, braces and the barlines joined through a group are drawn when a row is placed (S4), which reads the groups from the document |
 //! | forced breaks (`breaks_changed`, F2.20a3b) | nothing in S1/S2: they move the systems' breaks (S3, [`crate::breaking`]), never a cell |
 //!
@@ -63,6 +63,8 @@
 use orchestra_core_model::{
     BarId, ChangeSet, ClefId, Document, IdMap, IdSet, InstrumentId, KeyChangeId, ObjectRef, StaffId,
 };
+
+use crate::drawn::DrawnIndex;
 use orchestra_core_time::{BarIndex, BeatCounting, Duration};
 
 use crate::cell::{self, Cell, Options};
@@ -92,6 +94,12 @@ pub struct Update {
     /// whose cells changed but whose columns are equal (a pitch moved within the same rhythm)
     /// is not listed: its system keeps its width.
     pub widths_changed: Vec<BarIndex>,
+    /// The spans of bar positions (first, last, both included, in the bar order after the
+    /// change) where an object drawn by S4 was or is now: a slur, a dynamic, a hairpin, an ottava
+    /// line, a tempo mark added, changed or removed, or a slur whose event moved (F2.20a4, ADR-0056
+    /// R65). The page view places again the systems that show any of these bars. A bar removed by
+    /// the change is taken at the first moved position, where the bars after it now stand.
+    pub drawn_spans: Vec<(BarIndex, BarIndex)>,
 }
 
 /// The engraving caches of one document.
@@ -116,6 +124,9 @@ pub struct Engraver {
     /// The beat layout of every bar when last engraved: what beaming and the columns read from
     /// the meter map. Kept once per bar, not in every cell's context (the same for every staff).
     meters: IdMap<BarId, BarMeter>,
+    /// Where every object drawn by S4 is (slurs, dynamics, hairpins, ottava lines, tempo marks),
+    /// and which slurs start or end in each bar (F2.20a4, EG3).
+    drawn: DrawnIndex,
 }
 
 /// What a bar's cells read from the meter map besides the events: its actual length and where its
@@ -142,6 +153,7 @@ impl Engraver {
             clef_index: IdMap::default(),
             key_index: IdMap::default(),
             meters: IdMap::default(),
+            drawn: DrawnIndex::default(),
         };
         engraver.rebuild(doc);
         engraver
@@ -177,6 +189,13 @@ impl Engraver {
         self.columns.get(&bar)
     }
 
+    /// The index of what S4 draws (F2.20a4): where each slur, dynamic, hairpin, ottava line and
+    /// tempo mark is, and the slurs of each bar. O(1).
+    #[must_use]
+    pub const fn drawn(&self) -> &DrawnIndex {
+        &self.drawn
+    }
+
     /// How many cells are cached.
     #[must_use]
     pub fn cell_count(&self) -> usize {
@@ -198,6 +217,7 @@ impl Engraver {
         self.cells.clear();
         self.columns.clear();
         self.meters.clear();
+        self.drawn = DrawnIndex::new(doc);
         // Fills the beat layout of every bar; what it reports changed does not matter here, since
         // every cell is engraved below.
         let _ = self.refresh_meters(doc, 0);
@@ -385,6 +405,18 @@ impl Engraver {
         self.update_columns(doc, &column_dirty, &mut update);
         if structural || marks_touched {
             self.rebuild_indexes(doc);
+        }
+        // The objects drawn by S4 (F2.20a4): where the changed ones were and are, as positions in
+        // the bar order now. A bar that is gone stands at the first moved position (bars removed
+        // together with the object); without one, which cannot happen, the whole score.
+        let at = |bar: &BarId| position.get(bar).copied().or(first_moved);
+        let last = self.bars.len().saturating_sub(1);
+        for (first, end) in self.drawn.apply(doc, change) {
+            let (a, b) = match (at(&first), at(&end)) {
+                (Some(a), Some(b)) => (a.min(b), a.max(b).min(last)),
+                _ => (0, last),
+            };
+            update.drawn_spans.push((Self::index(a), Self::index(b)));
         }
         update
     }

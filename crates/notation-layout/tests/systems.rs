@@ -25,10 +25,10 @@
 )]
 
 use orchestra_core_model::{
-    Alteration, BreakKind, Clef, ClefSign, Command, Document, Editor, EventChange, Key, MarkSpec,
-    MeterMode, Mode, Pitch, ScorePoint, Step,
+    Alteration, BreakKind, Clef, ClefSign, Command, Document, DynamicLevel, DynamicMark,
+    DynamicPlacement, Editor, EventChange, Key, MarkSpec, MeterMode, Mode, Pitch, ScorePoint, Step,
 };
-use orchestra_core_time::{BarIndex, Meter, MeterChange};
+use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, Rational};
 use orchestra_notation_layout::breaking::{BreakSetting, Breaker};
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
@@ -525,6 +525,7 @@ fn row(
             gaps: PrefixGaps::default(),
             options: engraver.options(),
             ends_system: ends,
+            drawn: Some(engraver.drawn()),
         },
     )
 }
@@ -691,5 +692,45 @@ fn placed_systems_follow_edits_like_fresh_placements() {
             );
             assert_eq!(placed.row, again, "{step}: system at {}", system.first);
         }
+    }
+}
+
+/// A dynamic added in the middle of the score places again only the system that shows it
+/// (F2.20a4, ADR-0056 R65): the engraver's index of drawn objects tells its bar, and before
+/// F2.20a4 every system was placed again. Removing it (undo) does the same, from the index
+/// alone: the document no longer knows where it was.
+#[test]
+fn a_dynamic_places_again_only_its_system() {
+    let mut editor = Editor::new(plain(Size::Normal, Instruments::Plain));
+    let mut engraver = Engraver::new(editor.document(), Options::default());
+    let faces = faces();
+    let mut words = Words::new(&faces);
+    let mut view = PageView::new(
+        editor.document(),
+        &engraver,
+        &mut words,
+        PageGeometry::default(),
+        PrefixGaps::default(),
+    );
+    let instrument = editor.document().tracks()[0].instrument();
+    let command = Command::AddMark(MarkSpec::Dynamic {
+        instrument: instrument.id(),
+        at: ScorePoint::new(
+            editor.document().bars().ids()[30],
+            Duration::from_rational(Rational::ZERO),
+        ),
+        placement: DynamicPlacement::instrument(instrument.staves()[0].id()),
+        mark: DynamicMark::Level(DynamicLevel::Ff),
+    });
+    for step in ["added", "removed"] {
+        let change = if step == "added" {
+            editor.execute(&command).expect("the dynamic is added")
+        } else {
+            editor.undo().expect("undo").expect("something to undo")
+        };
+        let update = engraver.apply(editor.document(), &change);
+        assert_eq!(update.drawn_spans.len(), 1, "{step}: {update:?}");
+        let out = view.apply(editor.document(), &engraver, &mut words, &change, &update);
+        assert_eq!(out.placed, 1, "{step}: {out:?}");
     }
 }

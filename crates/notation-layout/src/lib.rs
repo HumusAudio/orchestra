@@ -43,6 +43,7 @@ mod beam;
 pub mod breaking;
 pub mod cell;
 pub mod column;
+pub mod drawn;
 pub mod dynamics;
 pub mod engraver;
 pub mod item;

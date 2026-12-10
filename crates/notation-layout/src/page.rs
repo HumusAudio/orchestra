@@ -19,14 +19,18 @@
 //! ## Systems placed once, kept while nothing they show changes (EG5)
 //! After an edit the breaking says which systems may differ ([`BreakUpdate::first_system`]).
 //! Every system is placed again only when it must be: a kept system (same bars, same force, same
-//! ending) is **reused** (moved, not copied) unless the edit touched it. "Touched" is cautious
-//! until the index of drawn objects of F2.20a4 knows exactly which systems a spanner crosses:
+//! ending) is **reused** (moved, not copied) unless the edit touched it. "Touched" means:
 //! - a bar whose cells changed, and the bars on both sides of it (a tie or a slur from or to it
 //!   is drawn in the neighbouring system too);
 //! - every system from the bar before the first bar whose meter may have changed (`meter_from`:
 //!   time signatures and their courtesy signs);
-//! - every system after an edit of a spanner, a tempo mark, the form or the instrument groups
-//!   (objects drawn by S4 that the engraver's cells do not see).
+//! - every system that shows a bar between the first and the last bar of a slur, a dynamic, a
+//!   hairpin, an ottava line or a tempo mark added, changed or removed, where it was and where it
+//!   is: the engraver's index of drawn objects knows (F2.20a4, ADR-0056 EG3 and R65,
+//!   [`Update::drawn_spans`]). Before F2.20a4 every system was placed again after such an edit:
+//!   343 systems and about a quarter of a second for one dynamic on the heavy reference score;
+//! - every system after an edit of the form, the instrument groups or a staff's first clef
+//!   (rare edits that change the whole score's look; kept cautious on purpose).
 //!
 //! ## Pages (decision P6)
 //! Systems fill each page in order, the first one's highest ink at the top margin, each next one
@@ -338,6 +342,8 @@ impl PageView {
                 gaps: self.gaps,
                 options: engraver.options(),
                 ends_system: system.ends_at_break,
+                // The slurs of the system's bars from the engraver's index (F2.20a4).
+                drawn: Some(engraver.drawn()),
             },
         );
         let bars = row.bars.iter().map(|b| b.bar).collect();
@@ -454,6 +460,9 @@ struct Touched {
     all: bool,
     /// The bars whose cells changed and their neighbours.
     bars: IdSet<BarId>,
+    /// The spans of positions (first, last, included) of the objects drawn by S4 that the edit
+    /// touched (F2.20a4).
+    spans: Vec<(usize, usize)>,
     /// Every system ending at or after this position is touched: the bar before the first bar
     /// whose meter may have changed (a time signature and the courtesy signs before it; found
     /// by the oracle: a meter change that rewrote no cell of a system still changed what it
@@ -476,6 +485,13 @@ impl Touched {
                     // A forced break draws nothing inside a system: the systems whose bars or
                     // ending it changes differ from the old ones and are placed again anyway.
                     | ObjectRef::Break(_)
+                    // Followed by the engraver's index of drawn objects (F2.20a4): only the
+                    // systems of their bars, in `drawn_spans`.
+                    | ObjectRef::Slur(_)
+                    | ObjectRef::Dynamic(_)
+                    | ObjectRef::Hairpin(_)
+                    | ObjectRef::Ottava(_)
+                    | ObjectRef::TempoMark(_)
             )
         };
         let all = update.rebuilt
@@ -503,18 +519,27 @@ impl Touched {
         let from = change
             .meter_from()
             .map(|m| (m.get() as usize).saturating_sub(1));
+        let spans = update
+            .drawn_spans
+            .iter()
+            .map(|(a, b)| (a.get() as usize, b.get() as usize))
+            .collect();
         Self {
             all,
             bars: touched,
+            spans,
             from,
         }
     }
 
     /// Whether a system of these bars, starting at position `first`, was touched: everything
-    /// is, it ends at or after [`Self::from`], or one of its bars is. O(bars of the system).
+    /// is, it ends at or after [`Self::from`], one of its bars is, or it overlaps the span of a
+    /// drawn object that changed. O(bars of the system + spans).
     fn any(&self, bars: &[BarId], first: usize) -> bool {
+        let end = first + bars.len();
         self.all
-            || self.from.is_some_and(|from| first + bars.len() > from)
+            || self.from.is_some_and(|from| end > from)
+            || self.spans.iter().any(|&(a, b)| a < end && b >= first)
             || bars.iter().any(|b| self.bars.contains(b))
     }
 }

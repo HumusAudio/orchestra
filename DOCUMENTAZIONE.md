@@ -4647,8 +4647,9 @@ le pagine: i sistemi riempiono ogni pagina dal margine superiore, a 4 spazi d'in
 dall'altro; una pagina abbastanza piena (60 %) che non è l'ultima distribuisce lo spazio avanzato
 fra i suoi sistemi; un sistema più alto della pagina sta da solo, segnato `overflow`. Dopo una
 modifica un sistema disposto si riusa quando le battute, la forza e la fine sono le stesse e la
-modifica non lo ha toccato (le sue battute o le vicine, ogni sistema dopo un oggetto di S4 come una
-legatura o dopo un cambio di metro), con prudenza fino all'indice di F2.20a4.
+modifica non lo ha toccato (le sue battute o le vicine, ogni sistema da un cambio di metro in poi;
+da F2.20a4 i sistemi che un oggetto di S4 come una legatura copre, letti dall'indice degli oggetti
+disegnati qui sotto).
 
 **Test e misure.** `tests/systems.rs` controlla larghezze esatte, ottimalità contro una
 programmazione in avanti indipendente, aggiornamenti locali contro una ripartizione fresca, segni
@@ -4684,6 +4685,76 @@ un'interruzione prima della battuta 500 della partitura pesante costa 32 000 ist
 (`rebreaking/break_heavy`, ≈ 0,03 ms). Il documento dimostrativo ha un'interruzione forzata prima
 della battuta 9, così `engraving-pages` mostra un sistema che finisce con l'armatura di cortesia di
 re maggiore e la chiave di tenore di cortesia del violoncello.
+
+#### L'indice degli oggetti disegnati (`drawn`, F2.20a4)
+
+Passo F2.20a4 (ADR-0056 EG3 e R65). Legature di portamento, dinamiche, forcelle, linee d'ottava e
+indicazioni di tempo stanno nel documento, fuori da ogni cella: le disegna S4 quando dispone una
+riga. Quando uno di questi oggetti si aggiunge, si cambia o si toglie, la vista a pagine deve
+disporre di nuovo i sistemi che lo mostrano, dove era e dove è ora. Ma il `ChangeSet` nomina un
+oggetto tolto solo con il suo ID, e il documento non sa più dove fosse. Fino a F2.20a4 la vista a
+pagine andava sul sicuro e disponeva di nuovo **tutti** i sistemi: una dinamica costava tutti i 29
+sistemi della partitura normale (circa 7 ms) e tutti i 343 di quella pesante (circa un quarto di
+secondo).
+
+L'`Engraver` ora possiede un `DrawnIndex` (`src/drawn.rs`), costruito insieme alle cache e tenuto
+al passo da `Engraver::apply` (la tabella in testa a `engraver.rs` lo elenca accanto alle altre
+voci del `ChangeSet`):
+
+```rust
+pub struct DrawnIndex {
+    slurs: IdMap<SlurId, SlurPlace>,            // instrument + bars of the two events
+    slurs_at: IdMap<BarId, Vec<SlurId>>,        // per bar: the slurs starting or ending there
+    dynamics: IdMap<DynamicId, BarId>,
+    hairpins: IdMap<HairpinId, (BarId, BarId)>,
+    ottavas: IdMap<OttavaId, (BarId, BarId)>,
+    tempo_marks: IdMap<TempoMarkId, BarId>,
+}
+```
+
+Come segue una modifica (`DrawnIndex::apply`):
+
+- una legatura nominata dal `ChangeSet` si cerca nel modello per ID (`Document::slur`) e si
+  aggiorna da sola: il posto vecchio viene dall'indice, quello nuovo dal documento;
+- un evento inserito o sostituito può essersi **spostato in un'altra battuta tenendo il suo ID**
+  (`EventChange::Move`): le legature su di esso cambiano battuta senza essere nominate, quindi si
+  controllano anche loro (`Document::slurs_at`, una ricerca in tabella hash per evento);
+- dinamiche, forcelle, linee d'ottava e indicazioni di tempo non hanno una ricerca per ID nel
+  modello (le loro liste sono ordinate per posizione): un tipo con una modifica si rilegge per
+  intero, poche istruzioni per oggetto; un tipo senza modifiche non costa nulla, quindi una nota
+  qualunque non paga niente (una piccola struttura `Kinds` annota, mentre il `ChangeSet` si legge
+  una volta sola, quali dei quattro tipi sono cambiati).
+
+`apply` restituisce gli intervalli (prima battuta, ultima battuta) di ogni oggetto cambiato, prima
+e dopo. L'engraver li trasforma in posizioni nel nuovo ordine delle battute, `Update::drawn_spans`;
+una battuta tolta dalla stessa modifica sta alla prima posizione spostata. Nella vista a pagine,
+`Touched` dispone di nuovo ogni sistema che si sovrappone a un intervallo, **l'intervallo intero**:
+anche una legatura che attraversa un sistema intero ne fa parte. La forma, i gruppi di strumenti e
+la chiave iniziale di un rigo toccano ancora tutto (modifiche rare che cambiano l'aspetto
+dell'intera partitura).
+
+Lo stesso indice risponde alla domanda di una riga sulle legature (D10 di F2.19c1). `RowSetting`
+ha un nuovo campo `drawn: Option<&DrawnIndex>`: la vista a pagine passa `Some(engraver.drawn())`, e
+`slur::draw_row` legge solo le legature elencate sotto le battute della riga
+(`DrawnIndex::slurs_in`), ciascuna trovata nella lista del suo strumento con una ricerca binaria.
+Con `None` (una riga disposta da sola, come fa `line::place`) legge ogni legatura come prima. I due
+modi disegnano le stesse legature nello stesso ordine.
+
+**Test.** L'oracolo ha due nuovi tipi di passo: legature (aggiunte da un evento a uno dei sei
+successivi della sua voce, tolte, oppure l'evento sotto una di esse spostato in un'altra battuta:
+op 28) e indicazioni di tempo (aggiunte o tolte: op 29). Dopo ogni passo controlla che l'indice
+tenuto sia uguale a uno costruito da zero, e confronta ogni sistema disposto con una disposizione
+nuova che legge **ogni** legatura (`drawn: None`). Tre errori iniettati lo fanno fallire subito:
+intervalli ignorati da `Touched`, eventi spostati non seguiti, legature dell'indice tolte dalla
+riga. `tests/systems.rs` controlla che aggiungere una dinamica alla battuta 30 della partitura
+normale, e poi annullarla, disponga di nuovo esattamente un sistema ogni volta.
+
+**Misure.** Il nuovo benchmark `layout/repaging` aggiunge una dinamica e aggiorna la vista a pagine:
+**0,68 milioni di istruzioni sulla partitura normale** (battuta 50) e **2,0 milioni su quella
+pesante** (battuta 500), un solo sistema disposto di nuovo ogni volta; prima la stessa modifica
+disponeva di nuovo 29 e 343 sistemi (circa 6,9 ms e 253 ms sulla macchina di sviluppo). Nient'altro
+si è mosso più dello 0,7 % (`row` +0,7 % e +0,4 %, `pages` +0,5 %: l'`Option` passata in giù e,
+nella vista a pagine, le legature cercate per riga).
 
 #### Gli elementi incisi nella lista di disegno (`record_items`)
 

@@ -60,8 +60,9 @@ use orchestra_core_model::{
     Editor, EventChange, EventId, Fermata, Grace, GraceAttach, GraceKind, HairpinKind,
     HairpinShape, HairpinStyle, Initial, Interval, Key, KeyOverride, KeySignature, MarkSpec,
     MeterMode, Metronome, Mode, NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Ornament,
-    OtherDynamic, OttavaKind, Pitch, Placement, RestValue, ScorePoint, StaffId, Step, TempoMark,
-    Tie, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletId, TupletNumber, VoiceId,
+    OtherDynamic, OttavaKind, Pitch, Placement, RestValue, ScorePoint, SlurPlacement, StaffId,
+    Step, TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletId,
+    TupletNumber, VoiceId,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -79,7 +80,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
 
 /// How many kinds of step there are (see [`step`]): `0..UNDO` are commands, then undo and redo.
-const OPS: u8 = 28;
+const OPS: u8 = 30;
 
 /// The op that undoes the last command.
 const UNDO: u8 = 18;
@@ -240,10 +241,79 @@ fn step(doc: &Document, op: u8, a: usize, b: usize, known: &[TupletId]) -> Optio
         25 => dynamics_step(doc, a, b, bar),
         26 => ottava_step(doc, a, b, bar),
         27 => Some(break_step(a, bar)),
+        28 => slur_step(doc, a, b, bar),
+        29 => tempo_step(doc, a, b, bar),
         6..=9 | 15 | 16 => mark_step(doc, op, a, b, bar),
         10..=14 => bar_step(doc, op, a, b, bar),
         _ => None,
     }
+}
+
+/// The slurs (op 28, F2.20a4): one added from an event to one of the next six of its voice (so
+/// often across bars, and across the systems of the narrow page), above, below or automatic; one
+/// removed; or an event moved to another bar, which moves the slurs on it without naming them in
+/// the `ChangeSet` (the index of drawn objects must follow them). Often refused (a slur already
+/// there, an event without a slot), which the acceptance count tolerates.
+fn slur_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Command> {
+    let all = events(doc);
+    let slurs: Vec<_> = doc
+        .tracks()
+        .iter()
+        .flat_map(|t| t.instrument().slurs().iter().map(|s| (s.id(), s.start())))
+        .collect();
+    Some(match a % 4 {
+        0 | 1 => {
+            let (voice, _, start, _) = *all.get(b % all.len().max(1))?;
+            // The (1 + a/4 % 6)-th event after the start in the same voice.
+            let end = all
+                .iter()
+                .skip_while(|e| e.2 != start)
+                .filter(|e| e.0 == voice)
+                .nth(1 + (a / 4) % 6)?
+                .2;
+            let placement = match b % 3 {
+                0 => SlurPlacement::Above,
+                1 => SlurPlacement::Below,
+                _ => SlurPlacement::Auto,
+            };
+            Command::AddMark(MarkSpec::Slur {
+                start,
+                end,
+                placement,
+            })
+        }
+        2 => Command::RemoveMark(ObjectRef::Slur(slurs.get(b % slurs.len().max(1))?.0)),
+        _ => {
+            // A slurred event (its start) moved to the first beat of `bar`.
+            let (_, event) = *slurs.get(b % slurs.len().max(1))?;
+            Command::ChangeEvent {
+                event,
+                change: EventChange::Move {
+                    bar,
+                    offset: d(0, 1),
+                },
+            }
+        }
+    })
+}
+
+/// The tempo marks (op 29, F2.20a4): one added on any quarter of `bar`, or one removed. A mark on
+/// the very first point is refused (that is the initial tempo).
+fn tempo_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Command> {
+    let marks = doc.tempo_marks().as_slice();
+    if a.is_multiple_of(3) {
+        let id = marks.get(b % marks.len().max(1))?.id();
+        return Some(Command::RemoveMark(ObjectRef::TempoMark(id)));
+    }
+    let tempo = Tempo::new(
+        d(1, 4),
+        Rational::from_integer(i64::try_from(60 + a % 80).ok()?).ok()?,
+    )
+    .ok()?;
+    Some(Command::AddMark(MarkSpec::Tempo {
+        at: ScorePoint::new(bar, d(i64::try_from(b % 4).ok()?, 4)),
+        mark: TempoMark::immediate(None, Metronome::shown(tempo)).ok()?,
+    }))
 }
 
 /// The step on forced breaks (op 27, F2.20a3b, ADR-0059): a system break, a page break or none
@@ -855,6 +925,10 @@ fn check(engraver: &Engraver, doc: &Document) -> Result<(), String> {
             return Err(format!("columns of bar {bar:?} differ"));
         }
     }
+    // The index of drawn objects (F2.20a4, EG3): kept in step, it equals one built afresh.
+    if engraver.drawn() != fresh.drawn() {
+        return Err("the index of drawn objects differs".to_owned());
+    }
     // The rows (S4 seed): every bar in rows of three, so spanners cross rows. Built from both
     // engines' caches, they must be identical item for item, dynamics and hairpins included
     // (F2.19c1): a row reads only the cells, the columns and the document.
@@ -984,6 +1058,9 @@ fn check_pages(
                 gaps: PrefixGaps::default(),
                 options: engraver.options(),
                 ends_system: system.ends_at_break,
+                // Every slur read from the document, not from the index (F2.20a4): the placed
+                // system, drawn with the kept index, must equal it.
+                drawn: None,
             },
         );
         if placed.row != again {
