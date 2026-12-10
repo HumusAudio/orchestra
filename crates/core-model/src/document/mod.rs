@@ -62,6 +62,7 @@ use crate::id::{
 use crate::marks::{Clef, KeyOverride, KeySignature, MarkList, ScorePoint};
 use crate::pitch::Key;
 use crate::slur::{Slur, SlurRefs};
+use crate::spacing::{Spacing, SpacingFactor};
 use crate::tempo_mark::TempoMark;
 use crate::tolerance::ToleranceSettings;
 
@@ -218,6 +219,14 @@ pub struct Document {
     /// The forced system and page breaks (ADR-0059), the first engraving choice of the document
     /// (ADR-0056 EG11), sorted by ID for the same reason as the groups. A handful per score.
     pub(crate) breaks: Vec<SystemBreak>,
+    /// The global spacing (ADR-0060): density, contrast and padding, an engraving choice of the
+    /// whole score.
+    pub(crate) spacing: Spacing,
+    /// The spacing factors of single bars and passages (ADR-0060, option 1 of 2026-12-10): a
+    /// property of the bar, keyed by its ID, at most one per bar by construction, found in O(1).
+    /// Hundreds per score are possible (one per bar of a passage), so a hash map rather than a
+    /// list; the file and `to_parts` list them in score order.
+    pub(crate) bar_spacing: IdMap<BarId, SpacingFactor>,
     /// Derived index (ADR-0022 §1): where each event is. Rebuilt at load, never saved.
     pub(crate) events: IdMap<EventId, EventLocation>,
     /// Derived index: which event each notehead belongs to.
@@ -281,6 +290,8 @@ impl Document {
             tracks,
             groups,
             breaks,
+            spacing,
+            bar_spacing,
             events,
             notes,
             slur_index,
@@ -302,6 +313,8 @@ impl Document {
             tracks: other_tracks,
             groups: other_groups,
             breaks: other_breaks,
+            spacing: other_spacing,
+            bar_spacing: other_bar_spacing,
             events: other_events,
             notes: other_notes,
             slur_index: other_slur_index,
@@ -320,6 +333,8 @@ impl Document {
             && tracks == other_tracks
             && groups == other_groups
             && breaks == other_breaks
+            && spacing == other_spacing
+            && bar_spacing == other_bar_spacing
             && events == other_events
             && notes == other_notes
             && slur_index == other_slur_index
@@ -476,6 +491,31 @@ impl Document {
     /// a handful per score.
     pub fn break_at(&self, bar: BarId) -> Option<&SystemBreak> {
         self.breaks.iter().find(|b| b.bar() == bar)
+    }
+
+    /// The global spacing (ADR-0060). O(1).
+    #[must_use]
+    pub const fn spacing(&self) -> Spacing {
+        self.spacing
+    }
+
+    /// The spacing factor of `bar`, if it has one (ADR-0060). O(1) on average (one hash lookup).
+    #[must_use]
+    pub fn bar_spacing(&self, bar: BarId) -> Option<SpacingFactor> {
+        self.bar_spacing.get(&bar).copied()
+    }
+
+    /// Every bar with a spacing factor and its factor, in score order (ADR-0060). O(bars): the
+    /// bars are walked in order and each is looked up, so the order never depends on the map.
+    pub fn bar_spacings(&self) -> impl Iterator<Item = (BarId, SpacingFactor)> + '_ {
+        // Nothing to walk for a score without factors, the common case.
+        let bars = if self.bar_spacing.is_empty() {
+            &[][..]
+        } else {
+            self.bars.ids()
+        };
+        bars.iter()
+            .filter_map(|bar| self.bar_spacing.get(bar).map(|f| (*bar, *f)))
     }
 
     /// The instrument with this ID. O(tracks).

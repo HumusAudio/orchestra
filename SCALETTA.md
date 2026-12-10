@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.48, approvata dal proprietario il 2026-12-10.**
+> **Stato di questo documento: v1.49, approvata dal proprietario il 2026-12-10.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1310,7 +1310,8 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.20a3b | **Interruzioni forzate** come prima scelta di incisione nel file (comandi, nuova versione 4 con migrazione e file golden; punti fissi della ripartizione, EG5; B1–B10, ADR-0059) | ✅ PR #161 | 1 |
 | F2.20a3c | **Profili per cella** (opzione B di F2.20a2a2, P7 di F2.20a3a): ogni cella tiene in S1 il proprio profilo verticale e la riga li unisce; misurare il guadagno sul costo accettato in F2.20a2a2 | ✅ PR #162 | 0,5–1 |
 | F2.20a4 | **Indice degli oggetti disegnati** con la cache di S4 (ADR-0056 EG3, spostato da F2.19b) e indice per posizione delle legature di portamento (D10 di F2.19c1) | ✅ PR #163 | 0,5–1 |
-| F2.20b | **Spaziatura personalizzabile** (requisito del proprietario): più fitta o più larga, globale (impaginazione), per battuta e per passaggio, come scelte di incisione nel documento (ADR-0056 EG11) | ⬜ | 1–2 |
+| F2.20b1 | **Spaziatura nel modello e nel file** (requisito del proprietario): densità, contrasto e margine globali, fattore per battuta e per passaggio come proprietà della battuta (opzione 1), comandi, regola 16, formato v5 con migrazione e file golden (S1–S9, ADR-0060) | ✅ PR #164 | 0,5–1 |
+| F2.20b2 | **Spaziatura nell'incisione**: i fattori moltiplicano la cedevolezza delle molle (mai le lunghezze minime), densità, contrasto e margine al posto delle costanti di `column.rs`, invalidazione nel motore e nella ripartizione solo dove serve, benchmark | ⬜ | 0,5–1 |
 | F2.21 | **Vista notazione**: scorrimento, zoom, selezione, pagina bianca opzionale (ADR-0014) | ⬜ | 2–3 |
 | F2.22 | **Inserimento note da tastiera** (step input) e modifica → comandi, undo/redo | ⬜ | 3 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi | ⬜ | 1–2 |
@@ -1589,7 +1590,9 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   comandi (un solo annulla), salvate nel file con una nuova versione e la sua migrazione; nella
   regola dello spazio diventano un fattore per battuta (l'architettura non cambia). Dopo F2.20,
   perché sistemi e giustificazione servono a vedere l'effetto di una regolazione locale. Da decidere
-  all'inizio del passo: limiti, interfaccia, interazione con la giustificazione.
+  all'inizio del passo: limiti, interfaccia, interazione con la giustificazione. Diviso dal
+  proprietario (2026-12-10) in F2.20b1 (modello e file, fatto) e F2.20b2 (incisione); l'interfaccia
+  arriva con F2.21/F2.22.
 - Da F2.18c1: una formula di spaziatura alternativa a Gourlay ("a potenza": spazio proporzionale a
   una potenza della durata minore di 1), se il proprietario vorrà semiminime vicine e minime larghe
   insieme: Gourlay aggiunge lo stesso spazio a ogni raddoppio. Sarebbe una precisazione di ADR-0056
@@ -1797,6 +1800,10 @@ partitura pesante è circa 3 anche se aggiunge poco spazio).
 
 Da F2.20a3b (B1): "tieni insieme queste battute", cioè vietare un a capo dentro un tratto, come
 seconda scelta di incisione accanto alle interruzioni forzate.
+
+Da F2.20b1 (ADR-0059, scelta del proprietario): il **sistema non giustificato prima di
+un'interruzione forzata** (spaziatura naturale, come l'ultimo sistema), come opzione; rimandato,
+non incluso in F2.20b.
 
 Scripting, tema ad alto contrasto, notazioni speciali (tablature, percussioni, notazione antica),
 collaborazione, supporto microtonale completo, internazionalizzazione oltre le 6 lingue.
@@ -2013,3 +2020,4 @@ raccomandato.
 | 2026-12-09 | 1.46 | F2.20a3b fatto (PR #161; B1–B10 come raccomandate, ADR-0059 approvato con le precisazioni ADR-0026 §15 e ADR-0029 "Versione 4"; file versione 4 con la sezione `layout`; interruzioni nella partitura "full"); note in F2.22 (comandi da tastiera per le interruzioni) e in "Oltre" ("tieni insieme queste battute"); prossimo passo F2.20a3c | proprietario |
 | 2026-12-10 | 1.47 | F2.20a3c fatto (PR #162; inchiostro delle colonne delle celle, opzione A, gambi e code contati a parte, ADR-0056 R64; ottimizzazione con l'opzione 3, regressione dei benchmark accettata); note in F2.21 (rettangoli per la stima delle altezze) e in F2.23 (costo dell'apertura); prossimo passo F2.20a4 | proprietario |
 | 2026-12-10 | 1.48 | F2.20a4 fatto (PR #163; indice degli oggetti disegnati nell'`Engraver`, sistemi ridisposti solo dove l'oggetto era ed è, legature della riga lette dall'indice, ADR-0056 R65; una dinamica da 343 sistemi a uno sulla partitura pesante); prossimo passo F2.20b | proprietario |
+| 2026-12-10 | 1.49 | F2.20b diviso dal proprietario in F2.20b1 (modello e file) e F2.20b2 (incisione); F2.20b1 fatto (PR #164; S1–S9 come raccomandate, opzione 1: fattore per battuta come proprietà della battuta senza ID; densità al posto di s₀; file v5; ADR-0060 accettato); in "Oltre" il sistema non giustificato prima di un'interruzione forzata; prossimo passo F2.20b2 | proprietario |

@@ -77,6 +77,7 @@ use crate::marks::{Clef, KeyOverride, Mark, ScorePoint, point_key};
 use crate::ottava::Ottava;
 use crate::pitch::Key;
 use crate::slur::Slur;
+use crate::spacing::{Spacing, SpacingFactor};
 use crate::tempo_mark::{TempoMark, TempoMarkChange};
 use crate::tolerance::Tolerance;
 use crate::validate::Violation;
@@ -132,6 +133,11 @@ pub enum ObjectRef {
     Group(GroupId),
     /// A forced system or page break (ADR-0059).
     Break(BreakId),
+    /// The spacing factor of a bar (ADR-0060): a property of the bar, named by the bar since it
+    /// has no ID of its own (option 1 of 2026-12-10).
+    BarSpacing(BarId),
+    /// The global spacing (ADR-0060): density, contrast, padding.
+    Spacing,
     /// The tempo mark at the very start of the score.
     InitialTempo,
     /// The key at the very start of the score.
@@ -186,7 +192,13 @@ impl ObjectRef {
             Self::PassRule(id) => Some(id.get()),
             Self::Group(id) => Some(id.get()),
             Self::Break(id) => Some(id.get()),
-            Self::InitialTempo | Self::InitialKey | Self::InitialClef(_) | Self::Numbering => None,
+            // A bar's factor is named by its bar and has no ID of its own (ADR-0060).
+            Self::BarSpacing(_)
+            | Self::Spacing
+            | Self::InitialTempo
+            | Self::InitialKey
+            | Self::InitialClef(_)
+            | Self::Numbering => None,
         }
     }
 }
@@ -284,6 +296,13 @@ pub enum Object {
     Group(Group),
     /// A forced system or page break (ADR-0059); its bar is named inside it.
     Break(SystemBreak),
+    /// The spacing factor of a bar (ADR-0060).
+    BarSpacing {
+        /// The bar.
+        bar: BarId,
+        /// Its factor.
+        factor: SpacingFactor,
+    },
 }
 
 impl Object {
@@ -310,6 +329,7 @@ impl Object {
             Self::PassRule { rule, .. } => ObjectRef::PassRule(rule.id()),
             Self::Group(group) => ObjectRef::Group(group.id()),
             Self::Break(b) => ObjectRef::Break(b.id()),
+            Self::BarSpacing { bar, .. } => ObjectRef::BarSpacing(*bar),
         }
     }
 
@@ -455,6 +475,8 @@ pub enum Initial {
     },
     /// The bar-numbering style (ADR-0025 F9).
     Numbering(BarNumbering),
+    /// The global spacing (ADR-0060).
+    Spacing(Spacing),
 }
 
 /// A primitive edit (see the module documentation).
@@ -753,7 +775,9 @@ impl Document {
                 .is_some(),
             ObjectRef::Group(id) => self.group(id).is_some(),
             ObjectRef::Break(id) => self.breaks.iter().any(|b| b.id() == id),
-            ObjectRef::InitialTempo
+            ObjectRef::BarSpacing(bar) => self.bar_spacing.contains_key(&bar),
+            ObjectRef::Spacing
+            | ObjectRef::InitialTempo
             | ObjectRef::InitialKey
             | ObjectRef::InitialClef(_)
             | ObjectRef::Numbering => true,
@@ -763,6 +787,14 @@ impl Document {
     /// Checks that an object's ID was handed out by the counter and is not in use. O(as
     /// [`contains`](Self::contains)).
     fn check_new(&self, name: ObjectRef) -> Result<(), DocumentError> {
+        // A bar's spacing factor has no ID: it is new when its bar has none (ADR-0060).
+        if let ObjectRef::BarSpacing(_) = name {
+            return if self.contains(name) {
+                Err(DocumentError::DuplicateObject(name))
+            } else {
+                Ok(())
+            };
+        }
         let raw = name.raw_id();
         // An ID the counter has not handed out yet would collide with a future object.
         if raw.is_none_or(|raw| !self.ids.has_issued(raw)) || self.contains(name) {
@@ -867,6 +899,12 @@ impl Document {
             Object::PassRule { instrument, rule } => self.place_pass_rule(instrument, rule)?,
             Object::Group(group) => self.place_group(group)?,
             Object::Break(b) => self.place_break(b)?,
+            Object::BarSpacing { bar, factor } => {
+                if self.bars.index_of(bar).is_none() {
+                    return Err(DocumentError::UnknownBar(bar));
+                }
+                self.bar_spacing.insert(bar, factor);
+            }
         }
         if let Some(instrument) = loudness {
             changes.dynamics(instrument);
@@ -1580,6 +1618,10 @@ impl Document {
                     .ok_or(unknown)?;
                 Object::Break(self.breaks.remove(i))
             }
+            ObjectRef::BarSpacing(bar) => Object::BarSpacing {
+                bar,
+                factor: self.bar_spacing.remove(&bar).ok_or(unknown)?,
+            },
             ObjectRef::Group(id) => {
                 let i = self
                     .groups
@@ -1619,7 +1661,8 @@ impl Document {
             | ObjectRef::InitialTempo
             | ObjectRef::InitialKey
             | ObjectRef::InitialClef(_)
-            | ObjectRef::Numbering => return Err(DocumentError::NotRemovable(name)),
+            | ObjectRef::Numbering
+            | ObjectRef::Spacing => return Err(DocumentError::NotRemovable(name)),
         };
         if let Some(instrument) = object.loudness_instrument() {
             changes.dynamics(instrument);
@@ -2131,6 +2174,10 @@ impl Document {
         for b in &self.breaks {
             busy(b.bar())?;
         }
+        // A bar's spacing factor goes before its bar (`crate::spacing::remove_bar_spacings_on`).
+        for bar in self.bar_spacing.keys() {
+            busy(*bar)?;
+        }
         Ok(())
     }
 
@@ -2316,6 +2363,10 @@ impl Document {
             Initial::Numbering(style) => {
                 let previous = std::mem::replace(&mut self.form.numbering, style);
                 (ObjectRef::Numbering, Initial::Numbering(previous))
+            }
+            Initial::Spacing(spacing) => {
+                let previous = std::mem::replace(&mut self.spacing, spacing);
+                (ObjectRef::Spacing, Initial::Spacing(previous))
             }
         };
         changes.replace(name);

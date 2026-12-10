@@ -28,8 +28,9 @@ use orchestra_core_model::{
     Key, KeyChangeId, KeyOverride, KeySignature, Mark, Marker, MarkerId, Metronome, Note, NoteId,
     OtherDynamic, Ottava, OttavaId, PassOffset, PassRule, PassRuleId, PassSet, PerformanceOffsets,
     PlacedEvent, RepeatEnd, RepeatId, RepeatStart, Rest, ScorePoint, Slur, SlurId, SlurPlacement,
-    StaffId, StaffParts, SystemBreak, TempoMark, TempoMarkChange, TempoMarkId, Tie, TrackId,
-    TrackParts, Tuplet, TupletDisplay, TupletId, VoiceId, VoiceParts, Volta, VoltaId,
+    Spacing, SpacingFactor, StaffId, StaffParts, SystemBreak, TempoMark, TempoMarkChange,
+    TempoMarkId, Tie, TrackId, TrackParts, Tuplet, TupletDisplay, TupletId, VoiceId, VoiceParts,
+    Volta, VoltaId,
 };
 use orchestra_core_time::{BarIndex, Duration, IrregularBar, MeterChange, MeterMap, Tempo};
 
@@ -41,13 +42,13 @@ use super::codec::{
     RestText, SlurPlacementName, SpanName, ToleranceText, TupletNumberName, ValueText,
 };
 use super::schema::{
-    BarGroupingV1, BarRepeatV1, BreakV4, CellV1, ClefChangeV1, DocumentV3, DynamicV1, EventV1,
-    FileV4, GraceV1, GradualV1, GroupV3, HairpinV1, InitialTempoV1, IntervalV1, IrregularV1,
-    JumpFiresV1, JumpTargetV1, JumpV1, KeyChangeV1, KeyOverrideMarkV1, KeyOverrideV1, KeyV1,
-    LayoutV4, LetRing, MarkerV1, MeterChangeV1, MeterMapV1, MeterV1, MetronomeV1, NextId, NoteV1,
-    OffsetsV1, OttavaV2, PassOffsetV1, PassRuleV1, RepeatEndV1, RepeatStartV1, RestartV1,
-    SettingsV1, SlurV1, StaffV1, TempoChangeV1, TempoMarkV1, TempoV1, TieV1, TrackToleranceV1,
-    TrackV2, TupletV1, VoiceV1, VoltaV1,
+    BarGroupingV1, BarRepeatV1, BarSpacingV5, BreakV4, CellV1, ClefChangeV1, DocumentV3, DynamicV1,
+    EventV1, FileV4, GraceV1, GradualV1, GroupV3, HairpinV1, InitialTempoV1, IntervalV1,
+    IrregularV1, JumpFiresV1, JumpTargetV1, JumpV1, KeyChangeV1, KeyOverrideMarkV1, KeyOverrideV1,
+    KeyV1, LayoutV5, LetRing, MarkerV1, MeterChangeV1, MeterMapV1, MeterV1, MetronomeV1, NextId,
+    NoteV1, OffsetsV1, OttavaV2, PassOffsetV1, PassRuleV1, RepeatEndV1, RepeatStartV1, RestartV1,
+    SettingsV1, SlurV1, SpacingV5, StaffV1, TempoChangeV1, TempoMarkV1, TempoV1, TieV1,
+    TrackToleranceV1, TrackV2, TupletV1, VoiceV1, VoltaV1,
 };
 use super::{FORMAT_VERSION, LoadError, SaveError};
 
@@ -175,9 +176,12 @@ pub(crate) fn to_file(parts: &DocumentParts) -> Result<FileV4, SaveError> {
     })
 }
 
-/// The engraving choices in the file (version 4, ADR-0059): the forced breaks, by ID. O(breaks).
-fn layout_to_file(parts: &DocumentParts) -> LayoutV4 {
-    LayoutV4 {
+/// The engraving choices in the file (version 4, ADR-0059; version 5, ADR-0060): the forced
+/// breaks, by ID; the global spacing when it is not the default; the bars' factors in score order.
+/// O(breaks + bars with a factor).
+fn layout_to_file(parts: &DocumentParts) -> LayoutV5 {
+    let spacing = parts.spacing;
+    LayoutV5 {
         breaks: parts
             .breaks
             .iter()
@@ -185,6 +189,19 @@ fn layout_to_file(parts: &DocumentParts) -> LayoutV4 {
                 id: b.id().get(),
                 bar: b.bar().get(),
                 kind: BreakKindName(b.kind()),
+            })
+            .collect(),
+        spacing: (spacing != Spacing::DEFAULT).then(|| SpacingV5 {
+            density: spacing.density().hundredths(),
+            contrast: spacing.contrast(),
+            padding: spacing.padding(),
+        }),
+        bar_spacing: parts
+            .bar_spacing
+            .iter()
+            .map(|(bar, factor)| BarSpacingV5 {
+                bar: bar.get(),
+                factor: factor.hundredths(),
             })
             .collect(),
     }
@@ -851,6 +868,23 @@ pub(crate) fn to_parts(file: FileV4) -> Result<DocumentParts, LoadError> {
                     id(b.id, BreakId::from_raw)?,
                     id(b.bar, BarId::from_raw)?,
                     b.kind.0,
+                ))
+            })
+            .collect::<Result<_, LoadError>>()?,
+        spacing: match &file.layout.spacing {
+            None => Spacing::DEFAULT,
+            Some(s) => {
+                Spacing::new(s.density, s.contrast, s.padding).map_err(LoadError::Document)?
+            }
+        },
+        bar_spacing: file
+            .layout
+            .bar_spacing
+            .iter()
+            .map(|b| {
+                Ok((
+                    id(b.bar, BarId::from_raw)?,
+                    SpacingFactor::new(b.factor).map_err(LoadError::Document)?,
                 ))
             })
             .collect::<Result<_, LoadError>>()?,

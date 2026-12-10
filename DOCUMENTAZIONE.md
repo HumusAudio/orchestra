@@ -2774,6 +2774,77 @@ partiture casuali, un'interruzione prima di ogni battuta, metà poi trasformate 
 pagina, infine tutte tolte, con ogni annullamento e ripristino, lasciano l'esecuzione identica,
 calcolata da zero e aggiornata dal change set.
 
+#### La spaziatura
+
+`src/spacing.rs` (passo F2.20b1, ADR-0060, le scelte S1–S9 e l'opzione 1 del proprietario del
+2026-12-10) aggiunge la seconda **scelta di incisione** del documento: quanto la musica è fitta o
+larga. L'incisore dà a ogni nota uno spazio ideale che cresce con la sua durata,
+`s₀ · (1 + a · log₂(d / d₀))`, e tiene uno spazio minimo fra note vicine; i valori tarati a occhio
+in F2.18c1 diventano i predefiniti del documento, che l'utente può cambiare a tre livelli:
+
+```rust
+pub struct Spacing {
+    density: SpacingFactor, // a factor on every ideal space (the same as changing s₀), 50–200
+    contrast: u16,          // Gourlay's a in hundredths, 30–100 (70 = 0.7)
+    padding: u16,           // the minimum gap, hundredths of a staff space, 20–100 (45 = 0.45)
+}
+
+editor.execute(&Command::SetSpacing(Spacing::new(120, 70, 45)?))?;  // the whole score
+editor.execute(&Command::SetBarSpacing {                            // one bar, or a passage
+    bars: vec![bar_10, bar_11, bar_12],
+    factor: Some(SpacingFactor::new(80)?),                          // None takes them away
+})?;
+```
+
+**Perché tre valori e non quattro.** Un fattore su ogni spazio ideale è esattamente un nuovo s₀,
+quindi la densità prende il posto di s₀ come impostazione invece di stargli accanto (S1). **Perché
+numeri interi.** Ogni valore è un `u16` di centesimi: due documenti con le stesse scelte sono
+esattamente uguali (annulla e il controllo di forma canonica del file confrontano documenti), e il
+file non contiene mai un decimale. Un valore fuori dal suo intervallo non si può costruire:
+`Spacing::new` e `SpacingFactor::new` lo rifiutano con `Violation::SpacingOutOfRange`, quindi né un
+comando né un file possono farne entrare uno.
+
+**Il fattore di una battuta è una proprietà della battuta** (opzione 1). Il documento tiene
+`bar_spacing: IdMap<BarId, SpacingFactor>`: al massimo un fattore per battuta per costruzione,
+trovato in O(1) (`Document::bar_spacing(bar)`), nessun ID speso. Un passaggio di 300 battute
+imposta 300 fattori, quindi un oggetto con un ID per battuta, come per le interruzioni forzate,
+sarebbe costato un ID ciascuno e una ricerca lineare per battuta. `Document::bar_spacings()` li
+elenca in ordine di partitura (scorre le battute, così l'ordine non dipende mai dalla tabella hash).
+Il change set nomina un fattore con la sua battuta, `ObjectRef::BarSpacing(bar)`, e la spaziatura
+globale come `ObjectRef::Spacing` (un `Edit::SetInitial` con `Initial::Spacing`, come gli altri
+valori che il documento ha una volta sola). `check_new` considera nuovo il fattore di una battuta
+quando la battuta non ne ha, perché non ha un ID da controllare.
+
+**I comandi.** `SetSpacing` non registra nulla quando la spaziatura è già quella del documento.
+`SetBarSpacing` fa al massimo una modifica per battuta (inserisce, sostituisce o toglie), salta le
+battute che hanno già quanto chiesto e quelle nominate due volte, e controlla ogni battuta prima di
+qualunque modifica: una battuta sconosciuta rifiuta l'intero passaggio. Tutte le sue modifiche sono
+un solo passo di annullamento.
+
+**Battute che arrivano e se ne vanno.** Le battute inserite **dentro** un passaggio (le battute
+prima e dopo hanno lo stesso fattore) lo ricevono anche loro (`spacing::extend_passage`, chiamata da
+`InsertBars`); alla fine di un passaggio, fra due fattori diversi o ai due estremi della partitura
+non ne ricevono, così aggiungere battute non allunga mai un passaggio. Cancellare battute toglie
+prima i loro fattori (`spacing::remove_bar_spacings_on`, da `DeleteBars` e da una riscrittura del
+metro che lascia cadere battute), e la modifica primitiva `RemoveBars` rifiuta una battuta che ne
+porta ancora uno. **Regola 16** di `validate`: ogni battuta con un fattore è una battuta del
+documento.
+
+Per ora la spaziatura la legge solo il file: l'incisore la leggerà in F2.20b2 (i fattori
+moltiplicano la lunghezza per unità di forza delle molle, mai le loro lunghezze minime), e fino ad
+allora una modifica della spaziatura fa ridisporre alla vista a pagine tutti i sistemi. La
+riproduzione non la legge mai.
+
+**Test.** `src/spacing_tests.rs` (8 casi): gli intervalli ai due estremi; la spaziatura globale
+impostata una volta; un passaggio impostato, cambiato in parte (una battuta nominata due volte) e
+tolto; una battuta sconosciuta che rifiuta il passaggio; battute inserite dentro un passaggio che vi
+entrano, e altrove no; un fattore cancellato con la sua battuta e lasciato cadere da una
+riscrittura del metro; builder e caricatore che tengono l'ordine di partitura e rifiutano una
+descrizione fuori ordine o con una battuta sconosciuta. Ogni comando passa da `execute_checked`
+(valido, coerente, salvato e ricaricato, annulla e ripristina esatti). Il test di proprietà dei
+comandi estrae un ventisettesimo tipo di comando (`op` 26): fattori su gruppi da una a quattro
+battute, alcuni fuori intervallo, e nuove spaziature globali.
+
 ### orchestra-playback
 
 Ricava ciò che si suona da ciò che è scritto: ritornelli e salti srotolati, legature di valore
@@ -4801,10 +4872,10 @@ gli altri; da F2.05 è una libreria più due binari, `orchestra` e lo strumento 
 
 #### Il file di progetto
 
-`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 4** (ADR-0029, con le
+`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 5** (ADR-0029, con le
 scelte I1–I10 del proprietario del 2026-11-06; la versione 2 ha aggiunto le linee d'ottava in
 F2.19c2a, la versione 3 i gruppi di strumenti in F2.20a2b1, la versione 4 la sezione `layout` con
-le interruzioni forzate in F2.20a3b): un solo file JSON UTF-8, `.orchestra`, scritto con
+le interruzioni forzate in F2.20a3b, la versione 5 la spaziatura in quella sezione in F2.20b1): un solo file JSON UTF-8, `.orchestra`, scritto con
 `serde` e `serde_json`, che usa solo questo crate (il modello non ha dipendenze di
 serializzazione, S4). L'API pubblica è fatta di quattro funzioni:
 
@@ -4891,7 +4962,13 @@ ornamenti `"trill[1]"`, `"tremolo[3]"`; tutto ciò che è raro è un oggetto con
   sotto-parentesi, e `convert.rs` rifiuta entrambi gli errori); la versione 4 ha aggiunto una
   sezione al file, `layout`, fra le tracce e le impostazioni, per le scelte di incisione di EG11,
   quindi `FileV4` e i nuovi `LayoutV4` e `BreakV4` portano un 4 (`"layout": {"breaks": [{"id",
-  "bar", "kind"}]}`, `kind` `"system"` o `"page"`, la sezione omessa quando è vuota). Ogni altro
+  "bar", "kind"}]}`, `kind` `"system"` o `"page"`, la sezione omessa quando è vuota); la
+  versione 5 ha aggiunto la spaziatura a quella sezione (ADR-0060), quindi `LayoutV5` e i nuovi
+  `SpacingV5` e `BarSpacingV5` portano un 5 (`"spacing": {"density", "contrast", "padding"}`,
+  centesimi interi, tutti e tre obbligatori, omesso quando è il predefinito;
+  `"bar_spacing": [{"bar", "factor"}]`, un record per battuta in ordine di partitura, omesso quando
+  è vuoto; `FileV4` tiene il suo nome, i suoi campi non sono cambiati). La migrazione `v4 → v5`
+  alza solo il numero di versione, e `tests/golden/v5/` contiene `spacing` e l'`everything` di oggi. Ogni altro
   record tiene il suo nome `V1`; le assenze
   strutturali (nessun punto, nessuna legatura, scostamenti a zero, elenchi vuoti) si omettono, le
   impostazioni (la tolleranza, lo stile di numerazione, parentesi e numero di un gruppo
@@ -9756,7 +9833,9 @@ lunghezze sono rimaste uguali, e rimettendo quel byte a `1` si ritrovano esattam
 le nuove costanti portano questa nota accanto. Il 2026-12-08 (F2.20a2b1, versione 3) è successo lo
 stesso alle quattro impronte "plain" (`"orchestra_format": 3`, lunghezze invariate, i vecchi hash
 ritrovati rimettendo il byte a `2`), e il 2026-12-09 (F2.20a3b, versione 4) ancora una volta
-(`"orchestra_format": 4`, i vecchi hash ritrovati rimettendo il byte a `3`). Quei giorni le
+(`"orchestra_format": 4`, i vecchi hash ritrovati rimettendo il byte a `3`), e il 2026-12-10
+(F2.20b1, versione 5) per tutte e sei (`"orchestra_format": 5`, lunghezze invariate, i vecchi hash
+ritrovati rimettendo il byte a `4`: il preset non ha scelte di spaziatura). Quei giorni le
 partiture "full" sono cambiate anche per motivi propri, ognuno controllato allo stesso modo:
 togliendo gli oggetti nuovi (i gruppi in F2.20a2b1, le interruzioni forzate in F2.20a3b:
 un'interruzione di pagina prima della sezione C e prima di ogni movimento tranne il primo, una di

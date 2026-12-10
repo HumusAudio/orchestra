@@ -36,7 +36,7 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0026](0026-commands-undo-notifications.md) | Commands, one undo history, fine-grained change notifications | Accepted (precisions §12, F2.12a5b; §13, F2.19c2a; §14, F2.20a2b1; §15, F2.20a3b) |
 | [0027](0027-playback-rules-v0.md) | Playback rules v0: from the written intent to the played notes | Accepted (precision §16, 2026-11-23; §17, F2.12a4b2) |
 | [0028](0028-daw-move-tolerance-threshold.md) | Moving a note from the DAW side: tolerance threshold, performance-only edits, pass offsets | Accepted |
-| [0029](0029-project-file-format-v1.md) | Project file format v1: plain JSON, a schema of its own, strict loading | Accepted (precisions: version 2, F2.19c2a; version 3, F2.20a2b1; version 4, F2.20a3b) |
+| [0029](0029-project-file-format-v1.md) | Project file format v1: plain JSON, a schema of its own, strict loading | Accepted (precisions: version 2, F2.19c2a; version 3, F2.20a2b1; version 4, F2.20a3b; version 5, F2.20b1) |
 | [0030](0030-macos-ci-not-blocking-merges.md) | macOS CI no longer blocks merges; it still decides when work is done | Accepted |
 | [0031](0031-test-scores-crate.md) | A test-only crate for the reference scores | Accepted |
 | [0032](0032-midi-file-export-v0.md) | MIDI file export v0: Standard MIDI File 1.0, written by us | Accepted (E9 amended by ADR-0033) |
@@ -67,3 +67,4 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0057](0057-score-text-face.md) | Score text: a bundled italic face, shaped by the engraver, one item per glyph (supersedes part of ADR-0044 TX3) | Accepted |
 | [0058](0058-instrument-groups.md) | Instrument groups: brackets and sub-brackets over consecutive tracks, file version 3 | Accepted |
 | [0059](0059-engraving-choices-breaks.md) | Engraving choices in the document: forced system and page breaks, file version 4 | Accepted |
+| [0060](0060-engraving-choices-spacing.md) | Engraving choices in the document: the spacing (global, per bar, per passage), file version 5 | Accepted |

@@ -438,6 +438,23 @@ The third change of the format, made exactly as versions 2 and 3:
   `tests/golden/v4/` holds `breaks` (a system break and a page break, created out of order) and
   today's `everything`.
 
+## Precision: version 5 (F2.20b1, owner's choice S8 of 2026-12-10)
+
+The fourth change of the format, made exactly as versions 2 to 4:
+
+- **What changed.** The `layout` section gains the spacing (ADR-0060 SP7): `spacing`, the global
+  density, contrast and padding as whole numbers of hundredths (all three required), omitted when
+  they are the defaults; `bar_spacing`, the bars' factors, one record per line in score order,
+  `{"bar", "factor"}` with `bar` a bar ID, omitted when there are none. `orchestra_format` is 5.
+- **The migration `v4 → v5`** changes nothing but the version number: a version-4 file holds the
+  default spacing. A version-1 file goes through the four steps.
+- **The schema's names.** `LayoutV5` (it gained two fields) and the new `SpacingV5` and
+  `BarSpacingV5`; `FileV4` keeps its name (its own fields did not change), as does every other
+  record.
+- **Golden files.** `tests/golden/v1/` to `v4/` stay as they were and load through the chain;
+  `tests/golden/v5/` holds `spacing` (a global spacing, a passage of two bars and a bar alone, the
+  last bar's factor set first) and today's `everything`.
+
 ## Alternatives rejected
 
 Listed with each choice: RON, binary encodings, XML, SQLite, a format of our own (S1); a zip in

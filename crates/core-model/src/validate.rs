@@ -171,6 +171,9 @@ pub enum Violation {
     BreakOnFirstBar(BarId),
     /// This bar has two forced breaks; a page break already implies the system break (rule 15).
     TwoBreaksOnBar(BarId),
+    /// A spacing value (the density, the contrast, the padding or a bar's factor) is outside its
+    /// range (ADR-0060 S1). Refused when the value is built, so no document can hold one.
+    SpacingOutOfRange,
 }
 
 impl fmt::Display for Violation {
@@ -367,6 +370,7 @@ impl fmt::Display for Violation {
             Self::TwoBreaksOnBar(bar) => {
                 write!(f, "bar {} has two forced breaks", bar.get())
             }
+            Self::SpacingOutOfRange => write!(f, "a spacing value is outside its range"),
         }
     }
 }
@@ -440,6 +444,8 @@ impl Document {
         self.check_groups()?;
         // Rule 15: the forced breaks.
         self.check_breaks()?;
+        // Rule 16: the bars' spacing factors stand on bars of the document.
+        self.check_bar_spacing()?;
         // Rule 7: the walk that derives the tempo map checks the rules of the marks. The map
         // itself is not rebuilt (the builder derived it when each mark was added), so nothing is
         // allocated.

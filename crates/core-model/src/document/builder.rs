@@ -33,6 +33,7 @@ use crate::ottava::{Ottava, OttavaKind};
 use crate::pass_offsets::PassOffsets;
 use crate::pitch::{Interval, Key, Pitch};
 use crate::slur::{Slur, SlurPlacement};
+use crate::spacing::{Spacing, SpacingFactor};
 use crate::tempo_mark::{TempoMark, TempoMarkChange};
 use crate::tolerance::{Tolerance, ToleranceSettings};
 
@@ -164,6 +165,8 @@ impl DocumentBuilder {
                 tracks: Vec::new(),
                 groups: Vec::new(),
                 breaks: Vec::new(),
+                spacing: Spacing::DEFAULT,
+                bar_spacing: IdMap::default(),
                 events: IdMap::default(),
                 notes: IdMap::default(),
                 slur_index: IdMap::default(),
@@ -1215,6 +1218,26 @@ impl DocumentBuilder {
             })
         })?;
         Ok(PassRuleId::from_counter(raw))
+    }
+
+    /// Sets the global spacing (ADR-0060); [`Spacing::DEFAULT`] until it is called. O(1).
+    pub const fn set_spacing(&mut self, spacing: Spacing) {
+        self.doc.spacing = spacing;
+    }
+
+    /// Gives `bar` the spacing factor `factor` (ADR-0060), replacing the one it had. O(1) on
+    /// average.
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownBar`]. The builder is unchanged on error.
+    pub fn set_bar_spacing(
+        &mut self,
+        bar: BarId,
+        factor: SpacingFactor,
+    ) -> Result<(), DocumentError> {
+        self.doc.bar_index(bar)?;
+        self.doc.bar_spacing.insert(bar, factor);
+        Ok(())
     }
 
     /// Sets how the bars of later voltas are numbered (ADR-0025 F9); [`BarNumbering::Continue`]
