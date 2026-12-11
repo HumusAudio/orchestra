@@ -22,6 +22,9 @@
 //! | tempo marks, form, dynamics, slurs, hairpins | nothing in S1/S2 (barlines and spanners are placed in S4); since F2.20a4 the index of drawn objects ([`DrawnIndex`]) follows slurs, dynamics, hairpins, ottava lines and tempo marks, and [`Update::drawn_spans`] names the bars where a changed one was and is, so the page view places again only those systems |
 //! | instrument groups (`groups_changed`, F2.20a2b2) | nothing in S1/S2: brackets, braces and the barlines joined through a group are drawn when a row is placed (S4), which reads the groups from the document |
 //! | forced breaks (`breaks_changed`, F2.20a3b) | nothing in S1/S2: they move the systems' breaks (S3, [`crate::breaking`]), never a cell |
+//! | the global spacing's contrast or padding (F2.20b2) | the columns of every bar, built again from the cached cells (they shape the springs: [`crate::column`], "The document's spacing") |
+//! | the global spacing's density (F2.20b2) | every bar's columns **rescaled**: O(1) a bar, no cell read |
+//! | a bar's spacing factor (`ObjectRef::BarSpacing`, F2.20b2) | that bar's columns rescaled, if the bar is still there |
 //!
 //! ## Why a reach before the early cutoff (F2.18b2b)
 //! The early cutoff stops at the first cell whose context is unchanged, assuming that nothing
@@ -61,14 +64,15 @@
 //! cells of the bars whose beats moved. Lookups are hash maps keyed by IDs: O(1) on average.
 
 use orchestra_core_model::{
-    BarId, ChangeSet, ClefId, Document, IdMap, IdSet, InstrumentId, KeyChangeId, ObjectRef, StaffId,
+    BarId, ChangeSet, ClefId, Document, IdMap, IdSet, InstrumentId, KeyChangeId, ObjectRef,
+    Spacing, SpacingFactor, StaffId,
 };
 
 use crate::drawn::DrawnIndex;
 use orchestra_core_time::{BarIndex, BeatCounting, Duration};
 
 use crate::cell::{self, Cell, Options};
-use crate::column::BarColumns;
+use crate::column::{BarColumns, SpacingRule, scale_of};
 
 /// What one [`Engraver::apply`] recomputed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -81,6 +85,9 @@ pub struct Update {
     pub contexts: usize,
     /// Bars whose columns were built again.
     pub columns: usize,
+    /// Bars whose columns were only rescaled, and whose scale changed: a change of the density or
+    /// of their spacing factor (F2.20b2). Their widths changed, their cells and springs did not.
+    pub rescaled: usize,
     /// The bars whose cells or columns changed, in bar order: S4 draws them again.
     pub changed_bars: Vec<BarId>,
     /// The first bar whose columns changed, if any: line breaking starts again from its system.
@@ -113,6 +120,11 @@ pub struct Engraver {
     instruments: Vec<InstrumentId>,
     /// The bar order when last updated.
     bars: Vec<BarId>,
+    /// The document's global spacing when last updated (F2.20b2): compared after every change,
+    /// O(1), to see whether the density, the contrast or the padding changed.
+    spacing: Spacing,
+    /// The contrast and padding of [`Self::spacing`], as given to [`BarColumns::build`].
+    rule: SpacingRule,
     /// S1: one cell per (staff, bar).
     cells: IdMap<(StaffId, BarId), Cell>,
     /// S2: one entry per bar.
@@ -148,6 +160,8 @@ impl Engraver {
             staves: Vec::new(),
             instruments: Vec::new(),
             bars: Vec::new(),
+            spacing: doc.spacing(),
+            rule: SpacingRule::of(doc.spacing()),
             cells: IdMap::default(),
             columns: IdMap::default(),
             clef_index: IdMap::default(),
@@ -214,6 +228,9 @@ impl Engraver {
             }
         }
         self.bars = doc.bars().ids().to_vec();
+        // The spacing first: `build_columns` below reads it.
+        self.spacing = doc.spacing();
+        self.rule = SpacingRule::of(self.spacing);
         self.cells.clear();
         self.columns.clear();
         self.meters.clear();
@@ -286,10 +303,59 @@ impl Engraver {
             .meter_map()
             .bar_length(Self::index(b))
             .unwrap_or(Duration::ZERO);
-        let columns = BarColumns::build(&cells, length);
+        let mut columns = BarColumns::build(&cells, length, self.rule);
+        // The density and the bar's factor: a scale read by every width (module `column`).
+        let _ = columns.set_scale(self.scale_at(doc, bar));
         let changed = self.columns.get(&bar) != Some(&columns);
         self.columns.insert(bar, columns);
         changed
+    }
+
+    /// The scale of `bar`'s springs now: the kept density times the bar's factor in `doc` (none:
+    /// 1.00). O(1) on average (a hash lookup).
+    fn scale_at(&self, doc: &Document, bar: BarId) -> f32 {
+        let factor = doc.bar_spacing(bar).unwrap_or(SpacingFactor::NEUTRAL);
+        scale_of(self.spacing.density(), factor)
+    }
+
+    /// Follows a change of the spacing (F2.20b2): returns whether the contrast or the padding
+    /// changed (every bar's columns must be built again) and the positions, ascending, of the bars
+    /// to rescale: every bar after a change of the density, else the bars named by an
+    /// `ObjectRef::BarSpacing` of the change that are still in the document. Updates the kept
+    /// spacing. O(1) for the global spacing (one comparison, not a search of the `ChangeSet`),
+    /// O(entries of the change set) for the factors, plus O(bars) when the density changed.
+    fn follow_spacing(
+        &mut self,
+        doc: &Document,
+        change: &ChangeSet,
+        position: &IdMap<BarId, usize>,
+    ) -> (bool, Vec<usize>) {
+        let now = doc.spacing();
+        let mut rule_changed = false;
+        if now != self.spacing {
+            let rule = SpacingRule::of(now);
+            rule_changed = rule != self.rule;
+            let density_changed = now.density() != self.spacing.density();
+            self.spacing = now;
+            self.rule = rule;
+            if density_changed {
+                return (rule_changed, (0..self.bars.len()).collect());
+            }
+        }
+        let mut rescale: Vec<usize> = change
+            .inserted()
+            .iter()
+            .chain(change.removed())
+            .chain(change.replaced())
+            .filter_map(|o| match o {
+                // A removed bar's factor names a bar that is gone: no position, nothing to do.
+                ObjectRef::BarSpacing(bar) => position.get(bar).copied(),
+                _ => None,
+            })
+            .collect();
+        rescale.sort_unstable();
+        rescale.dedup();
+        (rule_changed, rescale)
     }
 
     /// The beat layout of bar `b` in `doc`, or `None` if the map has no such bar (never for a bar
@@ -401,8 +467,14 @@ impl Engraver {
                 plan.dirty_all(b);
             }
         }
-        let column_dirty = self.walk(doc, plan, &mut update);
-        self.update_columns(doc, &column_dirty, &mut update);
+        let mut column_dirty = self.walk(doc, plan, &mut update);
+        // The spacing (F2.20b2): a new contrast or padding builds every bar's columns again from
+        // the cells; a new density or bar factor only rescales.
+        let (rule_changed, rescale) = self.follow_spacing(doc, change, &position);
+        if rule_changed {
+            column_dirty = (0..self.bars.len()).collect();
+        }
+        self.update_columns(doc, &column_dirty, &rescale, &mut update);
         if structural || marks_touched {
             self.rebuild_indexes(doc);
         }
@@ -806,23 +878,75 @@ impl Engraver {
         column_dirty
     }
 
-    /// S2: builds again the columns of the bars whose cells changed, and records what changed.
-    fn update_columns(&mut self, doc: &Document, bars: &[usize], update: &mut Update) {
-        for &b in bars {
-            update.columns += 1;
-            if self.build_columns(doc, b) {
+    /// S2: builds again the columns of the bars in `rebuild` (their cells changed, or the spacing
+    /// rule did), rescales those in `rescale` that are not rebuilt (F2.20b2), and records what
+    /// changed. Both lists are positions, ascending and without repeats; the update's lists come
+    /// out ascending too (one merge of the two). A rescaled bar whose scale is unchanged is not
+    /// reported: nothing of it moved. O(rebuilt bars · build + rescaled bars).
+    fn update_columns(
+        &mut self,
+        doc: &Document,
+        rebuild: &[usize],
+        rescale: &[usize],
+        update: &mut Update,
+    ) {
+        // Merge the two ascending lists: (position, rebuilt?).
+        let mut merged: Vec<(usize, bool)> = Vec::with_capacity(rebuild.len() + rescale.len());
+        let (mut i, mut j) = (0, 0);
+        loop {
+            match (rebuild.get(i), rescale.get(j)) {
+                (Some(&a), Some(&b)) if a <= b => {
+                    merged.push((a, true));
+                    i += 1;
+                    // A bar in both lists is rebuilt, which reads its scale too.
+                    if a == b {
+                        j += 1;
+                    }
+                }
+                (_, Some(&b)) => {
+                    merged.push((b, false));
+                    j += 1;
+                }
+                (Some(&a), None) => {
+                    merged.push((a, true));
+                    i += 1;
+                }
+                (None, None) => break,
+            }
+        }
+        update.changed_bars.clear();
+        update.changed_at.clear();
+        for (b, rebuilt) in merged {
+            let widths_changed = if rebuilt {
+                update.columns += 1;
+                self.build_columns(doc, b)
+            } else {
+                let Some(&bar) = self.bars.get(b) else {
+                    continue;
+                };
+                let scale = self.scale_at(doc, bar);
+                let changed = self
+                    .columns
+                    .get_mut(&bar)
+                    .is_some_and(|c| c.set_scale(scale));
+                if !changed {
+                    continue;
+                }
+                update.rescaled += 1;
+                true
+            };
+            if widths_changed {
                 if update.widths_from.is_none() {
-                    // `bars` is ascending: the first changed bar is the earliest.
+                    // `merged` is ascending: the first changed bar is the earliest.
                     update.widths_from = Some(Self::index(b));
                 }
                 update.widths_changed.push(Self::index(b));
             }
+            if let Some(&bar) = self.bars.get(b) {
+                update.changed_bars.push(bar);
+                update.changed_at.push(Self::index(b));
+            }
         }
-        update.changed_bars = bars
-            .iter()
-            .filter_map(|&b| self.bars.get(b).copied())
-            .collect();
-        update.changed_at = bars.iter().map(|&b| Self::index(b)).collect();
     }
 
     /// Where a clef change is now in the document: its staff and bar.

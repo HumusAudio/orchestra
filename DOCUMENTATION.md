@@ -2643,9 +2643,9 @@ bars never stretches a passage. Deleting bars removes their factors first
 and the primitive `RemoveBars` refuses a bar that still carries one. **Rule 16** of `validate`:
 every bar with a factor is a bar of the document.
 
-Nothing reads the spacing yet but the file: the engraver will in F2.20b2 (the factors multiply the
-springs' length per unit of force, never their minimum lengths), and until then a spacing edit
-makes the page view place every system again. Playback never reads it.
+Since F2.20b2 the engraver reads the spacing (see "The document's spacing in the engraving"
+below): the density and the factors multiply the springs' length per unit of force, never their
+minimum lengths. Playback never reads it.
 
 **Tests.** `src/spacing_tests.rs` (8 cases): the ranges at both ends; the global spacing set once;
 a passage set, changed in part (a bar named twice) and removed; an unknown bar refusing the
@@ -3808,7 +3808,7 @@ that stretches the chain to the rod gives each spring of the chain its minimum l
 spring is `max(min, force · inv)`, and the bar's width under a force is piecewise linear:
 
 ```rust
-let columns = BarColumns::build(&cells_of_the_bar, bar_length);
+let columns = BarColumns::build(&cells_of_the_bar, bar_length, SpacingRule::default());
 let width = columns.width(1.0);            // O(log s): sorted thresholds + prefix sums
 columns.column_x(1.0, &mut xs);            // the x of every column
 ```
@@ -4486,6 +4486,103 @@ the slurs of the index dropped from the row. `tests/systems.rs` checks that addi
 systems (about 6.9 ms and 253 ms on the development machine). Nothing else moved by more than
 0.7 % (`row` +0.7 % and +0.4 %, `pages` +0.5 %: the `Option` passed down and, in the page view,
 the slurs looked up per row).
+
+#### The document's spacing in the engraving (`column`, `engraver`, F2.20b2)
+
+Step F2.20b2 makes the engraver read the spacing that F2.20b1 put in the document (ADR-0060 and
+its precision of SP8, the owner's choices Z1–Z4). The three global values and the bars' factors
+reach the columns in two different ways, because they do different things to the springs.
+
+**The density and a bar's factor are a force.** Both multiply every spring's length per unit of
+force (`inv`) by the same number `k`, their product (`column::scale_of`: 100 × 100 hundredths
+give exactly 1.0, the extremes 0.25 and 4.0). Scaling every `inv` of a bar by `k` changes none of
+its minimum lengths: a rod over one spring does not read `inv`, and a rod over a chain is met by
+the force `rod / Σ k·inv`, which gives each spring `k·inv · rod / Σ k·inv`, the same as before. So
+the scaled bar under force F is *exactly* the unscaled bar under force k·F. `BarColumns` keeps its
+springs as they were built and one more number, its `scale`, which every reading applies to the
+force:
+
+```rust
+pub fn width(&self, force: f32) -> f32 {
+    // The scaled bar under `force` is the unscaled bar under `force · scale`.
+    let force = force * self.scale;
+    let m = self.thresholds.partition_point(|t| *t <= force);
+    // ... lead + force · (inv of the stretched springs) + (min of the others), as before
+}
+```
+
+`stretch_below` and `stretch_total` multiply their slope by the scale, `last_threshold` divides
+by it, `column_x` scales the force. `set_scale` changes nothing else and refuses a scale that is
+not positive and finite (the readings divide by it). The alternative (option A) was to multiply
+the springs when the columns are built: the same widths, but a passage of 300 bars would build
+300 columns again from their cells, and a factor set and taken away would leave rounding behind.
+With the scale, a factor costs O(1) per bar and touches no cell.
+
+**The contrast and the padding change the shape.** The contrast is Gourlay's `a` inside
+`space(d)`, the padding is in every rod: neither is a force. They travel as a small
+`SpacingRule { contrast, padding }`, built from the document's `Spacing` with `SpacingRule::of`,
+and `BarColumns::build` takes it:
+
+```rust
+let rule = SpacingRule::of(doc.spacing());          // 70 → 0.7, 45 → 0.45
+let mut columns = BarColumns::build(&cells, bar_length, rule);
+let _ = columns.set_scale(scale_of(doc.spacing().density(), factor_of_the_bar));
+```
+
+The constants `SPACING_A` and `PADDING` are gone: the defaults live once, in `Spacing::DEFAULT`.
+Each value is a whole number of hundredths divided by 100, a correctly rounded division of two
+exact numbers, so the default gives exactly the bits of the old 0.7 and 0.45 on every platform
+and the golden numbers of F2.18c2 did not move.
+
+**What the engine recomputes.** `Engraver` now keeps the spacing it last saw and its rule.
+After every change, `follow_spacing` compares the document's spacing with it (one comparison,
+no search of the `ChangeSet`) and reads the `ObjectRef::BarSpacing(bar)` entries of the change:
+
+| Change | Work |
+|---|---|
+| a bar's factor (one bar or a passage, its undo and redo) | those bars rescaled, if still there |
+| the density | every bar rescaled |
+| the contrast or the padding | every bar's columns built again from the cached cells, no cell engraved |
+
+`update_columns` merges the bars to build again (from the cells, or all of them after a new rule)
+with the bars to rescale, in order. A rescaled bar whose scale really changed counts in the new
+`Update::rescaled` and goes into `changed_bars`, `changed_at` and `widths_changed` like a bar
+whose cells changed. The breaking then solves again from the first of them, and the page view
+places again only their systems and those the breaking moved: `ObjectRef::Spacing` and
+`ObjectRef::BarSpacing` left the list of edits that placed every system again. Force 1 stays the
+natural spacing **at the chosen density** (Z4): the breaking's cost and the last system's natural
+spacing read the scaled widths, so a looser density simply needs more systems.
+
+**Tests.** `tests/spacing.rs` (6 cases): the defaults give exactly the old bits; on 24 bars of
+the normal score, every scale from 0.25 to 4 gives the unscaled width, column positions and
+slopes at the scaled force, and the same minimum width (a tighter bar never lets notes collide);
+a factor on four bars rescales exactly those four, engraves no cell and builds no column, and
+undo and redo do the same; the density rescales every bar, the contrast and the padding build
+every bar's columns, and after each step the caches equal a fresh engraving; densities from 60 to
+200 need a growing number of systems; a factor on two bars of the page view places again fewer
+than half the systems, each equal to a fresh placement, every justified system as wide as the
+line. The oracle (`tests/oracle.rs`) draws the spacing too (op 30): the global spacing among
+three values of each, and a factor or none on a passage of one to four bars; 15 000 cases passed
+by hand.
+
+**Measures.** The new cases of `layout/update`, `layout/rebreaking` and `layout/repaging`
+(instructions, about one per nanosecond on the reference laptop):
+
+| Edit | Engine (`update`) | Breaking (`rebreaking`) | Page view (`repaging`) |
+|---|---|---|---|
+| factor 0.60 on 16 bars, normal score (bar 40) | 0.020 million | | 3.8 million |
+| factor 0.60 on 16 bars, heavy score (bar 500) | 0.080 million | 1.2 million | 11.7 million |
+| density 1.50, heavy score | 0.25 million | 73 million (the whole score broken again) | |
+| contrast 0.90, normal score | 15.9 million | | |
+| contrast 0.90, heavy score | 543 million | | |
+
+A passage's factor costs the engine almost nothing (16 bars rescaled); the time goes to the
+breaking, which solves again from the passage's system, and to the systems placed again. A new
+density rescales every bar for a quarter of a million instructions, then breaks the whole score
+again, as much as opening it (`breaking heavy`, 72 million). The contrast and the padding build
+every column of the score again: about half a second on the heavy score, the price of a rare
+global edit (noted for F2.23). No existing benchmark moved by more than 1 % (`breaking normal`
++0.5 %: one multiplication more in every width).
 
 #### Engraved items into the display list (`record_items`)
 

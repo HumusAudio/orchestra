@@ -2830,10 +2830,9 @@ metro che lascia cadere battute), e la modifica primitiva `RemoveBars` rifiuta u
 porta ancora uno. **Regola 16** di `validate`: ogni battuta con un fattore è una battuta del
 documento.
 
-Per ora la spaziatura la legge solo il file: l'incisore la leggerà in F2.20b2 (i fattori
-moltiplicano la lunghezza per unità di forza delle molle, mai le loro lunghezze minime), e fino ad
-allora una modifica della spaziatura fa ridisporre alla vista a pagine tutti i sistemi. La
-riproduzione non la legge mai.
+Da F2.20b2 l'incisore legge la spaziatura (vedi "La spaziatura del documento nell'incisione"
+più sotto): la densità e i fattori moltiplicano la lunghezza per unità di forza delle molle, mai
+le loro lunghezze minime. La riproduzione non la legge mai.
 
 **Test.** `src/spacing_tests.rs` (8 casi): gli intervalli ai due estremi; la spaziatura globale
 impostata una volta; un passaggio impostato, cambiato in parte (una battuta nominata due volte) e
@@ -4087,7 +4086,7 @@ dà a ciascuna molla della catena la sua lunghezza minima. Così ogni molla vale
 `max(min, forza · inv)`, e la larghezza della battuta in funzione della forza è lineare a tratti:
 
 ```rust
-let columns = BarColumns::build(&cells_of_the_bar, bar_length);
+let columns = BarColumns::build(&cells_of_the_bar, bar_length, SpacingRule::default());
 let width = columns.width(1.0);            // O(log s): sorted thresholds + prefix sums
 columns.column_x(1.0, &mut xs);            // the x of every column
 ```
@@ -4826,6 +4825,108 @@ pesante** (battuta 500), un solo sistema disposto di nuovo ogni volta; prima la 
 disponeva di nuovo 29 e 343 sistemi (circa 6,9 ms e 253 ms sulla macchina di sviluppo). Nient'altro
 si è mosso più dello 0,7 % (`row` +0,7 % e +0,4 %, `pages` +0,5 %: l'`Option` passata in giù e,
 nella vista a pagine, le legature cercate per riga).
+
+#### La spaziatura del documento nell'incisione (`column`, `engraver`, F2.20b2)
+
+Il passo F2.20b2 fa leggere all'incisore la spaziatura che F2.20b1 ha messo nel documento
+(ADR-0060 e la sua precisazione di SP8, scelte Z1–Z4 del proprietario). I tre valori globali e i
+fattori delle battute arrivano alle colonne per due strade diverse, perché fanno cose diverse alle
+molle.
+
+**La densità e il fattore di una battuta sono una forza.** Tutti e due moltiplicano la lunghezza
+per unità di forza (`inv`) di ogni molla per lo stesso numero `k`, il loro prodotto
+(`column::scale_of`: 100 × 100 centesimi danno esattamente 1,0, gli estremi 0,25 e 4,0).
+Moltiplicare per `k` ogni `inv` di una battuta non cambia nessuna delle sue lunghezze minime:
+un'asta su una sola molla non legge `inv`, e un'asta su una catena si risolve con la forza
+`asta / Σ k·inv`, che dà a ogni molla `k·inv · asta / Σ k·inv`, la stessa di prima. Quindi la
+battuta scalata sotto la forza F è *esattamente* la battuta non scalata sotto la forza k·F.
+`BarColumns` tiene le molle come sono state costruite e un numero in più, la sua `scale`, che ogni
+lettura applica alla forza:
+
+```rust
+pub fn width(&self, force: f32) -> f32 {
+    // The scaled bar under `force` is the unscaled bar under `force · scale`.
+    let force = force * self.scale;
+    let m = self.thresholds.partition_point(|t| *t <= force);
+    // ... lead + force · (inv of the stretched springs) + (min of the others), as before
+}
+```
+
+`stretch_below` e `stretch_total` moltiplicano la pendenza per la scala, `last_threshold` la
+divide, `column_x` scala la forza. `set_scale` non cambia nient'altro e rifiuta una scala che non
+sia positiva e finita (le letture ci dividono). L'alternativa (opzione A) era moltiplicare le
+molle quando si costruiscono le colonne: le stesse larghezze, ma un passaggio di 300 battute
+avrebbe ricostruito 300 colonne dalle celle, e un fattore messo e tolto avrebbe lasciato errori
+di arrotondamento. Con la scala un fattore costa O(1) per battuta e non tocca nessuna cella.
+
+**Il contrasto e il margine cambiano la forma.** Il contrasto è la `a` di Gourlay dentro
+`space(d)`, il margine sta in ogni asta: nessuno dei due è una forza. Viaggiano in una piccola
+`SpacingRule { contrast, padding }`, costruita dalla `Spacing` del documento con
+`SpacingRule::of`, e `BarColumns::build` la riceve:
+
+```rust
+let rule = SpacingRule::of(doc.spacing());          // 70 → 0.7, 45 → 0.45
+let mut columns = BarColumns::build(&cells, bar_length, rule);
+let _ = columns.set_scale(scale_of(doc.spacing().density(), factor_of_the_bar));
+```
+
+Le costanti `SPACING_A` e `PADDING` non ci sono più: i valori predefiniti stanno in un posto solo,
+`Spacing::DEFAULT`. Ogni valore è un numero intero di centesimi diviso per 100, una divisione
+arrotondata correttamente fra due numeri esatti, quindi il predefinito dà esattamente i bit dei
+vecchi 0,7 e 0,45 su ogni piattaforma, e i numeri di riferimento di F2.18c2 non si sono mossi.
+
+**Cosa ricalcola il motore.** `Engraver` ora tiene la spaziatura che ha visto l'ultima volta e la
+sua regola. Dopo ogni modifica `follow_spacing` confronta con questa la spaziatura del documento
+(un confronto, nessuna ricerca nel `ChangeSet`) e legge le voci `ObjectRef::BarSpacing(bar)` della
+modifica:
+
+| Modifica | Lavoro |
+|---|---|
+| il fattore di una battuta (una battuta o un passaggio, con annulla e ripeti) | quelle battute riscalate, se ci sono ancora |
+| la densità | ogni battuta riscalata |
+| il contrasto o il margine | le colonne di ogni battuta ricostruite dalle celle in cache, nessuna cella incisa |
+
+`update_columns` fonde, in ordine, le battute da ricostruire (dalle celle, o tutte dopo una regola
+nuova) con quelle da riscalare. Una battuta riscalata la cui scala è cambiata davvero conta nel
+nuovo `Update::rescaled` e va in `changed_bars`, `changed_at` e `widths_changed` come una battuta
+con le celle cambiate. La ripartizione riparte allora dalla prima di esse, e la vista a pagine
+ridispone solo i loro sistemi e quelli che la ripartizione ha spostato: `ObjectRef::Spacing` e
+`ObjectRef::BarSpacing` sono usciti dall'elenco delle modifiche che ridisponevano tutti i sistemi.
+La forza 1 resta la spaziatura naturale **alla densità scelta** (Z4): il costo della ripartizione
+e la spaziatura naturale dell'ultimo sistema leggono le larghezze scalate, quindi una densità più
+larga richiede semplicemente più sistemi.
+
+**Test.** `tests/spacing.rs` (6 casi): i predefiniti danno esattamente i vecchi bit; su 24
+battute della partitura normale ogni scala da 0,25 a 4 dà la larghezza, le posizioni delle colonne
+e le pendenze della battuta non scalata alla forza scalata, e la stessa larghezza minima (una
+battuta più stretta non fa mai toccare le note); un fattore su quattro battute riscala esattamente
+quelle quattro, non incide celle e non costruisce colonne, e annulla e ripeti fanno lo stesso; la
+densità riscala ogni battuta, il contrasto e il margine ricostruiscono le colonne di ogni battuta,
+e dopo ogni passo le cache sono uguali a un'incisione da zero; densità da 60 a 200 chiedono un
+numero crescente di sistemi; un fattore su due battute della vista a pagine ridispone meno di metà
+dei sistemi, ognuno uguale a una disposizione da zero, ogni sistema giustificato largo quanto la
+riga. L'oracolo (`tests/oracle.rs`) estrae anche la spaziatura (op 30): la spaziatura globale fra
+tre valori per ciascuno, e un fattore o nessuno su un passaggio da una a quattro battute; 15 000
+casi passati a mano.
+
+**Misure.** I nuovi casi di `layout/update`, `layout/rebreaking` e `layout/repaging` (istruzioni,
+circa una per nanosecondo sul portatile di riferimento):
+
+| Modifica | Motore (`update`) | Ripartizione (`rebreaking`) | Vista a pagine (`repaging`) |
+|---|---|---|---|
+| fattore 0,60 su 16 battute, partitura normale (battuta 40) | 0,020 milioni | | 3,8 milioni |
+| fattore 0,60 su 16 battute, partitura pesante (battuta 500) | 0,080 milioni | 1,2 milioni | 11,7 milioni |
+| densità 1,50, partitura pesante | 0,25 milioni | 73 milioni (tutta la partitura ripartita di nuovo) | |
+| contrasto 0,90, partitura normale | 15,9 milioni | | |
+| contrasto 0,90, partitura pesante | 543 milioni | | |
+
+Il fattore di un passaggio al motore non costa quasi nulla (16 battute riscalate); il tempo va
+alla ripartizione, che riparte dal sistema del passaggio, e ai sistemi disposti di nuovo. Una
+densità nuova riscala ogni battuta con un quarto di milione di istruzioni, poi ripartisce tutta la
+partitura, quanto aprirla (`breaking heavy`, 72 milioni). Il contrasto e il margine ricostruiscono
+ogni colonna della partitura: circa mezzo secondo su quella pesante, il prezzo di una modifica
+globale e rara (annotato per F2.23). Nessun benchmark esistente si è mosso più dell'1 %
+(`breaking normal` +0,5 %: una moltiplicazione in più in ogni larghezza).
 
 #### Gli elementi incisi nella lista di disegno (`record_items`)
 

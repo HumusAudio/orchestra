@@ -20,18 +20,24 @@
 //!   not the model's): one note's pitch, a clef in bar 40 of the last staff (that staff to the
 //!   end), a key change near the end (every staff, its last bars), 8/8 from bar 40 (the beat
 //!   layout compared bar by bar, the section's bars engraved again). One note is the case that
-//!   matters while typing; the others are the bigger edits a user makes less often.
+//!   matters while typing; the others are the bigger edits a user makes less often. Since
+//!   F2.20b2 the spacing (ADR-0060): a factor of 0.60 on 16 bars from bar 40 (rescaled, nothing
+//!   built), the density on the heavy score (every bar rescaled), the contrast (every bar's
+//!   columns built again from the cached cells).
 //! - `breaking` (F2.20a3a): the line breaking of a whole score (S3) on the default A4 page: every
 //!   bar measured, the optimal breaks from bar 0.
 //! - `rebreaking` (F2.20a3a): the breaking's update after one note whose accidental widens its
 //!   bar (bar 50 normal, 500 heavy), the engine already updated: ADR-0056 EG5's target, ≤ 1 ms on
 //!   the heavy score. `break_heavy` (F2.20a3b): the update after a forced system break set before
 //!   bar 500 of the heavy score (ADR-0059), which moves the breaks without changing any width.
+//!   `passage_heavy` and `density_heavy` (F2.20b2): after a factor on 16 bars from bar 500, and
+//!   after a new density (every width changed: the whole score broken again).
 //! - `pages` (F2.20a3a): the page view of the normal score opened: breaking, every system placed,
 //!   the pages stacked.
 //! - `repaging` (F2.20a4): the page view's update after a dynamic added in bar 50 of the normal
 //!   score and bar 500 of the heavy one: the index of drawn objects names the one system to place
-//!   again (before F2.20a4, every system).
+//!   again (before F2.20a4, every system). `passage_*` (F2.20b2): after a factor on 16 bars,
+//!   the systems holding them and those the breaking moves (before F2.20b2, every system).
 //!
 //! # Budgets (CLAUDE.md §5, with the rule of F1.16c: about one instruction per nanosecond)
 //! Re-engraving after one note touches one cell, one column and the systems in view (ADR-0056
@@ -55,7 +61,7 @@ use gungraun::prelude::*;
 use orchestra_core_model::{
     Alteration, BreakKind, ChangeSet, Clef, ClefSign, Command, Document, DynamicLevel, DynamicMark,
     DynamicPlacement, Editor, EventChange, Key, MarkSpec, MeterMode, Mode, Pitch, ScorePoint,
-    StaffId, Step,
+    Spacing, SpacingFactor, StaffId, Step,
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, Rational};
 use orchestra_notation_layout::breaking::{BreakSetting, BreakUpdate, Breaker};
@@ -236,6 +242,12 @@ enum Edit {
     Key,
     // 8/8 from bar 40, rewritten (same length, other beats).
     Meter,
+    // A spacing factor of 0.60 on the 16 bars from bar 40 (F2.20b2): rescaled, nothing built.
+    Passage,
+    // The global density to 1.50 (F2.20b2): every bar rescaled, nothing built.
+    Density,
+    // The global contrast to 0.90 (F2.20b2): every bar's columns built again from the cells.
+    Contrast,
 }
 
 // Engraves `size` from scratch, then executes `edit` on the editor: the engraver is one command
@@ -288,6 +300,18 @@ fn command(doc: &Document, edit: Edit) -> Option<Command> {
             change: Some(MeterChange::new(Meter::new(&[8], 8).ok()?)),
             mode: MeterMode::Rewrite,
         },
+        Edit::Passage => passage(doc, 40)?,
+        Edit::Density => Command::SetSpacing(Spacing::new(150, 70, 45).ok()?),
+        Edit::Contrast => Command::SetSpacing(Spacing::new(100, 90, 45).ok()?),
+    })
+}
+
+// A spacing factor of 0.60 on the 16 bars from `bar` (F2.20b2, ADR-0060): a passage made tighter.
+fn passage(doc: &Document, bar: u32) -> Option<Command> {
+    let first = usize::try_from(bar).ok()?;
+    Some(Command::SetBarSpacing {
+        bars: doc.bars().ids().get(first..first + 16)?.to_vec(),
+        factor: Some(SpacingFactor::new(60).ok()?),
     })
 }
 
@@ -299,6 +323,11 @@ fn command(doc: &Document, edit: Edit) -> Option<Command> {
 #[bench::key_normal(edited(Size::Normal, Edit::Key))]
 #[bench::key_heavy(edited(Size::Heavy, Edit::Key))]
 #[bench::meter_normal(edited(Size::Normal, Edit::Meter))]
+#[bench::passage_normal(edited(Size::Normal, Edit::Passage))]
+#[bench::passage_heavy(edited(Size::Heavy, Edit::Passage))]
+#[bench::density_heavy(edited(Size::Heavy, Edit::Density))]
+#[bench::contrast_normal(edited(Size::Normal, Edit::Contrast))]
+#[bench::contrast_heavy(edited(Size::Heavy, Edit::Contrast))]
 fn update(input: Edited) -> (Edited, Update) {
     let (editor, mut engraver, change) = input;
     let update = engraver.apply(black_box(editor.document()), &change);
@@ -355,6 +384,20 @@ fn rebreak_forced(size: Size, bar: u32) -> Rebreak {
     })
 }
 
+// The same with a spacing factor on the 16 bars from `bar` (F2.20b2): widths changed in a
+// passage, no cell.
+fn rebreak_passage(size: Size, bar: u32) -> Rebreak {
+    rebreak_with(size, bar, passage)
+}
+
+// The same with the global density changed (F2.20b2): every width changed, the whole score
+// broken again (the cautious "everything touched" of a global edit).
+fn rebreak_density(size: Size) -> Rebreak {
+    rebreak_with(size, 0, |_, _| {
+        Some(Command::SetSpacing(Spacing::new(150, 70, 45).ok()?))
+    })
+}
+
 // The input of `rebreaking`: the score, its engraver and breaking, and the command `edit` makes
 // for `bar` executed, followed by the engraver.
 fn rebreak_with(size: Size, bar: u32, edit: fn(&Document, u32) -> Option<Command>) -> Rebreak {
@@ -391,6 +434,8 @@ fn sharpen(doc: &Document, bar: u32) -> Option<Command> {
 #[bench::note_normal(rebreak(Size::Normal, 50))]
 #[bench::note_heavy(rebreak(Size::Heavy, 500))]
 #[bench::break_heavy(rebreak_forced(Size::Heavy, 500))]
+#[bench::passage_heavy(rebreak_passage(Size::Heavy, 500))]
+#[bench::density_heavy(rebreak_density(Size::Heavy))]
 fn rebreaking(input: Rebreak) -> (Rebreak, BreakUpdate) {
     let (editor, engraver, mut breaker, change, update) = input;
     let out = breaker.apply(black_box(editor.document()), &engraver, &change, &update);
@@ -423,6 +468,18 @@ type Repage = (Editor, Engraver, PageView, Words, ChangeSet, Update);
 // A dynamic (ff) added at the start of bar `bar` of the first instrument's first staff, with the
 // page view opened before it (F2.20a4).
 fn repage_dynamic(size: Size, bar: u32) -> Repage {
+    repage_with(size, bar, add_dynamic)
+}
+
+// A spacing factor of 0.60 on the 16 bars from `bar`, with the page view opened before it
+// (F2.20b2): the systems holding the passage, and those the breaking moves, placed again.
+fn repage_passage(size: Size, bar: u32) -> Repage {
+    repage_with(size, bar, passage)
+}
+
+// The input of `repaging`: the page view of `size` opened, then the command `edit` makes for
+// `bar` executed and followed by the engraver.
+fn repage_with(size: Size, bar: u32, edit: fn(&Document, u32) -> Option<Command>) -> Repage {
     let mut editor = Editor::new(plain(size, Instruments::Plain));
     let mut engraver = Engraver::new(editor.document(), Options::default());
     let faces = faces();
@@ -434,7 +491,7 @@ fn repage_dynamic(size: Size, bar: u32) -> Repage {
         PageGeometry::default(),
         PrefixGaps::default(),
     );
-    let change = add_dynamic(editor.document(), bar)
+    let change = edit(editor.document(), bar)
         .and_then(|c| editor.execute(&c).ok())
         .unwrap_or_default();
     let update = engraver.apply(editor.document(), &change);
@@ -461,6 +518,8 @@ fn add_dynamic(doc: &Document, bar: u32) -> Option<Command> {
 #[library_benchmark]
 #[bench::dynamic_normal(repage_dynamic(Size::Normal, 50))]
 #[bench::dynamic_heavy(repage_dynamic(Size::Heavy, 500))]
+#[bench::passage_normal(repage_passage(Size::Normal, 40))]
+#[bench::passage_heavy(repage_passage(Size::Heavy, 500))]
 fn repaging(input: Repage) -> (Repage, PageUpdate) {
     let (editor, engraver, mut view, mut words, change, update) = input;
     let out = view.apply(
