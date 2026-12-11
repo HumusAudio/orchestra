@@ -16,7 +16,7 @@ use orchestra_core_model::{
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_notation_layout::cell::{self, Cell, Options};
-use orchestra_notation_layout::column::BarColumns;
+use orchestra_notation_layout::column::{BarColumns, SpacingRule};
 use orchestra_notation_layout::item::{Item, ItemKind, Shape};
 use orchestra_notation_layout::line::{BarInput, PlacedBar, PlacedRow, PrefixGaps, place};
 use orchestra_notation_layout::slur::{MAX_HEIGHT, SLUR_PADDING, slur_height};
@@ -103,7 +103,7 @@ impl Doc {
         }
         let columns: Vec<BarColumns> = cells
             .iter()
-            .map(|c| BarColumns::build(&[c], d(1, 1)))
+            .map(|c| BarColumns::build(&[c], d(1, 1), SpacingRule::default()))
             .collect();
         rows.iter()
             .map(|bars| {

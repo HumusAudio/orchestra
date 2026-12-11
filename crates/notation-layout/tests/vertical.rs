@@ -23,7 +23,7 @@ use orchestra_core_model::{
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_notation_layout::cell::{self, Cell, Options};
-use orchestra_notation_layout::column::BarColumns;
+use orchestra_notation_layout::column::{BarColumns, SpacingRule};
 use orchestra_notation_layout::dynamics::{PADDING, STAFF_GAP};
 use orchestra_notation_layout::item::{Item, ItemKind, Shape};
 use orchestra_notation_layout::line::{BarInput, PlacedRow, PrefixGaps, place};
@@ -176,7 +176,7 @@ fn place_row(doc: &Document, staves: &[StaffId]) -> PlacedRow {
     let columns: Vec<BarColumns> = (0..doc.bars().len())
         .map(|b| {
             let of_bar: Vec<&Cell> = cells.iter().map(|row| &row[b]).collect();
-            BarColumns::build(&of_bar, d(1, 1))
+            BarColumns::build(&of_bar, d(1, 1), SpacingRule::default())
         })
         .collect();
     let inputs: Vec<BarInput<'_>> = (0..doc.bars().len())

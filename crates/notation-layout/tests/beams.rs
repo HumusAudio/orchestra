@@ -14,7 +14,7 @@ use orchestra_core_model::{
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_notation_layout::cell::{self, Cell, Options};
-use orchestra_notation_layout::column::BarColumns;
+use orchestra_notation_layout::column::{BarColumns, SpacingRule};
 use orchestra_notation_layout::item::{ItemKind, Shape};
 use orchestra_notation_layout::line::{BarInput, PrefixGaps, place};
 
@@ -62,7 +62,7 @@ fn one_bar(notes: &[(Duration, BaseValue, u8, Pitch)]) -> (Document, StaffId) {
 fn engrave(doc: &Document, staff: StaffId) -> (Vec<(f32, f32, f32)>, Vec<(f32, f32, f32, f32)>) {
     let ctx = cell::context(doc, staff, BarIndex::new(0), None, Options::default()).expect("ctx");
     let c: Cell = cell::engrave(doc, staff, BarIndex::new(0), ctx, Options::default());
-    let columns = BarColumns::build(&[&c], d(1, 1));
+    let columns = BarColumns::build(&[&c], d(1, 1), SpacingRule::default());
     let input = BarInput {
         bar: BarIndex::new(0),
         cells: vec![&c],

@@ -19,7 +19,7 @@ use orchestra_core_model::{
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_notation_layout::cell::marks::MARK_PADDING;
 use orchestra_notation_layout::cell::{self, Cell, Options};
-use orchestra_notation_layout::column::BarColumns;
+use orchestra_notation_layout::column::{BarColumns, SpacingRule};
 use orchestra_notation_layout::item::{Item, ItemKind, Shape};
 use orchestra_notation_layout::line::{BarInput, PrefixGaps, place};
 use orchestra_notation_layout::smufl::Glyph;
@@ -462,7 +462,7 @@ fn a_mark_on_a_beamed_up_stem_clears_its_beam_in_the_row() {
         cell.beams.iter().any(|g| !g.marks.is_empty()),
         "the fermata is recorded in its beam group"
     );
-    let columns = BarColumns::build(&[&cell], d(1, 1));
+    let columns = BarColumns::build(&[&cell], d(1, 1), SpacingRule::default());
     let input = BarInput {
         bar: BarIndex::new(0),
         cells: vec![&cell],

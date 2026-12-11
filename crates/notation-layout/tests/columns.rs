@@ -14,7 +14,7 @@ use orchestra_core_model::{
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_notation_layout::cell::{self, Cell, Options};
-use orchestra_notation_layout::column::{BarColumns, PADDING, space};
+use orchestra_notation_layout::column::{BarColumns, SpacingRule, space};
 
 /// A whole-note fraction.
 fn d(num: i64, den: i64) -> Duration {
@@ -92,7 +92,7 @@ fn columns(doc: &Document, staves: &[StaffId]) -> (Vec<Cell>, BarColumns) {
         })
         .collect();
     let refs: Vec<&Cell> = cells.iter().collect();
-    let columns = BarColumns::build(&refs, d(1, 1));
+    let columns = BarColumns::build(&refs, d(1, 1), SpacingRule::default());
     (cells, columns)
 }
 
@@ -100,12 +100,12 @@ fn columns(doc: &Document, staves: &[StaffId]) -> (Vec<Cell>, BarColumns) {
 fn gourlays_space_grows_by_a_constant_for_each_doubling() {
     // s₀ = 2.0 for an eighth; each doubling adds a · s₀ = 0.7 · 2.0 = 1.4 (values tuned by the
     // owner).
-    assert!((space(d(1, 8)) - 2.0).abs() < 1e-5);
-    assert!((space(d(1, 4)) - 3.4).abs() < 1e-5);
-    assert!((space(d(1, 2)) - 4.8).abs() < 1e-5);
+    assert!((space(d(1, 8), SpacingRule::default().contrast) - 2.0).abs() < 1e-5);
+    assert!((space(d(1, 4), SpacingRule::default().contrast) - 3.4).abs() < 1e-5);
+    assert!((space(d(1, 2), SpacingRule::default().contrast) - 4.8).abs() < 1e-5);
     // A 16th gets less than an eighth, never less than the floor.
-    assert!(space(d(1, 16)) < 2.0);
-    assert!(space(d(1, 1024)) > 0.0);
+    assert!(space(d(1, 16), SpacingRule::default().contrast) < 2.0);
+    assert!(space(d(1, 1024), SpacingRule::default().contrast) > 0.0);
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn a_rod_across_springs_keeps_a_staffs_columns_apart() {
     // At every force the two springs between staff 1's columns hold its rod.
     let first = &cells[0].columns[0];
     let second = &cells[0].columns[1];
-    let rod = first.right + second.left + PADDING;
+    let rod = first.right + second.left + SpacingRule::default().padding;
     for force in [0.0, 0.1, 0.5, 1.0, 2.0] {
         let chain: f32 = c.springs[0..2].iter().map(|s| s.length(force)).sum();
         assert!(chain + 1e-4 >= rod, "force {force}: {chain} < {rod}");

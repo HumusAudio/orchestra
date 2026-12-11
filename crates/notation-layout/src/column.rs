@@ -10,11 +10,13 @@
 //!   between them (to the barline for the last one). It is governed by `d`, the **shortest
 //!   duration sounding** at column k on any staff, notes held from earlier columns included
 //!   (decision T2). Its length under force 1 is `ds / d · space(d)`, with
-//!   `space(d) = s₀ · (1 + a · log₂(d / d₀))`, `a` = [`SPACING_A`], `s₀` = [`SPACE_REFERENCE`],
+//!   `space(d) = s₀ · (1 + a · log₂(d / d₀))`, `a` = the contrast of the [`SpacingRule`],
+//!   `s₀` = [`SPACE_REFERENCE`],
 //!   `d₀` = an eighth for the whole score ([`reference_duration`]). Under force F it is F times
 //!   that, so `inv` = the length per unit of force.
 //! - **Rods (Haken & Blostein).** Each staff needs room between two of *its* consecutive columns:
-//!   the right extent of the first, the left extent of the second and [`PADDING`]. When another
+//!   the right extent of the first, the left extent of the second and the padding of the
+//!   [`SpacingRule`]. When another
 //!   staff has columns in between, the rod spans several springs (decision T1). A rod over one
 //!   spring becomes that spring's minimum length; a rod over several is met by the force `F_r` that
 //!   stretches the chain to it, and each spring of the chain gets `F_r · inv` as its minimum
@@ -25,20 +27,35 @@
 //! With the springs' thresholds `min / inv` sorted once and two prefix sums, [`BarColumns::width`]
 //! answers in **O(log s)** for s springs: the breaking of F2.20 asks it many times per bar.
 //!
+//! ## The document's spacing (F2.20b2, ADR-0060)
+//! The global spacing of the document (`Spacing`: density, contrast, padding) and the factor of
+//! each bar (`SpacingFactor`) reach the columns in two ways, because they act differently:
+//!
+//! - **Contrast and padding change the shape** of the springs: the contrast enters `space(d)`,
+//!   the padding every rod. They are a [`SpacingRule`] given to [`BarColumns::build`], so a change
+//!   of either builds the columns of every bar again (from the cells, which stay valid).
+//! - **The density and the bar's factor only scale** every `inv` of the bar by the same number
+//!   `k` (their product, [`scale_of`]). Scaling every `inv` by `k` leaves every minimum as it
+//!   was: a one-spring rod does not read `inv`, and a chain rod is met by the force
+//!   `rod / Σ k·inv`, which gives each spring `k·inv · rod / Σ k·inv = inv · rod / Σ inv`, the same
+//!   minimum. Every threshold `min / (k·inv)` is then divided by `k`, so the bar's width under
+//!   force F with the scale is **exactly** its width under force k·F without it. The columns keep
+//!   their springs unscaled and a `scale` that every reading applies to the force
+//!   ([`BarColumns::set_scale`], option B of the analysis of F2.20b2, ADR-0060 SP8's precision):
+//!   a change of a passage's factor costs O(1) per bar, with no cell read and no rounding piled
+//!   up by scaling back and forth. Scaling the springs themselves (option A) would have built the
+//!   columns of every bar of the passage again, for the same widths.
+//!
 //! ## Cost of `build`
 //! O(c log c + Σ spans · c) for c merged columns: one sort of the offsets, then for each column the
 //! shortest sounding span on each staff (a bar has a few dozen spans). No cache here: the
 //! incremental engine of F2.18b2 keeps one `BarColumns` per bar.
 
+use orchestra_core_model::{Spacing, SpacingFactor};
 use orchestra_core_time::{Duration, Rational};
 
 use crate::cell::Cell;
 use crate::numeric::log2;
-
-/// Gourlay's `a` (ADR-0056 R1): each doubling of a duration adds `a · s₀` of space. Started at
-/// LilyPond's 0.6; tuned by the owner's eye on the continuous view (F2.18c1) to 0.7, with `s₀`
-/// 2.0: quarters closer, eighths and sixteenths a little wider.
-pub const SPACING_A: f32 = 0.7;
 
 /// Gourlay's `s₀`, staff spaces: the space after a note of the reference duration (R1). Started
 /// at LilyPond's 2.4; tuned by the owner's eye (F2.18c1) to 2.0: an eighth gets 2.0, a quarter
@@ -50,10 +67,66 @@ pub const SPACE_REFERENCE: f32 = 2.0;
 /// spring. Their rods still give them room (R2: "never less than their rods").
 const SPACE_FLOOR: f32 = 0.1;
 
-/// The minimum gap between the ink of two columns, staff spaces (decision T3). Started at 0.3;
-/// 0.45 after the owner's look at the continuous view (F2.18c1), which gives sixteenths, held at
-/// their rods, a little more room.
-pub const PADDING: f32 = 0.45;
+/// What of the document's spacing shapes the springs (ADR-0060 SP1, SP8): the contrast and the
+/// padding, in staff-space units. The density is not here: it only scales the springs, and goes
+/// into each bar's scale with the bar's factor ([`scale_of`]).
+///
+/// The defaults are the values tuned in F2.18c1 (ADR-0056 R1), now kept by the document as
+/// `Spacing::DEFAULT`: Gourlay's `a` = 0.7 (started at LilyPond's 0.6; quarters closer, eighths
+/// and sixteenths a little wider) and a padding of 0.45 staff spaces between the ink of two
+/// columns (decision T3; started at 0.3, which held sixteenths at their rods too tightly).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpacingRule {
+    /// Gourlay's `a`: each doubling of a duration adds `a · s₀` of space. Between 0.30 and 1.00.
+    pub contrast: f32,
+    /// The minimum gap between the ink of two neighbouring columns of a staff, staff spaces.
+    /// Between 0.20 and 1.00.
+    pub padding: f32,
+}
+
+impl SpacingRule {
+    /// The rule of a document's spacing: the hundredths of the model turned into numbers.
+    ///
+    /// # Exactness
+    /// Each value is a whole number of hundredths (at most 100) divided by 100: both operands are
+    /// exact in `f32` and IEEE division is correctly rounded, so the result is the `f32` nearest
+    /// to the decimal value, the same bits on every platform (ADR-0056 EG8), and the default
+    /// gives exactly the literals 0.7 and 0.45 used before F2.20b2 (the golden numbers of
+    /// F2.18c2 do not move). O(1).
+    #[must_use]
+    pub fn of(spacing: Spacing) -> Self {
+        Self {
+            contrast: f32::from(spacing.contrast()) / 100.0,
+            padding: f32::from(spacing.padding()) / 100.0,
+        }
+    }
+}
+
+impl Default for SpacingRule {
+    /// The rule of `Spacing::DEFAULT` (the document's default, one source of truth).
+    fn default() -> Self {
+        Self::of(Spacing::DEFAULT)
+    }
+}
+
+/// The scale of a bar's springs: the density times the bar's factor (ADR-0060 SP3, SP8), 1.0 for
+/// the defaults.
+///
+/// # Exactness
+/// The product of the two hundredths is a whole number at most 40 000, exact in `f32`; one
+/// correctly rounded division by 10 000 gives the same bits everywhere, and exactly 1.0 when both
+/// are 100. Between 0.25 and 4.0. O(1).
+#[must_use]
+pub fn scale_of(density: SpacingFactor, bar: SpacingFactor) -> f32 {
+    let product = u32::from(density.hundredths()) * u32::from(bar.hundredths());
+    // At most 200 · 200 = 40 000 < 2²⁴: exactly representable.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the product is at most 40 000, exact in f32"
+    )]
+    let product = product as f32;
+    product / 10_000.0
+}
 
 /// The reference duration `d₀` (ADR-0056 R2): an eighth note, for the whole score.
 #[must_use]
@@ -75,11 +148,12 @@ pub(crate) fn whole_notes(d: Duration) -> f32 {
     value
 }
 
-/// Gourlay's space for a duration (R1), staff spaces, never below the floor.
+/// Gourlay's space for a duration (R1), staff spaces, never below the floor; `contrast` is
+/// Gourlay's `a` ([`SpacingRule::contrast`]). O(1).
 #[must_use]
-pub fn space(d: Duration) -> f32 {
+pub fn space(d: Duration, contrast: f32) -> f32 {
     let ratio = whole_notes(d) / whole_notes(reference_duration());
-    (SPACE_REFERENCE * (1.0 + SPACING_A * log2(ratio))).max(SPACE_FLOOR * SPACE_REFERENCE)
+    (SPACE_REFERENCE * (1.0 + contrast * log2(ratio))).max(SPACE_FLOOR * SPACE_REFERENCE)
 }
 
 /// A spring between two columns: its length under force F is `max(min, F · inv)`.
@@ -104,7 +178,9 @@ impl Spring {
 pub struct BarColumns {
     /// The merged column offsets, ascending.
     pub offsets: Vec<Duration>,
-    /// One spring after each column; the last one ends at the barline.
+    /// One spring after each column; the last one ends at the barline. **Unscaled**: a spring's
+    /// length in the bar is `spring.length(force · scale)` (module docs, "The document's
+    /// spacing"); [`BarColumns::column_x`] applies the scale.
     pub springs: Vec<Spring>,
     /// Room before the first column's x, staff spaces: the widest left extent among the first
     /// columns of the staves (accidentals), so the bar's prefix is measured from ink to ink.
@@ -120,6 +196,9 @@ pub struct BarColumns {
     prefix_inv: Vec<f32>,
     /// `suffix_min[m]`: the sum of `min` of the springs after the first m in threshold order.
     suffix_min: Vec<f32>,
+    /// The density times the bar's factor ([`scale_of`]): every reading multiplies the force by
+    /// it, which is the same as multiplying every `inv` (module docs). 1.0 after `build`.
+    scale: f32,
 }
 
 /// The shortest duration sounding at `at` on one staff: the shortest span that started at or
@@ -137,9 +216,11 @@ fn shortest_sounding(cell: &Cell, at: Duration) -> Option<Duration> {
 }
 
 impl BarColumns {
-    /// Builds the columns of a bar from its cells (one per staff, top to bottom) and its length.
+    /// Builds the columns of a bar from its cells (one per staff, top to bottom) and its length,
+    /// with the contrast and padding of `rule`, at scale 1.0 ([`Self::set_scale`] gives the
+    /// density and the bar's factor).
     #[must_use]
-    pub fn build(cells: &[&Cell], bar_length: Duration) -> Self {
+    pub fn build(cells: &[&Cell], bar_length: Duration, rule: SpacingRule) -> Self {
         // The merged offsets: every column of every staff, once.
         let mut offsets: Vec<Duration> = cells
             .iter()
@@ -165,7 +246,7 @@ impl BarColumns {
             let inv = if d.is_zero() || ds.is_zero() {
                 0.0
             } else {
-                whole_notes(ds) / whole_notes(d) * space(d)
+                whole_notes(ds) / whole_notes(d) * space(d, rule.contrast)
             };
             springs.push(Spring { inv, min: 0.0 });
         }
@@ -183,7 +264,7 @@ impl BarColumns {
                     continue;
                 };
                 if let Some((a, right)) = previous {
-                    chains.push((a, k, right + column.left + PADDING));
+                    chains.push((a, k, right + column.left + rule.padding));
                 } else {
                     lead = lead.max(column.left);
                 }
@@ -194,7 +275,7 @@ impl BarColumns {
             }
             // The last column to the barline.
             if let Some((a, right)) = previous {
-                chains.push((a, last_spring, right + PADDING));
+                chains.push((a, last_spring, right + rule.padding));
             }
         }
         // Only a bar where every staff rests for the whole bar is centred.
@@ -215,13 +296,34 @@ impl BarColumns {
             thresholds,
             prefix_inv,
             suffix_min,
+            scale: 1.0,
         }
+    }
+
+    /// The scale of the bar's springs ([`scale_of`]). O(1).
+    #[must_use]
+    pub const fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    /// Sets the scale of the bar's springs (the density times the bar's factor, [`scale_of`]);
+    /// returns whether it changed. Nothing else is touched: the readings apply it (module docs).
+    /// A scale that is not positive and finite is ignored (never from [`scale_of`], which gives
+    /// 0.25..=4.0): the readings divide by it. O(1).
+    pub fn set_scale(&mut self, scale: f32) -> bool {
+        if !(scale.is_finite() && scale > 0.0) || scale.to_bits() == self.scale.to_bits() {
+            return false;
+        }
+        self.scale = scale;
+        true
     }
 
     /// The bar's width from its first column's lead to the barline, under `force`, staff spaces.
     /// O(log s): one binary search in the thresholds.
     #[must_use]
     pub fn width(&self, force: f32) -> f32 {
+        // The scaled bar under `force` is the unscaled bar under `force · scale` (module docs).
+        let force = force * self.scale;
         let m = self.thresholds.partition_point(|t| *t <= force);
         let stretched = self.prefix_inv.get(m).copied().unwrap_or(0.0);
         let at_minimum = self.suffix_min.get(m).copied().unwrap_or(0.0);
@@ -234,15 +336,16 @@ impl BarColumns {
     /// down from the right (F2.20a3a, module [`crate::breaking`]). O(log s).
     #[must_use]
     pub fn stretch_below(&self, force: f32) -> f32 {
-        let m = self.thresholds.partition_point(|t| *t < force);
-        self.prefix_inv.get(m).copied().unwrap_or(0.0)
+        // d/dF of w(F · k) is k · w'(F · k): the unscaled slope at the scaled force, times k.
+        let m = self.thresholds.partition_point(|t| *t < force * self.scale);
+        self.scale * self.prefix_inv.get(m).copied().unwrap_or(0.0)
     }
 
     /// How fast the bar widens above every threshold: the sum of `inv` of every spring that can
     /// stretch. O(1).
     #[must_use]
     pub fn stretch_total(&self) -> f32 {
-        self.prefix_inv.last().copied().unwrap_or(0.0)
+        self.scale * self.prefix_inv.last().copied().unwrap_or(0.0)
     }
 
     /// The highest finite threshold: above it every spring that can stretch does, and the width
@@ -254,14 +357,16 @@ impl BarColumns {
         finite
             .checked_sub(1)
             .and_then(|i| self.thresholds.get(i))
-            .copied()
-            .unwrap_or(0.0)
+            // The scaled bar reaches the unscaled threshold t at the force t / k. The scale is
+            // positive (`set_scale` refuses anything else).
+            .map_or(0.0, |t| t / self.scale)
     }
 
     /// The x of every column under `force`, from the bar's spacing origin (the lead is included:
     /// the first column is at `lead`), into `out` (cleared first). O(c).
     pub fn column_x(&self, force: f32, out: &mut Vec<f32>) {
         out.clear();
+        let force = force * self.scale;
         let mut x = self.lead;
         for spring in &self.springs {
             out.push(x);

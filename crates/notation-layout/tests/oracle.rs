@@ -26,7 +26,8 @@
 //! the cells under them change (their noteheads move by the line's octaves) and the rows draw
 //! the lines. Since F2.20a3b forced breaks too (op 27): a system break, a page break or none
 //! before any bar (the first bar's is refused), which the page view's breaking must follow like
-//! a fresh one. The beat layout is there because
+//! a fresh one. Since F2.20b2 the spacing too (op 30): the global spacing and the factors of
+//! passages of bars, which rescale or rebuild the columns and move the systems' breaks. The beat layout is there because
 //! the oracle's first run found a bug in it: a 3/4 bar rewritten as 6/8 keeps its length, so no
 //! note moves, yet every beam changes; the cell's context now carries the bar's beat counting.
 //!
@@ -60,9 +61,9 @@ use orchestra_core_model::{
     Editor, EventChange, EventId, Fermata, Grace, GraceAttach, GraceKind, HairpinKind,
     HairpinShape, HairpinStyle, Initial, Interval, Key, KeyOverride, KeySignature, MarkSpec,
     MeterMode, Metronome, Mode, NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Ornament,
-    OtherDynamic, OttavaKind, Pitch, Placement, RestValue, ScorePoint, SlurPlacement, StaffId,
-    Step, TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletId,
-    TupletNumber, VoiceId,
+    OtherDynamic, OttavaKind, Pitch, Placement, RestValue, ScorePoint, SlurPlacement, Spacing,
+    SpacingFactor, StaffId, Step, TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket,
+    TupletDisplay, TupletId, TupletNumber, VoiceId,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -80,7 +81,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
 
 /// How many kinds of step there are (see [`step`]): `0..UNDO` are commands, then undo and redo.
-const OPS: u8 = 30;
+const OPS: u8 = 31;
 
 /// The op that undoes the last command.
 const UNDO: u8 = 18;
@@ -243,6 +244,7 @@ fn step(doc: &Document, op: u8, a: usize, b: usize, known: &[TupletId]) -> Optio
         27 => Some(break_step(a, bar)),
         28 => slur_step(doc, a, b, bar),
         29 => tempo_step(doc, a, b, bar),
+        30 => spacing_step(doc, a, b),
         6..=9 | 15 | 16 => mark_step(doc, op, a, b, bar),
         10..=14 => bar_step(doc, op, a, b, bar),
         _ => None,
@@ -314,6 +316,34 @@ fn tempo_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Command>
         at: ScorePoint::new(bar, d(i64::try_from(b % 4).ok()?, 4)),
         mark: TempoMark::immediate(None, Metronome::shown(tempo)).ok()?,
     }))
+}
+
+/// The step on the spacing (op 30, F2.20b2, ADR-0060): one time in four the global spacing (a
+/// density, a contrast and a padding each picked among three values, so that the same spacing
+/// comes back and an edit that changes only the density, or only the padding, is drawn too);
+/// otherwise a factor (or none) on a passage of one to four bars from bar `b`, so that passages
+/// overlap, shrink and are removed, and bars inserted inside one join it. Some are refused (the
+/// spacing already there), which the acceptance count tolerates.
+fn spacing_step(doc: &Document, a: usize, b: usize) -> Option<Command> {
+    if a.is_multiple_of(4) {
+        let density = [80, 100, 150][(a / 4) % 3];
+        let contrast = [50, 70, 100][(a / 12) % 3];
+        let padding = [30, 45, 80][b % 3];
+        return Some(Command::SetSpacing(
+            Spacing::new(density, contrast, padding).ok()?,
+        ));
+    }
+    let bars = doc.bars().ids();
+    let first = b % bars.len();
+    let passage: Vec<BarId> = bars.iter().skip(first).take(1 + a % 4).copied().collect();
+    let factor = match (a / 4) % 4 {
+        0 => None,
+        k => Some(SpacingFactor::new([60, 100, 150][k - 1]).ok()?),
+    };
+    Some(Command::SetBarSpacing {
+        bars: passage,
+        factor,
+    })
 }
 
 /// The step on forced breaks (op 27, F2.20a3b, ADR-0059): a system break, a page break or none

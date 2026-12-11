@@ -18,7 +18,7 @@ use orchestra_core_model::{
 };
 use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_notation_layout::cell::{self, Cell, Options};
-use orchestra_notation_layout::column::BarColumns;
+use orchestra_notation_layout::column::{BarColumns, SpacingRule};
 use orchestra_notation_layout::item::{Item, ItemKind, Shape};
 use orchestra_notation_layout::line::{BarInput, PrefixGaps, place};
 use orchestra_notation_layout::smufl::Glyph;
@@ -140,7 +140,11 @@ impl Doc {
             .enumerate()
             .map(|(b, c)| {
                 let index = BarIndex::new(u32::try_from(b).expect("small"));
-                BarColumns::build(&[c], doc.meter_map().bar_length(index).expect("length"))
+                BarColumns::build(
+                    &[c],
+                    doc.meter_map().bar_length(index).expect("length"),
+                    SpacingRule::default(),
+                )
             })
             .collect();
         rows.iter()

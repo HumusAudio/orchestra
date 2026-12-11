@@ -2,7 +2,8 @@
 
 - **Status:** Accepted (owner, 2026-12-10; SCALETTA F2.20b1: choices S1–S9 of the analysis
   approved as recommended, then option 1 for the bars' factors, then this text, with the details
-  SP1–SP8, after the code).
+  SP1–SP8, after the code). Precision of SP8 (F2.20b2, choices Z1–Z4, owner, 2026-12-11): see
+  the end.
 - **Date:** 2026-12-10
 - **Refines:** ADR-0056 EG11 (the engraving choices kept in the document: the second of them) and
   R1 (the spacing formula, whose constants become the document's defaults), ADR-0022 §2 (what the
@@ -129,3 +130,35 @@ the editing (F2.22), so this step is `User-visible: no`.
   `everything`); the files of versions 1 to 4 load through the chain.
 - F2.20b2 makes the engraver read the spacing: the columns of every bar after a global change, of
   the bars named after a change of their factors, then the line breaking from the first of them.
+
+## Precision of SP8 — the spacing in the engraving (F2.20b2, 2026-12-11)
+
+Choices Z1–Z4 of the analysis of F2.20b2, approved as recommended by the owner.
+
+- **SP8a — The scale is a force (Z1, option B).** The density and a bar's factor multiply every
+  `inv` of the bar by the same number `k` (their product, `column::scale_of`, 0.25–4.0). Scaling
+  every `inv` leaves every minimum unchanged (a one-spring rod does not read `inv`; a chain rod
+  is met by the force `rod / Σ k·inv`, which gives each spring the same `inv · rod / Σ inv`), so
+  the bar's width under force F is exactly its unscaled width under k·F. `BarColumns` keeps its
+  springs unscaled and a `scale` that `width`, `column_x`, `stretch_below`, `stretch_total` and
+  `last_threshold` apply to the force: a change of the density or of a passage's factors costs
+  O(1) per bar, reads no cell, and piles up no rounding when a factor goes back to 1.00. This
+  is SP8's "multiply `inv`" computed exactly; option A (scaling the springs when the columns are
+  built) gave the same widths at the cost of building every column of the passage again.
+- **SP8b — Contrast and padding rebuild (Z2).** They change the springs' shape (the contrast in
+  `space(d)`, the padding in every rod): `column::SpacingRule { contrast, padding }`, built from
+  the document's `Spacing`, is given to `BarColumns::build`, and a change of either builds the
+  columns of every bar again from the cached cells (no cell engraved). The constants
+  `SPACING_A` and `PADDING` of `column.rs` are gone: the defaults live once, in
+  `Spacing::DEFAULT`. The hundredths become `f32` by one correctly rounded division, so the
+  defaults give exactly the bits of 0.7, 0.45 and 1.0 used before, on every platform (the golden
+  numbers of F2.18c2 do not move).
+- **SP8c — What is recomputed (Z3).** `Engraver::apply` compares the document's spacing with the
+  one it kept (O(1)) and reads the `ObjectRef::BarSpacing(bar)` of the change set: the bars
+  rescaled are reported like changed bars (`changed_bars`, `changed_at`, `widths_changed`,
+  `Update::rescaled`), so the breaking solves again from the first of them and the page view
+  places again only their systems and those the breaking moved; `ObjectRef::Spacing` and
+  `ObjectRef::BarSpacing` no longer make it place every system.
+- **SP8d — Force 1 is the natural spacing at the chosen density (Z4).** The breaking's cost and
+  the last system's natural spacing (ADR-0056 R58, P3) read the scaled widths, so they follow
+  the density with no change of their own.

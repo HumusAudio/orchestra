@@ -29,6 +29,9 @@
 //!   is: the engraver's index of drawn objects knows (F2.20a4, ADR-0056 EG3 and R65,
 //!   [`Update::drawn_spans`]). Before F2.20a4 every system was placed again after such an edit:
 //!   343 systems and about a quarter of a second for one dynamic on the heavy reference score;
+//! - the bars whose spacing changed (F2.20b2: a bar's factor, or every bar after a change of the
+//!   global spacing), through the engraver's `changed_at` like a bar whose cells changed; before
+//!   F2.20b2 a spacing edit placed every system again, with unchanged widths;
 //! - every system after an edit of the form, the instrument groups or a staff's first clef
 //!   (rare edits that change the whole score's look; kept cautious on purpose).
 //!
@@ -492,6 +495,11 @@ impl Touched {
                     | ObjectRef::Hairpin(_)
                     | ObjectRef::Ottava(_)
                     | ObjectRef::TempoMark(_)
+                    // The spacing (F2.20b2): the engraver reports the bars whose widths it
+                    // changed in `changed_at`, so only their systems (and those whose force or
+                    // bars the breaking changed) are placed again.
+                    | ObjectRef::Spacing
+                    | ObjectRef::BarSpacing(_)
             )
         };
         let all = update.rebuilt

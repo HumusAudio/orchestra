@@ -8,7 +8,7 @@
 use orchestra_core_model::{Document, StaffId};
 use orchestra_core_time::{BarIndex, Duration};
 use orchestra_notation_layout::cell::{self, Cell, Options};
-use orchestra_notation_layout::column::BarColumns;
+use orchestra_notation_layout::column::{BarColumns, SpacingRule};
 
 /// Every staff of the document, top to bottom.
 pub(crate) fn staves(doc: &Document) -> Vec<StaffId> {
@@ -51,7 +51,7 @@ pub(crate) fn columns(doc: &Document, cells: &[Vec<Cell>]) -> Vec<BarColumns> {
                 .ok()
                 .and_then(|i| doc.meter_map().bar_length(BarIndex::new(i)).ok())
                 .unwrap_or(Duration::ZERO);
-            BarColumns::build(&bar_cells, length)
+            BarColumns::build(&bar_cells, length, SpacingRule::default())
         })
         .collect()
 }
