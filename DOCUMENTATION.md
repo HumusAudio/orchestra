@@ -9235,7 +9235,9 @@ comes with those views.
 keyboard, over the empty score area) and `context-menu`, now the menu of the shortcuts' search
 field in the Preferences' Keyboard section (a word typed, selected, the secondary click, the
 pointer on *Copy*). The new `main-window` shows the window as it opens; the guides begin their tour
-of the window with it.
+of the window with it. The test `screenshots_use_studio_dark` now accepts either of the dark half's backgrounds near a
+scene's corner: on macOS there is no drawn menu bar, so the score area (`surface-sunken`) reaches
+the top.
 
 **Tests.** `crates/app/tests/screenshots.rs` (4 tests) runs on the three platforms, in memory:
 names are unique kebab-case file names; every scene has its size times the scale, is fully opaque,

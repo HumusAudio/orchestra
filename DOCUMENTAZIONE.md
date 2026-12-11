@@ -9883,7 +9883,9 @@ più, sostituita da una frase: arriva con quelle viste.
 tastiera, sopra l'area vuota della partitura) e `context-menu`, adesso il menu del campo di ricerca
 delle scorciatoie nella sezione Tastiera delle Preferenze (una parola scritta, selezionata, il clic
 secondario, il puntatore su *Copia*). La nuova `main-window` mostra la finestra come si apre; le
-guide cominciano con lei il giro della finestra.
+guide cominciano con lei il giro della finestra. Il test `screenshots_use_studio_dark` adesso accetta vicino all'angolo di una scena
+l'uno o l'altro degli sfondi della metà scura: su macOS non c'è una barra dei menu disegnata, così
+l'area della partitura (`surface-sunken`) arriva in cima.
 
 **Test.** `crates/app/tests/screenshots.rs` (4 test) gira sulle tre piattaforme, in memoria: i nomi
 sono nomi di file unici in kebab case; ogni scena ha la sua dimensione per la scala, è del tutto
