@@ -3,11 +3,11 @@
 //! The open project (ADR-0050 DG5, SCALETTA F2.12a5b), headless: the new document, the
 //! modification mark, *New*, *Open*, *Save*, *Save as* with the extension added and the question
 //! about replacing, the question about unsaved changes before *New*, *Open* and closing, the
-//! errors and their texts in the six languages, and the demonstration wiring it to its dialogs,
+//! errors and their texts in the six languages, and the main window wiring it to its dialogs,
 //! its file choosers, its window title and its window's close. Since F2.14a (ADR-0054 AR1) the
 //! flow hands its reading and writing out as jobs: the flow's tests run each job where they are
-//! ([`settle`]), the demonstration's tests wait for its worker thread
-//! ([`Demo::wait_for_project`]), and the jobs' own rules (snapshots, a close waiting for the
+//! ([`settle`]), the main window's tests wait for its worker thread
+//! ([`MainWindow::wait_for_project`]), and the jobs' own rules (snapshots, a close waiting for the
 //! answer, a job stopped by a mistake) have tests of their own.
 //!
 //! The files are written in a folder of the system's temporary directory made for each test

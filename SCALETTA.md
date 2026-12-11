@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.50, approvata dal proprietario il 2026-12-11.**
+> **Stato di questo documento: v1.51, approvata dal proprietario il 2026-12-11.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1312,7 +1312,10 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.20a4 | **Indice degli oggetti disegnati** con la cache di S4 (ADR-0056 EG3, spostato da F2.19b) e indice per posizione delle legature di portamento (D10 di F2.19c1) | ✅ PR #163 | 0,5–1 |
 | F2.20b1 | **Spaziatura nel modello e nel file** (requisito del proprietario): densità, contrasto e margine globali, fattore per battuta e per passaggio come proprietà della battuta (opzione 1), comandi, regola 16, formato v5 con migrazione e file golden (S1–S9, ADR-0060) | ✅ PR #164 | 0,5–1 |
 | F2.20b2 | **Spaziatura nell'incisione**: i fattori moltiplicano la cedevolezza delle molle (mai le lunghezze minime), densità, contrasto e margine al posto delle costanti di `column.rs`, invalidazione nel motore e nella ripartizione solo dove serve, benchmark | ✅ PR #165 | 0,5–1 |
-| F2.21 | **Vista notazione**: scorrimento, zoom, selezione, pagina bianca opzionale (ADR-0014) | ⬜ | 2–3 |
+| F2.21a1 | **Finestra principale**: `demo.rs` diviso nel modulo `window` (`MainWindow`, solo collegamento), contenuto dimostrativo tolto, area della partitura; colori `paper` e `ink` (inchiostro su carta ≥ 7:1); screenshot e guide spostati dalla dimostrazione (V1, V2, V6) | ✅ PR #166 | 1 |
+| F2.21a2 | **Vista notazione**: pagine e sistemi come widget, zoom (25–400 %, 100 % = misura reale), scorrimento, un nodo di accessibilità, scena `score-window` e sezione "La partitura" delle guide, ADR-0061 (V3–V5, V7, V8) | ⬜ | 1–2 |
+| F2.21b | **Incisione solo quando serve** (ADR-0056 EG6): subito i sistemi visibili, gli altri dopo | ⬜ | 1 |
+| F2.21c | **Selezione** e opzione "carta sempre bianca" (ADR-0014) | ⬜ | 1 |
 | F2.22 | **Inserimento note da tastiera** (step input) e modifica → comandi, undo/redo | ⬜ | 3 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi | ⬜ | 1–2 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU | ⬜ | 1 |
@@ -1659,7 +1662,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   abbellimenti e note lunghe, per decidere se le scansioni lineari di `playback` sugli abbellimenti
   (`previous_end`, `shorten_previous`) e sulle note che coprono più battute (`Summary::new`)
   vanno ottimizzate (punti D5 e D6 della revisione).
-- **F2.21** Dalla sesta revisione del codice (P4, 2026-12-01): `crates/app/src/demo.rs` (oltre 2400
+- **F2.21** (**fatto in F2.21a1**: modulo `window`, `MainWindow`) Dalla sesta revisione del codice (P4, 2026-12-01): `crates/app/src/demo.rs` (oltre 2400
   righe) concentra tutta l'applicazione in un solo oggetto, `Demo`. Con le viste vere va diviso
   per vista (notazione, DAW, Preferenze, file e recupero), ognuna con il suo stato e i suoi
   messaggi; `Demo` resta solo il collegamento fra di esse.
@@ -2031,3 +2034,4 @@ raccomandato.
 | 2026-12-10 | 1.48 | F2.20a4 fatto (PR #163; indice degli oggetti disegnati nell'`Engraver`, sistemi ridisposti solo dove l'oggetto era ed è, legature della riga lette dall'indice, ADR-0056 R65; una dinamica da 343 sistemi a uno sulla partitura pesante); prossimo passo F2.20b | proprietario |
 | 2026-12-10 | 1.49 | F2.20b diviso dal proprietario in F2.20b1 (modello e file) e F2.20b2 (incisione); F2.20b1 fatto (PR #164; S1–S9 come raccomandate, opzione 1: fattore per battuta come proprietà della battuta senza ID; densità al posto di s₀; file v5; ADR-0060 accettato); in "Oltre" il sistema non giustificato prima di un'interruzione forzata; prossimo passo F2.20b2 | proprietario |
 | 2026-12-11 | 1.50 | F2.20b2 fatto (PR #165; scelte Z1–Z4 come raccomandate, precisazione di ADR-0060 SP8: scala dei fattori applicata alla forza, `SpacingRule` per contrasto e margine), quindi F2.20b fatto; nota in F2.23 (cambio di contrasto o margine ≈ 0,5 s sulla partitura pesante); prossimo passo F2.21 | proprietario |
+| 2026-12-11 | 1.51 | F2.21 diviso in F2.21a1, F2.21a2, F2.21b e F2.21c; F2.21a1 fatto (PR #166; V1–V9 come raccomandate, precisazione di ADR-0037: `paper` e `ink`, coppia a 7:1); corretto in `orchestra-ui` il menu contestuale dei campi nei dialoghi; nota P4 della sesta revisione fatta; prossimo passo F2.21a2 | proprietario |

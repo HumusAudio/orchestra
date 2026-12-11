@@ -25,8 +25,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use orchestra_app::{
-    AutosavePlace, CopyError, Demo, DemoMessage, SavingTexts, SceneContext, SettingsStore,
-    UNAVAILABLE_REASONS, Unavailable, autosave_error_dialog, autosave_unavailable_dialog,
+    AutosavePlace, CopyError, MainWindow, SavingTexts, SceneContext, SettingsStore,
+    UNAVAILABLE_REASONS, Unavailable, WindowMessage, autosave_error_dialog,
+    autosave_unavailable_dialog,
 };
 use orchestra_core_model::Command;
 use orchestra_core_time::BarIndex;
@@ -55,15 +56,15 @@ const EVERY: Duration = Duration::from_mins(2);
 /// The window's size in these tests: large enough for the Preferences.
 const WINDOW: Rect = Rect::new(0.0, 0.0, 960.0, 600.0);
 
-/// The demonstration laid out in en-US, with default settings, and a recovery session under
+/// The main window laid out in en-US, with default settings, and a recovery session under
 /// `root` when given.
-fn demo(root: Option<&Path>) -> (Demo, DisplayList) {
+fn demo(root: Option<&Path>) -> (MainWindow, DisplayList) {
     let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
+    let mut demo = MainWindow::new(
         &context.faces,
         &orchestra_app::theme(),
         "Orchestra",
-        &context.demo,
+        &context.window_texts,
     );
     let _ = demo.attach_settings(SettingsStore::with(Settings::default(), None));
     if let Some(root) = root {
@@ -75,12 +76,12 @@ fn demo(root: Option<&Path>) -> (Demo, DisplayList) {
 }
 
 /// The session's directory.
-fn session(demo: &Demo) -> PathBuf {
+fn session(demo: &MainWindow) -> PathBuf {
     demo.recovery().unwrap().directory().to_path_buf()
 }
 
 /// Inserts one bar at the start: a change, as an edit of a view will be.
-fn modify(demo: &mut Demo) {
+fn modify(demo: &mut MainWindow) {
     demo.project_mut()
         .unwrap()
         .project_mut()
@@ -94,21 +95,21 @@ fn modify(demo: &mut Demo) {
 
 /// One batch at `now` (the window calls `advance` first), then every job's answer, then the
 /// batch the worker's wake-up starts (which shows what the answers asked for).
-fn batch(demo: &mut Demo, list: &mut DisplayList, now: Instant) {
+fn batch(demo: &mut MainWindow, list: &mut DisplayList, now: Instant) {
     demo.advance(now, list);
     demo.wait_for_jobs(list);
     demo.advance(now, list);
 }
 
 /// A change, then the interval run out: the automatic save tries a copy, at `start + EVERY`.
-fn copy_due(demo: &mut Demo, list: &mut DisplayList, start: Instant) {
+fn copy_due(demo: &mut MainWindow, list: &mut DisplayList, start: Instant) {
     modify(demo);
     batch(demo, list, start);
     batch(demo, list, start + EVERY);
 }
 
 /// Presses and releases the named `key`.
-fn press(demo: &mut Demo, list: &mut DisplayList, key: NamedKey) {
+fn press(demo: &mut MainWindow, list: &mut DisplayList, key: NamedKey) {
     for state in [ButtonState::Pressed, ButtonState::Released] {
         demo.input(
             &InputEvent::Key {
@@ -124,9 +125,9 @@ fn press(demo: &mut Demo, list: &mut DisplayList, key: NamedKey) {
 }
 
 /// Every label's text under `id`, depth first.
-fn texts_under(demo: &Demo, id: WidgetId) -> Vec<String> {
+fn texts_under(demo: &MainWindow, id: WidgetId) -> Vec<String> {
     /// The labels under `id`.
-    fn walk(demo: &Demo, id: WidgetId, out: &mut Vec<String>) {
+    fn walk(demo: &MainWindow, id: WidgetId, out: &mut Vec<String>) {
         if let Some(label) = demo.ui().widget::<Label>(id) {
             out.push(label.text().to_owned());
         }
@@ -140,7 +141,7 @@ fn texts_under(demo: &Demo, id: WidgetId) -> Vec<String> {
 }
 
 /// The topmost dialog's texts.
-fn dialog_texts(demo: &Demo) -> Vec<String> {
+fn dialog_texts(demo: &MainWindow) -> Vec<String> {
     demo.ui()
         .dialogs()
         .last()
@@ -149,14 +150,14 @@ fn dialog_texts(demo: &Demo) -> Vec<String> {
 }
 
 /// Closes the topmost dialog with Enter (its *OK*, the default button).
-fn ok(demo: &mut Demo, list: &mut DisplayList) {
+fn ok(demo: &mut MainWindow, list: &mut DisplayList) {
     press(demo, list, NamedKey::Enter);
 }
 
 /// The first widget of type `T` under `id`, depth first.
-fn first<T>(demo: &Demo, id: WidgetId) -> Option<WidgetId>
+fn first<T>(demo: &MainWindow, id: WidgetId) -> Option<WidgetId>
 where
-    T: orchestra_ui::Widget<DemoMessage> + 'static,
+    T: orchestra_ui::Widget<WindowMessage> + 'static,
 {
     if demo.ui().widget::<T>(id).is_some() {
         return Some(id);
@@ -169,7 +170,7 @@ where
 
 /// Opens the Preferences on the Saving section: their menu item, then Down twice in the list of
 /// sections (Appearance, Language, Saving).
-fn saving_section(demo: &mut Demo, list: &mut DisplayList) -> WidgetId {
+fn saving_section(demo: &mut MainWindow, list: &mut DisplayList) -> WidgetId {
     let ids = demo.actions().unwrap();
     demo.run_action(ids.preferences, list);
     press(demo, list, NamedKey::ArrowDown);
@@ -178,16 +179,16 @@ fn saving_section(demo: &mut Demo, list: &mut DisplayList) -> WidgetId {
 }
 
 /// Whether the switch and the slider of the Saving section are enabled.
-fn enabled(demo: &Demo, panel: WidgetId) -> (bool, bool) {
-    let switch = first::<Toggle<DemoMessage>>(demo, panel).unwrap();
-    let slider = first::<Slider<DemoMessage>>(demo, panel).unwrap();
+fn enabled(demo: &MainWindow, panel: WidgetId) -> (bool, bool) {
+    let switch = first::<Toggle<WindowMessage>>(demo, panel).unwrap();
+    let slider = first::<Slider<WindowMessage>>(demo, panel).unwrap();
     (
         demo.ui()
-            .widget::<Toggle<DemoMessage>>(switch)
+            .widget::<Toggle<WindowMessage>>(switch)
             .unwrap()
             .is_enabled(),
         demo.ui()
-            .widget::<Slider<DemoMessage>>(slider)
+            .widget::<Slider<WindowMessage>>(slider)
             .unwrap()
             .is_enabled(),
     )
@@ -261,8 +262,19 @@ fn the_error_waits_for_the_pointer_and_for_a_gesture() {
     let scratch = Scratch::new("drag");
     let (mut demo, mut list) = demo(Some(&scratch.0));
     std::fs::remove_dir_all(session(&demo)).unwrap();
-    // A press on *Restore defaults* captures the pointer until its release.
-    let button = demo.restore_defaults();
+    // A press on a button captures the pointer until its release. The window has no button of
+    // its own outside the menus since F2.21a1 (the demonstration's *Restore defaults* is gone):
+    // the test adds one at its root, which is all a capture needs.
+    let root = demo.ui().root();
+    let button = demo
+        .ui_mut()
+        .add(
+            root,
+            orchestra_ui::Button::new("Test".to_owned(), WindowMessage::AboutClosed),
+            orchestra_ui::LayoutProps::default(),
+        )
+        .unwrap();
+    demo.layout(WINDOW, &mut list);
     let rect = demo.ui().rect(button).unwrap();
     let at = Point::new(rect.x0.midpoint(rect.x1), rect.y0.midpoint(rect.y1));
     let pointer = |state| InputEvent::PointerButton {
@@ -375,7 +387,7 @@ fn the_saving_section_writes_the_settings_and_reaches_the_timer() {
     assert_eq!(enabled(&demo, panel), (true, true));
     // Tab to the switch, Space turns it off: saved, the timer off, the slider disabled.
     press(&mut demo, &mut list, NamedKey::Tab);
-    let switch = first::<Toggle<DemoMessage>>(&demo, panel).unwrap();
+    let switch = first::<Toggle<WindowMessage>>(&demo, panel).unwrap();
     assert_eq!(demo.ui().focused(), Some(switch));
     press(&mut demo, &mut list, NamedKey::Space);
     assert!(!demo.settings().settings().autosave.enabled);

@@ -4,7 +4,7 @@
 //! (SCALETTA F2.13, ADR-0053 LR1).
 //!
 //! # The case
-//! `language_change`: the demonstration in en-US in the program's window (960 × 600 logical
+//! `language_change`: the main window in en-US in the program's window (960 × 600 logical
 //! pixels, scale 1), drawn once, with the Preferences open on their Language section, as the
 //! user has them when choosing. Then the whole change to Italian, as one choice in the drop-down
 //! does it: the Italian catalogue parsed (with en-US's for its fallback), every text of the
@@ -32,7 +32,7 @@
 use std::hint::black_box;
 
 use gungraun::prelude::*;
-use orchestra_app::{Demo, SceneContext};
+use orchestra_app::{MainWindow, SceneContext};
 use orchestra_i18n::Locale;
 use orchestra_ui::{
     ButtonState, CpuRenderer, DisplayList, Image, InputEvent, Key, Modifiers, NamedKey,
@@ -44,10 +44,10 @@ const WIDTH: u32 = 960;
 /// See [`WIDTH`].
 const HEIGHT: u32 = 600;
 
-/// The demonstration with what draws it.
+/// The main window with what draws it.
 struct Window {
-    /// The demonstration.
-    demo: Demo,
+    /// The main window.
+    demo: MainWindow,
     /// Its display list.
     list: DisplayList,
     /// The renderer.
@@ -71,15 +71,15 @@ fn draw(window: &mut Window) {
         .unwrap();
 }
 
-/// The demonstration in en-US, drawn, with the Preferences open on Language and drawn, the
+/// The main window in en-US, drawn, with the Preferences open on Language and drawn, the
 /// accessibility tree taken: what the user sees before choosing.
 fn language_section() -> Window {
     let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
+    let mut demo = MainWindow::new(
         &context.faces,
         &orchestra_app::theme(),
         &context.app_name,
-        &context.demo,
+        &context.window_texts,
     );
     let mut list = DisplayList::new();
     #[expect(

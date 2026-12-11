@@ -1010,7 +1010,20 @@ fr = "Arrière-plan des fenêtres, Texte standard, Arrière-plan des boutons, Ar
 de = "Fenster-Hintergrund, Normaler Text, Knopf-Hintergrund, Auswahl-Hintergrund, Fokus-Dekoration…"
 es = "Fondo de las ventanas, Texto normal, Fondo de los botones, Fondo de las selecciones, Decoración del foco…"
 sources = ["kde-colors"]
-note = "The names of the 24 colour tokens in the theme editor (theme-color-*, F2.12b1). Our tokens have no standard names; they follow the pattern of KDE Plasma's colour scheme editor, whose roles are the closest ('View Background', 'Window Background', 'Button Background', 'Selection Background', 'Normal Text', 'Inactive Text', 'Focus Decoration', 'Negative/Neutral/Positive Text'), in its shipped catalogues (it, fr, de, es, en_GB). Ours that KDE lacks are built the same way ('… under the pointer', '… when pressed', 'Text on the accent colour'). de: KDE's compounds with a hyphen ('Fenster-Hintergrund', 'Knopf-Hintergrund'). Research 2026-11-25."
+note = "The names of the 26 colour tokens in the theme editor (theme-color-*, F2.12b1; paper and ink since F2.21a1, see score_paper_ink). Our tokens have no standard names; they follow the pattern of KDE Plasma's colour scheme editor, whose roles are the closest ('View Background', 'Window Background', 'Button Background', 'Selection Background', 'Normal Text', 'Inactive Text', 'Focus Decoration', 'Negative/Neutral/Positive Text'), in its shipped catalogues (it, fr, de, es, en_GB). Ours that KDE lacks are built the same way ('… under the pointer', '… when pressed', 'Text on the accent colour'). de: KDE's compounds with a hyphen ('Fenster-Hintergrund', 'Knopf-Hintergrund'). Research 2026-11-25."
+review = true
+
+[[term]]
+id = "score_paper_ink"
+category = "general"
+en-US = "Score paper, Score ink"
+en-GB = "Score paper, Score ink"
+it = "Carta della partitura, Inchiostro della partitura"
+fr = "Papier de la partition, Encre de la partition"
+de = "Partiturpapier, Partiturtinte"
+es = "Papel de la partitura, Tinta de la partitura"
+sources = ["musescore-ui"]
+note = "The names of the colour tokens 'paper' and 'ink' in the theme editor (theme-color-paper, theme-color-ink; F2.21a1): the page the score is engraved on and everything engraved on it. No program we checked names the ink: MuseScore Studio only offers 'Invert score colors' ('Inverti i colori della partitura', 'Inverser les couleurs de la partition', 'Partiturfarben invertieren', 'Invertir los colores de la partitura', en_GB 'Invert score colours') and 'Choose notepaper' ('Notenpapier wählen', 'Choisir le papier musique'). We keep its 'score' in each language (partitura, partition, Partitur, partitura) and the plain metaphor of a printed page, paper and ink, which reads the same in the six languages: carta/inchiostro, papier/encre, Papier/Tinte, papel/tinta. de: compounds without a hyphen, as MuseScore's 'Partiturfarben' and 'Notenpapier'. Research 2026-12-11 on MuseScore's shipped catalogues (main branch)."
 review = true
 
 [[term]]

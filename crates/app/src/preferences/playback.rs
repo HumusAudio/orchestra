@@ -35,7 +35,7 @@ use orchestra_ui::{
 };
 
 use super::PreferencesMessage;
-use crate::demo::DemoMessage;
+use crate::window::WindowMessage;
 
 /// A slider's value as the integer the tuning keeps: the slider's steps are whole numbers already
 /// (1 for steps, 10 ms for times), so rounding only removes floating-point noise.
@@ -49,13 +49,13 @@ fn whole(value: f64) -> i64 {
 }
 
 /// The message of the slider of value number `I` in [`TuningValue::ALL`].
-fn message<const I: usize>(value: f64) -> DemoMessage {
-    DemoMessage::Preferences(PreferencesMessage::Playback(I, whole(value)))
+fn message<const I: usize>(value: f64) -> WindowMessage {
+    WindowMessage::Preferences(PreferencesMessage::Playback(I, whole(value)))
 }
 
 /// One message function per value, in [`TuningValue::ALL`]'s order (see the module
 /// documentation).
-pub(super) const MESSAGES: [fn(f64) -> DemoMessage; 18] = [
+pub(super) const MESSAGES: [fn(f64) -> WindowMessage; 18] = [
     message::<0>,
     message::<1>,
     message::<2>,
@@ -247,7 +247,7 @@ const VALUE_WIDTH: f32 = 72.0;
 /// # Errors
 /// The interface's, if its own tree is inconsistent (never expected).
 pub(super) fn build(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     pane: WidgetId,
     texts: &PlaybackTexts,
     tuning: &Tuning,
@@ -336,7 +336,7 @@ pub(super) fn build(
         column,
         Button::new(
             texts.restore.clone(),
-            DemoMessage::Preferences(PreferencesMessage::RestorePlayback),
+            WindowMessage::Preferences(PreferencesMessage::RestorePlayback),
         ),
         LayoutProps::default(),
     )?;
@@ -358,7 +358,7 @@ fn value_index(value: TuningValue) -> usize {
 /// # Errors
 /// The interface's.
 fn add_cell(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     grid: WidgetId,
     (row, column): (u16, u16),
     value: TuningValue,
@@ -430,7 +430,7 @@ mod tests {
         for (i, message) in MESSAGES.iter().enumerate() {
             assert_eq!(
                 message(249.99),
-                DemoMessage::Preferences(PreferencesMessage::Playback(i, 250))
+                WindowMessage::Preferences(PreferencesMessage::Playback(i, 250))
             );
         }
         assert_eq!(whole(-6.6), -7);

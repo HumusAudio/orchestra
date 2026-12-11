@@ -17,9 +17,11 @@
 //! - `about`: the About Orchestra dialog, its texts, the version and the repository's address
 //!   (ADR-0050 DG10, F2.12a3b);
 //! - `actions`: the program's actions with their default shortcuts per platform (ADR-0048 AM6);
-//! - `demo`: the demonstration window of ADR-0040 W8, until the real views exist;
+//! - `notation`: the score area of the main window (F2.21a1), where the notation view arrives
+//!   in F2.21a2;
 //! - `preferences`: the Preferences' texts, content and changes (ADR-0050 DG8–DG9, F2.12a4a);
 //! - `screenshots`: the catalogue of screenshot scenes and how one is rendered (ADR-0041);
+//! - `window`: the main window, the link between the program's parts (F2.21a1, was `demo`);
 //! - `settings`: the settings of the session, their writing on a thread of their own, and their
 //!   translation between the settings file and the interface's types (ADR-0050 DG6, F2.12a2).
 //!
@@ -41,9 +43,9 @@
 mod about;
 mod actions;
 mod autosave_dialogs;
-mod demo;
 mod file_failure;
 mod files;
+mod notation;
 mod preferences;
 mod project;
 mod recovery;
@@ -51,6 +53,7 @@ mod screenshots;
 mod settings;
 mod specimen;
 mod template;
+mod window;
 
 pub use about::{AboutTexts, REPOSITORY, VERSION, about_dialog};
 pub use actions::{
@@ -61,7 +64,6 @@ pub use autosave_dialogs::{
     AutosavePlace, UNAVAILABLE_REASONS, Unavailable, autosave_error_dialog,
     autosave_unavailable_dialog, failure_key, unavailable_reason,
 };
-pub use demo::{Demo, DemoMessage, DemoTexts, StaffPreview};
 pub use file_failure::FileFailureTexts;
 pub use files::{
     FileTexts, NameTemplate, ProjectTexts, open_request, project_error_dialog, replace_dialog,
@@ -90,9 +92,7 @@ pub use recovery::{
     CopyAge, RecoveryAnswer, RecoveryOffer, Unreadable, discard_error_dialog, modified_seconds,
     question_dialog, unix_seconds, unreadable_dialog,
 };
-pub use screenshots::{
-    Record, SCALE, SCENES, Scene, SceneContext, ScreenshotError, TOOLTIP_SCENE_WIDTH, render, theme,
-};
+pub use screenshots::{Record, SCALE, SCENES, Scene, SceneContext, ScreenshotError, render, theme};
 pub use settings::convert::{
     SettingsProblem, apply_settings_shortcuts, custom_theme_from_settings,
     custom_theme_to_settings, fine_modifier_from_settings, fine_modifier_to_settings,
@@ -101,3 +101,4 @@ pub use settings::convert::{
 };
 pub use settings::{SettingsStore, WRITE_DELAY};
 pub use template::Template;
+pub use window::{MainWindow, WindowMessage, WindowTexts};

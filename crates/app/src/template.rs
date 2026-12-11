@@ -4,7 +4,7 @@
 //! F2.12c1).
 //!
 //! # Why
-//! The demonstration's texts are formatted once, when the language is chosen, and the localizer
+//! The main window's texts are formatted once, when the language is chosen, and the localizer
 //! is not kept (it is not `Clone`, and the texts are plain data the tests compare). Some texts
 //! hold values known only when they are shown: a project's name, a file's, a command's, a
 //! shortcut's. Each such message is formatted once with a **placeholder** in place of each

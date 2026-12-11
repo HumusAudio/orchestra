@@ -8,7 +8,7 @@
 //! the library crates, so that it can be tested without starting the program.
 //!
 //! ## Today
-//! It opens the demonstration window of ADR-0040 W8 ([`orchestra_app::Demo`], in the crate's
+//! It opens the main window ([`orchestra_app::MainWindow`], in the crate's
 //! library so that `orchestra-screenshots` draws the very same view, ADR-0041), which checks
 //! presentation, damage, input and scale by eye until the real views exist.
 //!
@@ -27,11 +27,13 @@
 
 use std::process::ExitCode;
 
-use orchestra_app::{Demo, DemoTexts, SettingsStore, language_from_settings, theme_from_settings};
+use orchestra_app::{
+    MainWindow, SettingsStore, WindowTexts, language_from_settings, theme_from_settings,
+};
 use orchestra_i18n::Localizer;
 use orchestra_ui::{LanguageSource, SystemLanguages, WindowOptions};
 
-/// Program entry point: opens the demonstration window of ADR-0040 W8 until the real interface
+/// Program entry point: opens the main window until the real interface
 /// exists.
 ///
 /// The title is the localised application name (CLAUDE.md §7), in the language of the settings
@@ -61,7 +63,7 @@ fn main() -> ExitCode {
     let texts = Localizer::new(locale).and_then(|localizer| {
         Ok((
             localizer.format("app-name", None)?,
-            DemoTexts::new(&localizer)?,
+            WindowTexts::new(&localizer)?,
         ))
     });
     let (title, texts) = match texts {
@@ -80,7 +82,7 @@ fn main() -> ExitCode {
         }
     };
     // Who draws the window's frame, asked once before the interface is built (ADR-0049 TB2): on
-    // Wayland without the compositor's decorations (GNOME) the demonstration draws its own title
+    // Wayland without the compositor's decorations (GNOME) the main window draws its own title
     // bar, and the window is opened without decorations to match.
     let decorations = orchestra_ui::decorations();
     let options = WindowOptions {
@@ -101,7 +103,7 @@ fn main() -> ExitCode {
     let button_layout = (decorations == orchestra_ui::Decorations::Own)
         .then(orchestra_ui::button_layout)
         .flatten();
-    let mut demo = Demo::with_decorations(
+    let mut demo = MainWindow::with_decorations(
         &options.faces,
         &theme,
         &options.title,
@@ -113,7 +115,7 @@ fn main() -> ExitCode {
     // and KDE Plasma, last on macOS and GNOME (`XDG_CURRENT_DESKTOP`), read once here.
     demo.ui_mut()
         .set_button_order(orchestra_ui::system_button_order());
-    // The settings go into the demonstration: the Preferences change them and the window wakes to
+    // The settings go into the main window: the Preferences change them and the window wakes to
     // write them (F2.12a4a); they come back at exit to be closed.
     // The system's languages, read again whenever *System language* is chosen (ADR-0053 LR4).
     demo.set_language_source(Box::new(SystemLanguages));
@@ -152,8 +154,8 @@ fn main() -> ExitCode {
 /// under the recovery directory, locked for the life of the process, where the automatic save
 /// copies the open project; and offers the most recent crashed session's copy, if any (AR6,
 /// F2.14b2a). Without a usable recovery directory the program runs without automatic saving and
-/// tells the demonstration, which says so (F2.14b2b).
-fn start_recovery(demo: &mut Demo) {
+/// tells the main window, which says so (F2.14b2b).
+fn start_recovery(demo: &mut MainWindow) {
     // Without a usable directory the program runs without automatic saving and says so once
     // (ADR-0054 AR2, owner's choice C of F2.14b2b): a notice in the first batch, and the reason in
     // the Preferences' Saving section. The crashed sessions are not looked at then: without a

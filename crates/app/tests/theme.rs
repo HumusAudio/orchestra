@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The theme editor of the Preferences' Appearance section (ADR-0037 T7–T8, SCALETTA F2.12b1),
-//! headless, through the demonstration: a built-in pair cannot be changed and says so; *Duplicate*
+//! headless, through the main window: a built-in pair cannot be changed and says so; *Duplicate*
 //! makes a custom theme and chooses it; a colour typed into its field becomes the theme's at once
 //! (saved, and sent to the window) and *Restore* takes it back; a value that is not a colour
 //! changes nothing; the fields follow the half the window shows; a pair below its contrast
@@ -9,7 +9,7 @@
 //! then goes back to the base; and the texts in the six languages, each value in its place once.
 //!
 //! # How the widgets are reached
-//! The Appearance section scrolls (24 colour rows do not fit the window), so a widget may lie
+//! The Appearance section scrolls (26 colour rows do not fit the window), so a widget may lie
 //! outside the visible part, where a click would land on something else. The tests therefore give
 //! the focus to the widget directly ([`orchestra_ui::Ui::set_focus`]) and use the keyboard: Space
 //! presses a button, *Primary*+A then a text replace a field's content, Enter commits it. These
@@ -20,7 +20,7 @@
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 
-use orchestra_app::{Demo, DemoMessage, SceneContext, ThemeTexts};
+use orchestra_app::{MainWindow, SceneContext, ThemeTexts, WindowMessage};
 use orchestra_i18n::{Locale, Localizer};
 use orchestra_io::settings::{ThemeChoice, ThemeOverride};
 use orchestra_test_support::TempDir;
@@ -32,16 +32,16 @@ use orchestra_ui::{
 mod common;
 use common::PRIMARY;
 
-/// The demonstration in en-US, in a window as large as the program's, with the Preferences open
+/// The main window in en-US, in a window as large as the program's, with the Preferences open
 /// on their first section, Appearance, which holds the theme editor. The window requests made so
 /// far are drained, so a test sees only those its own actions cause.
-fn appearance_section() -> (Demo, DisplayList) {
+fn appearance_section() -> (MainWindow, DisplayList) {
     let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
+    let mut demo = MainWindow::new(
         &context.faces,
         &orchestra_app::theme(),
         "Orchestra",
-        &context.demo,
+        &context.window_texts,
     );
     let mut list = DisplayList::new();
     demo.layout(Rect::from_origin_size(0.0, 0.0, 960.0, 600.0), &mut list);
@@ -53,7 +53,7 @@ fn appearance_section() -> (Demo, DisplayList) {
 }
 
 /// Presses and releases `key` with `modifiers`.
-fn key(demo: &mut Demo, list: &mut DisplayList, key: &Key, modifiers: Modifiers) {
+fn key(demo: &mut MainWindow, list: &mut DisplayList, key: &Key, modifiers: Modifiers) {
     for state in [ButtonState::Pressed, ButtonState::Released] {
         demo.input(
             &InputEvent::Key {
@@ -69,7 +69,7 @@ fn key(demo: &mut Demo, list: &mut DisplayList, key: &Key, modifiers: Modifiers)
 }
 
 /// Presses the button `id` from the keyboard: the focus on it, then Space.
-fn press(demo: &mut Demo, list: &mut DisplayList, id: WidgetId) {
+fn press(demo: &mut MainWindow, list: &mut DisplayList, id: WidgetId) {
     demo.ui_mut().set_focus(Some(id), list).unwrap();
     key(
         demo,
@@ -81,7 +81,7 @@ fn press(demo: &mut Demo, list: &mut DisplayList, id: WidgetId) {
 
 /// Replaces the content of the field `id` with `text`, as a user would: the focus on it,
 /// *Primary*+A selects everything, the text typed over it. Nothing is committed.
-fn type_into(demo: &mut Demo, list: &mut DisplayList, id: WidgetId, text: &str) {
+fn type_into(demo: &mut MainWindow, list: &mut DisplayList, id: WidgetId, text: &str) {
     demo.ui_mut().set_focus(Some(id), list).unwrap();
     key(demo, list, &Key::Character("a".into()), PRIMARY);
     demo.input(&InputEvent::Text(text.to_owned()), list);
@@ -93,9 +93,9 @@ fn row(token: ColorToken) -> usize {
 }
 
 /// The text of the field `id`.
-fn field_text(demo: &Demo, id: WidgetId) -> String {
+fn field_text(demo: &MainWindow, id: WidgetId) -> String {
     demo.ui()
-        .widget::<TextField<DemoMessage>>(id)
+        .widget::<TextField<WindowMessage>>(id)
         .unwrap()
         .text()
         .to_owned()
@@ -107,20 +107,20 @@ fn hex(color: Color) -> String {
 }
 
 /// The text of the label `id`.
-fn label(demo: &Demo, id: WidgetId) -> String {
+fn label(demo: &MainWindow, id: WidgetId) -> String {
     demo.ui().widget::<Label>(id).unwrap().text().to_owned()
 }
 
 /// Whether the button `id` is enabled.
-fn enabled(demo: &Demo, id: WidgetId) -> bool {
+fn enabled(demo: &MainWindow, id: WidgetId) -> bool {
     demo.ui()
-        .widget::<Button<DemoMessage>>(id)
+        .widget::<Button<WindowMessage>>(id)
         .unwrap()
         .is_enabled()
 }
 
 /// The texts of every label under `id`, depth first (the contrast lines).
-fn labels_under(demo: &Demo, id: WidgetId) -> Vec<String> {
+fn labels_under(demo: &MainWindow, id: WidgetId) -> Vec<String> {
     let mut out = Vec::new();
     for child in demo.ui().children(id) {
         if let Some(label) = demo.ui().widget::<Label>(child) {
@@ -132,12 +132,12 @@ fn labels_under(demo: &Demo, id: WidgetId) -> Vec<String> {
 }
 
 /// The button of the topmost dialog whose text is `text`, searched depth first.
-fn dialog_button(demo: &Demo, text: &str) -> WidgetId {
+fn dialog_button(demo: &MainWindow, text: &str) -> WidgetId {
     /// The search under `id`.
-    fn find(demo: &Demo, id: WidgetId, text: &str) -> Option<WidgetId> {
+    fn find(demo: &MainWindow, id: WidgetId, text: &str) -> Option<WidgetId> {
         if demo
             .ui()
-            .widget::<Button<DemoMessage>>(id)
+            .widget::<Button<WindowMessage>>(id)
             .is_some_and(|button| button.text() == text)
         {
             return Some(id);
@@ -153,7 +153,7 @@ fn dialog_button(demo: &Demo, text: &str) -> WidgetId {
 
 /// The colour `token` of the pair the last theme request sends to the window, in `half`; the
 /// requests are drained. `None` when no theme request was made.
-fn sent_color(demo: &mut Demo, half: Appearance, token: ColorToken) -> Option<Color> {
+fn sent_color(demo: &mut MainWindow, half: Appearance, token: ColorToken) -> Option<Color> {
     let mut color = None;
     while let Some(request) = demo.take_window_request() {
         if let WindowRequest::SetTheme { pair, .. } = request {
@@ -164,7 +164,7 @@ fn sent_color(demo: &mut Demo, half: Appearance, token: ColorToken) -> Option<Co
 }
 
 /// The override of `token` in the `half` of the chosen custom theme, as the settings hold it.
-fn saved(demo: &Demo, half: Appearance, token: ColorToken) -> Option<u32> {
+fn saved(demo: &MainWindow, half: Appearance, token: ColorToken) -> Option<u32> {
     let theme = &demo.settings().settings().theme;
     let ThemeChoice::Custom(name) = &theme.choice else {
         return None;
@@ -181,7 +181,7 @@ fn saved(demo: &Demo, half: Appearance, token: ColorToken) -> Option<u32> {
 }
 
 /// Duplicates the theme in use (Studio at first) with the editor's *Duplicate*.
-fn duplicate(demo: &mut Demo, list: &mut DisplayList) {
+fn duplicate(demo: &mut MainWindow, list: &mut DisplayList) {
     let button = demo.theme_editor().unwrap().duplicate_button();
     press(demo, list, button);
 }
@@ -467,27 +467,27 @@ fn the_texts_exist_in_the_six_languages() {
 
 /// The controls of `demo`'s open Preferences section that draw a focus ring, under the first
 /// scroll area found below `id`, with that area: (viewport, controls' rectangles).
-fn ring_room(demo: &Demo, id: WidgetId) -> Option<(Rect, Vec<Rect>)> {
+fn ring_room(demo: &MainWindow, id: WidgetId) -> Option<(Rect, Vec<Rect>)> {
     /// Collects the rectangles of the controls under `id`, depth first.
-    fn controls(demo: &Demo, id: WidgetId, out: &mut Vec<Rect>) {
+    fn controls(demo: &MainWindow, id: WidgetId, out: &mut Vec<Rect>) {
         for child in demo.ui().children(id) {
             let ui = demo.ui();
-            let control = ui.widget::<Button<DemoMessage>>(child).is_some()
-                || ui.widget::<TextField<DemoMessage>>(child).is_some()
+            let control = ui.widget::<Button<WindowMessage>>(child).is_some()
+                || ui.widget::<TextField<WindowMessage>>(child).is_some()
                 || ui
-                    .widget::<orchestra_ui::DropDown<DemoMessage>>(child)
+                    .widget::<orchestra_ui::DropDown<WindowMessage>>(child)
                     .is_some()
                 || ui
-                    .widget::<orchestra_ui::RadioGroup<DemoMessage>>(child)
+                    .widget::<orchestra_ui::RadioGroup<WindowMessage>>(child)
                     .is_some()
                 || ui
-                    .widget::<orchestra_ui::Toggle<DemoMessage>>(child)
+                    .widget::<orchestra_ui::Toggle<WindowMessage>>(child)
                     .is_some()
                 || ui
-                    .widget::<orchestra_ui::Slider<DemoMessage>>(child)
+                    .widget::<orchestra_ui::Slider<WindowMessage>>(child)
                     .is_some()
                 || ui
-                    .widget::<orchestra_ui::ListBox<DemoMessage>>(child)
+                    .widget::<orchestra_ui::ListBox<WindowMessage>>(child)
                     .is_some();
             if control {
                 out.push(ui.rect(child).unwrap());
@@ -522,7 +522,7 @@ fn focus_rings_are_not_cut_by_the_scroll_areas() {
     const REACH: f32 = 3.0;
     let (mut demo, mut list) = appearance_section();
     duplicate(&mut demo, &mut list);
-    let check = |demo: &Demo, section: &str| {
+    let check = |demo: &MainWindow, section: &str| {
         let panel = demo.preferences().unwrap();
         let (viewport, rects) = ring_room(demo, panel).unwrap();
         assert!(rects.len() > 3, "{section}: controls found");
@@ -549,7 +549,7 @@ fn focus_rings_are_not_cut_by_the_scroll_areas() {
         .set_focus(Some(duplicate_button), &mut list)
         .unwrap();
     check(&demo, "Appearance");
-    // Saving, in a new demonstration: the Preferences open with the focus on the list of
+    // Saving, in a new main window: the Preferences open with the focus on the list of
     // sections, where Down twice chooses the third section (F2.14b2b: the switch and the slider,
     // so at least one more control is asked for below).
     let (mut demo, mut list) = appearance_section();
@@ -598,7 +598,7 @@ fn focus_rings_are_not_cut_by_the_scroll_areas() {
 }
 
 /// The theme the last theme request sends to the window, in `half`; the requests are drained.
-fn sent_theme(demo: &mut Demo, half: Appearance) -> Option<orchestra_ui::Theme> {
+fn sent_theme(demo: &mut MainWindow, half: Appearance) -> Option<orchestra_ui::Theme> {
     let mut theme = None;
     while let Some(request) = demo.take_window_request() {
         if let WindowRequest::SetTheme { pair, .. } = request {
@@ -609,7 +609,7 @@ fn sent_theme(demo: &mut Demo, half: Appearance) -> Option<orchestra_ui::Theme> 
 }
 
 /// The shared overrides (not colours) of the chosen custom theme's `half`, as saved.
-fn shared_saved(demo: &Demo, half: Appearance) -> Vec<ThemeOverride> {
+fn shared_saved(demo: &MainWindow, half: Appearance) -> Vec<ThemeOverride> {
     let theme = &demo.settings().settings().theme;
     let ThemeChoice::Custom(name) = &theme.choice else {
         return Vec::new();
@@ -626,12 +626,12 @@ fn shared_saved(demo: &Demo, half: Appearance) -> Vec<ThemeOverride> {
 }
 
 /// Presses `key` with no modifier.
-fn press_key(demo: &mut Demo, list: &mut DisplayList, named: NamedKey) {
+fn press_key(demo: &mut MainWindow, list: &mut DisplayList, named: NamedKey) {
     key(demo, list, &Key::Named(named), Modifiers::default());
 }
 
 /// A built-in pair has no text, lines or density rows; a custom theme has them, above the
-/// colours (owner's choice: reached without scrolling past the 24 colours).
+/// colours (owner's choice: reached without scrolling past the 26 colours).
 #[test]
 fn the_text_lines_and_density_rows_come_before_the_colours() {
     let (mut demo, mut list) = appearance_section();
@@ -686,7 +686,7 @@ fn the_text_size_scales_every_size_in_both_halves() {
     assert_eq!(shared_saved(&demo, Appearance::Light), []);
     let slider = demo
         .ui()
-        .widget::<orchestra_ui::Slider<DemoMessage>>(rows.text_scale.slider)
+        .widget::<orchestra_ui::Slider<WindowMessage>>(rows.text_scale.slider)
         .unwrap();
     assert!(
         (slider.value() - 100.0).abs() < f64::EPSILON,
@@ -746,13 +746,13 @@ fn shapes_families_and_density_are_saved_and_sent() {
     press(&mut demo, &mut list, rows.density.restore);
     let group = demo
         .ui()
-        .widget::<orchestra_ui::RadioGroup<DemoMessage>>(rows.density.control)
+        .widget::<orchestra_ui::RadioGroup<WindowMessage>>(rows.density.control)
         .unwrap();
     assert_eq!(group.selected(), 0, "back to Comfortable");
     press(&mut demo, &mut list, rows.families[0].restore);
     let drop = demo
         .ui()
-        .widget::<orchestra_ui::DropDown<DemoMessage>>(rows.families[0].control)
+        .widget::<orchestra_ui::DropDown<WindowMessage>>(rows.families[0].control)
         .unwrap();
     assert_eq!(drop.selected(), 0, "back to Inter");
     press(&mut demo, &mut list, rows.shapes[0].restore);
@@ -778,8 +778,8 @@ fn the_rows_fit_in_every_language_with_the_largest_text() {
     let faces = orchestra_text::Faces::bundled().unwrap();
     for locale in Locale::ALL {
         let localizer = Localizer::new(locale).unwrap();
-        let texts = orchestra_app::DemoTexts::new(&localizer).unwrap();
-        let mut demo = Demo::new(&faces, &orchestra_app::theme(), "Orchestra", &texts);
+        let texts = orchestra_app::WindowTexts::new(&localizer).unwrap();
+        let mut demo = MainWindow::new(&faces, &orchestra_app::theme(), "Orchestra", &texts);
         let mut list = DisplayList::new();
         demo.layout(Rect::from_origin_size(0.0, 0.0, 960.0, 600.0), &mut list);
         let ids = demo.actions().unwrap();
@@ -827,25 +827,25 @@ fn the_rows_fit_in_every_language_with_the_largest_text() {
 
 /// The rectangles of every control under `id` (buttons, fields, drop-downs, groups, toggles,
 /// sliders, lists), depth first.
-fn all_controls(demo: &Demo, id: WidgetId, out: &mut Vec<Rect>) {
+fn all_controls(demo: &MainWindow, id: WidgetId, out: &mut Vec<Rect>) {
     for child in demo.ui().children(id) {
         let ui = demo.ui();
-        let control = ui.widget::<Button<DemoMessage>>(child).is_some()
-            || ui.widget::<TextField<DemoMessage>>(child).is_some()
+        let control = ui.widget::<Button<WindowMessage>>(child).is_some()
+            || ui.widget::<TextField<WindowMessage>>(child).is_some()
             || ui
-                .widget::<orchestra_ui::DropDown<DemoMessage>>(child)
+                .widget::<orchestra_ui::DropDown<WindowMessage>>(child)
                 .is_some()
             || ui
-                .widget::<orchestra_ui::RadioGroup<DemoMessage>>(child)
+                .widget::<orchestra_ui::RadioGroup<WindowMessage>>(child)
                 .is_some()
             || ui
-                .widget::<orchestra_ui::Toggle<DemoMessage>>(child)
+                .widget::<orchestra_ui::Toggle<WindowMessage>>(child)
                 .is_some()
             || ui
-                .widget::<orchestra_ui::Slider<DemoMessage>>(child)
+                .widget::<orchestra_ui::Slider<WindowMessage>>(child)
                 .is_some()
             || ui
-                .widget::<orchestra_ui::ListBox<DemoMessage>>(child)
+                .widget::<orchestra_ui::ListBox<WindowMessage>>(child)
                 .is_some();
         if control {
             out.push(ui.rect(child).unwrap());
@@ -860,7 +860,7 @@ fn scratch(name: &str) -> TempDir {
 }
 
 /// Presses *Import…* and answers the chooser with `path`.
-fn import_file(demo: &mut Demo, list: &mut DisplayList, path: std::path::PathBuf) {
+fn import_file(demo: &mut MainWindow, list: &mut DisplayList, path: std::path::PathBuf) {
     let import = demo.theme_editor().unwrap().import_button();
     press(demo, list, import);
     let request = demo.take_file_request().unwrap();
@@ -1073,7 +1073,7 @@ fn escape_cancels_and_the_field_and_picker_follow_each_other() {
     type_into(&mut demo, &mut list, field, "#00ff00");
     let shown = demo
         .ui()
-        .widget::<orchestra_ui::ColorPicker<DemoMessage>>(picker)
+        .widget::<orchestra_ui::ColorPicker<WindowMessage>>(picker)
         .unwrap()
         .color();
     assert_eq!(shown, Color::rgba(0x00ff_00ff));
@@ -1098,7 +1098,7 @@ fn escape_cancels_and_the_field_and_picker_follow_each_other() {
 fn transparency_only_for_transparent_colours() {
     let (mut demo, mut list) = appearance_section();
     duplicate(&mut demo, &mut list);
-    let has_alpha = |demo: &mut Demo, list: &mut DisplayList, token: ColorToken| {
+    let has_alpha = |demo: &mut MainWindow, list: &mut DisplayList, token: ColorToken| {
         let swatch = demo.theme_editor().unwrap().swatch(row(token)).unwrap();
         press(demo, list, swatch);
         let picker = demo.theme_editor().unwrap().open_picker().unwrap();
@@ -1129,7 +1129,7 @@ fn the_picker_stays_still_while_warnings_come_and_go() {
     press(&mut demo, &mut list, swatch);
     let picker = demo.theme_editor().unwrap().open_picker().unwrap();
     let readability = demo.theme_editor().unwrap().readability_column().unwrap();
-    let lines = |demo: &Demo| labels_under(demo, readability).len();
+    let lines = |demo: &MainWindow| labels_under(demo, readability).len();
     let before = lines(&demo);
     let y = demo.ui().rect(picker).unwrap().y0;
     // Brighter and brighter: sooner or later text on the accent is hard to read.

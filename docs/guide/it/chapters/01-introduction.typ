@@ -28,6 +28,18 @@ di notazione e la vista DAW sono due modi di guardare le stesse note.
 La vista di notazione e la vista DAW non sono ancora in questa anteprima: arrivano con le prossime
 fasi dello sviluppo, e questo capitolo le mostrerà una accanto all'altra.
 
+== La finestra principale
+
+Quando Orchestra si avvia, la sua finestra ha i menu in alto e, sotto, l'area in cui comparirà la
+partitura. In questa anteprima l'area è ancora vuota: le pagine della partitura vi arrivano con il
+prossimo passo dello sviluppo.
+
+#screenshot(
+  "/dist/screenshots/main-window.png",
+  [La finestra principale: i menu in alto, sotto l'area della partitura.],
+  width: 85%,
+)
+
 #note("Nota")[
   I piccoli spostamenti di tempo fatti nella vista DAW, quelli che rendono umana un'esecuzione,
   non modificano la partitura. Solo uno spostamento più grande di una tolleranza configurabile
@@ -86,7 +98,7 @@ Maiusc per usarli.
 
 == Usare Orchestra con la tastiera e un lettore di schermo
 
-In questa anteprima tutto si può fare senza mouse:
+Tutto quello che Orchestra sa fare oggi si può fare senza mouse:
 
 - *Tab* e *Maiusc+Tab* passano da un controllo al successivo; il controllo che ha il fuoco della
   tastiera ha un anello colorato intorno.
@@ -150,15 +162,16 @@ menu sotto.
 ]
 
 #screenshot(
-  "/dist/screenshots/demo-menu-bar.png",
+  "/dist/screenshots/menu-bar.png",
   [Il menu File aperto dalla tastiera, con le lettere sottolineate.],
   width: 85%,
 )
 
 == Menu contestuali
 
-Fai clic con il tasto destro del mouse su una casella di testo per aprire il suo *menu
-contestuale*: Annulla e Ripeti, Taglia, Copia e Incolla, Seleziona tutto. Puoi aprirlo anche dalla
+Fai clic con il tasto destro del mouse su una casella di testo (per esempio la casella di ricerca
+della sezione *Tastiera* delle Preferenze, o il valore di un colore nell'editor dei temi) per aprire
+il suo *menu contestuale*: Annulla e Ripeti, Taglia, Copia e Incolla, Seleziona tutto. Puoi aprirlo anche dalla
 tastiera, con il tasto Menu oppure con Maiusc+F10: allora si apre al cursore del testo, con il primo
 comando disponibile già evidenziato.
 
@@ -179,8 +192,9 @@ comando disponibile già evidenziato.
 ]
 
 #screenshot(
-  "/dist/screenshots/demo-context-menu.png",
-  [Il menu contestuale di una casella di testo, con la scorciatoia di ogni comando a destra.],
+  "/dist/screenshots/context-menu.png",
+  [Il menu contestuale della casella di ricerca delle scorciatoie, con la scorciatoia di ogni comando
+    a destra.],
   width: 85%,
 )
 
@@ -345,9 +359,9 @@ dice all'avvio e lavora senza salvataggio automatico:
 
 Questa edizione di anteprima descrive le fondamenta di Orchestra che esistono oggi: la finestra, i
 menu, le finestre di dialogo, i progetti che si aprono, si salvano e si recuperano dopo un crash, le
-Preferenze con i temi, le lingue e le scorciatoie. La finestra che vedi in queste immagini è una
-dimostrazione: la vista di notazione, la vista DAW e il video arrivano con le prossime fasi, e ogni
-capitolo crescerà con loro. Ogni immagine di questa guida è fatta da Orchestra stesso, così mostra
+Preferenze con i temi, le lingue e le scorciatoie. La finestra principale ha ancora un'area vuota
+dove starà la partitura: la vista di notazione, la vista DAW e il video arrivano con le prossime
+fasi, e ogni capitolo crescerà con loro. Ogni immagine di questa guida è fatta da Orchestra stesso, così mostra
 sempre il programma com'è.
 
 #tip("Suggerimento")[

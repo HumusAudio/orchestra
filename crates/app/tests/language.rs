@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Changing the interface's language while the program runs (SCALETTA F2.13, ADR-0053),
-//! headless, through the demonstration and the user's own path: the Preferences opened with their
+//! headless, through the main window and the user's own path: the Preferences opened with their
 //! action, the Language section reached in the list, a language chosen in the drop-down with the
 //! keyboard.
 //!
 //! What is checked:
 //! - **no text stays behind**: after the change, the accessibility tree (every control's role
 //!   and name, the menu bar's titles, the window's title, our title bar's buttons) is exactly the
-//!   one of a demonstration built from the start in that language, for every language, from
+//!   one of a main window built from the start in that language, for every language, from
 //!   en-US and back, with the system's frame and with ours;
-//! - what the user changed survives: the controls' values, the field's text, the name above the
-//!   staff, the divider, a shortcut of their own, the open project and its unsaved changes;
+//! - what the user changed survives: the score area, a shortcut of their own, the open project
+//!   and its unsaved changes; the Preferences' text fields keep their context menu;
 //! - the Preferences open again on Language, the focus on the drop-down, the choice saved;
 //! - *System language* reads the system's languages again and names the one they give;
 //! - choosing the language already shown rebuilds nothing; a change waits while another dialog
@@ -19,22 +19,21 @@
 
 #![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
-    reason = "test helpers: a failed unwrap or index fails the test"
+    reason = "test helpers: a failed unwrap fails the test"
 )]
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use accesskit::Role;
-use orchestra_app::{Demo, DemoMessage, DemoTexts, SceneContext, StaffPreview};
+use orchestra_app::{MainWindow, SceneContext, WindowMessage, WindowTexts};
 use orchestra_core_model::Command;
 use orchestra_core_time::BarIndex;
 use orchestra_i18n::{Locale, Localizer};
 use orchestra_ui::{
     ButtonState, Decorations, DisplayList, DropDown, FixedLanguages, InputEvent, Key,
-    LanguageSource, ListBox, Modifiers, NamedKey, PhysicalKey, Rect, Shortcut, ShortcutKey, Slider,
-    TextField, Toggle, WidgetId, WindowApp,
+    LanguageSource, ListBox, Modifiers, NamedKey, PhysicalKey, Rect, Shortcut, ShortcutKey,
+    TextField, WidgetId, WindowApp,
 };
 
 /// The window's size, the program's (`main.rs`).
@@ -42,15 +41,15 @@ fn window() -> Rect {
     Rect::from_origin_size(0.0, 0.0, 960.0, 600.0)
 }
 
-/// The demonstration built from the start in `locale`, with the frame `decorations` draws, laid
+/// The main window built from the start in `locale`, with the frame `decorations` draws, laid
 /// out in the program's window. Its language source is the default one (no languages: *System
 /// language* means en-US), as in the screenshots.
-fn demo_in(locale: Locale, decorations: Decorations) -> (Demo, DisplayList) {
+fn demo_in(locale: Locale, decorations: Decorations) -> (MainWindow, DisplayList) {
     let context = SceneContext::new().unwrap();
     let localizer = Localizer::new(locale).unwrap();
-    let texts = DemoTexts::new(&localizer).unwrap();
+    let texts = WindowTexts::new(&localizer).unwrap();
     let title = localizer.format("app-name", None).unwrap();
-    let mut demo = Demo::with_decorations(
+    let mut demo = MainWindow::with_decorations(
         &context.faces,
         &orchestra_app::theme(),
         &title,
@@ -64,7 +63,7 @@ fn demo_in(locale: Locale, decorations: Decorations) -> (Demo, DisplayList) {
 }
 
 /// Presses and releases `key`.
-fn key(demo: &mut Demo, list: &mut DisplayList, key: &Key) {
+fn key(demo: &mut MainWindow, list: &mut DisplayList, key: &Key) {
     for state in [ButtonState::Pressed, ButtonState::Released] {
         demo.input(
             &InputEvent::Key {
@@ -81,7 +80,7 @@ fn key(demo: &mut Demo, list: &mut DisplayList, key: &Key) {
 
 /// Opens the Preferences with their action and moves to the Language section: the list of
 /// sections has the focus, Language is its second entry.
-fn open_language_section(demo: &mut Demo, list: &mut DisplayList) {
+fn open_language_section(demo: &mut MainWindow, list: &mut DisplayList) {
     let ids = demo.actions().unwrap();
     demo.run_action(ids.preferences, list);
     key(demo, list, &Key::Named(NamedKey::ArrowDown));
@@ -91,12 +90,12 @@ fn open_language_section(demo: &mut Demo, list: &mut DisplayList) {
 /// Chooses the drop-down's value number `index` (0: *System language*, then [`Locale::ALL`]'s
 /// order) as the user does: the focus on the drop-down, Enter opens its list on the value in use,
 /// the arrows move to `index`, Enter chooses.
-fn choose_language(demo: &mut Demo, list: &mut DisplayList, index: usize) {
+fn choose_language(demo: &mut MainWindow, list: &mut DisplayList, index: usize) {
     let choice = demo.language_choice().unwrap();
     demo.ui_mut().set_focus(Some(choice), list).unwrap();
     let selected = demo
         .ui()
-        .widget::<DropDown<DemoMessage>>(choice)
+        .widget::<DropDown<WindowMessage>>(choice)
         .unwrap()
         .selected();
     key(demo, list, &Key::Named(NamedKey::Enter));
@@ -122,7 +121,7 @@ fn index_of(locale: Locale) -> usize {
 
 /// Every node of the whole accessibility tree as (role, name), sorted: what a screen reader can
 /// read, without the IDs (they differ between two builds of the same interface).
-fn texts(demo: &mut Demo) -> Vec<(Role, Option<String>)> {
+fn texts(demo: &mut MainWindow) -> Vec<(Role, Option<String>)> {
     let update = demo.access_update(true).unwrap();
     let mut nodes: Vec<_> = update
         .tree_update()
@@ -136,7 +135,7 @@ fn texts(demo: &mut Demo) -> Vec<(Role, Option<String>)> {
 
 /// Every action's name, mnemonic and shortcut text in the registry: what the menus' items and the
 /// shortcut editor show (closed menus are not in the accessibility tree).
-fn registry_texts(demo: &Demo) -> Vec<(String, Option<char>, String)> {
+fn registry_texts(demo: &MainWindow) -> Vec<(String, Option<char>, String)> {
     let registry = demo.ui().actions().unwrap();
     registry
         .ids()
@@ -192,25 +191,8 @@ fn no_text_stays_in_the_old_language() {
 #[test]
 fn what_the_user_changed_survives() {
     let (mut demo, mut list) = demo_in(Locale::EnUs, Decorations::System);
-    // The options: the metronome off, the count-in on, the volume at 30, a track name typed and
-    // committed (Enter), which the staff writes above it.
-    let (metronome, count_in, volume) = controls(&demo);
-    // Set on the widgets themselves: what matters here is that the values survive, not how
-    // they were changed (the demonstration's own tests drive the controls).
-    for (id, on) in [(metronome, false), (count_in, true)] {
-        demo.ui_mut()
-            .widget_mut::<Toggle<DemoMessage>>(id)
-            .unwrap()
-            .set_on(on);
-    }
-    demo.ui_mut()
-        .widget_mut::<Slider<DemoMessage>>(volume)
-        .unwrap()
-        .set_value(30.0);
-    let field = demo.track_name();
-    demo.ui_mut().set_focus(Some(field), &mut list).unwrap();
-    demo.input(&InputEvent::Text("Violino I".into()), &mut list);
-    key(&mut demo, &mut list, &Key::Named(NamedKey::Enter));
+    // The score area, which a change of language keeps (it holds no text).
+    let score_area = demo.score_area();
     // A shortcut of the user's own for About: Primary+Shift+A.
     let ids = demo.actions().unwrap();
     let shortcut = Shortcut::new(
@@ -246,19 +228,11 @@ fn what_the_user_changed_survives() {
         .editor()
         .document()
         .clone();
-    let before = values(&demo);
-    assert_eq!(
-        before,
-        (false, true, 30.0, "Violino I".to_owned()),
-        "the changes were made"
-    );
 
     open_language_section(&mut demo, &mut list);
     choose_language(&mut demo, &mut list, index_of(Locale::It));
     assert_eq!(demo.locale(), Locale::It);
-    assert_eq!(values(&demo), before);
-    let staff = demo.ui().widget::<StaffPreview>(demo.staff()).unwrap();
-    assert_eq!(staff.name(), "Violino I");
+    assert_eq!(demo.score_area(), score_area);
     assert_eq!(demo.actions(), Some(ids), "the same actions, renamed");
     assert_eq!(
         demo.ui().actions().unwrap().shortcuts(ids.about),
@@ -276,44 +250,8 @@ fn what_the_user_changed_survives() {
     );
 }
 
-/// The content's metronome check box, count-in switch and volume slider: the window's first two
-/// toggles and its only slider, whatever their names' language.
-fn controls(demo: &Demo) -> (WidgetId, WidgetId, WidgetId) {
-    let ui = demo.ui();
-    let all = descendants(demo, ui.root());
-    let toggles: Vec<WidgetId> = all
-        .iter()
-        .copied()
-        .filter(|id| ui.widget::<Toggle<DemoMessage>>(*id).is_some())
-        .collect();
-    let slider = all
-        .iter()
-        .copied()
-        .find(|id| ui.widget::<Slider<DemoMessage>>(*id).is_some())
-        .unwrap();
-    (toggles[0], toggles[1], slider)
-}
-
-/// The content's values: the metronome, the count-in, the volume, the field's text.
-fn values(demo: &Demo) -> (bool, bool, f64, String) {
-    let ui = demo.ui();
-    let (metronome, count_in, volume) = controls(demo);
-    let on = |id| ui.widget::<Toggle<DemoMessage>>(id).unwrap().is_on();
-    let field = ui
-        .widget::<TextField<DemoMessage>>(demo.track_name())
-        .unwrap()
-        .text()
-        .to_owned();
-    (
-        on(metronome),
-        on(count_in),
-        ui.widget::<Slider<DemoMessage>>(volume).unwrap().value(),
-        field,
-    )
-}
-
 /// `id` and every widget under it, depth first.
-fn descendants(demo: &Demo, id: WidgetId) -> Vec<WidgetId> {
+fn descendants(demo: &MainWindow, id: WidgetId) -> Vec<WidgetId> {
     let mut out = vec![id];
     for child in demo.ui().children(id) {
         out.extend(descendants(demo, child));
@@ -333,13 +271,13 @@ fn the_preferences_open_again_on_language() {
     assert_ne!(demo.preferences(), panel, "built again");
     let choice = demo.language_choice().unwrap();
     assert_eq!(demo.ui().focused(), Some(choice));
-    let drop_down = demo.ui().widget::<DropDown<DemoMessage>>(choice).unwrap();
+    let drop_down = demo.ui().widget::<DropDown<WindowMessage>>(choice).unwrap();
     assert_eq!(drop_down.selected(), index_of(Locale::Fr));
     assert_eq!(drop_down.values()[index_of(Locale::Fr)], "Français");
     // The list of sections shows Language.
     let sections = descendants(&demo, demo.preferences().unwrap())
         .into_iter()
-        .find_map(|id| demo.ui().widget::<ListBox<DemoMessage>>(id))
+        .find_map(|id| demo.ui().widget::<ListBox<WindowMessage>>(id))
         .unwrap();
     assert_eq!(sections.selected(), 1);
     assert_eq!(
@@ -357,9 +295,9 @@ fn system_language_reads_the_system_again() {
     assert_eq!(demo.system_locale(), Locale::De);
     open_language_section(&mut demo, &mut list);
     let choice = demo.language_choice().unwrap();
-    let first = |demo: &Demo| {
+    let first = |demo: &MainWindow| {
         demo.ui()
-            .widget::<DropDown<DemoMessage>>(demo.language_choice().unwrap())
+            .widget::<DropDown<WindowMessage>>(demo.language_choice().unwrap())
             .unwrap()
             .values()[0]
             .clone()
@@ -393,7 +331,7 @@ fn system_language_reads_the_system_again() {
     assert_eq!(first(&demo), "Idioma del sistema (Español)");
 }
 
-/// A language source whose answer the test changes while the demonstration holds it.
+/// A language source whose answer the test changes while the main window holds it.
 #[derive(Debug)]
 struct Changing(Rc<RefCell<Vec<String>>>);
 
@@ -403,15 +341,15 @@ impl LanguageSource for Changing {
     }
 }
 
-/// Choosing the language already shown rebuilds nothing: the content keeps its widgets.
+/// Choosing the language already shown rebuilds nothing: the Preferences stay as they are.
 #[test]
 fn the_same_language_rebuilds_nothing() {
     let (mut demo, mut list) = demo_in(Locale::EnUs, Decorations::System);
-    let title = demo.title();
+    let score_area = demo.score_area();
     open_language_section(&mut demo, &mut list);
     let panel = demo.preferences();
     choose_language(&mut demo, &mut list, index_of(Locale::EnUs));
-    assert_eq!(demo.title(), title);
+    assert_eq!(demo.score_area(), score_area);
     assert_eq!(demo.preferences(), panel);
     assert_eq!(demo.set_language(Locale::EnUs, &mut list), Ok(false));
 }
@@ -434,4 +372,27 @@ fn another_dialog_keeps_the_language_waiting() {
     assert_eq!(demo.ui().dialogs().count(), 0);
     let (mut fresh, _) = demo_in(Locale::It, Decorations::System);
     assert_eq!(texts(&mut demo), texts(&mut fresh));
+}
+
+/// The Preferences' text fields keep the editing context menu after a change of language
+/// (F2.21a1): the texts are made again then, and the main window hands them the menu again.
+#[test]
+fn the_fields_keep_their_context_menu_in_the_new_language() {
+    let (mut demo, mut list) = demo_in(Locale::EnUs, Decorations::System);
+    open_language_section(&mut demo, &mut list);
+    choose_language(&mut demo, &mut list, index_of(Locale::De));
+    assert_eq!(demo.locale(), Locale::De);
+    // The Preferences closed and opened again, on their first section with the focus on the list
+    // of sections; then the Keyboard section, the last of the list (End).
+    key(&mut demo, &mut list, &Key::Named(NamedKey::Escape));
+    assert!(demo.preferences().is_none(), "the Preferences are closed");
+    let ids = demo.actions().unwrap();
+    demo.run_action(ids.preferences, &mut list);
+    key(&mut demo, &mut list, &Key::Named(NamedKey::End));
+    let search = demo.shortcut_editor().unwrap().search();
+    let field = demo
+        .ui()
+        .widget::<TextField<WindowMessage>>(search)
+        .unwrap();
+    assert!(orchestra_ui::Widget::<WindowMessage>::context_menu(field).is_some());
 }

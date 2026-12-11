@@ -5209,9 +5209,9 @@ whole code base. There is no window yet, no dependency and no platform code: jus
 formula and their tests.
 
 **Tokens, not colours.** A widget never says "grey"; it says "muted text" or "the edge of a
-control", and asks the active theme what colour that is. These roles are the *tokens*: 24 colour
+control", and asks the active theme what colour that is. These roles are the *tokens*: 26 colour
 tokens (surfaces, lines, text, accent, controls, selection and focus, error/warning/success, the
-shadow) and 6 shape tokens in logical pixels (corner radius, line width, focus-ring width, shadow
+shadow, and since F2.21a1 the score's `paper` and `ink`) and 6 shape tokens in logical pixels (corner radius, line width, focus-ring width, shadow
 blur and offset, and since F2.12a3a the width of a dialog's frame, `dialog-frame`). The colour tokens are listed **once**, in a macro in `token.rs`, which generates
 the public enum `ColorToken`, the stable names (`surface-raised`, `on-accent`…) and a private
 struct with one field per token. The built-in themes fill that struct with a literal, so a theme
@@ -5246,8 +5246,10 @@ no migration: the same idea as the performance offsets of a note. `resolve()` gi
 
 **Contrast.** `contrast_ratio` is the WCAG 2.x formula (relative luminance of the linearised
 channels, `(L1 + 0.05) / (L2 + 0.05)`), in `f64` because this is interface code and the power 2.4
-has no exact form. `CONTRAST_PAIRS` lists the 31 pairs that must contrast: text pairs need 4.5:1,
-graphic pairs (control edges, the accent as a state, the focus ring) 3:1; `border`,
+has no exact form. `CONTRAST_PAIRS` lists the 32 pairs that must contrast: text pairs need 4.5:1,
+graphic pairs (control edges, the accent as a state, the focus ring) 3:1, and since F2.21a1 the
+score's ink on its paper 7:1 (`ContrastKind::Notation`, WCAG's enhanced level: staff lines and
+small symbols are thinner than text); `border`,
 `text-disabled` and `shadow` are exempt, as WCAG allows. `Theme::contrast_failures()` returns
 lazily every pair an instance fails, without allocating: the tests use it for the built-in themes,
 and the theme editor (F2.12b) will use it to warn, never to refuse, when a user goes below the
@@ -5261,7 +5263,15 @@ for failure in custom.resolve().light.contrast_failures() {
 }
 ```
 
-**Tests.** `tests/theme.rs`: all twenty instances pass all 31 pairs (every failure printed at
+**Paper and ink** (F2.21a1, choice V6 of F2.21a). In every light half the paper is white
+(Parchment's is warm, `#fdfbf6`) and the ink is the half's `text`; in every dark half the paper is
+the half's `surface-raised` (black in Absolute and Signal, which have no grey) and the ink its
+`text`, as ADR-0014 §4 wants for the dark mode. The theme editor shows them as its last two rows,
+*Score paper* and *Score ink*; its readability warnings tell the ink's problems with the text
+sentences, since from 4.5:1 to 7:1 the ink is "readable, but not well enough for people who don't
+see well".
+
+**Tests.** `tests/theme.rs`: all twenty instances pass all 32 pairs (every failure printed at
 once); every token is in a pair or exempt, never both; pairs are distinct; built-in colours are
 opaque except the shadow; shapes, names, identifiers, defaults and the mode resolution match the
 ADR; custom themes resolve correctly; the check is exact at the threshold (`#767676` on white
@@ -7457,6 +7467,11 @@ that reason).
 
 #### Dialogs
 
+**The secondary button inside a dialog** (F2.21a1). The invisible root of a dialog's layer consumes
+the pointer's events so that nothing reaches the window behind, but it leaves the secondary button
+unhandled: a text field inside a dialog then opens its context menu under the pointer, as in the
+window (see "The main window"). An unhandled event never leaves the modal layer.
+
 **What a dialog is** (ADR-0050 DG1–DG3, SCALETTA F2.12a3a). A question the program asks
 ("Save the changes?") or an error it reports, drawn by us inside the main window: in the middle,
 a panel with a thick frame in the accent colour, a title, a message, an optional detail and a row
@@ -9077,6 +9092,90 @@ redraw only when the half changes; *Light* and *Dark* ignore the system). The wi
 checked by hand by the owner on Linux; on Windows and macOS the theme code is compiled and tested
 by CI but not looked at (ADR-0040 W9).
 
+#### The main window (`window`, F2.21a1)
+
+Until F2.21a1 the program opened a *demonstration window* (`demo.rs`, about 2,300 lines): a
+preview of the Playback options, a *Track name* field and a hand-drawn staff, built in F2.09c to
+try the widgets. Step F2.21a1 (choices V1 and V2 of F2.21a) removes that content and splits the file
+into a module, `crates/app/src/window/`, whose type is `MainWindow`. The window is now the menu bar
+(or our title bar on GNOME, ADR-0049) and, under it, the **score area**, where the notation view
+arrives in F2.21a2.
+
+`MainWindow` is only the **link** between the parts of the program: it owns the interface (`Ui`),
+the open project with its worker, the recovery session and the Preferences while they are open,
+and turns the widgets' messages into calls on them. No business logic lives in it. Each concern has
+its own submodule:
+
+| Module | What |
+|---|---|
+| `window/mod.rs` | `MainWindow`, its constructors, the language, the Preferences' opening, the message loop |
+| `window/texts.rs` | `WindowMessage` and `WindowTexts`: the window's messages and texts in one language |
+| `window/frame.rs` | the menu bar or our title bar, the actions, the score area |
+| `window/flow.rs` | the open project: its steps, the worker's answers, the automatic save, recovery |
+| `window/prefs.rs` | the Preferences: their changes, the theme, the shortcuts, the choosers |
+| `window/app.rs` | `impl WindowApp for MainWindow`: what the event loop calls |
+
+```rust
+pub struct MainWindow {
+    ui: Ui<WindowMessage>,
+    // … the project flow, the worker, the recovery session, the settings …
+    score_area: WidgetId, // F2.21a1: where the notation view goes (F2.21a2)
+}
+```
+
+The score area is a widget of its own, `ScoreArea` (`crates/app/src/notation.rs`): it takes all the
+room the bar leaves (`Length::Fill` both ways), asks for no size, and paints `surface-sunken`, the
+background the pages will lie on (V5). It has no accessibility node yet: the notation view brings
+one ("Score, N pages", V7).
+
+```rust
+impl<M: 'static> Widget<M> for ScoreArea {
+    fn measure(&mut self, _cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
+        constraints.constrain(Size::new(0.0, 0.0))
+    }
+    fn record(&self, cx: &RecordCx, recorder: &mut Recorder<'_>) {
+        recorder.fill_rect(cx.rect, ColorToken::SurfaceSunken);
+    }
+}
+```
+
+**What went with the demonstration.** The messages `Metronome`, `CountIn`, `Volume`, `TrackName`,
+`RestoreDefaults` and `Ok`, the `StaffPreview` widget, the splitter between options and staff, and
+six catalogue keys (`playback-title`, `playback-metronome`, `playback-count-in`,
+`playback-metronome-volume`, `playback-track-name`, `playback-track-name-placeholder`) in the six
+languages. The same Playback options live in the Preferences since F2.12a4b2, so the user loses
+nothing.
+
+**The context menu moves to the Preferences.** The demonstration's *Track name* was the only text
+field with the editing context menu (Undo, Redo, Cut, Copy, Paste, Select all; ADR-0048 AM13).
+Now every text field of the Preferences has it: the shortcuts' search field, the theme editor's
+name and colour values. The menu is carried with the texts the sections are built from
+(`KeyboardTexts::field_menu`, `ThemeTexts::field_menu`); the window sets it from its actions
+when it is made and again after a change of language, and the sections build their fields through
+`preferences::with_menu`, so none can forget it.
+
+```rust
+pub fn set_field_menu(&mut self, menu: Option<MenuModel>) {
+    self.keyboard.field_menu.clone_from(&menu);
+    self.theme_editor.field_menu = menu;
+}
+```
+
+Doing so showed a bug in `orchestra-ui`: the root of a dialog's layer consumed **every** pointer
+button, so a secondary click on a field inside a dialog never opened its menu (the Menu key did).
+The root now leaves the secondary button unhandled; the interface then opens the menu of the
+widget under the pointer or of its nearest ancestor with one, and nothing leaves the modal layer
+(see "Dialogs").
+
+**Tests.** `tests/window.rs` (was `tests/demo.rs`): the window is named and holds nothing of the
+demonstration; the score area fills the window under the bar (the whole window on macOS, whose
+menus are the system's); our title bar and its Close. `tests/keyboard.rs`: the search field opens
+its context menu with the Menu key. `tests/language.rs`: the score area and the user's changes
+survive a change of language, and the fields keep their menu in the new language.
+`tests/screenshots.rs`: the scene `main-window` shows `surface-sunken` in the middle of the area.
+In `orchestra-ui`, `tests/menus.rs`: a field in a dialog opens its menu with the secondary button,
+and a secondary click outside the panel opens nothing.
+
 #### The screenshots
 
 Step F2.05 (ADR-0041) renders the guides' screenshots with the program's own views and renderer,
@@ -9130,6 +9229,15 @@ demonstration window behind every dialog is a throw-away view; closing Phase 2A 
 approval) they show every scene, and the last chapter says that the window in the pictures is a
 demonstration. Only the picture of the notation and DAW views is gone, replaced by a sentence: it
 comes with those views.
+
+**The scenes of the main window** (F2.21a1). With the demonstration gone, `demo-window` and
+`demo-tooltip` are gone too, and the other two are renamed: `menu-bar` (File opened from the
+keyboard, over the empty score area) and `context-menu`, now the menu of the shortcuts' search
+field in the Preferences' Keyboard section (a word typed, selected, the secondary click, the
+pointer on *Copy*). The new `main-window` shows the window as it opens; the guides begin their tour
+of the window with it. The test `screenshots_use_studio_dark` now accepts either of the dark half's backgrounds near a
+scene's corner: on macOS there is no drawn menu bar, so the score area (`surface-sunken`) reaches
+the top.
 
 **Tests.** `crates/app/tests/screenshots.rs` (4 tests) runs on the three platforms, in memory:
 names are unique kebab-case file names; every scene has its size times the scale, is fully opaque,

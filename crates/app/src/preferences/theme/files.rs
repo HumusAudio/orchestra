@@ -27,10 +27,10 @@ use orchestra_io::theme_file::ThemeFile;
 use orchestra_ui::{BuiltInTheme, ButtonRole, DialogKind, DialogSpec};
 
 use super::{ThemeMessage, unique_name};
-use crate::demo::DemoMessage;
 use crate::file_failure::{ExchangeTexts, FileFailureTexts, exchange_error_dialog};
 use crate::settings::convert::custom_theme_from_settings;
 use crate::template::{ISOLATION_MARKS, Template};
+use crate::window::WindowMessage;
 
 /// The texts of a theme file in one language (CLAUDE.md §7). The system's reasons for a failed
 /// read or write are the project's texts, as for the shortcut files (F2.12c2).
@@ -166,7 +166,7 @@ pub(crate) fn report(
     texts: &FileTexts,
     name: &str,
     unused: usize,
-) -> Option<DialogSpec<DemoMessage>> {
+) -> Option<DialogSpec<WindowMessage>> {
     (unused > 0).then(|| {
         DialogSpec::new(
             DialogKind::Information,
@@ -176,7 +176,7 @@ pub(crate) fn report(
         .button(
             texts.ok.clone(),
             ButtonRole::Affirmative,
-            DemoMessage::Theme(ThemeMessage::Closed),
+            WindowMessage::Theme(ThemeMessage::Closed),
         )
     })
 }
@@ -187,7 +187,7 @@ pub(crate) fn replace_question(
     texts: &FileTexts,
     cancel: &str,
     target: &Path,
-) -> DialogSpec<DemoMessage> {
+) -> DialogSpec<WindowMessage> {
     DialogSpec::new(
         DialogKind::Question,
         texts
@@ -200,12 +200,12 @@ pub(crate) fn replace_question(
     .button(
         texts.replace.clone(),
         ButtonRole::Destructive,
-        DemoMessage::Theme(ThemeMessage::ExportReplace(true)),
+        WindowMessage::Theme(ThemeMessage::ExportReplace(true)),
     )
     .button(
         cancel.to_owned(),
         ButtonRole::Cancel,
-        DemoMessage::Theme(ThemeMessage::ExportReplace(false)),
+        WindowMessage::Theme(ThemeMessage::ExportReplace(false)),
     )
 }
 
@@ -217,7 +217,7 @@ pub(crate) fn error_dialog(
     error: &ExchangeFileError,
     path: &Path,
     writing: bool,
-) -> DialogSpec<DemoMessage> {
+) -> DialogSpec<WindowMessage> {
     let kind = ExchangeTexts {
         wrong_kind: &texts.not_theme,
         newer: &texts.newer,
@@ -231,7 +231,7 @@ pub(crate) fn error_dialog(
         error,
         path,
         writing,
-        DemoMessage::Theme(ThemeMessage::Closed),
+        WindowMessage::Theme(ThemeMessage::Closed),
     )
 }
 

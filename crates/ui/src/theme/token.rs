@@ -54,7 +54,7 @@ macro_rules! color_tokens {
 
             /// The token with this stable name, or `None` if no token has it.
             ///
-            /// O(n) in the number of tokens (24): a linear scan of [`Self::ALL`]. It runs only
+            /// O(n) in the number of tokens (26): a linear scan of [`Self::ALL`]. It runs only
             /// when a custom theme is read from the settings file, never per frame, so a hash
             /// table would be overhead for nothing.
             #[must_use]
@@ -143,6 +143,15 @@ color_tokens! {
     /// The colour of the shadow under overlays, usually translucent black; alpha 0 means no
     /// shadow. Exempt from the contrast pairs: depth is not information.
     Shadow => shadow, "shadow";
+    /// The page of the score (F2.21a1, ADR-0037 T3 as precised then): near white in the light
+    /// halves, dark in the dark halves (ADR-0014 §4: in dark mode the score is light ink on dark
+    /// paper unless the user asks for white paper, an option of F2.21c). The pages lie on
+    /// `surface-sunken`; a page's edge is drawn by the notation view (F2.21a2).
+    Paper => paper, "paper";
+    /// Everything engraved on the page: staff lines, notes, symbols, the score's words. On
+    /// `paper` it must reach **7:1** (WCAG's enhanced level, ADR-0037 T4 as precised in F2.21a1):
+    /// musical symbols are small and thin, so the text minimum of 4.5:1 is not enough.
+    Ink => ink, "ink";
 }
 
 /// A shape token: a size in **logical pixels**, multiplied by the window's scale factor when

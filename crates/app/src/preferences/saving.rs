@@ -28,7 +28,7 @@
 //! what it restores (owner's choice D of F2.14b2b).
 //!
 //! # Changes apply at once (DG8)
-//! The switch and the slider write the settings ([`super::apply`]); the demonstration gives the
+//! The switch and the slider write the settings ([`super::apply`]); the main window gives the
 //! new values to the timer at once (a new interval restarts a running timer from the change,
 //! AQ4), and the sentence above the slider follows the value ([`SavingTexts::every`]).
 
@@ -41,8 +41,8 @@ use orchestra_ui::{
 
 use super::PreferencesMessage;
 use crate::autosave_dialogs::{AutosavePlace, UNAVAILABLE_REASONS, unavailable_reason};
-use crate::demo::DemoMessage;
 use crate::template::ISOLATION_MARKS;
+use crate::window::WindowMessage;
 
 /// The texts of the Saving section (CLAUDE.md §7).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -141,13 +141,13 @@ fn minutes(value: f64) -> u8 {
 }
 
 /// The slider's message (a plain function, ADR-0045 WA7).
-fn interval_message(value: f64) -> DemoMessage {
-    DemoMessage::Preferences(PreferencesMessage::AutosaveMinutes(minutes(value)))
+fn interval_message(value: f64) -> WindowMessage {
+    WindowMessage::Preferences(PreferencesMessage::AutosaveMinutes(minutes(value)))
 }
 
 /// The switch's message.
-const fn switch_message(on: bool) -> DemoMessage {
-    DemoMessage::Preferences(PreferencesMessage::Autosave(on))
+const fn switch_message(on: bool) -> WindowMessage {
+    WindowMessage::Preferences(PreferencesMessage::Autosave(on))
 }
 
 /// Builds the section in `pane` with `settings`' values and `place`'s folder or reason (`None`:
@@ -157,7 +157,7 @@ const fn switch_message(on: bool) -> DemoMessage {
 /// # Errors
 /// The interface's, if its own tree is inconsistent (never expected).
 pub(super) fn build(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     pane: WidgetId,
     texts: &SavingTexts,
     (settings, place): (AutosaveSettings, Option<&AutosavePlace>),
@@ -222,10 +222,10 @@ pub(super) fn build(
         .labelled(texts.interval.clone()),
         wide,
     )?;
-    if let Some(toggle) = ui.widget_mut::<Toggle<DemoMessage>>(switch) {
+    if let Some(toggle) = ui.widget_mut::<Toggle<WindowMessage>>(switch) {
         toggle.set_enabled(available);
     }
-    if let Some(widget) = ui.widget_mut::<Slider<DemoMessage>>(slider) {
+    if let Some(widget) = ui.widget_mut::<Slider<WindowMessage>>(slider) {
         widget.set_enabled(available && settings.enabled);
     }
     if let Some(AutosavePlace::Ready(directory)) = place {
@@ -257,14 +257,14 @@ pub(super) fn build(
 /// Shows `settings` in the section's `widgets` after a change: the sentence follows the interval,
 /// the slider is enabled only with the switch on (and while automatic saving is `available`).
 pub(super) fn refresh(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     widgets: SavingWidgets,
     texts: &SavingTexts,
     (settings, available): (AutosaveSettings, bool),
     list: &mut DisplayList,
 ) {
     super::set_label(ui, widgets.every, texts.every(settings.minutes));
-    if let Some(slider) = ui.widget_mut::<Slider<DemoMessage>>(widgets.slider) {
+    if let Some(slider) = ui.widget_mut::<Slider<WindowMessage>>(widgets.slider) {
         slider.set_enabled(available && settings.enabled);
     }
     ui.request_record(widgets.slider);
@@ -297,7 +297,7 @@ mod tests {
     fn the_slider_sends_whole_minutes() {
         assert_eq!(
             interval_message(4.4),
-            DemoMessage::Preferences(PreferencesMessage::AutosaveMinutes(4))
+            WindowMessage::Preferences(PreferencesMessage::AutosaveMinutes(4))
         );
         assert_eq!(minutes(0.0), 1);
         assert_eq!(minutes(99.0), 60);

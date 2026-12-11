@@ -32,7 +32,8 @@ use orchestra_ui::{
     Key, Modifiers, NamedKey, Rect, Theme, WindowApp,
 };
 
-use crate::Demo;
+use crate::MainWindow;
+use crate::preferences::ShortcutEditor;
 
 /// Device pixels per logical pixel in every screenshot (ADR-0041 S3).
 ///
@@ -68,7 +69,7 @@ pub struct Scene {
 /// # Why two kinds?
 /// Almost every scene is drawn with [`theme`] (Studio's dark half), whatever happens in it. The
 /// theme editor's scenes (F2.12b1) change the theme itself: the whole window is the preview of
-/// the colours typed, which a real window shows because the demonstration sends it the new theme
+/// the colours typed, which a real window shows because the main window sends it the new theme
 /// ([`orchestra_ui::WindowRequest::SetTheme`]). Headless there is no window to receive it, so
 /// such a scene answers the theme the window would draw with, and [`render`] uses that. An enum
 /// rather than one signature returning an `Option` keeps the many plain scenes as they were.
@@ -90,8 +91,8 @@ pub struct SceneContext {
     pub faces: Faces,
     /// The program's name in en-US (the catalogue's `app-name`).
     pub app_name: String,
-    /// The demonstration's texts in en-US.
-    pub demo: crate::DemoTexts,
+    /// The main window's texts in en-US.
+    pub window_texts: crate::WindowTexts,
 }
 
 impl SceneContext {
@@ -103,11 +104,11 @@ impl SceneContext {
         let faces = Faces::bundled().map_err(|error| ScreenshotError::Setup {
             detail: error.to_string(),
         })?;
-        let (app_name, demo) = Localizer::new(Locale::EnUs)
+        let (app_name, window_texts) = Localizer::new(Locale::EnUs)
             .and_then(|localizer| {
                 Ok((
                     localizer.format("app-name", None)?,
-                    crate::DemoTexts::new(&localizer)?,
+                    crate::WindowTexts::new(&localizer)?,
                 ))
             })
             .map_err(|error| ScreenshotError::Setup {
@@ -116,7 +117,7 @@ impl SceneContext {
         Ok(Self {
             faces,
             app_name,
-            demo,
+            window_texts,
         })
     }
 }
@@ -153,12 +154,12 @@ impl Scene {
     }
 }
 
-/// The width of the scenes of the demonstration window and of the small dialogs, logical pixels:
-/// the demonstration's own window (ADR-0040 W8), narrow enough to sit in the guides' column.
+/// The width of the scenes of the main window and of the small dialogs, logical pixels: narrow
+/// enough to sit in the guides' column.
 const NARROW_WIDTH: f32 = 640.0;
 
-/// The height of the demonstration window's scenes, logical pixels.
-const DEMO_HEIGHT: f32 = 370.0;
+/// The height of the main window's scenes, logical pixels.
+const WINDOW_HEIGHT: f32 = 370.0;
 
 /// The size of the Preferences' scenes, logical pixels: large enough for a section and its list of
 /// sections side by side, as in the program's default window.
@@ -169,7 +170,7 @@ const PREFERENCES_HEIGHT: f32 = 600.0;
 
 /// Every screenshot of the guides, in the order they are written. Since F2.15 (the closing of
 /// Phase 2A) the guides show every one of them, through `screenshot(…)` in their Typst sources
-/// (ADR-0041 S2): the demonstration window's menus and tooltip, the title bar, the dialogs, the
+/// (ADR-0041 S2): the main window's menu bar, a text field's context menu, the title bar, the dialogs, the
 /// Preferences' sections and the theme editor. The views of the score and the DAW will add theirs.
 /// Three scenes are **not** in the guides: `engraving-specimen` (F2.17b), a sheet of every engraving
 /// primitive, `engraving-continuous` (F2.18b1), real music through the engraving pipeline, and
@@ -177,28 +178,22 @@ const PREFERENCES_HEIGHT: f32 = 600.0;
 /// the engraving by eye, and come last.
 pub const SCENES: &[Scene] = &[
     Scene {
-        name: "demo-window",
+        name: "main-window",
         width: NARROW_WIDTH,
-        height: DEMO_HEIGHT,
-        record: Record::Plain(record_demo_window),
+        height: WINDOW_HEIGHT,
+        record: Record::Plain(record_main_window),
     },
     Scene {
-        name: "demo-tooltip",
-        width: TOOLTIP_SCENE_WIDTH,
-        height: DEMO_HEIGHT,
-        record: Record::Plain(record_demo_tooltip),
+        name: "context-menu",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_context_menu),
     },
     Scene {
-        name: "demo-context-menu",
+        name: "menu-bar",
         width: NARROW_WIDTH,
-        height: DEMO_HEIGHT,
-        record: Record::Plain(record_demo_context_menu),
-    },
-    Scene {
-        name: "demo-menu-bar",
-        width: NARROW_WIDTH,
-        height: DEMO_HEIGHT,
-        record: Record::Plain(record_demo_menu_bar),
+        height: WINDOW_HEIGHT,
+        record: Record::Plain(record_menu_bar),
     },
     Scene {
         name: "title-bar",
@@ -324,7 +319,12 @@ fn record_preferences_section(
     context: &SceneContext,
     down: usize,
 ) {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    let mut demo = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
     demo.layout(bounds, list);
     if let Some(ids) = demo.actions() {
         demo.run_action(ids.preferences, list);
@@ -361,7 +361,12 @@ const SHOWN_RECOVERY_FOLDER: &str = "/home/you/.local/state/orchestra/recovery";
 /// 2 minutes* above its slider, and the folder of the recovery copies
 /// ([`SHOWN_RECOVERY_FOLDER`]).
 fn record_preferences_saving(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    let mut demo = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
     demo.show_recovery_folder(std::path::PathBuf::from(SHOWN_RECOVERY_FOLDER));
     demo.layout(bounds, list);
     if let Some(ids) = demo.actions() {
@@ -384,12 +389,17 @@ fn record_preferences_saving(bounds: Rect, list: &mut DisplayList, context: &Sce
 }
 
 /// The error of the automatic save's first failure (F2.14b2b, ADR-0054 AR7), over the
-/// demonstration window: a real failure (a copy written into a session's directory that is gone,
-/// the case of `tests/autosave.rs`), its dialog opened as the demonstration opens it, with a
+/// main window: a real failure (a copy written into a session's directory that is gone,
+/// the case of `tests/autosave.rs`), its dialog opened as the main window opens it, with a
 /// session folder under [`SHOWN_RECOVERY_FOLDER`] instead of the temporary one, so the picture
 /// does not depend on the machine.
 fn record_autosave_error(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    let mut demo = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
     demo.layout(bounds, list);
     let gone = std::env::temp_dir().join(format!(
         "orchestra-screenshot-autosave-{}",
@@ -407,14 +417,14 @@ fn record_autosave_error(bounds: Rect, list: &mut DisplayList, context: &SceneCo
         return;
     };
     let session = std::path::Path::new(SHOWN_RECOVERY_FOLDER).join("20261130T101500Z-4242");
-    let spec = Localizer::new(context.demo.locale)
+    let spec = Localizer::new(context.window_texts.locale)
         .ok()
         .and_then(|localizer| {
             crate::autosave_error_dialog(
                 &localizer,
                 &crate::CopyError::Save(error),
                 &session,
-                crate::DemoMessage::ProjectErrorClosed,
+                crate::WindowMessage::ProjectErrorClosed,
             )
             .ok()
         });
@@ -426,7 +436,12 @@ fn record_autosave_error(bounds: Rect, list: &mut DisplayList, context: &SceneCo
 /// The notice at start-up when automatic saving is not available (F2.14b2b, ADR-0054 AR2): the
 /// system names no folder for the recovery copies, so the program says so in its first batch.
 fn record_autosave_unavailable(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    let mut demo = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
     demo.layout(bounds, list);
     demo.autosave_unavailable(crate::Unavailable::NoDirectory);
     demo.advance(std::time::Instant::now(), list);
@@ -448,12 +463,17 @@ fn record_preferences_keyboard(bounds: Rect, list: &mut DisplayList, context: &S
 /// section, *Open…* selected, *Add…* pressed, then *Primary*+N, which *New* has: "Ctrl+N is
 /// already assigned to "New"", with *Reassign* (the default) and *Cancel*, over the Preferences.
 fn record_shortcut_conflict(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    let mut demo = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
     demo.layout(bounds, list);
     if let Some(ids) = demo.actions() {
         demo.run_action(ids.preferences, list);
     }
-    let press = |demo: &mut Demo, list: &mut DisplayList, key: Key, modifiers: Modifiers| {
+    let press = |demo: &mut MainWindow, list: &mut DisplayList, key: Key, modifiers: Modifiers| {
         for state in [ButtonState::Pressed, ButtonState::Released] {
             demo.input(
                 &InputEvent::Key {
@@ -507,10 +527,10 @@ fn record_shortcut_conflict(bounds: Rect, list: &mut DisplayList, context: &Scen
     press(&mut demo, list, Key::Character("n".into()), primary);
 }
 
-/// Presses and releases `key` with `modifiers` in `demo` (the theme editor's scenes).
-fn press_key(demo: &mut Demo, list: &mut DisplayList, key: &Key, modifiers: Modifiers) {
+/// Presses and releases `key` with `modifiers` in `window` (the scenes drive the window as a keyboard would).
+fn press_key(window: &mut MainWindow, list: &mut DisplayList, key: &Key, modifiers: Modifiers) {
     for state in [ButtonState::Pressed, ButtonState::Released] {
-        demo.input(
+        window.input(
             &InputEvent::Key {
                 key: key.clone(),
                 physical: orchestra_ui::PhysicalKey::Other,
@@ -525,8 +545,8 @@ fn press_key(demo: &mut Demo, list: &mut DisplayList, key: &Key, modifiers: Modi
 
 /// The Preferences on Appearance with Studio duplicated into "Studio (copy)" (F2.12b1) and the
 /// colour token `token` given the value `value`, typed into its field as a user would (the focus
-/// on it, *Primary*+A, the text). Answers the demonstration, for the scene to continue, and the
-/// theme the window would now draw with (the dark half of the pair the demonstration last sent
+/// on it, *Primary*+A, the text). Answers the main window, for the scene to continue, and the
+/// theme the window would now draw with (the dark half of the pair the main window last sent
 /// it); `None` if the editor is not there (never expected: the scene is then drawn as far as it
 /// got, with the catalogue's theme).
 ///
@@ -542,7 +562,7 @@ fn theme_editor_with(
     context: &SceneContext,
     token: orchestra_ui::ColorToken,
     value: &str,
-) -> Option<(Demo, Theme)> {
+) -> Option<(MainWindow, Theme)> {
     custom_theme_scene(bounds, list, context, |demo, list| {
         // The token's field, in `ColorToken::ALL`'s order like the rows.
         let index = orchestra_ui::ColorToken::ALL
@@ -561,16 +581,21 @@ fn theme_editor_with(
 }
 
 /// The Preferences on Appearance with Studio duplicated into "Studio (copy)", the dark half told
-/// (see [`theme_editor_with`]), then `edit` run on the demonstration. Answers it with the theme
+/// (see [`theme_editor_with`]), then `edit` run on the main window. Answers it with the theme
 /// the window would now draw with (the dark half of the last pair sent to it); `None` if a widget
 /// is missing (never expected).
 fn custom_theme_scene(
     bounds: Rect,
     list: &mut DisplayList,
     context: &SceneContext,
-    edit: impl FnOnce(&mut Demo, &mut DisplayList) -> Option<()>,
-) -> Option<(Demo, Theme)> {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    edit: impl FnOnce(&mut MainWindow, &mut DisplayList) -> Option<()>,
+) -> Option<(MainWindow, Theme)> {
+    let mut demo = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
     demo.layout(bounds, list);
     demo.input(&InputEvent::Appearance(Appearance::Dark), list);
     let ids = demo.actions()?;
@@ -600,7 +625,7 @@ fn custom_theme_scene(
 /// section's scroll area (the list of sections takes only the panel's left quarter), then the
 /// turn. A turn far larger than the section stops at its end. Nothing if the Preferences are
 /// closed.
-fn scroll_section(demo: &mut Demo, list: &mut DisplayList, pixels: f32) {
+fn scroll_section(demo: &mut MainWindow, list: &mut DisplayList, pixels: f32) {
     let Some(rect) = demo.preferences().and_then(|panel| demo.ui().rect(panel)) else {
         return;
     };
@@ -713,28 +738,38 @@ fn record_theme_contrast(bounds: Rect, list: &mut DisplayList, context: &SceneCo
     drawn_with
 }
 
-/// The demonstration window with the Preferences open (F2.12a4a, ADR-0050 DG8–DG9), as their menu
+/// The main window with the Preferences open (F2.12a4a, ADR-0050 DG8–DG9), as their menu
 /// item opens them, in the window's default size: the list of sections (Appearance), the theme's
 /// drop-down, the mode's group, the blinking cursor's check box, *Close*; the focus on the list.
 fn record_preferences_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    let mut demo = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
     demo.layout(bounds, list);
     if let Some(ids) = demo.actions() {
         demo.run_action(ids.preferences, list);
     }
 }
 
-/// The height of the About dialog's scene (F2.12a3b), logical pixels: the demonstration window
+/// The height of the About dialog's scene (F2.12a3b), logical pixels: the main window
 /// made tall enough for the whole dialog (logo, title, version, four details, *Close*) to show
 /// without scrolling its texts.
 const ABOUT_SCENE_HEIGHT: f32 = 600.0;
 
-/// The demonstration window with *About Orchestra* open (F2.12a3b, ADR-0050 DG10), run as its
+/// The main window with *About Orchestra* open (F2.12a3b, ADR-0050 DG10), run as its
 /// menu item would: the logo in the text colour, the version, the licence, the logo's notice, the
 /// repository's address and the bundled fonts, the focus on *Close*. The buttons' order does not
 /// matter with one button, so the scene does not depend on the desktop.
 fn record_about_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    let mut demo = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
     demo.layout(bounds, list);
     if let Some(ids) = demo.actions() {
         demo.run_action(ids.about, list);
@@ -746,7 +781,12 @@ fn record_about_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneCont
 /// close. The title shows *Untitled*, the three buttons are in the interface's default order
 /// (the scenes never read the desktop's), *Save* is the default.
 fn record_save_changes_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    let mut demo = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
     demo.layout(bounds, list);
     let Some(flow) = demo.project_mut() else {
         return;
@@ -765,13 +805,18 @@ fn record_save_changes_dialog(bounds: Rect, list: &mut DisplayList, context: &Sc
 /// The question at start-up after a crash (F2.14b2a, ADR-0054 AR6): a crashed session is made
 /// in a scratch recovery directory of the system's temporary folder (a session started, the copy
 /// of a project "Sonata" changed five minutes ago written, the session dropped without closing,
-/// as a crash leaves it), found by `scan` and offered to the demonstration as the program does;
+/// as a crash leaves it), found by `scan` and offered to the main window as the program does;
 /// its first batch opens the question. The folder is removed afterwards. The age is computed
 /// from the clock, so the picture says "5 minutes ago" unless rendering takes a minute.
 fn record_recovery_question(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
     use orchestra_io::recovery::{self, Description, Session};
     use std::time::{Duration, SystemTime};
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    let mut demo = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
     demo.layout(bounds, list);
     let root = std::env::temp_dir().join(format!(
         "orchestra-screenshot-recovery-{}",
@@ -807,7 +852,7 @@ fn record_recovery_question(bounds: Rect, list: &mut DisplayList, context: &Scen
         demo.offer_recovery(found);
         demo.advance(std::time::Instant::now(), list);
     }
-    // The offer (its lock) goes with the demonstration, then the folder.
+    // The offer (its lock) goes with the main window, then the folder.
     drop(demo);
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -822,7 +867,7 @@ const TITLE_BAR_HEIGHT: f32 = 36.0;
 /// full screen. The pointer rests on nothing, so the picture shows the bar at rest.
 fn record_title_bar(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
     use orchestra_ui::{Flex, Platform, Space, TitleBarSpec, Ui};
-    let mut ui: Ui<crate::DemoMessage> = Ui::new(
+    let mut ui: Ui<crate::WindowMessage> = Ui::new(
         Flex::column(Space::None, Space::None),
         &theme(),
         context.faces.clone(),
@@ -832,13 +877,13 @@ fn record_title_bar(bounds: Rect, list: &mut DisplayList, context: &SceneContext
     let Ok((mut registry, ids)) = crate::actions::registry(Platform::Linux) else {
         return;
     };
-    context.demo.actions.apply(&mut registry);
-    ui.set_actions(registry, crate::DemoMessage::Action);
-    let model = crate::actions::menu_bar(&ids, &context.demo.actions);
+    context.window_texts.actions.apply(&mut registry);
+    ui.set_actions(registry, crate::WindowMessage::Action);
+    let model = crate::actions::menu_bar(&ids, &context.window_texts.actions);
     let spec = TitleBarSpec::from_setting(
         Some("appmenu:minimize,maximize,close"),
         context.app_name.clone(),
-        context.demo.window_buttons.clone(),
+        context.window_texts.window_buttons.clone(),
     );
     let root = ui.root();
     if ui.add_title_bar(root, &model, &spec).is_err() {
@@ -847,12 +892,17 @@ fn record_title_bar(bounds: Rect, list: &mut DisplayList, context: &SceneContext
     ui.layout(bounds, list);
 }
 
-/// The demonstration window with the menu bar used from the keyboard (F2.11d2b, ADR-0048 AM12):
+/// The main window with the menu bar used from the keyboard (F2.11d2b, ADR-0048 AM12):
 /// F10 puts the keyboard on *File*, Enter opens its menu; its first enabled item (*New*, since
 /// F2.12a5b) is highlighted and the mnemonics are underlined, as they are while the bar is used from the
 /// keyboard. The scenes are rendered on Linux, where the bar is drawn.
-fn record_demo_menu_bar(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+fn record_menu_bar(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let mut demo = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
     demo.layout(bounds, list);
     for key in [NamedKey::Function(10), NamedKey::Enter] {
         for state in [ButtonState::Pressed, ButtonState::Released] {
@@ -870,45 +920,57 @@ fn record_demo_menu_bar(bounds: Rect, list: &mut DisplayList, context: &SceneCon
     }
 }
 
-/// The demonstration window with the context menu of the *Track name* field open (F2.11d2a,
-/// ADR-0048 AM12): a name typed and selected, the menu opened by a secondary click inside the
+/// The context menu of a text field (F2.11d2a, ADR-0048 AM12), on the Preferences' Keyboard
+/// section since F2.21a1 (before, on the demonstration's *Track name* field): a word typed in the
+/// shortcuts' search field and selected, the menu opened by a secondary click inside the
 /// selection, the pointer resting on *Copy* (highlighted). Undo is enabled by the typing, Redo is
 /// disabled (nothing undone yet), so the picture shows both looks, the separators and the
 /// shortcuts written at the right.
-fn record_demo_context_menu(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
-    demo.layout(bounds, list);
-    let field = demo.track_name();
-    if demo.ui_mut().set_focus(Some(field), list).is_err() {
-        return;
+fn record_context_menu(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let mut window = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
+    window.layout(bounds, list);
+    if let Some(ids) = window.actions() {
+        window.run_action(ids.preferences, list);
     }
-    // The name, typed as a keyboard would give its text (the keys themselves are not needed: a
-    // field inserts the text events).
-    demo.input(&InputEvent::Text("Violin I".to_owned()), list);
-    // Select everything with the field's own editing key (Ctrl+A, ⌘A on macOS).
-    for state in [ButtonState::Pressed, ButtonState::Released] {
-        demo.input(
-            &InputEvent::Key {
-                key: Key::Character("a".to_owned()),
-                physical: orchestra_ui::PhysicalKey::Letter(0),
-                state,
-                repeat: false,
-                modifiers: Modifiers {
-                    primary: true,
-                    ..Modifiers::default()
-                },
-            },
-            list,
-        );
-    }
-    let Some(rect) = demo.ui().rect(field) else {
+    // The Keyboard section: the last of the list, End from the list of sections (which has the
+    // focus when the Preferences open on Appearance).
+    press_key(
+        &mut window,
+        list,
+        &Key::Named(NamedKey::End),
+        Modifiers::default(),
+    );
+    let Some(field) = window.shortcut_editor().map(ShortcutEditor::search) else {
         return;
     };
-    let at = orchestra_ui::Point::new(rect.x0 + 24.0, f32::midpoint(rect.y0, rect.y1));
-    demo.input(&InputEvent::PointerMoved { position: at }, list);
+    if window.ui_mut().set_focus(Some(field), list).is_err() {
+        return;
+    }
+    // The word, typed as a keyboard would give its text (a field inserts the text events).
+    window.input(&InputEvent::Text("save".to_owned()), list);
+    // Select everything with the field's own editing key (Ctrl+A, ⌘A on macOS).
+    press_key(
+        &mut window,
+        list,
+        &Key::Character("a".to_owned()),
+        Modifiers {
+            primary: true,
+            ..Modifiers::default()
+        },
+    );
+    let Some(rect) = window.ui().rect(field) else {
+        return;
+    };
+    let at = orchestra_ui::Point::new(rect.x0 + 16.0, f32::midpoint(rect.y0, rect.y1));
+    window.input(&InputEvent::PointerMoved { position: at }, list);
     // The secondary click (on the press on Linux, on the release on Windows: both are sent).
     for state in [ButtonState::Pressed, ButtonState::Released] {
-        demo.input(
+        window.input(
             &InputEvent::PointerButton {
                 button: orchestra_ui::PointerButton::Right,
                 state,
@@ -919,57 +981,28 @@ fn record_demo_context_menu(bounds: Rect, list: &mut DisplayList, context: &Scen
         );
     }
     // The pointer onto Copy, the fifth item (Undo, Redo, a separator, Cut, Copy…).
-    let copy = demo
+    let copy = window
         .ui()
         .menus()
         .next()
-        .and_then(|menu| demo.ui().menu_items(menu).nth(4))
-        .and_then(|item| demo.ui().rect(item));
+        .and_then(|menu| window.ui().menu_items(menu).nth(4))
+        .and_then(|item| window.ui().rect(item));
     if let Some(copy) = copy {
         let position = orchestra_ui::Point::new(copy.x0 + 30.0, f32::midpoint(copy.y0, copy.y1));
-        demo.input(&InputEvent::PointerMoved { position }, list);
+        window.input(&InputEvent::PointerMoved { position }, list);
     }
 }
 
-/// The width of the tooltip's scene, logical pixels: a window so narrow that the options' pane
-/// is below its minimum and *Restore defaults* is shortened with an ellipsis, so it has a tooltip
-/// (at the options' minimum width, 160 pixels, the button still fits). Measured in F2.11c: the
-/// button is whole at 240 pixels and shortened at 200.
-pub const TOOLTIP_SCENE_WIDTH: f32 = 200.0;
-
-/// The demonstration window, narrowed, with the pointer resting on the shortened *Restore
-/// defaults* button for the 500 ms its tooltip waits for (F2.11c, ADR-0048 AM14): the tooltip
-/// shows the button's whole text below the pointer, inside the window.
-fn record_demo_tooltip(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
-    demo.layout(bounds, list);
-    let Some(rect) = demo.ui().rect(demo.restore_defaults()) else {
-        return;
-    };
-    let position = orchestra_ui::Point::new(
-        f32::midpoint(rect.x0, rect.x1),
-        f32::midpoint(rect.y0, rect.y1),
+/// The main window as it opens (F2.21a1): the menu bar and the empty score area under it, where
+/// the notation view arrives in F2.21a2; the guides open their tour of the window with it.
+fn record_main_window(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let mut window = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
     );
-    demo.input(&InputEvent::PointerMoved { position }, list);
-    let rested = demo.ui().now() + std::time::Duration::from_millis(500);
-    demo.advance(rested, list);
-}
-
-/// The demonstration window (the Playback options preview, F2.09c) with the keyboard focus on
-/// its first control, the *Metronome* check box, so the focus ring is in the picture.
-fn record_demo_window(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
-    let mut demo = Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
-    demo.layout(bounds, list);
-    demo.input(
-        &InputEvent::Key {
-            key: Key::Named(NamedKey::Tab),
-            physical: orchestra_ui::PhysicalKey::Other,
-            state: ButtonState::Pressed,
-            repeat: false,
-            modifiers: Modifiers::default(),
-        },
-        list,
-    );
+    window.layout(bounds, list);
 }
 
 /// The theme of every screenshot: Studio's dark half (ADR-0041 S3, which amends ADR-0014 §7 and

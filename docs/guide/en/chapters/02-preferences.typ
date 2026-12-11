@@ -77,6 +77,12 @@ before and now. The window changes as you move. Press Enter, or click the sample
 colour; Escape gives back the colour you started from. The code in the box follows the picker, and
 the picker follows a code you type.
 
+The last two rows, *Score paper* and *Score ink*, are the colours of the score: the page and
+everything printed on it. In the light half of every theme the paper is white or nearly so; in the
+dark half it is dark and the ink light. The ink must stand out on the paper more than ordinary text
+does (seven to one, the strictest level of the accessibility guidelines), because staff lines and
+small symbols are thinner than letters.
+
 #screenshot(
   "/dist/screenshots/theme-picker.png",
   [The colour picker: the square, the hue strip, and the colour before and now.],

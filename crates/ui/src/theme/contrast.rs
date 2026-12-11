@@ -10,7 +10,8 @@
 use crate::theme::color::Color;
 use crate::theme::token::{ColorToken, Theme};
 
-/// How much contrast a pair needs, by what its foreground is (WCAG 2.2, level AA).
+/// How much contrast a pair needs, by what its foreground is (WCAG 2.2, level AA; level AAA for
+/// the score's ink).
 ///
 /// Exhaustive (ADR-0034 D2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -21,15 +22,20 @@ pub enum ContrastKind {
     /// Graphics a user needs to see (a control's boundary, a state shown by the accent, the focus
     /// ring) against what is next to them: at least **3:1** (WCAG 1.4.11).
     Graphic,
+    /// The score's ink on its paper: at least **7:1** (WCAG 1.4.6, the enhanced level; F2.21a1,
+    /// choice V6 of F2.21a). Staff lines, stems and small symbols are thinner than text strokes,
+    /// so they need more contrast than text to be read at the sizes a page is shown at.
+    Notation,
 }
 
 impl ContrastKind {
-    /// The minimum contrast ratio for this kind: 4.5 or 3.0.
+    /// The minimum contrast ratio for this kind: 4.5, 3.0 or 7.0.
     #[must_use]
     pub const fn minimum(self) -> f64 {
         match self {
             Self::Text => 4.5,
             Self::Graphic => 3.0,
+            Self::Notation => 7.0,
         }
     }
 }
@@ -64,7 +70,8 @@ const fn graphic(foreground: ColorToken, background: ColorToken) -> ContrastPair
     }
 }
 
-/// The 31 pairs of ADR-0037 T4, the only place where they are listed.
+/// The 32 pairs of ADR-0037 T4 (31, plus the score's ink on its paper since F2.21a1), the only
+/// place where they are listed.
 ///
 /// # How the list was chosen
 /// Each pair is a combination the interface really draws: a foreground token on every background
@@ -115,6 +122,12 @@ pub const CONTRAST_PAIRS: &[ContrastPair] = {
         graphic(T::Focus, T::Surface),
         graphic(T::Focus, T::SurfaceRaised),
         graphic(T::Focus, T::SurfaceSunken),
+        // The score's ink on its paper (F2.21a1): the stricter threshold of engraving.
+        ContrastPair {
+            foreground: T::Ink,
+            background: T::Paper,
+            kind: ContrastKind::Notation,
+        },
     ]
 };
 
@@ -135,7 +148,7 @@ pub const EXEMPT_TOKENS: &[ColorToken] = &[
 /// # Why `f64`?
 /// This is interface code, not musical time, so ADR-0005's exact arithmetic does not apply; the
 /// power 2.4 has no exact rational form anyway. `f64` keeps the value well within the precision
-/// needed to compare with 4.5 and 3.0.
+/// needed to compare with 4.5, 3.0 and 7.0.
 #[must_use]
 pub fn relative_luminance(color: Color) -> f64 {
     /// Decodes one 8-bit sRGB channel to linear light, 0.0–1.0.
@@ -181,7 +194,7 @@ impl Theme {
     ///
     /// Lazy and allocation-free: the theme editor (F2.12b) can show the failures as the user
     /// edits, and the tests collect them all to print every failure at once. O(p) in the number
-    /// of pairs (31).
+    /// of pairs (32).
     pub fn contrast_failures(&self) -> impl Iterator<Item = ContrastFailure> + '_ {
         CONTRAST_PAIRS.iter().filter_map(move |&pair| {
             let ratio = contrast_ratio(self.color(pair.foreground), self.color(pair.background));

@@ -78,6 +78,12 @@ campioni in fondo mostrano il colore di prima e quello di adesso. La finestra ca
 Premi Invio, o fai di nuovo clic sul campione, per tenere il colore; Esc ridà il colore da cui eri
 partito. Il codice nella casella segue il selettore, e il selettore segue un codice che scrivi.
 
+Le ultime due righe, *Carta della partitura* e *Inchiostro della partitura*, sono i colori della
+partitura: la pagina e tutto ciò che vi è stampato. Nella metà chiara di ogni tema la carta è bianca
+o quasi; nella metà scura è scura e l'inchiostro chiaro. L'inchiostro deve risaltare sulla carta più
+del testo normale (sette a uno, il livello più severo delle linee guida sull'accessibilità), perché
+le linee del rigo e i simboli piccoli sono più sottili delle lettere.
+
 #screenshot(
   "/dist/screenshots/theme-picker.png",
   [Il selettore dei colori: il quadrato, la striscia della tinta, e il colore di prima e di adesso.],

@@ -36,7 +36,7 @@
 //! 2026-11-26): changing several backgrounds shared by other colours would break the theme.
 //!
 //! # Cost
-//! Per edit, never per frame: for each culprit (at most 24) and direction, at most 64 + 16 steps,
+//! Per edit, never per frame: for each culprit (at most 26) and direction, at most 64 + 16 steps,
 //! each checking the culprit's pairs (at most 9) with `contrast_ratio`: a few tens of thousands of
 //! arithmetic operations, far below a millisecond.
 
@@ -55,7 +55,8 @@ pub(crate) enum Severity {
     Invisible,
     /// From 2:1 to below 3:1: hard to read (text) or to make out (graphics).
     Hard,
-    /// From 3:1 to below 4.5:1, text only (graphics need 3:1): readable, but not well enough for
+    /// From 3:1 to below the pair's threshold, 4.5:1 for text and 7:1 for the score's ink on its
+    /// paper (F2.21a1); never for graphics, which need 3:1: readable, but not well enough for
     /// people who do not see well.
     Weak,
 }
@@ -340,8 +341,11 @@ pub(crate) fn max_others() -> usize {
 }
 
 /// The kinds and severities that can occur (graphics are never `Weak`: their threshold is 3:1),
-/// in the problem templates' order, with the values the message selects on.
-const KIND_SEVERITY: [(ContrastKind, Severity, &str, &str); 5] = [
+/// in the problem templates' order, with the values the message selects on. The score's ink on
+/// its paper (F2.21a1, threshold 7:1) is told with the **text** sentences: from 4.5:1 to 7:1 it
+/// is *readable, but not well enough for people who don't see well*, exactly what `Weak` says,
+/// and no new sentence had to be written and translated.
+const KIND_SEVERITY: [(ContrastKind, Severity, &str, &str); 8] = [
     (ContrastKind::Text, Severity::Invisible, "text", "invisible"),
     (ContrastKind::Text, Severity::Hard, "text", "hard"),
     (ContrastKind::Text, Severity::Weak, "text", "weak"),
@@ -352,6 +356,14 @@ const KIND_SEVERITY: [(ContrastKind, Severity, &str, &str); 5] = [
         "invisible",
     ),
     (ContrastKind::Graphic, Severity::Hard, "graphic", "hard"),
+    (
+        ContrastKind::Notation,
+        Severity::Invisible,
+        "text",
+        "invisible",
+    ),
+    (ContrastKind::Notation, Severity::Hard, "text", "hard"),
+    (ContrastKind::Notation, Severity::Weak, "text", "weak"),
 ];
 
 /// The warnings' texts in one language, formatted once (see [`Template::with_values`]): the
@@ -369,7 +381,7 @@ pub(crate) struct ReadabilityTexts {
 }
 
 impl ReadabilityTexts {
-    /// The texts in `localizer`'s language: 5 + 8 + 7 short formats.
+    /// The texts in `localizer`'s language: 8 + 8 + 7 short formats.
     ///
     /// # Errors
     /// The localizer's, if a message is missing.

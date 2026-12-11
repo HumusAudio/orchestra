@@ -27,6 +27,18 @@ view are two ways of looking at the same notes.
 The notation view and the DAW view are not in this preview yet: they come with the next phases of
 development, and this chapter will show them side by side.
 
+== The main window
+
+When Orchestra starts, its window has the menus along the top and, under them, the area where the
+score will be shown. In this preview the area is still empty: the pages of the score arrive in it
+with the next step of development.
+
+#screenshot(
+  "/dist/screenshots/main-window.png",
+  [The main window: the menus at the top, the score's area under them.],
+  width: 85%,
+)
+
 #note("Note")[
   Small timing changes made in the DAW view — the kind that make a performance sound human —
   do not alter the score. Only a move larger than a configurable tolerance changes where the note
@@ -81,7 +93,7 @@ position on every layout, so on a French keyboard you do not need Shift to use t
 
 == Using Orchestra with the keyboard and a screen reader
 
-Everything in this preview can be done without a mouse:
+Everything Orchestra can do today can be done without a mouse:
 
 - *Tab* and *Shift+Tab* move from one control to the next; the control with the keyboard focus
   has a coloured ring around it.
@@ -137,15 +149,16 @@ of the system, with the menus under it.
 ]
 
 #screenshot(
-  "/dist/screenshots/demo-menu-bar.png",
+  "/dist/screenshots/menu-bar.png",
   [The File menu opened from the keyboard, with the underlined letters.],
   width: 85%,
 )
 
 == Context menus
 
-Click with the right mouse button on a text box to open its *context menu*: Undo and Redo, Cut,
-Copy and Paste, Select all. You can also open it from the keyboard, with the Menu key or with
+Click with the right mouse button on a text box (for example the search box of the Preferences'
+*Keyboard* section, or a colour's value in the theme editor) to open its *context menu*: Undo and
+Redo, Cut, Copy and Paste, Select all. You can also open it from the keyboard, with the Menu key or with
 Shift+F10: it then opens at the text cursor, with its first available command already highlighted.
 
 - Each command shows its keyboard shortcut on the right, written as your system writes it
@@ -165,8 +178,8 @@ Shift+F10: it then opens at the text cursor, with its first available command al
 ]
 
 #screenshot(
-  "/dist/screenshots/demo-context-menu.png",
-  [The context menu of a text box, with the shortcut of each command on the right.],
+  "/dist/screenshots/context-menu.png",
+  [The context menu of the shortcuts' search box, with the shortcut of each command on the right.],
   width: 85%,
 )
 
@@ -329,9 +342,9 @@ when it starts, and works without automatic saving:
 
 This preview edition covers the foundations of Orchestra that exist today: the window, the menus,
 the dialogs, projects that are opened, saved and recovered after a crash, the Preferences and
-their themes, languages and shortcuts. The window you see in these pictures is a demonstration:
-the notation view, the DAW view and the video arrive with the next phases, and each chapter will
-grow with them. Every picture in this guide is made by Orchestra itself, so it always shows the
+their themes, languages and shortcuts. The main window still has an empty area where the score
+will be: the notation view, the DAW view and the video arrive with the next phases, and each chapter
+will grow with them. Every picture in this guide is made by Orchestra itself, so it always shows the
 program as it is.
 
 #tip("Tip")[
