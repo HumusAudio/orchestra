@@ -4,8 +4,8 @@
 //! memory, with no display: every scene must render on every platform, even though the guides'
 //! files are generated on Linux only.
 //!
-//! No pixel is compared with a reference image: the scenes are still the throw-away demonstration
-//! window (ADR-0041 S5), and `tiny-skia` may round anti-aliased edges differently on x86 and ARM.
+//! No pixel is compared with a reference image: the scenes show an interface that still changes at
+//! every step (ADR-0041 S5), and `tiny-skia` may round anti-aliased edges differently on x86 and ARM.
 //! What is checked is what every screenshot must satisfy whatever it shows.
 
 use std::collections::HashSet;
@@ -128,46 +128,42 @@ fn bad_sizes_are_rejected() {
     assert!((SCALE - 2.0).abs() < f32::EPSILON);
 }
 
-/// The demonstration window shows its title (F2.07c; since F2.09c a label of the Playback
-/// panel): in the screenshot, the title's rectangle holds light text pixels (the theme is dark).
+/// The main window's scene shows the score area (F2.21a1): under the menu bar, the window is
+/// the sunken surface the pages will lie on (F2.21a2), its colour at the area's centre.
 #[test]
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "pixel coordinates of a small, positive rectangle"
 )]
-fn the_demo_window_shows_its_title() {
+fn the_main_window_shows_the_score_area() {
     let scene = SCENES
         .iter()
-        .find(|scene| scene.name == "demo-window")
+        .find(|scene| scene.name == "main-window")
         .unwrap();
     let image = render(
         scene,
         &mut CpuRenderer::new(orchestra_text::Faces::bundled().unwrap()),
     )
     .unwrap();
-    // Where the title is: built the same way as the scene, at the same size.
+    // Where the area is: built the same way as the scene, at the same size.
     let context = orchestra_app::SceneContext::new().unwrap();
-    let mut demo =
-        orchestra_app::Demo::new(&context.faces, &theme(), &context.app_name, &context.demo);
+    let mut window = orchestra_app::MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
     let mut list = orchestra_ui::DisplayList::new();
     orchestra_ui::WindowApp::layout(
-        &mut demo,
+        &mut window,
         Rect::from_origin_size(0.0, 0.0, scene.width, scene.height),
         &mut list,
     );
-    let title = demo.ui().rect(demo.title()).unwrap();
-    let surface = theme().color(ColorToken::Surface);
-    let mut light = 0;
-    for y in (title.y0 * SCALE) as u32..(title.y1 * SCALE) as u32 {
-        for x in (title.x0 * SCALE) as u32..(title.x1 * SCALE) as u32 {
-            let [r, g, b, _] = image.pixel(x, y).unwrap();
-            if u16::from(r) + u16::from(g) + u16::from(b)
-                > u16::from(surface.r) + u16::from(surface.g) + u16::from(surface.b) + 300
-            {
-                light += 1;
-            }
-        }
-    }
-    assert!(light > 400, "only {light} light pixels where the title is");
+    let area = window.ui().rect(window.score_area()).unwrap();
+    let sunken = theme().color(ColorToken::SurfaceSunken);
+    let column = (f32::midpoint(area.x0, area.x1) * SCALE) as u32;
+    let row = (f32::midpoint(area.y0, area.y1) * SCALE) as u32;
+    let [red, green, blue, _] = image.pixel(column, row).unwrap();
+    assert_eq!((red, green, blue), (sunken.r, sunken.g, sunken.b));
 }

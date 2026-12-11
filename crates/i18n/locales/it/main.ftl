@@ -110,15 +110,6 @@ status-measures-selected =
        *[other] { $count } battute selezionate
     }
 
-## Playback options (glossary: playback, metronome, count_in, volume, track_name, unnamed)
-
-playback-title = Riproduzione
-playback-metronome = Metronomo
-playback-count-in = Conteggio iniziale
-playback-metronome-volume = Volume del metronomo
-playback-track-name = Nome traccia
-playback-track-name-placeholder = Senza nome
-
 ## Dialog buttons (glossary: restore_defaults, ok, cancel, dialog_close)
 
 dialog-restore-defaults = Ripristina predefiniti
@@ -540,3 +531,5 @@ theme-color-error = Errori
 theme-color-warning = Avvisi
 theme-color-success = Esito positivo
 theme-color-shadow = Ombra
+theme-color-paper = Carta della partitura
+theme-color-ink = Inchiostro della partitura

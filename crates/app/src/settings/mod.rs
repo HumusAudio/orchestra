@@ -20,7 +20,7 @@
 //! # The timer
 //! The store does not keep a clock of its own: the window asks [`SettingsStore::next_wakeup`] when
 //! to wake (`WindowApp::next_wakeup`, ADR-0040, the same timed wake-up as the caret's blink) and
-//! calls [`SettingsStore::advance`] then. The demonstration window is hooked to them when the
+//! calls [`SettingsStore::advance`] then. The main window is hooked to them when the
 //! Preferences make the first change (F2.12a4); until then nothing changes during a session.
 //!
 //! # A file that must not be written

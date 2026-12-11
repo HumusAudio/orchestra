@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The automatic save in the demonstration (ADR-0054 AR3–AR5, AR7; SCALETTA F2.14b1), headless, on
+//! The automatic save in the main window (ADR-0054 AR3–AR5, AR7; SCALETTA F2.14b1), headless, on
 //! real files in a scratch recovery directory, with made-up instants for the timer:
 //! - a change starts the timer, the window asks to wake at once for it, and when the interval is
 //!   over the copy and its description are in the session; nothing while a gesture is open;
@@ -21,7 +21,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use orchestra_app::{Demo, SceneContext, SettingsStore};
+use orchestra_app::{MainWindow, SceneContext, SettingsStore};
 use orchestra_core_model::Command;
 use orchestra_core_time::BarIndex;
 use orchestra_io::recovery::{self, COPY_FILE, DESCRIPTION_FILE, Session, description};
@@ -43,15 +43,15 @@ impl Scratch {
 /// Two minutes, the default interval.
 const EVERY: Duration = Duration::from_mins(2);
 
-/// The demonstration laid out in en-US, with `autosave` in its settings and a recovery session
+/// The main window laid out in en-US, with `autosave` in its settings and a recovery session
 /// under `root`.
-fn demo(root: &Path, autosave: AutosaveSettings) -> (Demo, DisplayList) {
+fn demo(root: &Path, autosave: AutosaveSettings) -> (MainWindow, DisplayList) {
     let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
+    let mut demo = MainWindow::new(
         &context.faces,
         &orchestra_app::theme(),
         "Orchestra",
-        &context.demo,
+        &context.window_texts,
     );
     let settings = Settings {
         autosave,
@@ -65,12 +65,12 @@ fn demo(root: &Path, autosave: AutosaveSettings) -> (Demo, DisplayList) {
 }
 
 /// The session's directory.
-fn session(demo: &Demo) -> PathBuf {
+fn session(demo: &MainWindow) -> PathBuf {
     demo.recovery().unwrap().directory().to_path_buf()
 }
 
 /// Inserts one bar at the start: a change, as an edit of a view will be.
-fn modify(demo: &mut Demo) {
+fn modify(demo: &mut MainWindow) {
     demo.project_mut()
         .unwrap()
         .project_mut()
@@ -83,7 +83,7 @@ fn modify(demo: &mut Demo) {
 }
 
 /// One batch at `now` (the window calls `advance` first), then every job's answer.
-fn batch(demo: &mut Demo, list: &mut DisplayList, now: Instant) {
+fn batch(demo: &mut MainWindow, list: &mut DisplayList, now: Instant) {
     demo.advance(now, list);
     demo.wait_for_jobs(list);
 }

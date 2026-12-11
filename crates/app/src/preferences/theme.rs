@@ -42,7 +42,7 @@
 //! # Where the theme lives
 //! In the settings ([`Settings::theme`]): the custom themes by name, each a base and its
 //! overrides per half, and the choice. Every function here changes the settings; the
-//! demonstration then applies the theme the settings choose (`theme_from_settings`) to the window
+//! main window then applies the theme the settings choose (`theme_from_settings`) to the window
 //! and to the interface.
 
 use orchestra_i18n::{I18nError, Localizer};
@@ -58,10 +58,12 @@ use orchestra_ui::{
     Space, SwatchButton, TextField, Theme, Ui, UiError, Weight, WidgetId,
 };
 
-use crate::demo::DemoMessage;
 use crate::preferences::set_label;
+use crate::preferences::with_menu;
 use crate::settings::convert::theme_from_settings;
 use crate::template::{ISOLATION_MARKS, Template};
+use crate::window::WindowMessage;
+use orchestra_ui::MenuModel;
 
 mod files;
 mod readability;
@@ -74,7 +76,7 @@ use shared::{
     set_shared,
 };
 
-/// What the theme editor's widgets send (inside [`DemoMessage::Theme`]).
+/// What the theme editor's widgets send (inside [`WindowMessage::Theme`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThemeMessage {
     /// *Duplicate*.
@@ -127,6 +129,13 @@ pub enum ThemeMessage {
 /// The theme editor's texts in one language (CLAUDE.md §7).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemeTexts {
+    /// The context menu of the section's text fields (Undo, Redo, Cut, Copy, Paste, Select all;
+    /// ADR-0048 AM13), set by the main window from its actions ([`super::PreferencesTexts::set_field_menu`]);
+    /// `None` until then (the fields then have none). Kept with the texts because it is, like
+    /// them, what the section's widgets are built with besides the settings, and it reaches
+    /// every place that builds a field without one more parameter (F2.21a1: until then only the
+    /// demonstration's *Track name* field had the menu).
+    pub field_menu: Option<MenuModel>,
     /// `prefs-theme-duplicate`.
     pub duplicate: String,
     /// `prefs-theme-delete`.
@@ -216,6 +225,7 @@ impl ThemeTexts {
                 text("prefs-theme-picker-hue")?,
                 text("prefs-theme-picker-alpha")?,
             ],
+            field_menu: None,
         })
     }
 
@@ -492,12 +502,12 @@ pub(crate) fn instance(settings: &Settings, half: Appearance) -> Theme {
 // ------------------------------------------------------------------------------------------------
 
 /// The message of the value field of colour token `I` (a plain function, ADR-0045 WA7).
-fn color_message<const I: usize>(text: &str) -> DemoMessage {
-    DemoMessage::Theme(ThemeMessage::Color(I, text.to_owned()))
+fn color_message<const I: usize>(text: &str) -> WindowMessage {
+    WindowMessage::Theme(ThemeMessage::Color(I, text.to_owned()))
 }
 
 /// One message function per colour token, in `ColorToken::ALL`'s order.
-const COLOR_MESSAGES: [fn(&str) -> DemoMessage; 24] = [
+const COLOR_MESSAGES: [fn(&str) -> WindowMessage; 24] = [
     color_message::<0>,
     color_message::<1>,
     color_message::<2>,
@@ -526,13 +536,13 @@ const COLOR_MESSAGES: [fn(&str) -> DemoMessage; 24] = [
 
 /// The open colour picker's message (F2.12b3b): one picker is open at a time, so its colour
 /// needs no index.
-fn picked_message(color: Color) -> DemoMessage {
-    DemoMessage::Theme(ThemeMessage::Picked(color))
+fn picked_message(color: Color) -> WindowMessage {
+    WindowMessage::Theme(ThemeMessage::Picked(color))
 }
 
 /// The open colour picker's *Enter* and *Escape*.
-fn picker_done_message(keep: bool) -> DemoMessage {
-    DemoMessage::Theme(ThemeMessage::PickerDone(keep))
+fn picker_done_message(keep: bool) -> WindowMessage {
+    WindowMessage::Theme(ThemeMessage::PickerDone(keep))
 }
 
 /// The width of the warning mark's place in a colour's row, logical pixels: the same in every row,
@@ -555,8 +565,8 @@ struct OpenPicker {
 }
 
 /// The message of the name field.
-fn rename_message(text: &str) -> DemoMessage {
-    DemoMessage::Theme(ThemeMessage::Rename(text.to_owned()))
+fn rename_message(text: &str) -> WindowMessage {
+    WindowMessage::Theme(ThemeMessage::Rename(text.to_owned()))
 }
 
 /// One colour's row.
@@ -574,7 +584,7 @@ struct Row {
     restore: WidgetId,
 }
 
-/// What the demonstration does after a message ([`ThemeEditor::handle`]).
+/// What the main window does after a message ([`ThemeEditor::handle`]).
 #[derive(Debug)]
 pub enum ThemeOutcome {
     /// Nothing more.
@@ -583,9 +593,9 @@ pub enum ThemeOutcome {
     /// tokens).
     Theme,
     /// Open this question; its answer comes back as a [`ThemeMessage`].
-    Ask(DialogSpec<DemoMessage>),
+    Ask(DialogSpec<WindowMessage>),
     /// The theme changed (an import, F2.12b2b): apply it, then show this report.
-    ThemeAndReport(DialogSpec<DemoMessage>),
+    ThemeAndReport(DialogSpec<WindowMessage>),
     /// Open the system's file chooser with this request (F2.12b2b); its answer goes back to
     /// [`ThemeEditor::file_chosen`].
     Choose(FileRequest),
@@ -649,7 +659,7 @@ impl ThemeEditor {
     /// # Errors
     /// The interface's, if its own tree is inconsistent (never expected).
     pub fn build(
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         parent: WidgetId,
         themes: WidgetId,
         texts: &ThemeTexts,
@@ -666,7 +676,7 @@ impl ThemeEditor {
             buttons,
             Button::new(
                 texts.duplicate.clone(),
-                DemoMessage::Theme(ThemeMessage::Duplicate),
+                WindowMessage::Theme(ThemeMessage::Duplicate),
             ),
             LayoutProps::default(),
         )?;
@@ -674,7 +684,7 @@ impl ThemeEditor {
             buttons,
             Button::new(
                 texts.delete.clone(),
-                DemoMessage::Theme(ThemeMessage::Delete),
+                WindowMessage::Theme(ThemeMessage::Delete),
             ),
             LayoutProps::default(),
         )?;
@@ -683,7 +693,7 @@ impl ThemeEditor {
             buttons,
             Button::new(
                 texts.files.import.clone(),
-                DemoMessage::Theme(ThemeMessage::Import),
+                WindowMessage::Theme(ThemeMessage::Import),
             ),
             LayoutProps::default(),
         )?;
@@ -691,7 +701,7 @@ impl ThemeEditor {
             buttons,
             Button::new(
                 texts.files.export.clone(),
-                DemoMessage::Theme(ThemeMessage::Export),
+                WindowMessage::Theme(ThemeMessage::Export),
             ),
             LayoutProps::default(),
         )?;
@@ -779,10 +789,10 @@ impl ThemeEditor {
     }
 
     /// Acts on `message`, changing `settings` (the caller saves them, DG8) and the widgets, and
-    /// answers what the demonstration must do next. `pairs` names the built-in pairs.
+    /// answers what the main window must do next. `pairs` names the built-in pairs.
     pub fn handle(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &ThemeTexts,
         pairs: &[String],
         settings: &mut Settings,
@@ -810,12 +820,12 @@ impl ThemeEditor {
                     .button(
                         texts.delete_button.clone(),
                         ButtonRole::Destructive,
-                        DemoMessage::Theme(ThemeMessage::DeleteAnswer(true)),
+                        WindowMessage::Theme(ThemeMessage::DeleteAnswer(true)),
                     )
                     .button(
                         texts.cancel.clone(),
                         ButtonRole::Cancel,
-                        DemoMessage::Theme(ThemeMessage::DeleteAnswer(false)),
+                        WindowMessage::Theme(ThemeMessage::DeleteAnswer(false)),
                     ),
                 )
             }
@@ -838,7 +848,7 @@ impl ThemeEditor {
                     if let (Some(field), Some(custom)) = (
                         self.name,
                         chosen_custom(settings).and_then(|i| settings.theme.custom.get(i)),
-                    ) && let Some(widget) = ui.widget_mut::<TextField<DemoMessage>>(field)
+                    ) && let Some(widget) = ui.widget_mut::<TextField<WindowMessage>>(field)
                         && widget.text() != custom.name
                     {
                         widget.set_text(&custom.name);
@@ -931,7 +941,7 @@ impl ThemeEditor {
     /// the theme's base (choice 4), and takes the focus.
     fn toggle_picker(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &ThemeTexts,
         settings: &mut Settings,
         index: usize,
@@ -989,7 +999,7 @@ impl ThemeEditor {
     /// window is the preview, choice 6), its field shows the code, and the readability follows.
     fn picked(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &ThemeTexts,
         settings: &mut Settings,
         color: Color,
@@ -1013,7 +1023,7 @@ impl ThemeEditor {
     /// with (Escape). The focus goes back to the row's swatch.
     fn close_picker(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &ThemeTexts,
         settings: &mut Settings,
         keep: bool,
@@ -1039,9 +1049,9 @@ impl ThemeEditor {
     }
 
     /// Writes `color`'s code in the field of row `index`, as the field shows it.
-    fn show_field(&self, ui: &mut Ui<DemoMessage>, index: usize, color: Color) {
+    fn show_field(&self, ui: &mut Ui<WindowMessage>, index: usize, color: Color) {
         if let Some(row) = self.rows.get(index)
-            && let Some(widget) = ui.widget_mut::<TextField<DemoMessage>>(row.field)
+            && let Some(widget) = ui.widget_mut::<TextField<WindowMessage>>(row.field)
         {
             let text = color_text(color);
             if widget.text() != text {
@@ -1053,9 +1063,9 @@ impl ThemeEditor {
 
     /// The open picker follows `color`, set elsewhere (typed in the field, restored), when it is
     /// row `index`'s (F2.12b3b, choice 3).
-    fn follow_in_picker(&self, ui: &mut Ui<DemoMessage>, index: usize, color: Color) {
+    fn follow_in_picker(&self, ui: &mut Ui<WindowMessage>, index: usize, color: Color) {
         if let Some(open) = self.picker.filter(|open| open.index == index)
-            && let Some(picker) = ui.widget_mut::<ColorPicker<DemoMessage>>(open.widget)
+            && let Some(picker) = ui.widget_mut::<ColorPicker<WindowMessage>>(open.widget)
         {
             picker.set_color(color);
             ui.request_record(open.widget);
@@ -1080,7 +1090,7 @@ impl ThemeEditor {
     /// never scrolls past the content.
     fn keep_picker_still(
         &self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         before: Option<f32>,
         list: &mut DisplayList,
     ) {
@@ -1121,7 +1131,7 @@ impl ThemeEditor {
     /// (TF2).
     pub fn file_chosen(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &ThemeTexts,
         pairs: &[String],
         settings: &mut Settings,
@@ -1208,7 +1218,7 @@ impl ThemeEditor {
     /// index out of its list (never sent) changes nothing.
     fn handle_shared(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &ThemeTexts,
         settings: &mut Settings,
         message: &ThemeMessage,
@@ -1281,11 +1291,11 @@ impl ThemeEditor {
 
     /// Sets a shared value (text, lines, density; F2.12b2a) in both halves of the theme and shows
     /// it in the rows; `controls` also moves the controls (after *Restore*). The theme changed, so
-    /// the demonstration applies it: a new text size lays the whole window out again (ADR-0044
+    /// the main window applies it: a new text size lays the whole window out again (ADR-0044
     /// TX9, done by `Ui::set_theme`).
     fn change_shared(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &ThemeTexts,
         settings: &mut Settings,
         value: SharedValue,
@@ -1309,7 +1319,7 @@ impl ThemeEditor {
     /// (the focus stays where it is).
     pub fn show_half(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &ThemeTexts,
         settings: &Settings,
         half: Appearance,
@@ -1326,7 +1336,7 @@ impl ThemeEditor {
         }
         let theme = instance(settings, half);
         for (row, token) in self.rows.iter().zip(ColorToken::ALL) {
-            if let Some(widget) = ui.widget_mut::<TextField<DemoMessage>>(row.field) {
+            if let Some(widget) = ui.widget_mut::<TextField<WindowMessage>>(row.field) {
                 widget.set_text(&color_text(theme.color(*token)));
             }
             ui.request_layout(row.field);
@@ -1341,7 +1351,7 @@ impl ThemeEditor {
     /// the area follow.
     pub fn chosen_changed(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &ThemeTexts,
         pairs: &[String],
         settings: &Settings,
@@ -1354,9 +1364,9 @@ impl ThemeEditor {
     }
 
     /// The drop-down's values and choice from `settings`.
-    fn refresh_themes(&self, ui: &mut Ui<DemoMessage>, pairs: &[String], settings: &Settings) {
+    fn refresh_themes(&self, ui: &mut Ui<WindowMessage>, pairs: &[String], settings: &Settings) {
         let (values, selected) = theme_values(pairs, settings);
-        if let Some(widget) = ui.widget_mut::<DropDown<DemoMessage>>(self.themes) {
+        if let Some(widget) = ui.widget_mut::<DropDown<WindowMessage>>(self.themes) {
             widget.set_values(values, selected);
         }
         ui.request_layout(self.themes);
@@ -1365,7 +1375,7 @@ impl ThemeEditor {
     /// Builds the area again for `settings`' theme (see the module documentation).
     fn rebuild(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &ThemeTexts,
         settings: &Settings,
         list: &mut DisplayList,
@@ -1383,7 +1393,7 @@ impl ThemeEditor {
         self.last_edited = None;
         let custom = chosen_custom(settings).and_then(|index| settings.theme.custom.get(index));
         for button in [self.delete, self.export] {
-            if let Some(widget) = ui.widget_mut::<Button<DemoMessage>>(button) {
+            if let Some(widget) = ui.widget_mut::<Button<WindowMessage>>(button) {
                 widget.set_enabled(custom.is_some());
             }
             ui.request_record(button);
@@ -1409,7 +1419,10 @@ impl ThemeEditor {
         )?;
         self.name = Some(ui.add(
             row,
-            TextField::new(&custom.name, rename_message).labelled(texts.name.clone()),
+            with_menu(
+                TextField::new(&custom.name, rename_message).labelled(texts.name.clone()),
+                texts.field_menu.as_ref(),
+            ),
             wide,
         )?);
         ui.add(
@@ -1422,7 +1435,7 @@ impl ThemeEditor {
             LayoutProps::default(),
         )?;
         self.readability = Some(ui.add(self.area, Flex::column(Space::Xs, Space::None), wide)?);
-        // Text, lines and density before the 24 colours, so they are reached without scrolling
+        // Text, lines and density before the 26 colours, so they are reached without scrolling
         // past them (owner's choice of 2026-11-26).
         if let Some(state) = SharedState::of(settings) {
             let rows = shared::build(ui, self.area, &texts.shared, &texts.restore, &state)?;
@@ -1462,7 +1475,7 @@ impl ThemeEditor {
     /// The interface's, if its own tree is inconsistent (never expected).
     fn build_rows(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &ThemeTexts,
         theme: &Theme,
     ) -> Result<(), UiError> {
@@ -1489,7 +1502,7 @@ impl ThemeEditor {
                 row,
                 SwatchButton::new(
                     *token,
-                    DemoMessage::Theme(ThemeMessage::OpenPicker(index)),
+                    WindowMessage::Theme(ThemeMessage::OpenPicker(index)),
                     texts.choose.fill(&[name]),
                 ),
                 centred(LayoutProps::default()),
@@ -1500,16 +1513,19 @@ impl ThemeEditor {
                 .unwrap_or(color_message::<0>);
             let field = ui.add(
                 row,
-                TextField::new(&color_text(theme.color(*token)), message)
-                    .on_change(message)
-                    .labelled(texts.value_name.fill(&[name])),
+                with_menu(
+                    TextField::new(&color_text(theme.color(*token)), message)
+                        .on_change(message)
+                        .labelled(texts.value_name.fill(&[name])),
+                    texts.field_menu.as_ref(),
+                ),
                 centred(wide),
             )?;
             let restore = ui.add(
                 row,
                 Button::new(
                     texts.restore.clone(),
-                    DemoMessage::Theme(ThemeMessage::Restore(index)),
+                    WindowMessage::Theme(ThemeMessage::Restore(index)),
                 ),
                 centred(LayoutProps::default()),
             )?;
@@ -1528,7 +1544,7 @@ impl ThemeEditor {
     /// shown.
     fn refresh_marks(
         &self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &ThemeTexts,
         settings: &Settings,
         list: &mut DisplayList,
@@ -1553,7 +1569,7 @@ impl ThemeEditor {
             .flat_map(|failure| [failure.pair.foreground, failure.pair.background])
             .collect();
         for (row, token) in self.rows.iter().zip(ColorToken::ALL) {
-            if let Some(widget) = ui.widget_mut::<Button<DemoMessage>>(row.restore) {
+            if let Some(widget) = ui.widget_mut::<Button<WindowMessage>>(row.restore) {
                 widget.set_enabled(theme.color(*token) != base.color(*token));
             }
             ui.request_record(row.restore);

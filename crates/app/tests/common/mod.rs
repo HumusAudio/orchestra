@@ -14,19 +14,19 @@
 // this is the one place where `allow` is the right tool (ADR-0055).
 #![allow(dead_code, reason = "each test crate uses its own part of the helpers")]
 
-use orchestra_app::{Demo, SceneContext};
+use orchestra_app::{MainWindow, SceneContext};
 use orchestra_ui::{
     ButtonState, DisplayList, InputEvent, Key, Modifiers, PhysicalKey, Rect, WindowApp,
 };
 
-/// The demonstration in en-US, laid out in a 640 × 370 window.
-pub(crate) fn demo() -> (Demo, DisplayList) {
+/// The main window in en-US, laid out in a 640 × 370 window.
+pub(crate) fn demo() -> (MainWindow, DisplayList) {
     let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
+    let mut demo = MainWindow::new(
         &context.faces,
         &orchestra_app::theme(),
         "Orchestra",
-        &context.demo,
+        &context.window_texts,
     );
     let mut list = DisplayList::new();
     demo.layout(Rect::from_origin_size(0.0, 0.0, 640.0, 370.0), &mut list);
@@ -34,7 +34,12 @@ pub(crate) fn demo() -> (Demo, DisplayList) {
 }
 
 /// Presses and releases `key` with `modifiers`.
-pub(crate) fn press(demo: &mut Demo, list: &mut DisplayList, key: &Key, modifiers: Modifiers) {
+pub(crate) fn press(
+    demo: &mut MainWindow,
+    list: &mut DisplayList,
+    key: &Key,
+    modifiers: Modifiers,
+) {
     for state in [ButtonState::Pressed, ButtonState::Released] {
         demo.input(
             &InputEvent::Key {

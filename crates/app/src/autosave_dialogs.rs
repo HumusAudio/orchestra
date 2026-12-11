@@ -3,7 +3,7 @@
 //! What the automatic save says to the user (ADR-0054 AR2, AR7; SCALETTA F2.14b2b): the notice
 //! at start-up when automatic saving is **not available**, and the error of its **first
 //! failure**. Both are dialog descriptions built from plain values, so the tests check every
-//! reason without a disk; the demonstration ([`crate::Demo`]) decides when they are shown.
+//! reason without a disk; the main window ([`crate::MainWindow`]) decides when they are shown.
 //!
 //! # Why automatic saving may not be available (AR2, owner's choice C of F2.14b2b)
 //! Two cases, one notice ([`Unavailable`]):

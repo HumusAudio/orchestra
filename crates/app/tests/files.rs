@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The file choosers of the demonstration (ADR-0050 DG4, SCALETTA F2.12a5a), headless: *Open* and
+//! The file choosers of the main window (ADR-0050 DG4, SCALETTA F2.12a5a), headless: *Open* and
 //! *Save as* ask the window for a chooser with the catalogues' texts and the `.orchestra` filter,
 //! a second request waits for the first answer, a missing file chosen shows an error, *Cancelled* changes
 //! nothing, *Unavailable* opens the error dialog, and the texts exist in the six languages.
 
 use std::path::{Path, PathBuf};
 
-use orchestra_app::{Demo, FileTexts};
+use orchestra_app::{FileTexts, MainWindow};
 use orchestra_i18n::{Locale, Localizer};
 use orchestra_ui::{
     ButtonState, DisplayList, FileChoice, FileRequestKind, InputEvent, Key, Modifiers, PhysicalKey,
@@ -18,7 +18,7 @@ mod common;
 use common::demo;
 
 /// Presses and releases the character `c` with *Primary* (and Shift when `shift`).
-fn primary(demo: &mut Demo, list: &mut DisplayList, c: &str, shift: bool) {
+fn primary(demo: &mut MainWindow, list: &mut DisplayList, c: &str, shift: bool) {
     let modifiers = Modifiers {
         primary: true,
         shift,

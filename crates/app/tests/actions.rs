@@ -2,7 +2,7 @@
 
 //! The program's actions (ADR-0048 AM6, AM10; F2.11d1): the registry builds on the three
 //! platforms with the defaults of AM6 and the initial states of choice E, every action's name is
-//! in the six catalogues, and in the demonstration window Quit and Full screen reach the window
+//! in the six catalogues, and in the main window Quit and Full screen reach the window
 //! while the other actions, disabled, do nothing. Since F2.11d2a: the shortcuts written in each
 //! language and platform's style, the ellipsis of the items that open a window, and the track
 //! name field's context menu. Since F2.11e2: the names of macOS's own menu items in the six
@@ -131,7 +131,7 @@ fn about_opens_its_dialog_and_escape_closes_it() {
     let dialogs: Vec<_> = demo.ui().dialogs().collect();
     assert_eq!(dialogs.len(), 1);
     // The dialog's texts are the catalogue's, with the version and the address filled in.
-    let texts = &SceneContext::new().unwrap().demo.about;
+    let texts = &SceneContext::new().unwrap().window_texts.about;
     assert_eq!(texts.title, "About Orchestra");
     assert_eq!(texts.version, format!("Version {}", orchestra_app::VERSION));
     assert!(texts.source.ends_with(orchestra_app::REPOSITORY));
@@ -263,7 +263,7 @@ fn the_sections_change_the_pane() {
     let focused = demo.ui().focused().unwrap();
     let drop = demo
         .ui()
-        .widget::<DropDown<orchestra_app::DemoMessage>>(focused)
+        .widget::<DropDown<orchestra_app::WindowMessage>>(focused)
         .expect("the language's drop-down has the focus");
     assert_eq!(drop.selected(), 1);
     assert_eq!(
@@ -310,7 +310,7 @@ fn the_playback_values_are_saved_and_shown() {
         if let Some(label) = demo.ui().widget::<Label>(id) {
             labels.push(label.text().to_owned());
         }
-        if let Some(button) = demo.ui().widget::<Button<orchestra_app::DemoMessage>>(id)
+        if let Some(button) = demo.ui().widget::<Button<orchestra_app::WindowMessage>>(id)
             && button.text() == "Restore defaults"
         {
             restore = Some(id);
@@ -415,37 +415,6 @@ fn the_items_that_open_a_window_end_with_an_ellipsis() {
     }
 }
 
-#[test]
-fn the_track_name_field_has_the_editing_context_menu() {
-    let (mut demo, mut list) = demo();
-    let field = demo.track_name();
-    demo.ui_mut().set_focus(Some(field), &mut list).unwrap();
-    // The Menu key opens it, with the editing actions named from the catalogue.
-    press(
-        &mut demo,
-        &mut list,
-        &Key::Named(NamedKey::ContextMenu),
-        Modifiers::default(),
-    );
-    let menus: Vec<_> = demo.ui().menus().collect();
-    assert_eq!(menus.len(), 1);
-    let items: Vec<_> = demo.ui().menu_items(menus[0]).collect();
-    // Undo, Redo, a separator, Cut, Copy, Paste, a separator, Select all.
-    assert_eq!(items.len(), 8);
-    // The field is empty: only Paste and Select all can do something, Paste comes first.
-    let ids = demo.actions().unwrap();
-    assert_eq!(demo.ui().highlighted_menu_item(), Some(items[5]));
-    assert!(demo.ui().action_state(ids.paste).unwrap().enabled);
-    press(
-        &mut demo,
-        &mut list,
-        &Key::Named(NamedKey::Escape),
-        Modifiers::default(),
-    );
-    assert_eq!(demo.ui().menus().count(), 0);
-    assert_eq!(demo.ui().focused(), Some(field));
-}
-
 /// The siblings of a menu: each item's name and mnemonic, from the registry for actions and from
 /// the model for submenus.
 fn siblings(
@@ -514,7 +483,7 @@ fn every_mnemonic_is_a_letter_of_its_name_and_unique_among_its_siblings() {
 }
 
 #[test]
-fn the_demonstrations_menu_bar_opens_from_the_keyboard() {
+fn the_main_windows_menu_bar_opens_from_the_keyboard() {
     let (mut demo, mut list) = demo();
     if Platform::CURRENT == Platform::MacOs {
         // The system's bar comes with F2.11e: no drawn bar on macOS.

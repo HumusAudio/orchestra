@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! **A crash for real** (ADR-0054 AR5, AR9; SCALETTA F2.14b1): a child process, this very test
-//! binary started again in a mode of its own, runs the demonstration with a recovery session,
+//! binary started again in a mode of its own, runs the main window with a recovery session,
 //! changes the project, lets the automatic save copy it, says it is ready, and waits. The parent
 //! checks that the running child's session is left alone, **kills** it (`SIGKILL` on Unix,
 //! `TerminateProcess` on Windows: no destructor, no clean-up runs), and then finds its copy
@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
-use orchestra_app::{Demo, SceneContext};
+use orchestra_app::{MainWindow, SceneContext};
 use orchestra_core_model::Command as ModelCommand;
 use orchestra_core_time::BarIndex;
 use orchestra_io::recovery::{self, COPY_FILE, Session};
@@ -47,11 +47,11 @@ fn child() {
         return;
     };
     let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
+    let mut demo = MainWindow::new(
         &context.faces,
         &orchestra_app::theme(),
         "Orchestra",
-        &context.demo,
+        &context.window_texts,
     );
     demo.attach_recovery(Session::start(&root, SystemTime::now(), std::process::id()).unwrap());
     let mut list = DisplayList::new();

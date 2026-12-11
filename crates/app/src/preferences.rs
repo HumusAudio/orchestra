@@ -28,13 +28,13 @@
 //! (DG6), and to the interface at once ([`Effect`]): a new pair or mode is a
 //! [`WindowRequest::SetTheme`](orchestra_ui::WindowRequest) for the window's colours plus
 //! `Ui::set_theme` for the pair's tokens; the blink is `Ui::set_caret_blink`; the fine modifier is
-//! `Ui::set_fine_modifier`; a language is [`Effect::Language`], which the demonstration carries out
+//! `Ui::set_fine_modifier`; a language is [`Effect::Language`], which the main window carries out
 //! by showing its whole interface again in that language (F2.13). There is no OK, Cancel or
 //! Apply.
 //!
-//! # Why the message type is the demonstration's
+//! # Why the message type is the main window's
 //! The widgets take plain `fn` pointers for their messages (no captured state, ADR-0045 WA7), so
-//! the messages are written here in [`DemoMessage::Preferences`]: the demonstration is the
+//! the messages are written here in [`WindowMessage::Preferences`]: the main window is the
 //! program's only view until the real ones exist, and it is the one that opens this dialog.
 
 use orchestra_i18n::{I18nError, Locale, Localizer};
@@ -46,12 +46,13 @@ use orchestra_ui::{
 };
 
 use crate::autosave_dialogs::AutosavePlace;
-use crate::demo::DemoMessage;
 use crate::settings::convert::{
     SettingsProblem, fine_modifier_from_settings, fine_modifier_to_settings,
     language_from_settings, language_to_settings, mode_to_settings, theme_from_settings,
     tuning_from_settings, tuning_to_settings,
 };
+use crate::window::WindowMessage;
+use orchestra_ui::{MenuModel, TextField};
 
 mod keyboard;
 mod playback;
@@ -105,7 +106,7 @@ pub const SECTIONS: [Section; 5] = [
     Section::Keyboard,
 ];
 
-/// What the Preferences' controls send (inside [`DemoMessage::Preferences`]).
+/// What the Preferences' controls send (inside [`WindowMessage::Preferences`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreferencesMessage {
     /// A section was chosen in the list, by its index in [`SECTIONS`].
@@ -217,7 +218,7 @@ impl PreferencesTexts {
                     .replace(['\u{2068}', '\u{2069}'], ""),
             );
         }
-        // *System language* names en-US until the demonstration is told the system's.
+        // *System language* names en-US until the main window is told the system's.
         let mut languages = Vec::with_capacity(names.len() + 1);
         languages.push(system_languages.first().cloned().unwrap_or_default());
         languages.extend(names);
@@ -259,7 +260,7 @@ impl PreferencesTexts {
 
 impl PreferencesTexts {
     /// Makes the language drop-down's first value name `system`, the language the system's
-    /// languages give now (ADR-0053 LR5): *System language (Deutsch)*. The demonstration calls it
+    /// languages give now (ADR-0053 LR5): *System language (Deutsch)*. The main window calls it
     /// whenever it reads the system's languages (start-up, *System language* chosen again).
     pub fn set_system_language(&mut self, system: Locale) {
         let index = Locale::ALL
@@ -271,6 +272,17 @@ impl PreferencesTexts {
         {
             text.clone_into(first);
         }
+    }
+
+    /// Gives every text field of the Preferences the context menu `menu` (Undo, Redo, Cut, Copy,
+    /// Paste, Select all; ADR-0048 AM13, [`crate::field_menu`]): the shortcut editor's search
+    /// field, the theme editor's name and colour fields. The main window calls it once, from its
+    /// actions, and again after a change of language (the texts are made again then). F2.21a1:
+    /// before, only the demonstration's *Track name* field had the menu, and with the
+    /// demonstration gone no field would have had one.
+    pub fn set_field_menu(&mut self, menu: Option<MenuModel>) {
+        self.keyboard.field_menu.clone_from(&menu);
+        self.theme_editor.field_menu = menu;
     }
 }
 
@@ -305,7 +317,7 @@ pub struct PreferencesView {
 /// # Errors
 /// The interface's, if its own tree is inconsistent (never expected).
 pub fn open_preferences(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     texts: &PreferencesTexts,
     (settings, place): (&Settings, Option<&AutosavePlace>),
     (section, closed_by): (Section, Option<ActionId>),
@@ -316,7 +328,7 @@ pub fn open_preferences(
         LargeDialog {
             title: texts.title.clone(),
             close_text: texts.close.clone(),
-            close_message: DemoMessage::Preferences(PreferencesMessage::Closed),
+            close_message: WindowMessage::Preferences(PreferencesMessage::Closed),
             closed_by,
         },
         list,
@@ -333,7 +345,7 @@ pub fn open_preferences(
     ui.add(
         row,
         ListBox::new(texts.section_names.clone(), index, |index| {
-            DemoMessage::Preferences(PreferencesMessage::Section(index))
+            WindowMessage::Preferences(PreferencesMessage::Section(index))
         })
         .label(texts.sections.clone()),
         LayoutProps::default(),
@@ -385,7 +397,7 @@ pub struct SectionWidgets {
 /// # Errors
 /// The interface's, if its own tree is inconsistent (never expected).
 pub fn show_section(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     view: PreferencesView,
     section: Section,
     texts: &PreferencesTexts,
@@ -421,7 +433,7 @@ pub fn show_section(
         Section::Appearance => 3,
         Section::Language | Section::Saving | Section::Playback | Section::Keyboard => 1,
     };
-    // Appearance scrolls (F2.12b1: the theme editor's 24 colours do not fit a small window); the
+    // Appearance scrolls (F2.12b1: the theme editor's 26 colours do not fit a small window); the
     // others are short.
     // The column the section's controls go in, and for Appearance the scroll area around it (the
     // theme editor keeps its open colour picker still in it, F2.12b3b).
@@ -477,7 +489,7 @@ pub fn show_section(
             let language = ui.add(
                 grid,
                 DropDown::new(texts.languages.clone(), language_index(settings), |index| {
-                    DemoMessage::Preferences(PreferencesMessage::Language(index))
+                    WindowMessage::Preferences(PreferencesMessage::Language(index))
                 })
                 .label(texts.language.clone()),
                 control(0),
@@ -512,7 +524,7 @@ pub fn show_section(
 /// # Errors
 /// The interface's, if its own tree is inconsistent (never expected).
 fn appearance_section(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     (parent, scroll): (WidgetId, Option<WidgetId>),
     grid: WidgetId,
     texts: &PreferencesTexts,
@@ -533,7 +545,7 @@ fn appearance_section(
     let themes = ui.add(
         grid,
         DropDown::new(values, selected, |index| {
-            DemoMessage::Preferences(PreferencesMessage::Theme(index))
+            WindowMessage::Preferences(PreferencesMessage::Theme(index))
         })
         .label(texts.theme.clone()),
         control(0),
@@ -547,7 +559,7 @@ fn appearance_section(
     ui.add(
         grid,
         RadioGroup::new(texts.modes.to_vec(), mode, |index| {
-            DemoMessage::Preferences(PreferencesMessage::Mode(index))
+            WindowMessage::Preferences(PreferencesMessage::Mode(index))
         })
         .label(texts.mode.clone()),
         control(1),
@@ -555,7 +567,7 @@ fn appearance_section(
     ui.add(
         grid,
         Toggle::checkbox(texts.caret_blink.clone(), settings.caret_blink, |on| {
-            DemoMessage::Preferences(PreferencesMessage::CaretBlink(on))
+            WindowMessage::Preferences(PreferencesMessage::CaretBlink(on))
         }),
         control(2),
     )?;
@@ -583,7 +595,7 @@ fn appearance_section(
 /// # Errors
 /// The interface's, if its own tree is inconsistent (never expected).
 fn keyboard_section(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     view: PreferencesView,
     grid: WidgetId,
     texts: &PreferencesTexts,
@@ -603,7 +615,7 @@ fn keyboard_section(
     ui.add(
         grid,
         RadioGroup::new(texts.fine_modifiers.clone(), selected, |index| {
-            DemoMessage::Preferences(PreferencesMessage::FineModifier(index))
+            WindowMessage::Preferences(PreferencesMessage::FineModifier(index))
         })
         .label(texts.fine_modifier.clone()),
         control,
@@ -632,7 +644,7 @@ pub fn playback_value_text(texts: &PreferencesTexts, index: usize, n: i64) -> St
 /// (F2.14b2b): the interval's sentence follows the slider, the slider is enabled only with the
 /// switch on and while automatic saving is `available`.
 pub fn refresh_saving(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     widgets: SavingWidgets,
     texts: &PreferencesTexts,
     (settings, available): (AutosaveSettings, bool),
@@ -666,7 +678,7 @@ pub enum Effect {
     /// section's sentence and slider follow.
     Autosave(AutosaveSettings),
     /// Show the interface in this language from now on (F2.13, ADR-0053 LR1): `Some` for one of
-    /// the six, `None` for the system's, which the demonstration reads again (LR4).
+    /// the six, `None` for the system's, which the main window reads again (LR4).
     Language(Option<Locale>),
 }
 
@@ -752,9 +764,9 @@ fn theme_effect(settings: &Settings) -> Effect {
 
 /// Gives the label `id` the text `text`, laying it out again only when it changed (a label laid
 /// out again costs a shaping of its text; most refreshes of a section give a label the text it
-/// already has). Shared by every section and the demonstration's window (fourth codebase review,
+/// already has). Shared by every section and the main window (fourth codebase review,
 /// A8: the keyboard and theme sections each had a copy, two other places always laid out).
-pub(crate) fn set_label(ui: &mut Ui<DemoMessage>, id: WidgetId, text: &str) {
+pub(crate) fn set_label(ui: &mut Ui<WindowMessage>, id: WidgetId, text: &str) {
     let changed = ui.widget_mut::<Label>(id).is_some_and(|label| {
         if label.text() == text {
             false
@@ -765,6 +777,19 @@ pub(crate) fn set_label(ui: &mut Ui<DemoMessage>, id: WidgetId, text: &str) {
     });
     if changed {
         ui.request_layout(id);
+    }
+}
+
+/// `field` with the context menu `menu`, if there is one (F2.21a1): every text field of the
+/// Preferences is built through it, so none forgets the menu. O(1) plus the menu's clone (seven
+/// entries).
+pub(crate) fn with_menu(
+    field: TextField<WindowMessage>,
+    menu: Option<&MenuModel>,
+) -> TextField<WindowMessage> {
+    match menu {
+        Some(menu) => field.with_context_menu(menu.clone()),
+        None => field,
     }
 }
 

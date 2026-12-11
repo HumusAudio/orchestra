@@ -14,7 +14,7 @@ use std::collections::HashSet;
 
 use orchestra_ui::{
     Appearance, BuiltInTheme, CONTRAST_PAIRS, Color, ColorToken, ContrastKind, CustomTheme,
-    EXEMPT_TOKENS, Override, ShapeToken, ThemeMode, contrast_ratio,
+    EXEMPT_TOKENS, Override, ShapeToken, ThemeMode, contrast_ratio, relative_luminance,
 };
 use proptest::prelude::*;
 
@@ -52,13 +52,14 @@ fn every_builtin_instance_passes_every_pair() {
     );
 }
 
-/// There are ten pairs, so twenty instances, and 31 pairs (ADR-0037 T1, T4): a change to either
-/// number is a decision, not an accident.
+/// There are ten pairs, so twenty instances, and 32 pairs (ADR-0037 T1, T4; the 32nd, ink on
+/// paper, and the two tokens `paper` and `ink` came with F2.21a1): a change to either number is a
+/// decision, not an accident.
 #[test]
 fn counts_match_the_adr() {
     assert_eq!(BuiltInTheme::ALL.len(), 10);
-    assert_eq!(CONTRAST_PAIRS.len(), 31);
-    assert_eq!(ColorToken::ALL.len(), 24);
+    assert_eq!(CONTRAST_PAIRS.len(), 32);
+    assert_eq!(ColorToken::ALL.len(), 26);
     // 5 of ADR-0037 T3 and `dialog-frame`, added in F2.12a3a (ADR-0050 DG2 as amended).
     assert_eq!(ShapeToken::ALL.len(), 6);
 }
@@ -376,5 +377,37 @@ proptest! {
         prop_assert!((1.0..=21.0 + 1e-9).contains(&ratio));
         let opaque = Color { a: 255, ..fg };
         prop_assert!((contrast_ratio(opaque, bg) - contrast_ratio(bg, opaque)).abs() < 1e-12);
+    }
+}
+
+/// The score's ink reaches 7:1 on its paper in every built-in instance (F2.21a1, choice V6 of
+/// F2.21a): the pair of `CONTRAST_PAIRS` has the notation threshold, and the light halves have a
+/// light paper, the dark halves a dark one (ADR-0014 §4).
+#[test]
+fn the_ink_reaches_seven_to_one_on_the_paper() {
+    let pair = CONTRAST_PAIRS
+        .iter()
+        .find(|pair| pair.foreground == ColorToken::Ink)
+        .unwrap();
+    assert_eq!(pair.background, ColorToken::Paper);
+    assert!((pair.kind.minimum() - 7.0).abs() < f64::EPSILON);
+    for theme in BuiltInTheme::ALL {
+        for (appearance, instance) in [
+            (Appearance::Light, theme.pair().instance(Appearance::Light)),
+            (Appearance::Dark, theme.pair().instance(Appearance::Dark)),
+        ] {
+            let (ink, paper) = (
+                instance.color(ColorToken::Ink),
+                instance.color(ColorToken::Paper),
+            );
+            let ratio = contrast_ratio(ink, paper);
+            assert!(ratio >= 7.0, "{theme:?} {appearance:?}: {ratio:.2}:1");
+            let light_paper = relative_luminance(paper) > 0.5;
+            assert_eq!(
+                light_paper,
+                appearance == Appearance::Light,
+                "{theme:?} {appearance:?}"
+            );
+        }
     }
 }

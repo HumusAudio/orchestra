@@ -5598,9 +5598,9 @@ andarlo a cercare in tutto il codice. Non c'è ancora una finestra, né una dipe
 piattaforma: solo dati, una formula e i loro test.
 
 **Token, non colori.** Un widget non dice mai "grigio"; dice "testo secondario" o "il bordo di un
-controllo", e chiede al tema attivo di che colore è. Questi ruoli sono i *token*: 24 token di
+controllo", e chiede al tema attivo di che colore è. Questi ruoli sono i *token*: 26 token di
 colore (superfici, linee, testo, accento, controlli, selezione e focus, errore/avviso/conferma,
-l'ombra) e 6 token di forma in pixel logici (raggio degli angoli, spessore delle linee, spessore
+l'ombra, e da F2.21a1 la carta e l'inchiostro della partitura, `paper` e `ink`) e 6 token di forma in pixel logici (raggio degli angoli, spessore delle linee, spessore
 dell'anello di focus, sfocatura e spostamento dell'ombra, e da F2.12a3a lo spessore della cornice di
 una finestra di dialogo, `dialog-frame`). I token di colore sono elencati **una
 volta sola**, in una macro di `token.rs`, che ne ricava l'enum pubblico `ColorToken`, i nomi stabili
@@ -5639,9 +5639,11 @@ esecuzione di una nota. `resolve()` restituisce la coppia completa.
 
 **Il contrasto.** `contrast_ratio` è la formula di WCAG 2.x (luminanza relativa dei canali
 linearizzati, `(L1 + 0,05) / (L2 + 0,05)`), in `f64` perché è codice d'interfaccia e la potenza 2,4
-non ha una forma esatta. `CONTRAST_PAIRS` elenca le 31 coppie che devono contrastare: le coppie di
+non ha una forma esatta. `CONTRAST_PAIRS` elenca le 32 coppie che devono contrastare: le coppie di
 testo vogliono 4,5:1, quelle grafiche (bordi dei controlli, l'accento come stato, l'anello di
-focus) 3:1; `border`, `text-disabled` e `shadow` sono esenti, come WCAG consente.
+focus) 3:1, e da F2.21a1 l'inchiostro della partitura sulla sua carta 7:1
+(`ContrastKind::Notation`, il livello rafforzato di WCAG: le linee del rigo e i simboli piccoli sono
+più sottili del testo); `border`, `text-disabled` e `shadow` sono esenti, come WCAG consente.
 `Theme::contrast_failures()` restituisce in modo pigro ogni coppia che un'istanza non supera, senza
 allocare: i test la usano per i temi inclusi, e l'editor dei temi (F2.12b) la userà per avvisare,
 mai per rifiutare, quando un utente scende sotto le soglie.
@@ -5654,7 +5656,15 @@ for failure in custom.resolve().light.contrast_failures() {
 }
 ```
 
-**I test.** `tests/theme.rs`: tutte e venti le istanze superano tutte le 31 coppie (ogni fallimento
+**Carta e inchiostro** (F2.21a1, scelta V6 di F2.21a). In ogni metà chiara la carta è bianca
+(quella di Pergamena è calda, `#fdfbf6`) e l'inchiostro è il `text` della metà; in ogni metà scura
+la carta è il `surface-raised` della metà (nero in Assoluto e Segnale, che non hanno grigi) e
+l'inchiostro il suo `text`, come vuole ADR-0014 §4 per il modo scuro. L'editor dei temi le mostra
+come ultime due righe, *Carta della partitura* e *Inchiostro della partitura*; i suoi avvisi di
+leggibilità raccontano i problemi dell'inchiostro con le frasi del testo, perché fra 4,5:1 e 7:1
+l'inchiostro "si legge, ma non abbastanza bene per chi vede poco".
+
+**I test.** `tests/theme.rs`: tutte e venti le istanze superano tutte le 32 coppie (ogni fallimento
 stampato in una volta); ogni token sta in una coppia oppure è esente, mai entrambe le cose; le
 coppie sono distinte; i colori inclusi sono opachi tranne l'ombra; forme, nomi, identificatori,
 predefiniti e risoluzione del modo corrispondono all'ADR; i temi personalizzati si risolvono
@@ -7984,6 +7994,12 @@ trattini bassi nella documentazione dei trait e in ciò che un editor propone a 
 
 #### Le finestre di dialogo
 
+**Il pulsante secondario dentro un dialogo** (F2.21a1). La radice invisibile del livello di un
+dialogo consuma gli eventi del puntatore perché nulla arrivi alla finestra dietro, ma lascia non
+gestito il pulsante secondario: un campo di testo dentro un dialogo apre allora il suo menu
+contestuale sotto il puntatore, come nella finestra (vedi "La finestra principale"). Un evento non
+gestito non esce mai dal livello modale.
+
 **Che cos'è una finestra di dialogo** (ADR-0050 DG1–DG3, SCALETTA F2.12a3a). Una domanda che il
 programma fa ("Salvare le modifiche?") o un errore che segnala, disegnati da noi dentro la finestra
 principale: al centro, un riquadro con una cornice spessa nel colore d'accento, un titolo, un
@@ -9721,6 +9737,91 @@ quando la creazione fallisce), i temi di `winit` tradotti nei nostri, e `ThemeSt
 ignorano il sistema). La finestra vera la verifica a mano il proprietario su Linux; su Windows e
 macOS il codice del tema è compilato e provato dalla CI ma nessuno lo guarda (ADR-0040 W9).
 
+#### La finestra principale (`window`, F2.21a1)
+
+Fino a F2.21a1 il programma apriva una *finestra dimostrativa* (`demo.rs`, circa 2.300 righe):
+un'anteprima delle opzioni di Riproduzione, un campo *Nome della traccia* e un rigo disegnato a
+mano, costruiti in F2.09c per provare i widget. Il passo F2.21a1 (scelte V1 e V2 di F2.21a) toglie
+quel contenuto e divide il file in un modulo, `crates/app/src/window/`, il cui tipo è `MainWindow`.
+La finestra adesso è la barra dei menu (o la nostra barra del titolo su GNOME, ADR-0049) e, sotto,
+l'**area della partitura**, dove arriva la vista di notazione in F2.21a2.
+
+`MainWindow` è solo il **collegamento** fra le parti del programma: possiede l'interfaccia (`Ui`),
+il progetto aperto con il suo thread di lavoro, la sessione di recupero e le Preferenze mentre sono
+aperte, e trasforma i messaggi dei widget in chiamate su di loro. Non contiene logica di dominio.
+Ogni responsabilità ha il suo sottomodulo:
+
+| Modulo | Che cosa |
+|---|---|
+| `window/mod.rs` | `MainWindow`, i suoi costruttori, la lingua, l'apertura delle Preferenze, il ciclo dei messaggi |
+| `window/texts.rs` | `WindowMessage` e `WindowTexts`: i messaggi e i testi della finestra in una lingua |
+| `window/frame.rs` | la barra dei menu o la nostra barra del titolo, le azioni, l'area della partitura |
+| `window/flow.rs` | il progetto aperto: i suoi passi, le risposte del thread, il salvataggio automatico, il recupero |
+| `window/prefs.rs` | le Preferenze: le loro modifiche, il tema, le scorciatoie, i selettori di file |
+| `window/app.rs` | `impl WindowApp for MainWindow`: ciò che chiama il ciclo degli eventi |
+
+```rust
+pub struct MainWindow {
+    ui: Ui<WindowMessage>,
+    // … the project flow, the worker, the recovery session, the settings …
+    score_area: WidgetId, // F2.21a1: where the notation view goes (F2.21a2)
+}
+```
+
+L'area della partitura è un widget a sé, `ScoreArea` (`crates/app/src/notation.rs`): prende tutto
+lo spazio che la barra lascia (`Length::Fill` in entrambe le direzioni), non chiede dimensioni e
+dipinge `surface-sunken`, lo sfondo su cui staranno le pagine (V5). Non ha ancora un nodo di
+accessibilità: lo porta la vista di notazione ("Partitura, N pagine", V7).
+
+```rust
+impl<M: 'static> Widget<M> for ScoreArea {
+    fn measure(&mut self, _cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
+        constraints.constrain(Size::new(0.0, 0.0))
+    }
+    fn record(&self, cx: &RecordCx, recorder: &mut Recorder<'_>) {
+        recorder.fill_rect(cx.rect, ColorToken::SurfaceSunken);
+    }
+}
+```
+
+**Che cosa se n'è andato con la dimostrazione.** I messaggi `Metronome`, `CountIn`, `Volume`,
+`TrackName`, `RestoreDefaults` e `Ok`, il widget `StaffPreview`, il divisore fra opzioni e rigo, e
+sei chiavi dei cataloghi (`playback-title`, `playback-metronome`, `playback-count-in`,
+`playback-metronome-volume`, `playback-track-name`, `playback-track-name-placeholder`) nelle sei
+lingue. Le stesse opzioni di Riproduzione stanno nelle Preferenze da F2.12a4b2, quindi l'utente non
+perde nulla.
+
+**Il menu contestuale passa alle Preferenze.** Il *Nome della traccia* della dimostrazione era
+l'unico campo di testo con il menu contestuale di modifica (Annulla, Ripeti, Taglia, Copia,
+Incolla, Seleziona tutto; ADR-0048 AM13). Adesso ce l'ha ogni campo di testo delle Preferenze: la
+ricerca delle scorciatoie, il nome e i valori dei colori nell'editor dei temi. Il menu viaggia con i
+testi da cui si costruiscono le sezioni (`KeyboardTexts::field_menu`, `ThemeTexts::field_menu`); la
+finestra lo imposta dalle sue azioni quando nasce e di nuovo dopo un cambio di lingua, e le sezioni
+costruiscono i campi con `preferences::with_menu`, così nessuno può dimenticarlo.
+
+```rust
+pub fn set_field_menu(&mut self, menu: Option<MenuModel>) {
+    self.keyboard.field_menu.clone_from(&menu);
+    self.theme_editor.field_menu = menu;
+}
+```
+
+Farlo ha mostrato un difetto di `orchestra-ui`: la radice del livello di un dialogo consumava
+**ogni** pulsante del puntatore, così un clic secondario su un campo dentro un dialogo non apriva
+mai il suo menu (il tasto Menu sì). Adesso la radice lascia il pulsante secondario non gestito;
+l'interfaccia apre allora il menu del widget sotto il puntatore o del suo antenato più vicino che
+ne ha uno, e nulla esce dal livello modale (vedi "Le finestre di dialogo").
+
+**I test.** `tests/window.rs` (era `tests/demo.rs`): la finestra ha il suo nome e non contiene
+nulla della dimostrazione; l'area della partitura riempie la finestra sotto la barra (tutta la
+finestra su macOS, i cui menu sono del sistema); la nostra barra del titolo e il suo Chiudi.
+`tests/keyboard.rs`: il campo di ricerca apre il suo menu contestuale con il tasto Menu.
+`tests/language.rs`: l'area della partitura e le modifiche dell'utente sopravvivono a un cambio di
+lingua, e i campi tengono il loro menu nella nuova lingua. `tests/screenshots.rs`: la scena
+`main-window` mostra `surface-sunken` al centro dell'area. In `orchestra-ui`, `tests/menus.rs`: un
+campo in un dialogo apre il suo menu con il pulsante secondario, e un clic secondario fuori dal
+pannello non apre nulla.
+
 #### Gli screenshot
 
 Il passo F2.05 (ADR-0041) disegna gli screenshot delle guide con le viste e il renderer del
@@ -9776,6 +9877,13 @@ finestra di prova dietro ogni finestra di dialogo è una vista provvisoria; con 
 fase 2A (F2.15, approvazione del proprietario) mostrano ogni scena, e l'ultimo capitolo dice che la
 finestra nelle immagini è una dimostrazione. Solo l'immagine delle viste di notazione e DAW non c'è
 più, sostituita da una frase: arriva con quelle viste.
+
+**Le scene della finestra principale** (F2.21a1). Con la dimostrazione se ne vanno anche
+`demo-window` e `demo-tooltip`, e le altre due cambiano nome: `menu-bar` (File aperto dalla
+tastiera, sopra l'area vuota della partitura) e `context-menu`, adesso il menu del campo di ricerca
+delle scorciatoie nella sezione Tastiera delle Preferenze (una parola scritta, selezionata, il clic
+secondario, il puntatore su *Copia*). La nuova `main-window` mostra la finestra come si apre; le
+guide cominciano con lei il giro della finestra.
 
 **Test.** `crates/app/tests/screenshots.rs` (4 test) gira sulle tre piattaforme, in memoria: i nomi
 sono nomi di file unici in kebab case; ogni scena ha la sua dimensione per la scala, è del tutto

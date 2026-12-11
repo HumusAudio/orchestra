@@ -52,7 +52,7 @@ use crate::theme::token::ColorToken;
 use crate::widget::access::{AccessInfo, AccessRole};
 use crate::widget::layout::{Constraints, Size};
 use crate::widget::tree::{EventCx, Handled, LayoutCx, RecordCx, Widget, WidgetEvent};
-use crate::window::input::{ButtonState, Key, NamedKey};
+use crate::window::input::{ButtonState, Key, NamedKey, PointerButton};
 
 /// The widest a dialog's panel gets, logical pixels (C2): the width of a comfortable line of
 /// message text, as GNOME's and Windows' message dialogs keep theirs.
@@ -289,9 +289,20 @@ impl<M: 'static> Widget<M> for DialogRoot {
     /// empty, so it damages no pixel of the window behind.
     fn record(&self, _cx: &RecordCx, _recorder: &mut Recorder<'_>) {}
 
-    /// Every pointer event that reaches the root is consumed: outside the panel nothing happens.
+    /// Every pointer event that reaches the root is consumed (outside the panel nothing happens),
+    /// except the **secondary button**: left unhandled, it lets the interface open the context
+    /// menu of the widget under the pointer or of its nearest ancestor with one (ADR-0048 AM12),
+    /// a text field of the Preferences for instance. Before F2.21a1 no field inside a dialog had a
+    /// context menu, and consuming that button here kept theirs from ever opening by the pointer
+    /// (the Menu key worked). Nothing else changes: an unhandled event never leaves the modal
+    /// layer (`Ui::deliver` stops at its root), and a secondary click where no widget has a menu
+    /// still does nothing.
     fn event(&mut self, _cx: &mut EventCx<'_, M>, event: &WidgetEvent<'_>) -> Handled {
         match event {
+            WidgetEvent::PointerButton {
+                button: PointerButton::Right,
+                ..
+            } => Handled::No,
             WidgetEvent::PointerButton { .. }
             | WidgetEvent::PointerMoved { .. }
             | WidgetEvent::Wheel { .. } => Handled::Yes,

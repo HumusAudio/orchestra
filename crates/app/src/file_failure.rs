@@ -25,8 +25,8 @@ use orchestra_i18n::{I18nError, Localizer};
 use orchestra_io::ExchangeFileError;
 use orchestra_ui::{ButtonRole, DialogKind, DialogSpec};
 
-use crate::demo::DemoMessage;
 use crate::template::{ISOLATION_MARKS, Template};
+use crate::window::WindowMessage;
 
 /// A reason the user can act on, for a failed read or write (see the module documentation).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,8 +175,8 @@ pub(crate) fn exchange_error_dialog(
     error: &ExchangeFileError,
     path: &Path,
     writing: bool,
-    closed: DemoMessage,
-) -> DialogSpec<DemoMessage> {
+    closed: WindowMessage,
+) -> DialogSpec<WindowMessage> {
     let message: &str = match error {
         ExchangeFileError::Io(failure) => files.io_message(failure.kind(), writing),
         ExchangeFileError::TooLarge { .. } => &files.too_large,

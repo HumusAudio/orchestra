@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The shortcut editor of the Preferences' Keyboard section (ADR-0048 AM7, SCALETTA F2.12c1),
-//! headless, through the demonstration: every command listed with its shortcuts, the search by
+//! headless, through the main window: every command listed with its shortcuts, the search by
 //! name and by shortcut, a shortcut added with the capture box and saved in the settings, a
 //! fixed key refused with its reason, Escape cancelling, a conflict asked about and reassigned,
 //! a default restored by taking it back, a shortcut removed, everything restored; and the texts
@@ -15,7 +15,7 @@
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 
-use orchestra_app::{Demo, KeyboardTexts, SceneContext, shortcut_matches};
+use orchestra_app::{KeyboardTexts, MainWindow, SceneContext, shortcut_matches};
 use orchestra_i18n::{Locale, Localizer};
 use orchestra_test_support::TempDir;
 use orchestra_ui::{
@@ -26,15 +26,15 @@ use orchestra_ui::{
 mod common;
 use common::PRIMARY;
 
-/// The demonstration in en-US, in a window as large as the program's, with the Preferences open
+/// The main window in en-US, in a window as large as the program's, with the Preferences open
 /// on their Keyboard section (the last one: End in the list of sections, which has the focus).
-fn keyboard_section() -> (Demo, DisplayList) {
+fn keyboard_section() -> (MainWindow, DisplayList) {
     let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
+    let mut demo = MainWindow::new(
         &context.faces,
         &orchestra_app::theme(),
         "Orchestra",
-        &context.demo,
+        &context.window_texts,
     );
     let mut list = DisplayList::new();
     demo.layout(Rect::from_origin_size(0.0, 0.0, 960.0, 600.0), &mut list);
@@ -51,7 +51,7 @@ fn keyboard_section() -> (Demo, DisplayList) {
 }
 
 /// Presses and releases `key` with `modifiers`.
-fn key(demo: &mut Demo, list: &mut DisplayList, key: &Key, modifiers: Modifiers) {
+fn key(demo: &mut MainWindow, list: &mut DisplayList, key: &Key, modifiers: Modifiers) {
     for state in [ButtonState::Pressed, ButtonState::Released] {
         demo.input(
             &InputEvent::Key {
@@ -67,7 +67,7 @@ fn key(demo: &mut Demo, list: &mut DisplayList, key: &Key, modifiers: Modifiers)
 }
 
 /// A click at the centre of `id`.
-fn click(demo: &mut Demo, list: &mut DisplayList, id: WidgetId) {
+fn click(demo: &mut MainWindow, list: &mut DisplayList, id: WidgetId) {
     let r = demo.ui().rect(id).unwrap();
     let at = Point::new(f32::midpoint(r.x0, r.x1), f32::midpoint(r.y0, r.y1));
     for state in [ButtonState::Pressed, ButtonState::Released] {
@@ -85,7 +85,7 @@ fn click(demo: &mut Demo, list: &mut DisplayList, id: WidgetId) {
 
 /// Selects the command number `index` of the list: the focus on the list (it scrolls, so its
 /// centre may be out of view), Home, then Down `index` times.
-fn select_command(demo: &mut Demo, list: &mut DisplayList, index: usize) {
+fn select_command(demo: &mut MainWindow, list: &mut DisplayList, index: usize) {
     let commands = demo.shortcut_editor().unwrap().commands();
     demo.ui_mut().set_focus(Some(commands), list).unwrap();
     key(
@@ -110,12 +110,12 @@ fn primary(c: char) -> Shortcut {
 }
 
 /// The shortcuts of `id` now.
-fn shortcuts(demo: &Demo, id: ActionId) -> Vec<Shortcut> {
+fn shortcuts(demo: &MainWindow, id: ActionId) -> Vec<Shortcut> {
     demo.ui().actions().unwrap().shortcuts(id).to_vec()
 }
 
 /// The text of the label `id`.
-fn label(demo: &Demo, id: WidgetId) -> String {
+fn label(demo: &MainWindow, id: WidgetId) -> String {
     demo.ui().widget::<Label>(id).unwrap().text().to_owned()
 }
 
@@ -132,7 +132,7 @@ fn every_command_is_listed_with_its_shortcuts() {
     assert_eq!(editor.selected(), Some(ids.new));
     let commands = demo
         .ui()
-        .widget::<ListBox<orchestra_app::DemoMessage>>(editor.commands())
+        .widget::<ListBox<orchestra_app::WindowMessage>>(editor.commands())
         .unwrap();
     assert_eq!(commands.len(), 15);
 }
@@ -335,7 +335,7 @@ fn the_texts_exist_in_six_languages_with_each_value_once() {
     }
 }
 
-/// The demonstration's window takes the registry's changes in its menus at once: Open's new
+/// The main window takes the registry's changes in its menus at once: Open's new
 /// shortcut runs it (a chooser is asked for).
 #[test]
 fn a_new_shortcut_runs_its_command() {
@@ -363,7 +363,7 @@ fn scratch(name: &str) -> TempDir {
 
 /// Presses Tab then Enter: in a question whose focus starts on *Cancel* (no default button,
 /// ADR-0050 C4), this presses the other button (*Replace*).
-fn tab_enter(demo: &mut Demo, list: &mut DisplayList) {
+fn tab_enter(demo: &mut MainWindow, list: &mut DisplayList) {
     key(demo, list, &Key::Named(NamedKey::Tab), Modifiers::default());
     key(
         demo,
@@ -550,4 +550,37 @@ fn a_file_that_cannot_be_imported_changes_nothing() {
     );
     assert_eq!(demo.ui().dialogs().count(), 1);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_search_field_has_the_editing_context_menu() {
+    // F2.21a1: with the demonstration's *Track name* field gone, the Preferences' text fields
+    // carry the editing context menu (ADR-0048 AM13); the search field is the first of them.
+    let (mut demo, mut list) = keyboard_section();
+    let field = demo.shortcut_editor().unwrap().search();
+    demo.ui_mut().set_focus(Some(field), &mut list).unwrap();
+    // The Menu key opens it, with the editing actions named from the catalogue.
+    key(
+        &mut demo,
+        &mut list,
+        &Key::Named(NamedKey::ContextMenu),
+        Modifiers::default(),
+    );
+    let menus: Vec<_> = demo.ui().menus().collect();
+    assert_eq!(menus.len(), 1);
+    let items: Vec<_> = demo.ui().menu_items(menus[0]).collect();
+    // Undo, Redo, a separator, Cut, Copy, Paste, a separator, Select all.
+    assert_eq!(items.len(), 8);
+    // The field is empty: only Paste and Select all can do something, Paste comes first.
+    let ids = demo.actions().unwrap();
+    assert_eq!(demo.ui().highlighted_menu_item(), Some(items[5]));
+    assert!(demo.ui().action_state(ids.paste).unwrap().enabled);
+    key(
+        &mut demo,
+        &mut list,
+        &Key::Named(NamedKey::Escape),
+        Modifiers::default(),
+    );
+    assert_eq!(demo.ui().menus().count(), 0);
+    assert_eq!(demo.ui().focused(), Some(field));
 }

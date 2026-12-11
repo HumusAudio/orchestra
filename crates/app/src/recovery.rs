@@ -10,7 +10,7 @@
 //! copy's description, the time now, the original file's modification time), so the tests check
 //! every case without a disk or a clock. Finding the crashed session is `orchestra_io::recovery`'s
 //! ([`scan`](orchestra_io::recovery::scan)); opening the copy is the project flow's
-//! ([`ProjectFlow::recover`](crate::ProjectFlow::recover)); the demonstration ([`crate::Demo`])
+//! ([`ProjectFlow::recover`](crate::ProjectFlow::recover)); the main window ([`crate::MainWindow`])
 //! ties them together.
 //!
 //! # The copy's age instead of a date (precision AQ7)
@@ -23,11 +23,11 @@
 //! in the text is false.
 //!
 //! # Why these dialogs are formatted when shown
-//! The demonstration's other texts are formatted once per language ([`crate::DemoTexts`]) and
+//! The main window's other texts are formatted once per language ([`crate::WindowTexts`]) and
 //! filled with names through placeholders ([`crate::Template`]). The age **selects** a plural
 //! form on its number, which a placeholder cannot stand for (the template's module explains why),
 //! and its number is known only at start-up. These dialogs are shown at most a few times per run,
-//! so they take a [`Localizer`] and format with the real values: the demonstration makes one for
+//! so they take a [`Localizer`] and format with the real values: the main window makes one for
 //! its language when it needs one (a few catalogues parsed, once per question).
 //!
 //! # The three dialogs

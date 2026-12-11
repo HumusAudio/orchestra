@@ -9,7 +9,7 @@
 //! not, in practice (a dark half with rounder corners would only surprise). The owner chose that
 //! these are **the same in both halves**: every function here writes its override into both of
 //! the custom theme's lists, and reads the current value from the light half, which is also the
-//! half the interface takes them from (the demonstration's `apply_theme`). A settings file
+//! half the interface takes them from (the main window's `apply_theme`). A settings file
 //! written by hand with different values keeps working: the light half's win.
 //!
 //! # Only the differences (ADR-0037 T7)
@@ -35,9 +35,9 @@ use orchestra_ui::{
 };
 
 use super::{ThemeMessage, chosen_custom, instance};
-use crate::demo::DemoMessage;
 use crate::preferences::set_label;
 use crate::template::{ISOLATION_MARKS, Template};
+use crate::window::WindowMessage;
 
 /// The smallest text size the editor offers, percent of the base's sizes.
 pub(crate) const TEXT_SCALE_MIN: u16 = 85;
@@ -312,34 +312,34 @@ impl SharedTexts {
 }
 
 /// The text size slider's message.
-fn text_scale_message(value: f64) -> DemoMessage {
-    DemoMessage::Theme(ThemeMessage::TextScale(whole(value)))
+fn text_scale_message(value: f64) -> WindowMessage {
+    WindowMessage::Theme(ThemeMessage::TextScale(whole(value)))
 }
 
 /// The message of the family drop-down number `I` (a plain function, ADR-0045 WA7).
-fn family_message<const I: usize>(choice: usize) -> DemoMessage {
-    DemoMessage::Theme(ThemeMessage::Family(I, choice))
+fn family_message<const I: usize>(choice: usize) -> WindowMessage {
+    WindowMessage::Theme(ThemeMessage::Family(I, choice))
 }
 
 /// The message of the shape slider number `I`.
-fn shape_message<const I: usize>(value: f64) -> DemoMessage {
-    DemoMessage::Theme(ThemeMessage::Shape(I, whole(value)))
+fn shape_message<const I: usize>(value: f64) -> WindowMessage {
+    WindowMessage::Theme(ThemeMessage::Shape(I, whole(value)))
 }
 
 /// The density group's message.
-fn density_message(choice: usize) -> DemoMessage {
-    DemoMessage::Theme(ThemeMessage::Density(choice))
+fn density_message(choice: usize) -> WindowMessage {
+    WindowMessage::Theme(ThemeMessage::Density(choice))
 }
 
 /// One message function per editable family, in [`EDITABLE_FAMILIES`]' order.
-const FAMILY_MESSAGES: [fn(usize) -> DemoMessage; 3] = [
+const FAMILY_MESSAGES: [fn(usize) -> WindowMessage; 3] = [
     family_message::<0>,
     family_message::<1>,
     family_message::<2>,
 ];
 
 /// One message function per shape token, in [`SHAPE_LIMITS`]' order.
-const SHAPE_MESSAGES: [fn(f64) -> DemoMessage; 6] = [
+const SHAPE_MESSAGES: [fn(f64) -> WindowMessage; 6] = [
     shape_message::<0>,
     shape_message::<1>,
     shape_message::<2>,
@@ -409,7 +409,7 @@ fn wide() -> LayoutProps {
 ///
 /// # Errors
 /// The interface's.
-fn setting(ui: &mut Ui<DemoMessage>, group: WidgetId, name: &str) -> Result<WidgetId, UiError> {
+fn setting(ui: &mut Ui<WindowMessage>, group: WidgetId, name: &str) -> Result<WidgetId, UiError> {
     let block = ui.add(group, Flex::column(Space::Xs, Space::None), wide())?;
     ui.add(block, Label::new(name.to_owned()).wrapping(), wide())?;
     ui.add(block, Flex::row(Space::S, Space::None), wide())
@@ -417,7 +417,11 @@ fn setting(ui: &mut Ui<DemoMessage>, group: WidgetId, name: &str) -> Result<Widg
 
 /// The value's place in a row: its label, or (no value) an empty one of the same width, so that
 /// *Restore* stands in the same place on every row.
-fn value_label(ui: &mut Ui<DemoMessage>, row: WidgetId, text: String) -> Result<WidgetId, UiError> {
+fn value_label(
+    ui: &mut Ui<WindowMessage>,
+    row: WidgetId,
+    text: String,
+) -> Result<WidgetId, UiError> {
     ui.add(
         row,
         Label::new(text),
@@ -429,14 +433,14 @@ fn value_label(ui: &mut Ui<DemoMessage>, row: WidgetId, text: String) -> Result<
 
 /// *Restore* at the end of `row`, sending `message`.
 fn restore_button(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     row: WidgetId,
     text: &str,
     message: ThemeMessage,
 ) -> Result<WidgetId, UiError> {
     ui.add(
         row,
-        Button::new(text.to_owned(), DemoMessage::Theme(message)),
+        Button::new(text.to_owned(), WindowMessage::Theme(message)),
         LayoutProps::default().align(Align::Start, Align::Center),
     )
 }
@@ -447,12 +451,12 @@ fn restore_button(
 /// # Errors
 /// The interface's.
 fn slider_row(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     group: WidgetId,
     name: &str,
     (min, max, step): (f64, f64, f64),
     (value, default): (f64, f64),
-    (message, restore): (fn(f64) -> DemoMessage, ThemeMessage),
+    (message, restore): (fn(f64) -> WindowMessage, ThemeMessage),
     (written, restore_text): (String, &str),
 ) -> Result<SliderRow, UiError> {
     let row = setting(ui, group, name)?;
@@ -479,14 +483,14 @@ fn slider_row(
 /// # Errors
 /// The interface's, if its own tree is inconsistent (never expected).
 pub(crate) fn build(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     area: WidgetId,
     texts: &SharedTexts,
     restore: &str,
     state: &SharedState,
 ) -> Result<SharedRows, UiError> {
     // The settings of one heading sit closer together than the editor's parts.
-    let group = |ui: &mut Ui<DemoMessage>, title: &str| -> Result<WidgetId, UiError> {
+    let group = |ui: &mut Ui<WindowMessage>, title: &str| -> Result<WidgetId, UiError> {
         ui.add(area, heading(title), LayoutProps::default())?;
         ui.add(area, Flex::column(Space::S, Space::None), wide())
     };
@@ -547,7 +551,7 @@ pub(crate) fn build(
 /// # Errors
 /// The interface's.
 fn family_rows(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     group: WidgetId,
     texts: &SharedTexts,
     restore: &str,
@@ -586,7 +590,7 @@ fn family_rows(
 /// # Errors
 /// The interface's.
 fn density_row(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     group: WidgetId,
     texts: &SharedTexts,
     restore: &str,
@@ -613,20 +617,20 @@ fn density_row(
 /// value differs from the base. With `controls`, the sliders, drop-downs and the density group
 /// are set too (after *Restore*: the control did not move by itself). O(rows).
 pub(crate) fn refresh(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     rows: &SharedRows,
     texts: &SharedTexts,
     state: &SharedState,
     controls: bool,
 ) {
-    let enable = |ui: &mut Ui<DemoMessage>, id: WidgetId, on: bool| {
-        if let Some(button) = ui.widget_mut::<Button<DemoMessage>>(id) {
+    let enable = |ui: &mut Ui<WindowMessage>, id: WidgetId, on: bool| {
+        if let Some(button) = ui.widget_mut::<Button<WindowMessage>>(id) {
             button.set_enabled(on);
         }
         ui.request_record(id);
     };
-    let slide = |ui: &mut Ui<DemoMessage>, id: WidgetId, value: f64| {
-        if controls && let Some(slider) = ui.widget_mut::<Slider<DemoMessage>>(id) {
+    let slide = |ui: &mut Ui<WindowMessage>, id: WidgetId, value: f64| {
+        if controls && let Some(slider) = ui.widget_mut::<Slider<WindowMessage>>(id) {
             slider.set_value(value);
             ui.request_record(id);
         }
@@ -641,7 +645,7 @@ pub(crate) fn refresh(
     slide(ui, rows.text_scale.slider, f64::from(state.text_scale));
     for ((row, family), base) in rows.families.iter().zip(state.families).zip(base_families) {
         enable(ui, row.restore, family != base);
-        if controls && let Some(drop) = ui.widget_mut::<DropDown<DemoMessage>>(row.control) {
+        if controls && let Some(drop) = ui.widget_mut::<DropDown<WindowMessage>>(row.control) {
             drop.set_selected(
                 FAMILY_CHOICES
                     .iter()
@@ -657,7 +661,8 @@ pub(crate) fn refresh(
         slide(ui, row.slider, f64::from(value));
     }
     enable(ui, rows.density.restore, state.density != base_density);
-    if controls && let Some(group) = ui.widget_mut::<RadioGroup<DemoMessage>>(rows.density.control)
+    if controls
+        && let Some(group) = ui.widget_mut::<RadioGroup<WindowMessage>>(rows.density.control)
     {
         group.set_selected(
             Density::ALL

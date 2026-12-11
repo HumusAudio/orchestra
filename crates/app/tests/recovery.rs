@@ -4,7 +4,7 @@
 //! real files: a crashed session is made by hand in a scratch recovery directory (a session
 //! started, a copy written, the session dropped without closing it, which is what a crash leaves:
 //! the directory, unlocked), found by `scan` as the program does, and offered to the
-//! demonstration. Then every answer: *Recover* (the copy becomes the project, modified, for the
+//! main window. Then every answer: *Recover* (the copy becomes the project, modified, for the
 //! user's file, and moves under this session only once read), *Discard* (the copy is removed),
 //! *Later* (the copy stays, offered again), a copy whose description cannot be read, a copy whose
 //! project cannot be read (it must **not** move into this session, owner's choice B), saving a
@@ -19,8 +19,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use orchestra_app::{
-    CopyAge, Demo, DemoMessage, OpenProject, RecoveryFailure, RecoveryOffer, SceneContext,
-    Unreadable, question_dialog, unix_seconds, unreadable_dialog,
+    CopyAge, MainWindow, OpenProject, RecoveryFailure, RecoveryOffer, SceneContext, Unreadable,
+    WindowMessage, question_dialog, unix_seconds, unreadable_dialog,
 };
 use orchestra_core_model::Command;
 use orchestra_core_time::BarIndex;
@@ -88,16 +88,16 @@ fn crashed(root: &Path, pid: u32, original: Option<&Path>, minutes_ago: u64) -> 
     directory
 }
 
-/// The demonstration laid out in en-US, with its own recovery session under `root`, offered
+/// The main window laid out in en-US, with its own recovery session under `root`, offered
 /// the most recent crashed session found there (as `main.rs` does), and one batch run, which
 /// opens the question.
-fn demo(root: &Path) -> (Demo, DisplayList) {
+fn demo(root: &Path) -> (MainWindow, DisplayList) {
     let context = SceneContext::new().unwrap();
-    let mut demo = Demo::new(
+    let mut demo = MainWindow::new(
         &context.faces,
         &orchestra_app::theme(),
         "Orchestra",
-        &context.demo,
+        &context.window_texts,
     );
     let now = SystemTime::now();
     let session = Session::start(root, now, 1).unwrap();
@@ -120,7 +120,7 @@ fn demo(root: &Path) -> (Demo, DisplayList) {
 }
 
 /// Presses and releases the named `key`.
-fn press(demo: &mut Demo, list: &mut DisplayList, key: NamedKey) {
+fn press(demo: &mut MainWindow, list: &mut DisplayList, key: NamedKey) {
     for state in [ButtonState::Pressed, ButtonState::Released] {
         demo.input(
             &InputEvent::Key {
@@ -136,7 +136,11 @@ fn press(demo: &mut Demo, list: &mut DisplayList, key: NamedKey) {
 }
 
 /// The widget under `id` (depth first) for which `matches` holds.
-fn find(demo: &Demo, id: WidgetId, matches: &dyn Fn(&Demo, WidgetId) -> bool) -> Option<WidgetId> {
+fn find(
+    demo: &MainWindow,
+    id: WidgetId,
+    matches: &dyn Fn(&MainWindow, WidgetId) -> bool,
+) -> Option<WidgetId> {
     if matches(demo, id) {
         return Some(id);
     }
@@ -148,11 +152,11 @@ fn find(demo: &Demo, id: WidgetId, matches: &dyn Fn(&Demo, WidgetId) -> bool) ->
 
 /// Clicks the button of the topmost dialog whose text is `text`, as an assistive technology
 /// does (the dialogs' destructive buttons answer neither Enter nor Escape).
-fn click(demo: &mut Demo, list: &mut DisplayList, text: &str) {
+fn click(demo: &mut MainWindow, list: &mut DisplayList, text: &str) {
     let top = demo.ui().dialogs().last().unwrap();
     let button = find(demo, top, &|demo, id| {
         demo.ui()
-            .widget::<Button<DemoMessage>>(id)
+            .widget::<Button<WindowMessage>>(id)
             .is_some_and(|button| button.text() == text)
     })
     .unwrap();
@@ -166,9 +170,9 @@ fn click(demo: &mut Demo, list: &mut DisplayList, text: &str) {
 }
 
 /// Every label's text in the topmost dialog, depth first.
-fn dialog_texts(demo: &Demo) -> Vec<String> {
+fn dialog_texts(demo: &MainWindow) -> Vec<String> {
     /// The labels under `id`.
-    fn walk(demo: &Demo, id: WidgetId, out: &mut Vec<String>) {
+    fn walk(demo: &MainWindow, id: WidgetId, out: &mut Vec<String>) {
         if let Some(label) = demo.ui().widget::<Label>(id) {
             out.push(label.text().to_owned());
         }
@@ -192,8 +196,8 @@ fn others(root: &Path, own: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The demonstration's own session directory.
-fn own(demo: &Demo) -> PathBuf {
+/// The main window's own session directory.
+fn own(demo: &MainWindow) -> PathBuf {
     demo.recovery().unwrap().directory().to_path_buf()
 }
 

@@ -111,15 +111,6 @@ status-measures-selected =
        *[other] { $count } bars selected
     }
 
-## Playback options (glossary: playback, metronome, count_in, volume, track_name, unnamed)
-
-playback-title = Playback
-playback-metronome = Metronome
-playback-count-in = Count-in
-playback-metronome-volume = Metronome volume
-playback-track-name = Track name
-playback-track-name-placeholder = Unnamed
-
 ## Dialog buttons (glossary: restore_defaults, ok, cancel, dialog_close)
 
 dialog-restore-defaults = Restore defaults
@@ -541,3 +532,5 @@ theme-color-error = Errors
 theme-color-warning = Warnings
 theme-color-success = Success
 theme-color-shadow = Shadow
+theme-color-paper = Score paper
+theme-color-ink = Score ink

@@ -8,7 +8,7 @@
 //!   is reported with the operation's title and "a mistake in Orchestra";
 //! - the worker: answers in the order of the jobs, the waker called once per answer, the path
 //!   taken without a thread, and dropping it finishing what it was sent;
-//! - the demonstration: the interface **busy** (blocked, the wait pointer) from the job to its
+//! - the main window: the interface **busy** (blocked, the wait pointer) from the job to its
 //!   answer, and the window's close waiting for it.
 //!
 //! The files are written in a folder of the system's temporary directory made for each test and
@@ -418,7 +418,7 @@ fn the_interface_is_busy_while_a_project_is_opened_and_the_close_waits() {
 }
 
 #[test]
-fn without_a_thread_the_demonstration_saves_at_once() {
+fn without_a_thread_the_main_window_saves_at_once() {
     let scratch = Scratch::new("demo-no-thread");
     let (mut demo, mut list) = demo();
     assert!(demo.set_project_worker(ProjectWorker::on_this_thread()));

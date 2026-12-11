@@ -110,15 +110,6 @@ status-measures-selected =
        *[other] { $count } compases seleccionados
     }
 
-## Playback options (glossary: playback, metronome, count_in, volume, track_name, unnamed)
-
-playback-title = Reproducción
-playback-metronome = Metrónomo
-playback-count-in = Cuenta inicial
-playback-metronome-volume = Volumen del metrónomo
-playback-track-name = Nombre de pista
-playback-track-name-placeholder = Sin nombre
-
 ## Dialog buttons (glossary: restore_defaults, ok, cancel, dialog_close)
 
 dialog-restore-defaults = Restaurar valores predeterminados
@@ -540,3 +531,5 @@ theme-color-error = Errores
 theme-color-warning = Advertencias
 theme-color-success = Éxito
 theme-color-shadow = Sombra
+theme-color-paper = Papel de la partitura
+theme-color-ink = Tinta de la partitura

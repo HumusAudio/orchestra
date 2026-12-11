@@ -8,7 +8,7 @@
 //! This module knows nothing of widgets or windows: it is plain logic, so the tests drive every
 //! path of it without an interface. It answers each step with a [`ProjectEffect`], what the
 //! interface has to show or ask next (a question, a file chooser, an error, a file to read or
-//! write, closing the window); the demonstration ([`crate::Demo`]) turns effects into dialogs,
+//! write, closing the window); the main window ([`crate::MainWindow`]) turns effects into dialogs,
 //! jobs for the worker thread and window requests, and hands the answers back. The files are read
 //! and written by a [`Job`], with `orchestra-io` (ADR-0029), on the worker thread of the module
 //! `worker` (ADR-0054 AR1).

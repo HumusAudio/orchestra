@@ -935,3 +935,46 @@ fn a_release_under_a_menu_that_just_opened_chooses_nothing_until_the_pointer_mov
     assert_eq!(bench.menus().len(), 0);
     assert_eq!(bench.clipboard().as_deref(), Some("hello world"));
 }
+
+/// A text field inside a dialog opens its context menu with the secondary button as it does in
+/// the window (F2.21a1): the dialog's root used to consume every pointer button, so the field of
+/// the Preferences never got its menu from the pointer, only from the Menu key. A secondary click
+/// outside the panel still opens nothing and reaches nothing behind.
+#[test]
+fn a_field_in_a_dialog_opens_its_context_menu_with_the_secondary_button() {
+    let mut bench = Bench::new();
+    let (_, content) = bench
+        .ui
+        .open_large_dialog(
+            orchestra_ui::LargeDialog {
+                title: "Dialog".to_owned(),
+                close_text: "Close".to_owned(),
+                close_message: Msg::Committed(String::new()),
+                closed_by: None,
+            },
+            &mut bench.list,
+        )
+        .unwrap();
+    let field = bench
+        .ui
+        .add(
+            content,
+            TextField::new("inside", |text| Msg::Committed(text.to_owned()))
+                .convention(EditConvention::Linux)
+                .with_context_menu(context_menu(bench.ids)),
+            LayoutProps::default().width(Length::Fixed(200.0)),
+        )
+        .unwrap();
+    bench
+        .ui
+        .layout(Rect::new(0.0, 0.0, 800.0, 600.0), &mut bench.list);
+    // Outside the panel (the window's top-left corner, under the dialog's root): nothing opens.
+    bench.click(PointerButton::Right, Point::new(2.0, 2.0));
+    assert_eq!(bench.menus().len(), 0);
+    // On the field: its menu opens under the pointer, on the press (Linux).
+    let rect = bench.ui.rect(field).unwrap();
+    let at = Point::new(rect.x0 + 10.0, f32::midpoint(rect.y0, rect.y1));
+    bench.button(PointerButton::Right, ButtonState::Pressed, at);
+    assert_eq!(bench.menus().len(), 1);
+    assert_eq!(bench.entries(0).len(), 10, "the context menu's entries");
+}

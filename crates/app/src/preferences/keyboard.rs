@@ -28,14 +28,14 @@
 //!
 //! # Changes apply at once (choice 5, DG8)
 //! Every change goes to the registry, so the menus and the shortcuts follow at once, and the
-//! demonstration writes the differences from the defaults into the settings
+//! main window writes the differences from the defaults into the settings
 //! ([`KeyboardOutcome::Changed`], `shortcuts_to_settings`), which the store saves half a second
 //! later.
 //!
 //! # Importing and exporting (F2.12c2, ADR-0051)
 //! *Import…* and *Export…* beside *Restore all shortcuts* open the system's file chooser for a
 //! shortcut file (`orchestra_io::shortcuts`, `.orchestra-shortcuts`). The editor answers
-//! [`KeyboardOutcome::Choose`] with the request; the demonstration remembers that the answer is
+//! [`KeyboardOutcome::Choose`] with the request; the main window remembers that the answer is
 //! the editor's and hands it back ([`ShortcutEditor::file_chosen`]).
 //! - **Export** writes the whole keyboard ([`layout_to_entries`], SF2), adding the extension to a
 //!   name that lacks it and asking before replacing a file the chooser did not confirm (SF5).
@@ -51,7 +51,7 @@
 //! # Where the logic is
 //! [`ShortcutEditor`] holds the widgets' IDs and the editor's state (the search, the commands
 //! shown, the selection, the question pending). [`ShortcutEditor::handle`] changes the registry
-//! and the widgets for one message and answers what the demonstration must do next. The pure
+//! and the widgets for one message and answers what the main window must do next. The pure
 //! parts (the search, the texts of the rows) are functions the tests call directly.
 
 use orchestra_i18n::{I18nError, Localizer};
@@ -68,14 +68,16 @@ use orchestra_io::ExchangeFileError;
 use orchestra_io::shortcuts::{self as file, ShortcutFile};
 use orchestra_ui::FileRequest;
 
-use crate::demo::DemoMessage;
 use crate::file_failure::{ExchangeTexts, FileFailureTexts, exchange_error_dialog};
 use crate::preferences::set_label;
+use crate::preferences::with_menu;
 use crate::project::{file_name, with_extension_added};
 use crate::settings::convert::{SettingsProblem, apply_settings_shortcuts, layout_to_entries};
 use crate::template::{ISOLATION_MARKS, Template};
+use crate::window::WindowMessage;
+use orchestra_ui::MenuModel;
 
-/// What the shortcut editor's widgets send (inside [`DemoMessage::Keyboard`]).
+/// What the shortcut editor's widgets send (inside [`WindowMessage::Keyboard`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyboardMessage {
     /// The search field's text changed.
@@ -115,6 +117,13 @@ pub enum KeyboardMessage {
 /// The texts of the shortcut editor in one language (CLAUDE.md §7).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyboardTexts {
+    /// The context menu of the section's text fields (Undo, Redo, Cut, Copy, Paste, Select all;
+    /// ADR-0048 AM13), set by the main window from its actions ([`super::PreferencesTexts::set_field_menu`]);
+    /// `None` until then (the fields then have none). Kept with the texts because it is, like
+    /// them, what the section's widgets are built with besides the settings, and it reaches
+    /// every place that builds a field without one more parameter (F2.21a1: until then only the
+    /// demonstration's *Track name* field had the menu).
+    pub field_menu: Option<MenuModel>,
     /// `prefs-shortcuts`: the heading.
     pub heading: String,
     /// `prefs-shortcuts-search`: the search field's placeholder and name.
@@ -246,6 +255,7 @@ impl KeyboardTexts {
             newer: text("prefs-shortcuts-import-error-newer")?,
             damaged: text("prefs-shortcuts-import-error-damaged")?,
             files: FileFailureTexts::new(localizer)?,
+            field_menu: None,
         })
     }
 
@@ -343,7 +353,7 @@ enum Choosing {
     Export,
 }
 
-/// What the demonstration does after a message ([`ShortcutEditor::handle`]).
+/// What the main window does after a message ([`ShortcutEditor::handle`]).
 #[derive(Debug)]
 pub enum KeyboardOutcome {
     /// Nothing more.
@@ -352,11 +362,11 @@ pub enum KeyboardOutcome {
     /// show `report` if there is one (an import with entries not used, F2.12c2).
     Changed {
         /// What to tell after the change.
-        report: Option<DialogSpec<DemoMessage>>,
+        report: Option<DialogSpec<WindowMessage>>,
     },
     /// Open this dialog (a conflict, choice 3; a question, a report or an error of a shortcut
     /// file, F2.12c2); its answer comes back as a [`KeyboardMessage`].
-    Ask(DialogSpec<DemoMessage>),
+    Ask(DialogSpec<WindowMessage>),
     /// Open the system's file chooser with this request (F2.12c2); its answer goes back to
     /// [`ShortcutEditor::file_chosen`].
     Choose(FileRequest),
@@ -417,8 +427,21 @@ pub struct ShortcutEditor {
 }
 
 /// The message of the search field (a plain function, ADR-0045 WA7).
-fn search_message(text: &str) -> DemoMessage {
-    DemoMessage::Keyboard(KeyboardMessage::Search(text.to_owned()))
+fn search_message(text: &str) -> WindowMessage {
+    WindowMessage::Keyboard(KeyboardMessage::Search(text.to_owned()))
+}
+
+/// The search field of the shortcut editor: empty, filtering at every change, its placeholder
+/// and name the same text, with the editing context menu when the texts carry one (F2.21a1).
+/// Apart from [`ShortcutEditor::build`] so that function stays short enough to read.
+fn search_field(texts: &KeyboardTexts) -> TextField<WindowMessage> {
+    with_menu(
+        TextField::new("", search_message)
+            .on_change(search_message)
+            .placeholder(texts.search.clone())
+            .labelled(texts.search.clone()),
+        texts.field_menu.as_ref(),
+    )
 }
 
 impl ShortcutEditor {
@@ -429,7 +452,7 @@ impl ShortcutEditor {
     /// # Errors
     /// The interface's, if its own tree is inconsistent (never expected).
     pub fn build(
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         pane: WidgetId,
         texts: &KeyboardTexts,
         list: &mut DisplayList,
@@ -445,14 +468,7 @@ impl ShortcutEditor {
             ),
             LayoutProps::default(),
         )?;
-        let search = ui.add(
-            pane,
-            TextField::new("", search_message)
-                .on_change(search_message)
-                .placeholder(texts.search.clone())
-                .labelled(texts.search.clone()),
-            wide,
-        )?;
+        let search = ui.add(pane, search_field(texts), wide)?;
         let no_match = ui.add(pane, muted(String::new()), wide)?;
         // The commands take the room left, and scroll.
         let scroll = ui.add(pane, ScrollArea::vertical(), wide.height(Length::Fill(1.0)))?;
@@ -464,7 +480,7 @@ impl ShortcutEditor {
         let commands = ui.add(
             padded,
             ListBox::new(Vec::new(), 0, |index| {
-                DemoMessage::Keyboard(KeyboardMessage::Command(index))
+                WindowMessage::Keyboard(KeyboardMessage::Command(index))
             })
             .label(texts.commands.clone()),
             wide,
@@ -474,7 +490,7 @@ impl ShortcutEditor {
         let shortcuts = ui.add(
             row,
             ListBox::new(Vec::new(), 0, |index| {
-                DemoMessage::Keyboard(KeyboardMessage::Shortcut(index))
+                WindowMessage::Keyboard(KeyboardMessage::Shortcut(index))
             }),
             LayoutProps::default(),
         )?;
@@ -489,7 +505,7 @@ impl ShortcutEditor {
             LayoutProps::default(),
         )?;
         let button = |text: &str, message: KeyboardMessage| {
-            Button::new(text.to_owned(), DemoMessage::Keyboard(message))
+            Button::new(text.to_owned(), WindowMessage::Keyboard(message))
         };
         let add = ui.add(
             buttons,
@@ -621,11 +637,11 @@ impl ShortcutEditor {
         self.notice
     }
 
-    /// Acts on `message` (see the module documentation) and answers what the demonstration must
+    /// Acts on `message` (see the module documentation) and answers what the main window must
     /// do next. The widgets follow at the next frame, which the caller runs.
     pub fn handle(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &KeyboardTexts,
         message: KeyboardMessage,
         list: &mut DisplayList,
@@ -712,11 +728,11 @@ impl ShortcutEditor {
     }
 
     /// The answer of the file chooser the editor asked for (F2.12c2): the chosen path, or
-    /// `None` when it was cancelled or could not open (the demonstration has said why). Answers
+    /// `None` when it was cancelled or could not open (the main window has said why). Answers
     /// what to show next, as [`ShortcutEditor::handle`] does.
     pub fn file_chosen(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &KeyboardTexts,
         path: Option<PathBuf>,
     ) -> KeyboardOutcome {
@@ -739,12 +755,12 @@ impl ShortcutEditor {
                     .button(
                         texts.replace.clone(),
                         ButtonRole::Destructive,
-                        DemoMessage::Keyboard(KeyboardMessage::ExportReplace(true)),
+                        WindowMessage::Keyboard(KeyboardMessage::ExportReplace(true)),
                     )
                     .button(
                         texts.cancel.clone(),
                         ButtonRole::Cancel,
-                        DemoMessage::Keyboard(KeyboardMessage::ExportReplace(false)),
+                        WindowMessage::Keyboard(KeyboardMessage::ExportReplace(false)),
                     );
                     self.pending = Some(Pending::Export { path: target });
                     KeyboardOutcome::Ask(spec)
@@ -763,7 +779,7 @@ impl ShortcutEditor {
     /// the question when there is something to lose (SF3), or the import at once.
     fn read_import(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &KeyboardTexts,
         path: &Path,
     ) -> KeyboardOutcome {
@@ -792,12 +808,12 @@ impl ShortcutEditor {
             .button(
                 texts.replace.clone(),
                 ButtonRole::Destructive,
-                DemoMessage::Keyboard(KeyboardMessage::ImportAnswer(true)),
+                WindowMessage::Keyboard(KeyboardMessage::ImportAnswer(true)),
             )
             .button(
                 texts.cancel.clone(),
                 ButtonRole::Cancel,
-                DemoMessage::Keyboard(KeyboardMessage::ImportAnswer(false)),
+                WindowMessage::Keyboard(KeyboardMessage::ImportAnswer(false)),
             );
             self.pending = Some(Pending::Import { name, file });
             return KeyboardOutcome::Ask(spec);
@@ -810,7 +826,7 @@ impl ShortcutEditor {
     /// are not shortcuts, the fixed keys and the conflicts lost (unknown actions are kept, not
     /// "not used").
     fn import(
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &KeyboardTexts,
         name: &str,
         file: &ShortcutFile,
@@ -839,14 +855,14 @@ impl ShortcutEditor {
             .button(
                 texts.ok.clone(),
                 ButtonRole::Affirmative,
-                DemoMessage::Keyboard(KeyboardMessage::Closed),
+                WindowMessage::Keyboard(KeyboardMessage::Closed),
             )
         });
         KeyboardOutcome::Changed { report }
     }
 
     /// Writes the whole keyboard to `path` (SF2); an error says why.
-    fn export(ui: &mut Ui<DemoMessage>, texts: &KeyboardTexts, path: &Path) -> KeyboardOutcome {
+    fn export(ui: &mut Ui<WindowMessage>, texts: &KeyboardTexts, path: &Path) -> KeyboardOutcome {
         let Some(registry) = ui.actions() else {
             return KeyboardOutcome::None;
         };
@@ -866,7 +882,7 @@ impl ShortcutEditor {
     /// command has it.
     fn captured(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &KeyboardTexts,
         shortcut: Shortcut,
     ) -> KeyboardOutcome {
@@ -895,7 +911,7 @@ impl ShortcutEditor {
     }
 
     /// *Remove*: the selected shortcut of the selected command goes.
-    fn remove_selected(&mut self, ui: &mut Ui<DemoMessage>) -> KeyboardOutcome {
+    fn remove_selected(&mut self, ui: &mut Ui<WindowMessage>) -> KeyboardOutcome {
         let Some(action) = self.action else {
             return KeyboardOutcome::None;
         };
@@ -920,7 +936,7 @@ impl ShortcutEditor {
     /// *Restore defaults*: at once, or the question when other commands have some defaults now.
     fn restore_selected(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &KeyboardTexts,
     ) -> KeyboardOutcome {
         let Some(action) = self.action else {
@@ -956,7 +972,7 @@ impl ShortcutEditor {
     }
 
     /// The answer to the question pending: *Reassign* does what it asked, *Cancel* nothing.
-    fn answer(&mut self, ui: &mut Ui<DemoMessage>, reassign: bool) -> KeyboardOutcome {
+    fn answer(&mut self, ui: &mut Ui<WindowMessage>, reassign: bool) -> KeyboardOutcome {
         let Some(pending) = self.pending.take() else {
             return KeyboardOutcome::None;
         };
@@ -982,7 +998,7 @@ impl ShortcutEditor {
     /// Shows the capture box for the selected command, with the focus in it.
     fn start_capture(
         &mut self,
-        ui: &mut Ui<DemoMessage>,
+        ui: &mut Ui<WindowMessage>,
         texts: &KeyboardTexts,
         list: &mut DisplayList,
     ) {
@@ -999,9 +1015,9 @@ impl ShortcutEditor {
         let capture = ShortcutCapture::new(
             texts.capture.clone(),
             self.platform,
-            |shortcut| DemoMessage::Keyboard(KeyboardMessage::Captured(shortcut)),
-            |shortcut| DemoMessage::Keyboard(KeyboardMessage::Refused(shortcut)),
-            || DemoMessage::Keyboard(KeyboardMessage::CaptureCancelled),
+            |shortcut| WindowMessage::Keyboard(KeyboardMessage::Captured(shortcut)),
+            |shortcut| WindowMessage::Keyboard(KeyboardMessage::Refused(shortcut)),
+            || WindowMessage::Keyboard(KeyboardMessage::CaptureCancelled),
         )
         .labelled(texts.capture_name.fill(&[&command]));
         if let Ok(id) = ui.add(
@@ -1018,7 +1034,7 @@ impl ShortcutEditor {
 
     /// Removes the capture box, if it is there, and its notice; the focus goes back to *Add…*
     /// (it was in the box, which goes).
-    fn end_capture(&mut self, ui: &mut Ui<DemoMessage>, list: &mut DisplayList) {
+    fn end_capture(&mut self, ui: &mut Ui<WindowMessage>, list: &mut DisplayList) {
         set_label(ui, self.notice, "");
         let Some(capture) = self.capture.take() else {
             return;
@@ -1034,7 +1050,7 @@ impl ShortcutEditor {
 
     /// Fills the commands' list from the search, keeping the selected command if it is still
     /// shown (otherwise the first), then the detail below.
-    fn refresh_commands(&mut self, ui: &mut Ui<DemoMessage>, texts: &KeyboardTexts) {
+    fn refresh_commands(&mut self, ui: &mut Ui<WindowMessage>, texts: &KeyboardTexts) {
         let (names, details, shown) = match ui.actions() {
             Some(registry) => {
                 let shown = shown_commands(registry, &self.query);
@@ -1056,7 +1072,7 @@ impl ShortcutEditor {
             .unwrap_or(0);
         self.action = shown.get(selected).copied();
         self.shown = shown;
-        if let Some(widget) = ui.widget_mut::<ListBox<DemoMessage>>(self.commands) {
+        if let Some(widget) = ui.widget_mut::<ListBox<WindowMessage>>(self.commands) {
             widget.set_items(names, details, selected);
         }
         ui.request_layout(self.commands);
@@ -1071,7 +1087,7 @@ impl ShortcutEditor {
 
     /// Fills the part below the commands for the selected one: its name, its shortcuts, the
     /// buttons' states.
-    fn refresh_detail(&mut self, ui: &mut Ui<DemoMessage>, texts: &KeyboardTexts) {
+    fn refresh_detail(&mut self, ui: &mut Ui<WindowMessage>, texts: &KeyboardTexts) {
         let (of, labels, modified) = match (ui.actions(), self.action) {
             (Some(registry), Some(action)) => (
                 texts.shortcuts_of.fill(&[registry.name_text(action)]),
@@ -1096,7 +1112,7 @@ impl ShortcutEditor {
                 ""
             },
         );
-        if let Some(widget) = ui.widget_mut::<ListBox<DemoMessage>>(self.shortcuts) {
+        if let Some(widget) = ui.widget_mut::<ListBox<WindowMessage>>(self.shortcuts) {
             widget.set_items(labels, Vec::new(), self.shortcut);
         }
         ui.request_layout(self.shortcuts);
@@ -1105,7 +1121,7 @@ impl ShortcutEditor {
             (self.remove, !empty),
             (self.restore, modified),
         ] {
-            if let Some(widget) = ui.widget_mut::<Button<DemoMessage>>(button) {
+            if let Some(widget) = ui.widget_mut::<Button<WindowMessage>>(button) {
                 widget.set_enabled(enabled);
             }
             ui.request_record(button);
@@ -1119,12 +1135,12 @@ impl ShortcutEditor {
 /// # Errors
 /// The interface's, if its own tree is inconsistent (never expected).
 fn last_row(
-    ui: &mut Ui<DemoMessage>,
+    ui: &mut Ui<WindowMessage>,
     pane: WidgetId,
     texts: &KeyboardTexts,
 ) -> Result<(WidgetId, WidgetId, WidgetId), UiError> {
     let button = |text: &str, message: KeyboardMessage| {
-        Button::new(text.to_owned(), DemoMessage::Keyboard(message))
+        Button::new(text.to_owned(), WindowMessage::Keyboard(message))
     };
     // *Restore all shortcuts*, *Import…* and *Export…* in one row at the end (F2.12c2).
     let last = ui.add(
@@ -1159,7 +1175,7 @@ fn error_dialog(
     error: &ExchangeFileError,
     path: &Path,
     writing: bool,
-) -> DialogSpec<DemoMessage> {
+) -> DialogSpec<WindowMessage> {
     let kind = ExchangeTexts {
         wrong_kind: &texts.not_shortcuts,
         newer: &texts.newer,
@@ -1173,21 +1189,21 @@ fn error_dialog(
         error,
         path,
         writing,
-        DemoMessage::Keyboard(KeyboardMessage::Closed),
+        WindowMessage::Keyboard(KeyboardMessage::Closed),
     )
 }
 
 /// A conflict's question (choice 3): *Reassign* the default, *Cancel*.
-fn question(texts: &KeyboardTexts, title: String, message: String) -> DialogSpec<DemoMessage> {
+fn question(texts: &KeyboardTexts, title: String, message: String) -> DialogSpec<WindowMessage> {
     DialogSpec::new(DialogKind::Question, title, message)
         .button(
             texts.reassign.clone(),
             ButtonRole::Affirmative,
-            DemoMessage::Keyboard(KeyboardMessage::Conflict(true)),
+            WindowMessage::Keyboard(KeyboardMessage::Conflict(true)),
         )
         .button(
             texts.cancel.clone(),
             ButtonRole::Cancel,
-            DemoMessage::Keyboard(KeyboardMessage::Conflict(false)),
+            WindowMessage::Keyboard(KeyboardMessage::Conflict(false)),
         )
 }

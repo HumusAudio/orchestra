@@ -265,3 +265,25 @@ explicitly rather than through the system. *(Since ADR-0041 S3 they use the dark
   on the swatch keep the colour, *Escape* gives back the colour it opened with. The code field
   stays, and the two follow each other.
 
+
+## Precisions of the implementation (F2.21a1; choice V6 approved by the owner on 2026-12-11)
+
+Choice V6 of F2.21a (the notation view), approved with V1–V9; the colour values below were chosen
+in the implementation and are shown to the owner with the step.
+
+- **Two colour tokens for the score** join T3's list, at its end (so the existing rows of the theme
+  editor keep their order): `paper`, the page the score is engraved on, and `ink`, everything
+  engraved on it (staff lines, notes, symbols, the score's words). There are now 26 colour tokens.
+  Light halves: white paper (Parchment's warm `#fdfbf6`), the half's `text` as ink. Dark halves:
+  the half's `surface-raised` as paper (black in Absolute and Signal), the half's `text` as ink:
+  light ink on dark paper, as ADR-0014 §4 wants for the dark mode. "Always white paper" stays an
+  option for F2.21c.
+- **One more contrast pair**, T4's 32nd: `ink` on `paper` must reach **7:1** (WCAG 1.4.6, the
+  enhanced level), a third kind besides text (4.5:1) and graphics (3:1): staff lines, stems and
+  small symbols are thinner than text strokes. T5's tests check it for every built-in instance.
+  T8 is unchanged: in a custom theme the editor only warns, and it tells the ink's problems with
+  the text sentences (between 4.5:1 and 7:1, "readable, but not well enough for people who don't
+  see well").
+- **Names in the editor**: *Score paper* and *Score ink* (glossary `score_paper_ink`, in the six
+  languages). Custom themes saved before F2.21a1 have no override for them and take the base's
+  values (T7): no migration.

@@ -9,7 +9,7 @@
 //! ```
 //!
 //! ## What it does
-//! It runs the very code of the program, headless: the demonstration with a recovery session in
+//! It runs the very code of the program, headless: the main window with a recovery session in
 //! the **real** recovery directory of this system (`orchestra_io::recovery::directory`, the
 //! one the program uses: that is the point of the check), the project opened from the file given
 //! (through the real *Open* path, the worker included) or a new one, a change (three bars
@@ -35,7 +35,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
-use orchestra_app::{Demo, SceneContext};
+use orchestra_app::{MainWindow, SceneContext};
 use orchestra_core_model::Command;
 use orchestra_core_time::BarIndex;
 use orchestra_io::recovery::{COPY_FILE, Session};
@@ -62,7 +62,7 @@ fn main() -> ExitCode {
 
 /// Gives the session back and removes it (a normal exit, AR5), then answers `message`: used when
 /// the crash could not be prepared, so nothing is left behind in the recovery directory.
-fn give_up(demo: &mut Demo, message: String) -> Result<(), String> {
+fn give_up(demo: &mut MainWindow, message: String) -> Result<(), String> {
     if let Some(session) = demo.finish_recovery() {
         let _ = session.close();
     }
@@ -78,11 +78,11 @@ fn run() -> Result<(), String> {
         .map_err(|e| format!("cannot start a recovery session in {}: {e}", root.display()))?;
     let directory = session.directory().to_path_buf();
     let context = SceneContext::new().map_err(|e| format!("cannot load the interface: {e}"))?;
-    let mut demo = Demo::new(
+    let mut demo = MainWindow::new(
         &context.faces,
         &orchestra_app::theme(),
         "Orchestra",
-        &context.demo,
+        &context.window_texts,
     );
     demo.attach_recovery(session);
     let mut list = DisplayList::new();
