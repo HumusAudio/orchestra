@@ -6537,6 +6537,16 @@ quanto il fotogramma** per ogni ritaglio che riproduce. Tre modifiche l'hanno po
    precisazione di ADR-0043 scelta dal proprietario): i dieci segmenti a cavallo del bordo
    condividono una maschera sola.
 
+Da F2.21a2 per le forme più semplici la maschera non si legge nemmeno: quando l'unico ritaglio in
+vigore è quel rettangolo più esterno, un rettangolo pieno, il contorno di un rettangolo e una linea
+dritta si intersecano con esso e si riempiono senza maschera (`fill_device_rect`, `rect_clip`). I
+pixel sono gli stessi (la maschera vale 255 dentro il rettangolo allineato, 0 fuori), ma tiny-skia
+riempie un rettangolo con maschera attraverso la pipeline generale, pixel per pixel, su tutto il
+rettangolo: una pagina della vista della notazione costava così 19 M di istruzioni. I ritagli
+annidati e arrotondati tengono la maschera. Il test
+`a_single_rectangular_clip_cuts_fills_outlines_and_lines_exactly` (`tests/draw.rs`) controlla i
+pixel dentro e fuori da un ritaglio così per un riempimento, un contorno e una linea.
+
 Senza nessuna maschera lo stesso scatto costa 14,4 M: quello che resta è ridisegnare il riquadro.
 Portare con sé il ritaglio costa un poco a ogni fotogramma: il clic del benchmark del nucleo (241
 widget, nessuna area scorrevole) è passato da 63 500 a 70 100 istruzioni, accettato come prezzo del
@@ -9914,7 +9924,9 @@ registrano di nuovo solo quelli (EG7), altrimenti i widget delle pagine si rifan
 
 **Accessibilità (NV6).** `orchestra-ui` acquista il ruolo `AccessRole::Document` (il `Document` di
 AccessKit). La colonna è quel nodo, chiamato *Partitura* (`score-view`) con il numero di pagine come
-descrizione (`score-view-pages`, un plurale Fluent), formattata di nuovo quando cambia la lingua.
+descrizione (`score-view-pages`, un plurale Fluent), formattata di nuovo quando cambia la lingua. I testi nuovi
+chiedono solo di registrare di nuovo la colonna (`request_record`), che rimanda il suo nodo: non
+cambiano alcuna misura, e una richiesta di layout rifarebbe il layout di ogni antenato, tutta la finestra.
 
 **Test e misure.** `tests/notation.rs`: l'unica pagina bianca di un progetto nuovo, al 100 % e
 centrata; un widget per pagina e per sistema, in ordine, i sistemi dentro la loro pagina; i passi e

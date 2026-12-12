@@ -373,7 +373,11 @@ impl NotationView {
         // the keys' names, `crate::actions`).
         let description = description.replace(['\u{2068}', '\u{2069}'], "");
         self.score.set_texts(label, description);
-        ui.request_layout(self.column);
+        // Recorded again (it records nothing: O(1)), which sends its accessibility node again
+        // (ADR-0045 WC3). Not laid out again: the texts change no size, and a layout request
+        // would lay out every ancestor up to the window's root, the whole interface (the
+        // benchmark `language` tripled when it did).
+        ui.request_record(self.column);
     }
 
     /// Adds one page widget per shown page and, in each, one system widget per system on it.

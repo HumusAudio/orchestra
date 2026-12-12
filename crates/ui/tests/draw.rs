@@ -583,6 +583,55 @@ fn clips_limit_drawing_and_nest() {
     assert_eq!(list.bounds(), Rect::new(6.0, 2.0, 10.0, 10.0));
 }
 
+/// One rectangular clip, alone: the renderer fills snapped rectangles, rectangle outlines and
+/// straight lines by intersecting them with the clip instead of through the clip's mask (the
+/// notation view's pages, F2.21a2). The pixels must be the same as with the mask: inside the clip
+/// only, edges included, and a shape the clip cuts in two keeps both visible parts.
+#[test]
+fn a_single_rectangular_clip_cuts_fills_outlines_and_lines_exactly() {
+    let theme = light();
+    let mut list = DisplayList::new();
+    list.record(SegmentId(1), |r| {
+        r.push_clip_rect(Rect::new(4.0, 4.0, 16.0, 16.0));
+        // A fill reaching past every edge of the clip.
+        r.fill_rect(Rect::new(0.0, 0.0, 10.0, 10.0), ColorToken::Accent);
+        // An outline whose left and top bands fall outside the clip, the others inside.
+        r.stroke_rect(
+            Rect::new(2.5, 2.5, 13.5, 13.5),
+            StrokeStyle::new(1.0),
+            ColorToken::Text,
+        );
+        // A horizontal line from outside the clip to inside it.
+        r.line(
+            Point::new(0.0, 14.5),
+            Point::new(8.0, 14.5),
+            StrokeStyle::new(1.0),
+            ColorToken::Border,
+        );
+        r.pop_clip();
+    });
+    let image = draw(&list, &theme, 20, 20, 1.0);
+    let accent = opaque(&theme, ColorToken::Accent);
+    let text = opaque(&theme, ColorToken::Text);
+    let border = opaque(&theme, ColorToken::Border);
+    let surface = opaque(&theme, ColorToken::Surface);
+    // The fill: only columns and rows 4..10.
+    assert_eq!(px(&image, 4, 4), accent);
+    assert_eq!(px(&image, 9, 9), accent);
+    assert_eq!(px(&image, 3, 5), surface, "left of the clip");
+    assert_eq!(px(&image, 5, 3), surface, "above the clip");
+    assert_eq!(px(&image, 0, 0), surface);
+    // The outline: its right band (column 13) inside, its left band (column 2) cut away.
+    assert_eq!(px(&image, 13, 8), text);
+    assert_eq!(px(&image, 8, 13), text);
+    assert_eq!(px(&image, 2, 8), surface, "outline band outside the clip");
+    // The line: row 14, from column 4 (the clip) to 8.
+    assert_eq!(px(&image, 4, 14), border);
+    assert_eq!(px(&image, 7, 14), border);
+    assert_eq!(px(&image, 3, 14), surface, "line outside the clip");
+    assert_eq!(px(&image, 8, 14), surface, "past the line's end");
+}
+
 #[test]
 fn a_shape_clipped_away_is_not_recorded() {
     let mut list = DisplayList::new();

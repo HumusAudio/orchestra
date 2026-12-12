@@ -6083,6 +6083,15 @@ replays. Three changes brought it to **17.7 M**:
    and reuses it for the next segment with the same rectangle (`clip_cache`, a precision of
    ADR-0043 chosen by the owner): the ten segments crossing the edge share one mask.
 
+Since F2.21a2 a mask is not even read for the simplest shapes: when the only clip in effect is that
+outermost rectangle, a filled rectangle, a rectangle's outline and a straight line are intersected
+with it and filled without a mask (`fill_device_rect`, `rect_clip`). The pixels are the same (the
+mask is 255 inside the snapped rectangle, 0 outside), but tiny-skia fills a rectangle with a mask
+through its general pipeline, pixel by pixel, over the whole rectangle: a page of the notation view
+cost 19 M instructions that way. Nested and rounded clips keep the mask. The test
+`a_single_rectangular_clip_cuts_fills_outlines_and_lines_exactly` (`tests/draw.rs`) checks the
+pixels inside and outside such a clip for a fill, an outline and a line.
+
 Without any mask the same notch costs 14.4 M: what remains is redrawing the viewport. Carrying
 the clip costs every frame a little: the core benchmark's click (241 widgets, no scroll area)
 went from 63 500 to 70 100 instructions, accepted as the price of clipping (ADR-0017's trailer);
@@ -9265,7 +9274,9 @@ otherwise the page widgets are made again.
 
 **Accessibility (NV6).** `orchestra-ui` gains the role `AccessRole::Document` (AccessKit's
 `Document`). The column is that node, named *Score* (`score-view`) with the number of pages as its
-description (`score-view-pages`, a Fluent plural), formatted again when the language changes.
+description (`score-view-pages`, a Fluent plural), formatted again when the language changes. New texts
+only ask for the column to be recorded again (`request_record`), which sends its node again: they
+change no size, and a layout request would lay out every ancestor, the whole window.
 
 **Tests and measures.** `tests/notation.rs`: a new project's single blank page at 100 % and centred;
 one widget per page and per system, in order, the systems inside their page; the zoom's steps and

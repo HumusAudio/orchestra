@@ -466,12 +466,7 @@ impl CpuRenderer {
         let device = frame.to_device_rect(transform, rect);
         if let Some(snapped) = snap_rect(&device) {
             let skia_paint = skia_paint(frame.theme, paint, false);
-            frame.pixmap.fill_rect(
-                snapped,
-                &skia_paint,
-                SkiaTransform::identity(),
-                self.masks.last(),
-            );
+            self.fill_device_rect(&mut frame.pixmap, snapped, &skia_paint);
         }
     }
 
@@ -491,13 +486,10 @@ impl CpuRenderer {
             return;
         };
         let skia_paint = skia_paint(frame.theme, paint, false);
-        let mask = self.masks.last();
         let (x0, y0, x1, y1) = (outer.left(), outer.top(), outer.right(), outer.bottom());
         if x1 - x0 <= 2.0 * band || y1 - y0 <= 2.0 * band {
             // Too small for a hole: the outline is the whole rectangle.
-            frame
-                .pixmap
-                .fill_rect(outer, &skia_paint, SkiaTransform::identity(), mask);
+            self.fill_device_rect(&mut frame.pixmap, outer, &skia_paint);
             return;
         }
         let bands = [
@@ -507,9 +499,51 @@ impl CpuRenderer {
             SkiaRect::from_ltrb(x1 - band, y0 + band, x1, y1 - band),
         ];
         for band in bands.into_iter().flatten() {
-            frame
-                .pixmap
-                .fill_rect(band, &skia_paint, SkiaTransform::identity(), mask);
+            self.fill_device_rect(&mut frame.pixmap, band, &skia_paint);
+        }
+    }
+
+    /// Fills `rect`, a rectangle in device pixels, under the clip in effect.
+    ///
+    /// # Why not always hand tiny-skia the clip's mask?
+    /// A fill with a mask runs tiny-skia's general pipeline: every pixel of the rectangle (clipped
+    /// only to the pixmap, not to the mask's covered part) loads the mask's byte, the destination,
+    /// and blends. A page of the notation view inside the scroll area's clip cost 19 M
+    /// instructions to fill that way in the benchmark `language` (F2.21a2), against a few hundred
+    /// thousand for a plain fill. When the only clip in effect is a rectangle snapped to whole
+    /// pixels (the outermost rectangular clip, [`rect_clip`](Self::rect_clip)), its mask is
+    /// exactly 255 inside that rectangle and 0 outside, so intersecting the two rectangles and
+    /// filling without a mask writes the very same pixels, through tiny-skia's fast path for an
+    /// opaque colour and no mask.
+    ///
+    /// # Invariants
+    /// `rect` is drawn without anti-aliasing (the callers' paints are built with `false`), so a
+    /// fractional edge is rounded the same way with or without the intersection: the clip's
+    /// edges are whole numbers. Nested or rounded clips keep the mask.
+    ///
+    /// # Complexity
+    /// O(pixels inside both rectangles) instead of O(pixels of `rect` inside the pixmap).
+    fn fill_device_rect(&self, pixmap: &mut PixmapMut<'_>, rect: SkiaRect, paint: &SkiaPaint<'_>) {
+        match self.rect_clip() {
+            // Only the part inside the clip; nothing when they do not meet.
+            Some(clip) => {
+                if let Some(inside) = rect.intersect(&clip) {
+                    pixmap.fill_rect(inside, paint, SkiaTransform::identity(), None);
+                }
+            }
+            None => pixmap.fill_rect(rect, paint, SkiaTransform::identity(), self.masks.last()),
+        }
+    }
+
+    /// The clip in effect as a snapped device rectangle, when it is exactly one: a single mask
+    /// that is the outermost rectangular clip ([`bottom_clip`](Self::bottom_clip) is set for it
+    /// by `push_clip` and taken back by `pop_mask`). `None` with no clip, nested clips or a
+    /// rounded one, whose masks are not rectangles.
+    fn rect_clip(&self) -> Option<SkiaRect> {
+        if self.masks.len() == 1 {
+            self.bottom_clip.and_then(ClipKey::rect)
+        } else {
+            None
         }
     }
 
@@ -537,12 +571,7 @@ impl CpuRenderer {
                 .and_then(|r| SkiaRect::from_ltrb(r.x0, r.y0, r.x1, r.y1))
         {
             let skia_paint = skia_paint(frame.theme, paint, false);
-            frame.pixmap.fill_rect(
-                rect,
-                &skia_paint,
-                SkiaTransform::identity(),
-                self.masks.last(),
-            );
+            self.fill_device_rect(&mut frame.pixmap, rect, &skia_paint);
             return;
         }
         let mut builder = self.builder.take().unwrap_or_default();
@@ -1180,6 +1209,13 @@ impl ClipKey {
             rect.right().to_bits(),
             rect.bottom().to_bits(),
         ])
+    }
+
+    /// The snapped rectangle this key was made from (`None` only if it was not a valid one,
+    /// which [`of`](Self::of) never receives).
+    fn rect(self) -> Option<SkiaRect> {
+        let [left, top, right, bottom] = self.0.map(f32::from_bits);
+        SkiaRect::from_ltrb(left, top, right, bottom)
     }
 }
 
