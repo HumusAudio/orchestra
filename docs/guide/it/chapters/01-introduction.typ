@@ -25,20 +25,49 @@ di notazione e la vista DAW sono due modi di guardare le stesse note.
 - Il *video* è semplicemente un altro tipo di traccia sulla stessa linea temporale, così musica e
   immagini non possono mai andare fuori sincrono.
 
-La vista di notazione e la vista DAW non sono ancora in questa anteprima: arrivano con le prossime
-fasi dello sviluppo, e questo capitolo le mostrerà una accanto all'altra.
+In questa anteprima la vista di notazione mostra la partitura sulle sue pagine (vedi *La
+partitura* più sotto); scriverci dentro e la vista DAW arrivano con i prossimi passi dello
+sviluppo, e questo capitolo mostrerà allora le due viste una accanto all'altra.
 
 == La finestra principale
 
-Quando Orchestra si avvia, la sua finestra ha i menu in alto e, sotto, l'area in cui comparirà la
-partitura. In questa anteprima l'area è ancora vuota: le pagine della partitura vi arrivano con il
-prossimo passo dello sviluppo.
+Quando Orchestra si avvia, la sua finestra ha i menu in alto e, sotto, l'area in cui si vede la
+partitura. Un progetto nuovo non ha ancora strumenti, quindi la sua partitura è una sola pagina
+bianca.
 
 #screenshot(
   "/dist/screenshots/main-window.png",
   [La finestra principale: i menu in alto, sotto l'area della partitura.],
   width: 85%,
 )
+
+== La partitura
+
+La partitura si vede come verrà stampata: su pagine, una sotto l'altra, ciascuna con i suoi
+margini, la musica disposta in sistemi che riempiono la larghezza della pagina. Per ora le pagine
+sono A4; la scelta del formato della carta e della grandezza dei righi arriverà più avanti.
+
+- *Scorri* con la rotella del mouse o il touchpad (tieni premuto Maiusc per scorrere di lato), con
+  le barre di scorrimento, oppure con la tastiera: fai clic sulla partitura, poi usa le frecce,
+  Pagina su e Pagina giù, Inizio e Fine.
+- *Ingrandisci e riduci* con *Vista → Zoom avanti* e *Zoom indietro*, oppure *Ctrl+=* (anche
+  Ctrl++) e *Ctrl+-* (⌘ su macOS); tieni premuti i tasti per continuare. Tenendo premuto Ctrl (⌘)
+  mentre giri la rotella lo zoom avviene intorno al puntatore: la musica sotto di esso resta dov'è.
+  Lo zoom va dal 25 % al 400 %.
+- *Vista → Dimensioni effettive* (*Ctrl+0*, ⌘0 su macOS) torna al 100 %, dove una pagina è grande
+  sullo schermo quanto sulla carta (secondo come il sistema misura lo schermo).
+
+Ogni progetto si apre al 100 %, all'inizio della prima pagina.
+
+#screenshot(
+  "/dist/screenshots/score-window.png",
+  [Una partitura al 75 %: la prima pagina, con i suoi sistemi per violino, violoncello e
+    pianoforte.],
+)
+
+Un lettore di schermo annuncia la partitura come un documento chiamato *Partitura*, con il numero
+delle sue pagine. La lettura della musica nota per nota arriverà con la selezione e l'inserimento
+delle note.
 
 #note("Nota")[
   I piccoli spostamenti di tempo fatti nella vista DAW, quelli che rendono umana un'esecuzione,
@@ -50,8 +79,9 @@ prossimo passo dello sviluppo.
 
 Orchestra ha un aspetto chiaro e uno scuro. In modo predefinito segue l'impostazione del tuo
 sistema operativo e cambia insieme a lei; puoi anche scegliere tu chiaro o scuro, uno dei dieci temi
-di colori o farne uno tuo (vedi *Aspetto* nel capitolo sulle Preferenze). Quando arriverà la
-partitura, potrà seguire l'aspetto scuro oppure restare sempre su carta bianca, come preferisci.
+di colori o farne uno tuo (vedi *Aspetto* nel capitolo sulle Preferenze). Anche la partitura
+segue l'aspetto: la sua carta e il suo inchiostro sono due colori del tema. Un'opzione per tenere
+la partitura sempre su carta bianca arriverà con un passo successivo.
 
 == Regolare i valori
 
@@ -79,6 +109,8 @@ su Linux e Windows usano Ctrl, su macOS ⌘. Queste funzionano già:
 - *F11* (⌃⌘F su macOS) attiva e disattiva lo schermo intero.
 - *Ctrl+Q* (⌘Q su macOS) chiude Orchestra; su Windows chiudi la finestra con Alt+F4, come
   sempre.
+- *Ctrl+=* o *Ctrl++* ingrandiscono la partitura, *Ctrl+-* la riducono, *Ctrl+0* la mostrano alle
+  dimensioni effettive (⌘ su macOS).
 - In una casella di testo, *Ctrl+Z* annulla quello che hai scritto, *Ctrl+Maiusc+Z* (e Ctrl+Y su
   Windows) lo ripristina, e *Ctrl+X*, *Ctrl+C*, *Ctrl+V* e *Ctrl+A* tagliano, copiano, incollano e
   selezionano tutto. Mentre scrivi in una casella, Annulla annulla solo ciò che hai scritto lì,

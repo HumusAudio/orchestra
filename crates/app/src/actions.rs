@@ -5,9 +5,11 @@
 //! registry, the lookup, the contexts) is `orchestra-ui`'s; this module only fills it.
 //!
 //! # Which actions, and their state today (choice E of F2.11d1)
-//! The fourteen of ADR-0048 AM6's table, so that the menus of F2.11d2 have real items, and
-//! *About Orchestra* (F2.12a3b, ADR-0050 DG10), fifteen in all:
+//! The fourteen of ADR-0048 AM6's table, so that the menus of F2.11d2 have real items,
+//! *About Orchestra* (F2.12a3b, ADR-0050 DG10) and the notation view's three zoom actions
+//! (F2.21a2, ADR-0061 NV4), eighteen in all:
 //! - **working:** Quit and Full screen (they ask the window, [`orchestra_ui::WindowRequest`]),
+//!   Zoom in, Zoom out and Actual size (the notation view, [`crate::notation`]),
 //!   About (it opens the About dialog, [`crate::about`]), Preferences (F2.12a4a,
 //!   [`crate::preferences`]), New, Open, Save and Save as (F2.12a5a–b: the open project,
 //!   [`crate::project`], with the system's file chooser, [`crate::files`]; Quit goes through it
@@ -31,6 +33,9 @@
 //! | Cut, Copy, Paste, Select all | Ctrl+X, C, V, A | Ctrl+X, C, V, A | ⌘X, C, V, A |
 //! | Preferences | Ctrl+, | Ctrl+, | ⌘, |
 //! | Full screen | F11 | F11 | ⌃⌘F |
+//! | Zoom in | Ctrl+=, Ctrl++ | Ctrl+=, Ctrl++ | ⌘=, ⌘+ |
+//! | Zoom out | Ctrl+- | Ctrl+- | ⌘- |
+//! | Actual size | Ctrl+0 | Ctrl+0 | ⌘0 |
 //! | Help | F1 | F1 | ⌘? |
 //! | About Orchestra | none | none | none (as every Mac program) |
 //!
@@ -48,7 +53,7 @@
 //! # The menu bar and the mnemonics (F2.11d2b)
 //! [`menu_bar`] is the drawn bar of Linux and Windows (ADR-0048 AM9): File (New, Open…, Save,
 //! Save as…, Quit), Edit (Undo, Redo, Cut, Copy, Paste, Select all, Preferences…), View (Full
-//! screen) and Help (User guide, then About Orchestra after a separator, as GNOME, KDE and Windows
+//! screen, then Zoom in, Zoom out and Actual size after a separator) and Help (User guide, then About Orchestra after a separator, as GNOME, KDE and Windows
 //! programs place it). Each title and item has a **mnemonic**, the `.mnemonic`
 //! attribute of its message, chosen for each language from the shipped catalogues of a music program and
 //! unique among its siblings (tested in the six languages; glossary entries `menu_mnemonics`).
@@ -208,6 +213,29 @@ action_table! {
         },
         None,
     ),
+    /// `view.zoom-in` (F2.21a2, ADR-0061 NV4): the notation view one zoom step larger. Primary+=
+    /// is the key of every browser and of MuseScore, Dorico and Sibelius; Primary++ is the same
+    /// key with Shift on a US keyboard, and a key of its own on many others (Italian, German),
+    /// so both are given. Repeatable: holding it zooms on.
+    zoom_in => repeatable(
+        "view.zoom-in",
+        "menu-view-zoom-in",
+        Defaults::everywhere(&[ch(PRIMARY, '=')?, ch(PRIMARY, '+')?]),
+    ),
+    /// `view.zoom-out` (F2.21a2): one zoom step smaller, Primary+-. Repeatable.
+    zoom_out => repeatable(
+        "view.zoom-out",
+        "menu-view-zoom-out",
+        everywhere(ch(PRIMARY, '-')?),
+    ),
+    /// `view.actual-size` (F2.21a2): the notation view at 100 %, the page at its real size
+    /// (ADR-0061 NV3), Primary+0 as in every browser.
+    actual_size => global(
+        "view.actual-size",
+        "menu-view-actual-size",
+        everywhere(ch(PRIMARY, '0')?),
+        None,
+    ),
     /// `help.contents`. ⌘? is Shift+⌘/ on the US layout; the shortcut is the character
     /// (precision A).
     help => global(
@@ -310,6 +338,23 @@ const fn global(
     }
 }
 
+/// An action of the global context that repeats while its key is held (the zoom, F2.21a2): the
+/// registry runs it again at each automatic repeat of the key (ADR-0048 AM4).
+const fn repeatable(
+    identifier: &'static str,
+    name: &'static str,
+    defaults: Defaults,
+) -> ActionSpec {
+    ActionSpec {
+        identifier,
+        name,
+        context: Context::GLOBAL,
+        defaults,
+        repeatable: true,
+        edit: None,
+    }
+}
+
 /// The same shortcut on the three platforms.
 fn everywhere(shortcut: Shortcut) -> Defaults {
     Defaults::everywhere(&[shortcut])
@@ -329,6 +374,9 @@ pub fn registry(platform: Platform) -> Result<(Registry, ActionIds), ActionsErro
     let working = [
         ids.quit,
         ids.full_screen,
+        ids.zoom_in,
+        ids.zoom_out,
+        ids.actual_size,
         ids.about,
         ids.preferences,
         ids.new,
@@ -456,7 +504,13 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .separator()
         .action(ids.preferences)
         .role(MenuRole::Preferences);
-    let view = MenuModel::new().action(ids.full_screen);
+    // Full screen, then the notation view's zoom (F2.21a2, ADR-0061 NV4) after a separator.
+    let view = MenuModel::new()
+        .action(ids.full_screen)
+        .separator()
+        .action(ids.zoom_in)
+        .action(ids.zoom_out)
+        .action(ids.actual_size);
     let help = MenuModel::new()
         .action(ids.help)
         .separator()

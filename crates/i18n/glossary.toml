@@ -57,6 +57,7 @@ apple-pages-settings = "https://support.apple.com/<locale>/guide/pages/tan2f9dbf
 omni-it = "https://support.omnigroup.com/doc-assets//OmniOutliner-Mac/OmniOutliner-Mac-v4.5.3.0/it/EPUB/xhtml/11_menucommands.xhtml — OmniOutliner's Italian manual: Window menu 'Contrai', 'Ridimensiona', 'Porta tutto in primo piano'"
 gtk-window-controls = "https://gitlab.gnome.org/GNOME/gtk/-/tree/main/po — GTK 4 catalogues (it, fr, de, es, en_GB): the window buttons' names of gtk/gtkwindowcontrols.c (Close, Minimize, Maximize) and the window menu's Restore of gtk/gtkwindowhandle.c"
 qt-mdi = "https://github.com/qt/qttranslations/tree/dev/translations — qtbase_<lang>.ts, context QMdiSubWindow (Minimize, Maximize, Restore, Close of Qt's window buttons)"
+firefox-zoom = "https://github.com/mozilla-l10n/firefox-l10n — <lang>/browser/browser/menubar.ftl (menu-view-full-zoom-enlarge, -reduce, -actual-size): Firefox's View → Zoom items (it, fr, de, es-ES, en-GB; en-US from mozilla-firefox/firefox)"
 qt-buttons = "https://github.com/qt/qttranslations/tree/dev/translations — qtbase_<lang>.ts, context QPlatformTheme (the standard buttons of Qt's and KDE's dialogs: OK, Cancel, Close)"
 firefox-about = "https://github.com/mozilla-l10n/firefox-l10n — <lang>/browser/browser/menubar.ftl (menu-about: the Help menu's About item and its access key) and aboutDialog.ftl (aboutDialog-title), en-GB, it, fr, de, es-ES"
 gtk-about = "https://gitlab.gnome.org/GNOME/gtk/-/tree/main/po — GTK 4 catalogues (en_GB, it, fr, de, es): GtkAboutDialog's 'About %s', 'License', 'GNU General Public License, version 3 or later', and the font chooser's 'Font'"
@@ -1663,14 +1664,14 @@ review = true
 [[term]]
 id = "menu_mnemonics"
 category = "general"
-en-US = "File F, Edit E, View V, Help H; New N, Open O, Save S, Save as A, Quit Q; Undo U, Redo R, Cut T, Copy C, Paste P, Select all A, Preferences N; Full screen F; User guide U, About Orchestra A"
+en-US = "File F, Edit E, View V, Help H; New N, Open O, Save S, Save as A, Quit Q; Undo U, Redo R, Cut T, Copy C, Paste P, Select all A, Preferences N; Full screen F, Zoom in I, Zoom out O, Actual size A; User guide U, About Orchestra A"
 en-GB = "as en-US"
-it = "File F, Modifica M, Vista V, Aiuto I; Nuovo N, Apri A, Salva S, Salva come C, Esci E; Annulla A, Ripristina R, Taglia G, Copia C, Incolla I, Seleziona tutto T, Preferenze P; Schermo intero S; Guida per l'utente G, Informazioni su Orchestra I"
-fr = "Fichier F, Éditer É, Affichage A, Aide D; Nouveau N, Ouvrir O, Enregistrer S, Enregistrer sous G, Quitter Q; Annuler A, Rétablir R, Couper U, Copier C, Coller E, Tout sélectionner T, Préférences P; Plein écran É; Guide de l'utilisateur G, À propos d'Orchestra P"
-de = "Datei D, Bearbeiten B, Ansicht A, Hilfe H; Neu N, Öffnen Ö, Speichern S, Speichern unter U, Beenden B; Rückgängig R, Wiederherstellen W, Ausschneiden A, Kopieren K, Einfügen I, Alles auswählen L, Einstellungen E; Vollbild V; Benutzerhandbuch B, Über Orchestra E"
-es = "Archivo A, Editar E, Vista V, Ayuda U; Nuevo N, Abrir A, Guardar G, Guardar como C, Salir S; Deshacer D, Rehacer R, Cortar T, Copiar C, Pegar P, Seleccionar todo S, Preferencias E; Pantalla completa C; Guía del usuario G, Acerca de Orchestra A"
+it = "File F, Modifica M, Vista V, Aiuto I; Nuovo N, Apri A, Salva S, Salva come C, Esci E; Annulla A, Ripristina R, Taglia G, Copia C, Incolla I, Seleziona tutto T, Preferenze P; Schermo intero S, Zoom avanti A, Zoom indietro I, Dimensioni effettive D; Guida per l'utente G, Informazioni su Orchestra I"
+fr = "Fichier F, Éditer É, Affichage A, Aide D; Nouveau N, Ouvrir O, Enregistrer S, Enregistrer sous G, Quitter Q; Annuler A, Rétablir R, Couper U, Copier C, Coller E, Tout sélectionner T, Préférences P; Plein écran É, Augmenter le zoom A, Diminuer le zoom D, Taille réelle T; Guide de l'utilisateur G, À propos d'Orchestra P"
+de = "Datei D, Bearbeiten B, Ansicht A, Hilfe H; Neu N, Öffnen Ö, Speichern S, Speichern unter U, Beenden B; Rückgängig R, Wiederherstellen W, Ausschneiden A, Kopieren K, Einfügen I, Alles auswählen L, Einstellungen E; Vollbild V, Vergrößern G, Verkleinern K, Tatsächliche Größe T; Benutzerhandbuch B, Über Orchestra E"
+es = "Archivo A, Editar E, Vista V, Ayuda U; Nuevo N, Abrir A, Guardar G, Guardar como C, Salir S; Deshacer D, Rehacer R, Cortar T, Copiar C, Pegar P, Seleccionar todo S, Preferencias E; Pantalla completa C, Aumentar zoom A, Reducir zoom R, Tamaño real T; Guía del usuario G, Acerca de Orchestra A"
 sources = ["musescore-ui"]
-note = """The menus' mnemonics (ADR-0048 AM10, F2.11d2b): the .mnemonic attribute of each menu message, the letter that opens a title with Alt or chooses an item in an open menu, underlined at the first word that starts with it, otherwise its first occurrence. Not terms but choices tied to the terms above, recorded here so a translator changes them knowingly. Research 2026-11-19 in MuseScore's shipped catalogues (the '&' Qt puts before the letter): its letters are kept where our name is the same word (it &File, &Modifica, A&iuto, Ta&glia, Seleziona &tutto, Salva &come; fr &Fichier, &Affichage, Ai&de, Co&uper, Coll&er, Enre&gistrer sous, Plein &écran; de &Datei, &Bearbeiten, &Ansicht, E&infügen, A&lles; es &Archivo, &Editar, Ay&uda, Cor&tar, Pantalla &completa). Where our word differs (it Vista, fr Éditer, de Speichern unter, es Vista, Salir) or two siblings would share a letter (it Annulla/Incolla, es Cortar/Seleccionar todo, Pegar/Preferencias), the letter is the word's first free letter. Unique among siblings in all six languages, tested (crates/app/tests/actions.rs). About Orchestra (F2.12a3b, 2026-11-24): Firefox's access keys of its own About item (see 'about')."""
+note = """The menus' mnemonics (ADR-0048 AM10, F2.11d2b): the .mnemonic attribute of each menu message, the letter that opens a title with Alt or chooses an item in an open menu, underlined at the first word that starts with it, otherwise its first occurrence. Not terms but choices tied to the terms above, recorded here so a translator changes them knowingly. Research 2026-11-19 in MuseScore's shipped catalogues (the '&' Qt puts before the letter): its letters are kept where our name is the same word (it &File, &Modifica, A&iuto, Ta&glia, Seleziona &tutto, Salva &come; fr &Fichier, &Affichage, Ai&de, Co&uper, Coll&er, Enre&gistrer sous, Plein &écran; de &Datei, &Bearbeiten, &Ansicht, E&infügen, A&lles; es &Archivo, &Editar, Ay&uda, Cor&tar, Pantalla &completa). Where our word differs (it Vista, fr Éditer, de Speichern unter, es Vista, Salir) or two siblings would share a letter (it Annulla/Incolla, es Cortar/Seleccionar todo, Pegar/Preferencias), the letter is the word's first free letter. Unique among siblings in all six languages, tested (crates/app/tests/actions.rs). About Orchestra (F2.12a3b, 2026-11-24): Firefox's access keys of its own About item (see 'about'). The zoom items (F2.21a2, 2026-12-12): MuseScore puts them on its toolbar without letters, so each takes its word's first free letter (de Ver*g*rößern and Ver*k*leinern, whose first letters Vollbild already holds)."""
 review = true
 
 [[term]]
@@ -2322,4 +2323,45 @@ de = "alle N Minuten eine Kopie speichern"
 es = "guardar una copia cada N minutos"
 sources = ["musescore-session", "libreoffice-options"]
 note = """The automatic save's interval written above its slider (F2.14b2b, ADR-0054 AR4), a Fluent plural. MuseScore's 'Auto save every': it 'Salvataggio automatico ogni', fr 'Enregistrer toutes les', de 'Automatische Speicherung alle', es 'Autoguardado cada'; LibreOffice the same prepositions (ogni, toutes les, alle, cada). The section holding it is named after the glossary's 'save' as a noun: it 'Salvataggio', fr 'Enregistrement', de 'Speichern', es 'Guardado' (MuseScore's 'Salvataggio automatico', 'Enregistrement automatique', 'Guardado automático'). Research 2026-11-30."""
+review = false
+
+
+[[term]]
+id = "zoom_in_out"
+category = "general"
+en-US = "Zoom in, Zoom out"
+en-GB = "Zoom in, Zoom out"
+it = "Zoom avanti, Zoom indietro"
+fr = "Augmenter le zoom, Diminuer le zoom"
+de = "Vergrößern, Verkleinern"
+es = "Aumentar zoom, Reducir zoom"
+sources = ["musescore-ui", "firefox-zoom"]
+note = """The View menu's zoom commands of the notation view (view.zoom-in, view.zoom-out; F2.21a2, ADR-0061 NV4). MuseScore's 'Zoom in' / 'Zoom out' (finished in all five catalogues): it 'Zoom avanti' / 'Zoom indietro', fr 'Augmenter le zoom' / 'Diminuer le zoom', de 'Vergrößern' / 'Verkleinern', es 'Aumentar zoom' / 'Reducir zoom'. Firefox agrees in de, differs in it ('Aumenta zoom' / 'Riduci zoom'), fr ('Zoom avant' / 'Zoom arrière') and es ('Aumentar' / 'Reducir'): the notation program's words are kept, as everywhere in this glossary. Sentence case like the other menu items. Research 2026-12-12."""
+review = true
+
+[[term]]
+id = "actual_size"
+category = "general"
+en-US = "Actual size"
+en-GB = "Actual size"
+it = "Dimensioni effettive"
+fr = "Taille réelle"
+de = "Tatsächliche Größe"
+es = "Tamaño real"
+sources = ["firefox-zoom", "musescore-ui"]
+note = """The View menu's command that zooms the notation view to 100 % (view.actual-size, F2.21a2, ADR-0061 NV3–NV4: 100 % is the page at its real size). MuseScore names it 'Zoom to 100%' (it 'Zoom al 100%', fr 'Zoom à 100 %', de 'Vergrößerung auf 100%', es 'Zoom al 100%'); the owner approved 'actual size', which says what 100 % means here, so Firefox's 'Actual Size' item is followed: it 'Dimensioni effettive', fr 'Taille réelle', de 'Tatsächliche Größe', es 'Tamaño real' (en-GB as en-US). Research 2026-12-12."""
+review = true
+
+[[term]]
+id = "page"
+category = "general"
+en-US = "page"
+en-GB = "page"
+it = "pagina"
+fr = "page"
+de = "Seite"
+es = "página"
+plural = { en-US = "pages", en-GB = "pages", it = "pagine", fr = "pages", de = "Seiten", es = "páginas" }
+sources = ["musescore-ui"]
+note = """A page of the score's page view (F2.21a2): the notation view's description for assistive technologies counts them ('3 pages', a Fluent plural, ADR-0061 NV6). MuseScore's 'Page' (it 'Pagina', fr 'Page', de 'Seite', es 'Página') and 'Page view' ('Vista pagina', 'Affichage par page', 'Seitenansicht', 'Vista de página'). Research 2026-12-12."""
 review = false

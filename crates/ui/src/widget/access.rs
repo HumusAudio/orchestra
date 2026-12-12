@@ -93,6 +93,9 @@ pub enum AccessRole {
     /// A list of items of which one is selected (the Preferences' sections, F2.12a4a), the
     /// selected one in [`AccessInfo::value_text`].
     ListBox,
+    /// A document the user reads and works on (the notation view's score, F2.21a2, ADR-0061 NV6):
+    /// screen readers announce it as a document and offer their reading commands in it.
+    Document,
 }
 
 /// What a widget tells assistive technologies besides its role (WC2): all optional.
@@ -471,6 +474,7 @@ const fn role_of(role: AccessRole) -> Role {
         AccessRole::ComboBox => Role::ComboBox,
         AccessRole::RadioGroup => Role::RadioGroup,
         AccessRole::ListBox => Role::ListBox,
+        AccessRole::Document => Role::Document,
     }
 }
 

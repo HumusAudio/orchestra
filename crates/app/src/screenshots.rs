@@ -29,7 +29,7 @@ use orchestra_invariant::ok_or_bug;
 use orchestra_text::Faces;
 use orchestra_ui::{
     Appearance, BuiltInTheme, ButtonState, CpuRenderer, DisplayList, DrawError, Image, InputEvent,
-    Key, Modifiers, NamedKey, Rect, Theme, WindowApp,
+    Key, Modifiers, NamedKey, Point, Rect, Theme, WindowApp,
 };
 
 use crate::MainWindow;
@@ -182,6 +182,12 @@ pub const SCENES: &[Scene] = &[
         width: NARROW_WIDTH,
         height: WINDOW_HEIGHT,
         record: Record::Plain(record_main_window),
+    },
+    Scene {
+        name: "score-window",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window),
     },
     Scene {
         name: "context-menu",
@@ -631,7 +637,7 @@ fn scroll_section(demo: &mut MainWindow, list: &mut DisplayList, pixels: f32) {
     };
     demo.input(
         &InputEvent::PointerMoved {
-            position: orchestra_ui::Point::new(
+            position: Point::new(
                 f32::midpoint(rect.x0, rect.x1),
                 f32::midpoint(rect.y0, rect.y1),
             ),
@@ -966,7 +972,7 @@ fn record_context_menu(bounds: Rect, list: &mut DisplayList, context: &SceneCont
     let Some(rect) = window.ui().rect(field) else {
         return;
     };
-    let at = orchestra_ui::Point::new(rect.x0 + 16.0, f32::midpoint(rect.y0, rect.y1));
+    let at = Point::new(rect.x0 + 16.0, f32::midpoint(rect.y0, rect.y1));
     window.input(&InputEvent::PointerMoved { position: at }, list);
     // The secondary click (on the press on Linux, on the release on Windows: both are sent).
     for state in [ButtonState::Pressed, ButtonState::Released] {
@@ -988,7 +994,7 @@ fn record_context_menu(bounds: Rect, list: &mut DisplayList, context: &SceneCont
         .and_then(|menu| window.ui().menu_items(menu).nth(4))
         .and_then(|item| window.ui().rect(item));
     if let Some(copy) = copy {
-        let position = orchestra_ui::Point::new(copy.x0 + 30.0, f32::midpoint(copy.y0, copy.y1));
+        let position = Point::new(copy.x0 + 30.0, f32::midpoint(copy.y0, copy.y1));
         window.input(&InputEvent::PointerMoved { position }, list);
     }
 }
@@ -1002,6 +1008,31 @@ fn record_main_window(bounds: Rect, list: &mut DisplayList, context: &SceneConte
         &context.app_name,
         &context.window_texts,
     );
+    window.layout(bounds, list);
+}
+
+/// The main window with a score (F2.21a2, ADR-0061 NV8): the demonstration score of the engraving
+/// scenes (`crate::specimen`) opened as the project, its first page at 75 %, so the guides show
+/// the pages, the paper and the systems as the program shows them. Two steps out from 100 %,
+/// with the anchor at the score area's top left corner, so the view stays at the top of the
+/// first page.
+fn record_score_window(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let mut window = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
+    if let Some(document) = crate::specimen::demo_score() {
+        window.open_document(document, list);
+    }
+    window.layout(bounds, list);
+    if let Some(area) = window.ui().rect(window.score_area()) {
+        window.zoom(crate::ZoomRequest {
+            steps: -2,
+            anchor: Some(Point::new(area.x0, area.y0)),
+        });
+    }
     window.layout(bounds, list);
 }
 

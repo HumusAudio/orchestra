@@ -29,6 +29,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::SystemTime;
 
+use orchestra_core_model::{Command, CommandError};
 use orchestra_i18n::{I18nError, Locale, Localizer};
 use orchestra_invariant::ok_or_bug;
 use orchestra_text::Faces;
@@ -39,6 +40,7 @@ use crate::about::{AboutTexts, about_dialog};
 use crate::actions::{self, ActionIds};
 use crate::autosave_dialogs::AutosavePlace;
 use crate::files::{FileTexts, ProjectTexts};
+use crate::notation::{ACTUAL_SIZE, NotationView, ZoomRequest};
 use crate::preferences::{
     self, PreferencesTexts, PreferencesView, SavingWidgets, Section, ShortcutEditor, ThemeEditor,
 };
@@ -70,6 +72,10 @@ pub struct MainWindow {
     ui: Ui<WindowMessage>,
     /// The score area under the menu bar (F2.21a1, [`crate::notation`]).
     score_area: WidgetId,
+    /// The notation view in the score area (F2.21a2, ADR-0061): the open project's score on
+    /// pages. `None` only without a project (its new document could not be made, never in
+    /// practice) or if the score area could not take it (an inconsistent tree, never).
+    notation: Option<NotationView>,
     /// The language the interface is shown in now (F2.13).
     locale: Locale,
     /// The catalogues of [`MainWindow::locale`], loaded once and again at each change of language, for
@@ -217,6 +223,7 @@ impl MainWindow {
         let mut window = Self {
             ui,
             score_area,
+            notation: None,
             locale: texts.locale,
             localizer: Localizer::new(texts.locale).ok().map(Rc::new),
             languages: Box::new(FixedLanguages::default()),
@@ -256,9 +263,76 @@ impl MainWindow {
         window
             .preferences_texts
             .set_field_menu(window.actions.as_ref().map(actions::field_menu));
+        // The notation view of the project the window starts with (F2.21a2), its accessibility
+        // texts in the window's language.
+        if let Some(flow) = window.flow.as_ref() {
+            window.notation = NotationView::new(
+                &mut window.ui,
+                score_area,
+                flow.project().editor().document(),
+                faces.clone(),
+            );
+        }
+        if let Some(notation) = window.notation.as_ref() {
+            notation.set_texts(&mut window.ui, window.localizer.as_deref());
+        }
         // The window is named after the project from the start: "Untitled — Orchestra".
         window.refresh_title();
         window
+    }
+
+    /// The notation view (F2.21a2, ADR-0061), to read it (tests, screenshots).
+    #[must_use]
+    pub const fn notation(&self) -> Option<&NotationView> {
+        self.notation.as_ref()
+    }
+
+    /// Runs `command` on the open project's document through its editor (ADR-0026: one undo
+    /// history) and makes the notation view follow it (ADR-0061 NV1): the path every edit from
+    /// the interface takes from F2.22 on; today the tests and the screenshots use it.
+    ///
+    /// Answers how many systems the view placed again (`Some(0)` without a view), or `None` for a
+    /// window without a project (never in practice: its new document is made from constants).
+    ///
+    /// # Errors
+    /// The editor's, when the command is refused (nothing changed then).
+    pub fn execute(
+        &mut self,
+        command: &Command,
+        list: &mut DisplayList,
+    ) -> Result<Option<usize>, CommandError> {
+        let Some(flow) = self.flow.as_mut() else {
+            return Ok(None);
+        };
+        let change = flow.project_mut().editor_mut().execute(command)?;
+        let mut placed = 0;
+        if let Some(notation) = self.notation.as_mut() {
+            let document = flow.project().editor().document();
+            placed = notation.apply(
+                &mut self.ui,
+                list,
+                document,
+                &change,
+                self.localizer.as_deref(),
+            );
+        }
+        self.refresh_title();
+        Ok(Some(placed))
+    }
+
+    /// Zooms the notation view by `request` (F2.21a2, ADR-0061 NV3–NV4); nothing without a view.
+    pub fn zoom(&mut self, request: ZoomRequest) {
+        if let Some(notation) = self.notation.as_mut() {
+            let _ = notation.zoom_by(&mut self.ui, request);
+        }
+    }
+
+    /// Sets the notation view's zoom to *Actual size*, 100 % (F2.21a2, ADR-0061 NV4), keeping the
+    /// viewport's centre still.
+    pub fn actual_size(&mut self) {
+        if let Some(notation) = self.notation.as_mut() {
+            let _ = notation.zoom_to(&mut self.ui, ACTUAL_SIZE, None);
+        }
     }
 
     /// The program's actions (F2.11d1), if their tables were valid.
@@ -380,9 +454,9 @@ impl MainWindow {
     /// 3. The menu bar is renamed in place ([`Ui::set_menu_bar_model`]), and our title bar's
     ///    buttons ([`Ui::set_window_button_names`]); on macOS the window builds the system's bar
     ///    again ([`WindowRequest::RebuildSystemMenu`]).
-    /// 4. The window title follows the open project in the new language. The score area holds
-    ///    no text of the interface, so it stays as it is (F2.21a1; the notation view of F2.21a2
-    ///    is drawn from the document, ADR-0053 LR1).
+    /// 4. The window title follows the open project in the new language. The notation view is
+    ///    drawn from the document (ADR-0053 LR1) and stays as it is, zoom and scrolling included;
+    ///    only its accessibility node's name and description are formatted again (F2.21a2).
     /// 5. The Preferences open again on the section they showed, the focus on the language's
     ///    drop-down when they showed Language.
     ///
@@ -416,6 +490,11 @@ impl MainWindow {
         self.locale = locale;
         // The catalogues just built serve the dialogs formatted later (D1 of the fourth review).
         self.localizer = Some(Rc::new(localizer));
+        // The notation view's accessibility texts in the new language (F2.21a2, ADR-0061 NV6).
+        if let Some(notation) = self.notation.as_ref() {
+            notation.set_texts(&mut self.ui, self.localizer.as_deref());
+            self.ui.frame(list);
+        }
         Ok(true)
     }
 
@@ -524,6 +603,8 @@ impl MainWindow {
         let mut theme = Vec::new();
         // The answers about a crashed session's copy (F2.14b2a), likewise.
         let mut recovery = Vec::new();
+        // The notation view's zooms (F2.21a2), likewise: `None` is *Actual size*.
+        let mut zooms: Vec<Option<ZoomRequest>> = Vec::new();
         for message in self.ui.take_messages() {
             match message {
                 WindowMessage::Preferences(message) => changes.push(message),
@@ -532,6 +613,9 @@ impl MainWindow {
                 WindowMessage::SaveChanges(answer) => steps.push(ProjectInput::SaveChanges(answer)),
                 WindowMessage::Replace(replace) => steps.push(ProjectInput::Replace(replace)),
                 WindowMessage::Recovery(answer) => recovery.push(answer),
+                // Primary+wheel over the score (F2.21a2): applied once the queue is drained, it
+                // only changes the view (the interface lays it out at the next frame).
+                WindowMessage::Zoom(request) => zooms.push(Some(request)),
                 // Full screen asks the window (F2.11d1), About opens its dialog (F2.12a3b), the
                 // file actions and Quit go through the open project (F2.12a5b: Quit asks about
                 // unsaved changes first); the other actions are disabled until they exist, so
@@ -542,6 +626,15 @@ impl MainWindow {
                             steps.push(ProjectInput::Close);
                         } else if id == ids.full_screen {
                             self.requests.push_back(WindowRequest::ToggleFullScreen);
+                        } else if id == ids.zoom_in || id == ids.zoom_out {
+                            // The menu's zoom keeps the viewport's centre still (NV4).
+                            let steps = if id == ids.zoom_in { 1 } else { -1 };
+                            zooms.push(Some(ZoomRequest {
+                                steps,
+                                anchor: None,
+                            }));
+                        } else if id == ids.actual_size {
+                            zooms.push(None);
                         } else if id == ids.about {
                             about = true;
                         } else if id == ids.preferences {
@@ -571,6 +664,12 @@ impl MainWindow {
         }
         for answer in recovery {
             self.recovery_answer(answer, list);
+        }
+        for zoom in zooms {
+            match zoom {
+                Some(request) => self.zoom(request),
+                None => self.actual_size(),
+            }
         }
         // A dialog blocks the menus and the shortcuts while it is open (ADR-0050 DG1), so About
         // cannot be asked twice; `open_dialog` fails only if the interface's own tree is

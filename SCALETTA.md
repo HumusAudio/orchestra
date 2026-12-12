@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.51, approvata dal proprietario il 2026-12-11.**
+> **Stato di questo documento: v1.52, approvata dal proprietario il 2026-12-12.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1313,7 +1313,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.20b1 | **Spaziatura nel modello e nel file** (requisito del proprietario): densità, contrasto e margine globali, fattore per battuta e per passaggio come proprietà della battuta (opzione 1), comandi, regola 16, formato v5 con migrazione e file golden (S1–S9, ADR-0060) | ✅ PR #164 | 0,5–1 |
 | F2.20b2 | **Spaziatura nell'incisione**: i fattori moltiplicano la cedevolezza delle molle (mai le lunghezze minime), densità, contrasto e margine al posto delle costanti di `column.rs`, invalidazione nel motore e nella ripartizione solo dove serve, benchmark | ✅ PR #165 | 0,5–1 |
 | F2.21a1 | **Finestra principale**: `demo.rs` diviso nel modulo `window` (`MainWindow`, solo collegamento), contenuto dimostrativo tolto, area della partitura; colori `paper` e `ink` (inchiostro su carta ≥ 7:1); screenshot e guide spostati dalla dimostrazione (V1, V2, V6) | ✅ PR #166 | 1 |
-| F2.21a2 | **Vista notazione**: pagine e sistemi come widget, zoom (25–400 %, 100 % = misura reale), scorrimento, un nodo di accessibilità, scena `score-window` e sezione "La partitura" delle guide, ADR-0061 (V3–V5, V7, V8) | ⬜ | 1–2 |
+| F2.21a2 | **Vista notazione**: pagine e sistemi come widget, zoom (25–400 %, 100 % = misura reale), scorrimento, un nodo di accessibilità, scena `score-window` e sezione "La partitura" delle guide, ADR-0061 (V3–V5, V7, V8) | ✅ PR #167 | 1–2 |
 | F2.21b | **Incisione solo quando serve** (ADR-0056 EG6): subito i sistemi visibili, gli altri dopo | ⬜ | 1 |
 | F2.21c | **Selezione** e opzione "carta sempre bianca" (ADR-0014) | ⬜ | 1 |
 | F2.22 | **Inserimento note da tastiera** (step input) e modifica → comandi, undo/redo | ⬜ | 3 |
@@ -1637,6 +1637,9 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   delle celle (circa 16 istruzioni per elemento in S1). Se l'apertura diventasse un problema, va
   rivalutato il calcolo dell'inchiostro mentre S1 disegna gli elementi, oggi scartato (lì S1 ha solo
   un'estensione verticale approssimata: servirebbe comunque il rettangolo completo di ogni elemento).
+- **F2.21b** Da F2.21a2: aprire la partitura pesante nella vista costa 1946 milioni di istruzioni
+  (≈ 1,3 s sul portatile di riferimento), perché ogni sistema è inciso e messo in pagina; la normale
+  63,9 milioni. Misurare di nuovo con il benchmark `notation_view` (`open`) dopo i sistemi pigri.
 - **F2.21** Da ADR-0056: sistemi incisi solo quando servono (EG6: subito quelli visibili più un
   margine), un segmento della lista di disegno per sistema (EG7), selezione per ID del modello.
 - **F2.17** Da F2.07b (2026-11-12): i simboli SMuFL si cercano **solo** in Bravura
@@ -2035,3 +2038,4 @@ raccomandato.
 | 2026-12-10 | 1.49 | F2.20b diviso dal proprietario in F2.20b1 (modello e file) e F2.20b2 (incisione); F2.20b1 fatto (PR #164; S1–S9 come raccomandate, opzione 1: fattore per battuta come proprietà della battuta senza ID; densità al posto di s₀; file v5; ADR-0060 accettato); in "Oltre" il sistema non giustificato prima di un'interruzione forzata; prossimo passo F2.20b2 | proprietario |
 | 2026-12-11 | 1.50 | F2.20b2 fatto (PR #165; scelte Z1–Z4 come raccomandate, precisazione di ADR-0060 SP8: scala dei fattori applicata alla forza, `SpacingRule` per contrasto e margine), quindi F2.20b fatto; nota in F2.23 (cambio di contrasto o margine ≈ 0,5 s sulla partitura pesante); prossimo passo F2.21 | proprietario |
 | 2026-12-11 | 1.51 | F2.21 diviso in F2.21a1, F2.21a2, F2.21b e F2.21c; F2.21a1 fatto (PR #166; V1–V9 come raccomandate, precisazione di ADR-0037: `paper` e `ink`, coppia a 7:1); corretto in `orchestra-ui` il menu contestuale dei campi nei dialoghi; nota P4 della sesta revisione fatta; prossimo passo F2.21a2 | proprietario |
+| 2026-12-12 | 1.52 | F2.21a2 fatto (PR #167; V3–V5, V7, V8 come raccomandate, ADR-0061 Accepted: NV1–NV9); nota per F2.21b sul costo di apertura della partitura pesante (benchmark `notation_view`); prossimo passo F2.21b | proprietario |

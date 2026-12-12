@@ -40,6 +40,12 @@ menu-view = Affichage
     .mnemonic = a
 menu-view-full-screen = Plein écran
     .mnemonic = é
+menu-view-zoom-in = Augmenter le zoom
+    .mnemonic = a
+menu-view-zoom-out = Diminuer le zoom
+    .mnemonic = d
+menu-view-actual-size = Taille réelle
+    .mnemonic = t
 menu-help = Aide
     .mnemonic = d
 menu-help-contents = Guide de l'utilisateur
@@ -534,3 +540,12 @@ theme-color-success = Succès
 theme-color-shadow = Ombre
 theme-color-paper = Papier de la partition
 theme-color-ink = Encre de la partition
+
+## The notation view (F2.21a2, ADR-0061 NV6): the name assistive technologies give the score, and
+## the description read after it, the number of pages ($count, a whole number from 1).
+score-view = Partition
+score-view-pages =
+    { $count ->
+        [one] { $count } page
+       *[other] { $count } pages
+    }

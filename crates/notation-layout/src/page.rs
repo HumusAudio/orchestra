@@ -164,6 +164,11 @@ pub struct PageUpdate {
     pub breaking: BreakUpdate,
     /// Systems placed again.
     pub placed: usize,
+    /// Which systems were placed again: their indices into [`PageView::systems`] after the
+    /// update, ascending (`placed` of them). The notation view re-records exactly these systems'
+    /// segments (F2.21a2, ADR-0061 NV1, ADR-0056 EG7); a kept system that only moved needs no
+    /// such list, since its new rectangle already makes the interface record it again.
+    pub placed_systems: Vec<usize>,
 }
 
 /// The page view of one document: breaking, placed systems, pages.
@@ -278,6 +283,7 @@ impl PageView {
         let mut out = PageUpdate {
             breaking,
             placed: 0,
+            placed_systems: Vec::new(),
         };
         let old = std::mem::take(&mut self.systems);
         // The old systems by their first bar, to find a system that only moved down the list.
@@ -316,6 +322,9 @@ impl PageView {
                 placed.push(kept);
             } else {
                 out.placed += 1;
+                // Its index once pushed: `placed` grows in the breaking's order, so the list
+                // stays ascending without a sort.
+                out.placed_systems.push(placed.len());
                 placed.push(self.place(doc, engraver, words, system));
             }
         }

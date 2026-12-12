@@ -6083,6 +6083,15 @@ replays. Three changes brought it to **17.7 M**:
    and reuses it for the next segment with the same rectangle (`clip_cache`, a precision of
    ADR-0043 chosen by the owner): the ten segments crossing the edge share one mask.
 
+Since F2.21a2 a mask is not even read for the simplest shapes: when the only clip in effect is that
+outermost rectangle, a filled rectangle, a rectangle's outline and a straight line are intersected
+with it and filled without a mask (`fill_device_rect`, `rect_clip`). The pixels are the same (the
+mask is 255 inside the snapped rectangle, 0 outside), but tiny-skia fills a rectangle with a mask
+through its general pipeline, pixel by pixel, over the whole rectangle: a page of the notation view
+cost 19 M instructions that way. Nested and rounded clips keep the mask. The test
+`a_single_rectangular_clip_cuts_fills_outlines_and_lines_exactly` (`tests/draw.rs`) checks the
+pixels inside and outside such a clip for a fill, an outline and a line.
+
 Without any mask the same notch costs 14.4 M: what remains is redrawing the viewport. Carrying
 the clip costs every frame a little: the core benchmark's click (241 widgets, no scroll area)
 went from 63 500 to 70 100 instructions, accepted as the price of clipping (ADR-0017's trailer);
@@ -9123,7 +9132,8 @@ pub struct MainWindow {
 }
 ```
 
-The score area is a widget of its own, `ScoreArea` (`crates/app/src/notation.rs`): it takes all the
+The score area is a widget of its own, `ScoreArea` (`crates/app/src/notation.rs`, since F2.21a2
+`notation/mod.rs`, where it holds the notation view: see the next section): it takes all the
 room the bar leaves (`Length::Fill` both ways), asks for no size, and paints `surface-sunken`, the
 background the pages will lie on (V5). It has no accessibility node yet: the notation view brings
 one ("Score, N pages", V7).
@@ -9175,6 +9185,118 @@ survive a change of language, and the fields keep their menu in the new language
 `tests/screenshots.rs`: the scene `main-window` shows `surface-sunken` in the middle of the area.
 In `orchestra-ui`, `tests/menus.rs`: a field in a dialog opens its menu with the secondary button,
 and a secondary click outside the panel opens nothing.
+
+#### The notation view (`notation`, F2.21a2)
+
+Step F2.21a2 fills the score area with the open project's music on pages (ADR-0061). The view is
+a small tree of retained widgets inside the score area (NV1):
+
+```text
+ScoreArea                       the area under the menu bar (F2.21a1): `surface-sunken`
+└─ ScrollArea (both, focusable) scrolling (NV5)
+   └─ PageColumn                the pages, stacked and centred; the Document node (NV6)
+      ├─ PageWidget             one sheet of paper (NV2)
+      │  ├─ SystemWidget        one placed system: one display-list segment (ADR-0056 EG7)
+      │  └─ …
+      └─ …
+```
+
+The module became a folder, `crates/app/src/notation/`:
+
+| File | What |
+|---|---|
+| `notation/mod.rs` | `ScoreArea` (now a container for the view), `NotationView` (what the window calls), `ZoomRequest` |
+| `notation/score.rs` | the shared state (`Score`, `ScoreState`), the zoom's steps, `ColumnLayout` (where the pages stand) |
+| `notation/widgets.rs` | `PageColumn`, `PageWidget`, `SystemWidget` |
+
+**One copy of the music.** The placed systems live only in the `PageView` of `orchestra-notation-layout`
+(ADR-0056 EG9). The widgets share one `Rc<Score>` and keep only the index of the page or system
+they show; they borrow the state when they measure, arrange or record. The interface has one
+thread, so a `RefCell` is enough, and every borrow ends before the function that took it returns.
+
+```rust
+pub(super) struct Score {
+    faces: Faces,                 // Bravura and the score's text face, for record_items
+    state: RefCell<ScoreState>,   // engraver, words, page view, zoom, accessibility texts
+}
+```
+
+**A system draws itself.** `SystemWidget::record` reads its system from the page view and hands
+each bar's items, staff by staff, to `ui::record_items` in the `ink` colour, at the current number of
+logical pixels per staff space. Its rectangle spans the whole page width (a brace or a bracket
+stands left of the staves) and exactly the system's ink, so the staff's top line is found from the
+ink's top:
+
+```rust
+let left = cx.rect.x0 + geometry.margins.left * state.pixels_per_mm();
+let line = cx.rect.y0 - system.ink.0 * space;
+for bar in &system.row {
+    for (items, staff_top) in bar.staves.iter().zip(&system.row.staff_tops) {
+        let origin = Point::new(left + bar.x * space, line + staff_top * space);
+        record_items(recorder, self.score.faces(), items, origin, space, ColorToken::Ink);
+    }
+}
+```
+
+A page is a `paper` rectangle with a one-pixel `border` outline; it places its systems at the top
+margin plus `Page::tops` (NV2). An empty score (a new project has no instrument) shows one blank
+page.
+
+**Zoom (NV3, NV4).** At 100 % one millimetre is `96 / 25.4` logical pixels: the CSS convention for
+"actual size", with the system's scale factor on top as for the whole interface. The zoom takes
+fixed steps from 25 to 400 % (`ZOOM_STEPS`) and never engraves again: only the pixels per staff
+space change. Three new actions in the View menu: *Zoom in* (Primary+= and Primary++, repeatable),
+*Zoom out* (Primary+-, repeatable) and *Actual size* (Primary+0); Primary+wheel over the score zooms
+one step per notch (a touchpad's pixels gather into notches of 50 pixels).
+
+**The anchor.** A zoom must keep the paper under the pointer (or under the viewport's centre, for
+the menu) where it is. `NotationView::zoom_to` turns the point into a page and a point of its paper
+in millimetres with the layout of the old zoom, then back into the column's coordinates with the
+layout of the new one, and sets the scroll offset so it lands under the anchor again. Both
+directions use the same `ColumnLayout`, the one the column lays itself out with, so the anchor
+holds to the pixel; near an edge the scroll area clamps the offset and the point may move.
+
+```rust
+let (page, paper) = before.paper_of(Point::new(offset.x + local.x, offset.y + local.y),
+                                    width_before, old_scale);
+let target = after.point_of(page, paper, width_after, new_scale);
+area.set_offset(Point::new((target.x - local.x).max(0.0), (target.y - local.y).max(0.0)));
+```
+
+**Following the document.** The project flow gained a one-shot signal, `ProjectFlow::take_replaced`:
+after *New*, an opening or a recovery the window calls `NotationView::replace`, which builds the
+state again at 100 % and at the top (NV7) and makes the page widgets again. An edit goes through
+`MainWindow::execute` (the path F2.22's input will take): the editor runs the command, the view
+follows it with `NotationView::apply`. To know which widgets to record again, `PageUpdate` of
+`orchestra-notation-layout` now lists the systems it placed again (`placed_systems`); when every
+page still holds the same systems the widgets stay and only those are recorded again (EG7),
+otherwise the page widgets are made again.
+
+**Accessibility (NV6).** `orchestra-ui` gains the role `AccessRole::Document` (AccessKit's
+`Document`). The column is that node, named *Score* (`score-view`) with the number of pages as its
+description (`score-view-pages`, a Fluent plural), formatted again when the language changes. New texts
+only ask for the column to be recorded again (`request_record`), which sends its node again: they
+change no size, and a layout request would lay out every ancestor, the whole window.
+
+**Tests and measures.** `tests/notation.rs`: a new project's single blank page at 100 % and centred;
+one widget per page and per system, in order, the systems inside their page; the zoom's steps and
+limits through the actions; Primary+wheel keeps the paper under the pointer within a pixel and the
+plain wheel scrolls; the Document node in English and in Italian; *New* brings back 100 % and the
+top; an edit that keeps the pages keeps the widgets and places one or two systems again; an edit
+that adds pages makes their widgets again. Unit tests in `score.rs` check the steps' limits and that
+a paper point goes back where it was. The benchmark `crates/app/benches/notation_view.rs` (Gungraun)
+measures opening a score, one scroll step and one zoom step, on the normal and heavy plain scores
+in a 1280 × 800 window:
+
+| Case | Normal (100 bars × 10 staves) | Heavy |
+|---|---|---|
+| `open` | 63.9 M instructions | 1,946 M |
+| `scroll_step` | 0.68 M | 1.82 M |
+| `zoom_step` | 0.75 M | 2.70 M |
+
+Opening the heavy score engraves and places every one of its systems: F2.21b engraves only those in
+view (EG6). The screenshot `score-window` (in both guides) shows the demonstration score of the
+engraving scenes opened as the project, at 75 %.
 
 #### The screenshots
 

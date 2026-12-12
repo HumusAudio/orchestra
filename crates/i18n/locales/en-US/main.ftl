@@ -47,6 +47,12 @@ menu-view = View
     .mnemonic = v
 menu-view-full-screen = Full screen
     .mnemonic = f
+menu-view-zoom-in = Zoom in
+    .mnemonic = i
+menu-view-zoom-out = Zoom out
+    .mnemonic = o
+menu-view-actual-size = Actual size
+    .mnemonic = a
 menu-help = Help
     .mnemonic = h
 menu-help-contents = User guide
@@ -540,3 +546,12 @@ theme-color-success = Success
 theme-color-shadow = Shadow
 theme-color-paper = Score paper
 theme-color-ink = Score ink
+
+## The notation view (F2.21a2, ADR-0061 NV6): the name assistive technologies give the score, and
+## the description read after it, the number of pages ($count, a whole number from 1).
+score-view = Score
+score-view-pages =
+    { $count ->
+        [one] { $count } page
+       *[other] { $count } pages
+    }

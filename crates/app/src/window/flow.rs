@@ -19,13 +19,14 @@ use crate::files::{
     window_title,
 };
 use crate::project::{
-    Autosave, Job, JobAnswer, ProjectEffect, ProjectFlow, ProjectState, ProjectWorker, SaveAnswer,
-    Tick,
+    Autosave, Job, JobAnswer, OpenProject, ProjectEffect, ProjectFlow, ProjectState, ProjectWorker,
+    SaveAnswer, Tick,
 };
 use crate::recovery::{
     RecoveryAnswer, RecoveryOffer, Unreadable, discard_error_dialog, modified_seconds,
     question_dialog, unreadable_dialog,
 };
+use orchestra_core_model::Document;
 use orchestra_io::IoFailure;
 use orchestra_io::recovery::{Found, Session};
 
@@ -94,8 +95,38 @@ impl MainWindow {
         if self.flow.as_mut().is_some_and(ProjectFlow::take_recovered) {
             self.adopt_offer();
         }
+        // A new, opened or recovered project replaced the document: the notation view is built
+        // again from it (F2.21a2, ADR-0061 NV1), at 100 % and at the top (NV7).
+        if self.flow.as_mut().is_some_and(ProjectFlow::take_replaced)
+            && let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut())
+        {
+            notation.replace(
+                &mut self.ui,
+                list,
+                flow.project().editor().document(),
+                self.localizer.as_deref(),
+            );
+        }
         if let Some(effect) = effect {
             self.show_effect(effect, list);
+        }
+        self.refresh_title();
+    }
+
+    /// Makes `document` the open project at once, as an opened project that has no file yet
+    /// (`OpenProject::with_document` without a path, not modified), and builds the notation view
+    /// of it (F2.21a2): for the screenshots' scenes and the tests, which have no file chooser and
+    /// no worker to read with. The program opens files through the flow (*Open*), never this.
+    /// Whatever the window held is dropped without a question.
+    pub fn open_document(&mut self, document: Document, list: &mut DisplayList) {
+        self.flow = Some(ProjectFlow::new(OpenProject::with_document(document, None)));
+        if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
+            notation.replace(
+                &mut self.ui,
+                list,
+                flow.project().editor().document(),
+                self.localizer.as_deref(),
+            );
         }
         self.refresh_title();
     }

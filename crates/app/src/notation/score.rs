@@ -1,0 +1,384 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The notation view's state, shared by its widgets (ADR-0061 NV1), the zoom's steps (NV3) and the
+//! geometry of the column of pages (NV5).
+//!
+//! # One copy of the music
+//! The placed systems live in the [`PageView`] and nowhere else (ADR-0056 EG9): the widgets hold
+//! an `Rc` of [`Score`] and the index of the page or system they show, and borrow the state when
+//! they measure, arrange or record. The interface runs on one thread and never calls a widget
+//! from inside another widget's call, so a `RefCell` is enough, and every borrow ends before the
+//! function that took it returns.
+//!
+//! # Units
+//! - The page geometry is in **millimetres** (`PageGeometry`, ADR-0056 EG12), the engraving in
+//!   **staff spaces**, the interface in **logical pixels**.
+//! - At 100 % one millimetre is [`PIXELS_PER_MM`] logical pixels: 96 per inch, the CSS
+//!   convention for "actual size" (NV3). The system's scale factor (DPI) applies on top of it,
+//!   in the renderer, as for the rest of the interface (ADR-0039 D2).
+//!
+//! # Cost
+//! Everything here is O(1) but the building of the state ([`ScoreState::new`]: the engraving of
+//! the whole document, ADR-0056 S1–S4) and the following of an edit ([`ScoreState::apply`]: the
+//! engraver's and the page view's incremental updates).
+
+use std::cell::{Ref, RefCell};
+
+use orchestra_core_model::{ChangeSet, Document};
+use orchestra_notation_layout::cell::Options;
+use orchestra_notation_layout::engraver::Engraver;
+use orchestra_notation_layout::line::PrefixGaps;
+use orchestra_notation_layout::page::{PageGeometry, PageUpdate, PageView};
+use orchestra_notation_layout::text::Words;
+use orchestra_text::Faces;
+use orchestra_ui::{Point, Rect, Size};
+
+/// The zoom's steps, per cent (NV3): the steps of the common browsers, trimmed to 25–400 %.
+/// Ascending; [`ACTUAL_SIZE`] is the index of 100 %.
+pub const ZOOM_STEPS: [u16; 15] = [
+    25, 33, 50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400,
+];
+
+/// The index of 100 % in [`ZOOM_STEPS`]: the page at its real size.
+pub const ACTUAL_SIZE: usize = 6;
+
+/// Logical pixels per millimetre at 100 %: 96 per inch, an inch being 25.4 mm exactly (NV3).
+pub const PIXELS_PER_MM: f32 = 96.0 / 25.4;
+
+/// The zoom's factor at step `step` of [`ZOOM_STEPS`] (1.0 at 100 %); a step past the last is
+/// read as the last. O(1).
+#[must_use]
+pub fn zoom_factor(step: usize) -> f32 {
+    let percent = ZOOM_STEPS
+        .get(step)
+        .or(ZOOM_STEPS.last())
+        .copied()
+        .unwrap_or(100);
+    f32::from(percent) / 100.0
+}
+
+/// The step `steps` away from `step` (positive: larger), kept inside [`ZOOM_STEPS`]. O(1).
+#[must_use]
+pub(super) fn zoom_step_by(step: usize, steps: i32) -> usize {
+    let last = ZOOM_STEPS.len().saturating_sub(1);
+    let magnitude = usize::try_from(steps.unsigned_abs()).unwrap_or(usize::MAX);
+    if steps >= 0 {
+        step.saturating_add(magnitude).min(last)
+    } else {
+        step.saturating_sub(magnitude).min(last)
+    }
+}
+
+/// `index` as an `f32`, for the geometry of the `index`-th page. Exact up to 2²⁴ (sixteen million
+/// pages, far beyond any score); beyond that the nearest `f32`, which places such a page a few
+/// pixels off, never a panic.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a page index is far below 2^24, where every integer is an exact f32"
+)]
+const fn index_f32(index: usize) -> f32 {
+    index as f32
+}
+
+/// Where the pages stand in the column at one zoom (NV5): all the same size, one below the other,
+/// centred horizontally, `gap` logical pixels between them and around them. A plain value, so the
+/// column's layout and the zoom's anchor (which must find where a point of the paper goes at the
+/// next zoom, before the layout runs) compute with the same formulas.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct ColumnLayout {
+    /// One page's size, logical pixels.
+    pub(super) page: Size,
+    /// The gap between the pages and around them, logical pixels (not scaled by the zoom: it
+    /// belongs to the interface, not to the paper).
+    pub(super) gap: f32,
+    /// How many pages the column shows (at least one: an empty score shows a blank page).
+    pub(super) count: usize,
+}
+
+impl ColumnLayout {
+    /// The column of `count` pages (at least one) of `geometry` at zoom step `step`, `gap` apart.
+    #[must_use]
+    pub(super) fn new(geometry: PageGeometry, step: usize, gap: f32, count: usize) -> Self {
+        let scale = PIXELS_PER_MM * zoom_factor(step);
+        Self {
+            page: Size::new(geometry.width * scale, geometry.height * scale),
+            gap,
+            count: count.max(1),
+        }
+    }
+
+    /// The column's natural size: one page wide and `count` pages high, with the gaps around and
+    /// between them.
+    #[must_use]
+    pub(super) fn size(&self) -> Size {
+        let count = index_f32(self.count);
+        Size::new(
+            self.page.width + 2.0 * self.gap,
+            count * self.page.height + (count + 1.0) * self.gap,
+        )
+    }
+
+    /// The rectangle of page `index` in a column placed at `area` (at least [`Self::size`]):
+    /// centred horizontally, the top left corner on whole logical pixels so the paper's edges stay
+    /// crisp. Pages past `count` follow the same formula (the caller asks only for existing ones).
+    #[must_use]
+    pub(super) fn page_rect(&self, index: usize, area: Rect) -> Rect {
+        let x = (area.x0 + (area.width() - self.page.width) / 2.0).round();
+        let y = (area.y0 + self.gap + index_f32(index) * (self.page.height + self.gap)).round();
+        Rect::from_origin_size(x, y, self.page.width, self.page.height)
+    }
+
+    /// The page nearest to `point` (logical pixels in the column's own coordinates, its top left
+    /// at the origin, `width` wide) and the point in millimetres of that page's paper (may be
+    /// outside the paper, in its gap). The inverse of [`Self::point_of`]. O(1).
+    #[must_use]
+    pub(super) fn paper_of(&self, point: Point, width: f32, scale: f32) -> (usize, Point) {
+        let pitch = self.page.height + self.gap;
+        // `floor` of the distance below the first gap, in pages; clamped to the existing pages.
+        let raw = ((point.y - self.gap) / pitch).floor();
+        let last = self.count.saturating_sub(1);
+        let index = if raw.is_finite() && raw > 0.0 {
+            // Float to integer: saturating in Rust, and clamped to the last page anyway.
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a non-negative, finite floor, clamped to the last page below"
+            )]
+            let whole = raw as usize;
+            whole.min(last)
+        } else {
+            0
+        };
+        let rect = self.page_rect(index, Rect::new(0.0, 0.0, width, 0.0));
+        let scale = if scale > 0.0 { scale } else { 1.0 };
+        (
+            index,
+            Point::new((point.x - rect.x0) / scale, (point.y - rect.y0) / scale),
+        )
+    }
+
+    /// Where the paper's point `mm` of page `index` stands in the column's own coordinates (its
+    /// top left at the origin, `width` wide) at `scale` logical pixels per millimetre. O(1).
+    #[must_use]
+    pub(super) fn point_of(&self, index: usize, mm: Point, width: f32, scale: f32) -> Point {
+        let rect = self.page_rect(index, Rect::new(0.0, 0.0, width, 0.0));
+        Point::new(rect.x0 + mm.x * scale, rect.y0 + mm.y * scale)
+    }
+}
+
+/// The state of the notation view: the engraved and placed score, the zoom, the texts of its
+/// accessibility node. See the module documentation.
+pub struct ScoreState {
+    /// The incremental engraver of the document (S1, S2).
+    engraver: Engraver,
+    /// The shaper of the score's words, kept between edits so each word is shaped once.
+    words: Words,
+    /// The breaking, the placed systems and the pages (S3, S4).
+    view: PageView,
+    /// The zoom's step, an index into [`ZOOM_STEPS`].
+    zoom: usize,
+    /// The accessibility node's name (*Score*), in the interface's language.
+    label: String,
+    /// The accessibility node's description (*3 pages*), in the interface's language.
+    description: String,
+}
+
+impl std::fmt::Debug for ScoreState {
+    /// The page view's systems would print the whole score: only the counts and the zoom.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScoreState")
+            .field("systems", &self.view.systems().len())
+            .field("pages", &self.view.pages().len())
+            .field("zoom", &self.zoom)
+            .finish_non_exhaustive()
+    }
+}
+
+impl ScoreState {
+    /// The whole of `doc` engraved and placed on pages of `geometry`, at 100 % (NV7: a project
+    /// always opens at actual size). The texts are empty until [`Score::set_texts`].
+    ///
+    /// # Cost
+    /// The engraving of every cell and column, the breaking and every system placed (ADR-0056;
+    /// F2.21b will place only the systems in view, EG6).
+    #[must_use]
+    pub(super) fn new(doc: &Document, faces: &Faces, geometry: PageGeometry) -> Self {
+        let engraver = Engraver::new(doc, Options::default());
+        let mut words = Words::new(faces);
+        let view = PageView::new(doc, &engraver, &mut words, geometry, PrefixGaps::default());
+        Self {
+            engraver,
+            words,
+            view,
+            zoom: ACTUAL_SIZE,
+            label: String::new(),
+            description: String::new(),
+        }
+    }
+
+    /// Follows one edit of the document (ADR-0056 EG5): the engraver first, then the page view,
+    /// which answers which systems it placed again. O(what the edit touched), plus O(systems) to
+    /// stack the pages.
+    pub(super) fn apply(&mut self, doc: &Document, change: &ChangeSet) -> PageUpdate {
+        let update = self.engraver.apply(doc, change);
+        self.view
+            .apply(doc, &self.engraver, &mut self.words, change, &update)
+    }
+
+    /// The page view: the placed systems and the pages.
+    #[must_use]
+    pub const fn view(&self) -> &PageView {
+        &self.view
+    }
+
+    /// The zoom's step, an index into [`ZOOM_STEPS`].
+    #[must_use]
+    pub const fn zoom(&self) -> usize {
+        self.zoom
+    }
+
+    /// Logical pixels per millimetre of paper at the current zoom.
+    #[must_use]
+    pub fn pixels_per_mm(&self) -> f32 {
+        PIXELS_PER_MM * zoom_factor(self.zoom)
+    }
+
+    /// Logical pixels per staff space at the current zoom: the size `ui::record_items` draws at.
+    #[must_use]
+    pub fn pixels_per_space(&self) -> f32 {
+        self.view.geometry().space() * self.pixels_per_mm()
+    }
+
+    /// How many pages the column shows: the page view's, at least one (an empty score shows a
+    /// blank page, NV1's consequences).
+    #[must_use]
+    pub fn shown_pages(&self) -> usize {
+        self.view.pages().len().max(1)
+    }
+
+    /// The column's layout at the current zoom with `gap`.
+    #[must_use]
+    pub(super) fn column(&self, gap: f32) -> ColumnLayout {
+        ColumnLayout::new(self.view.geometry(), self.zoom, gap, self.shown_pages())
+    }
+}
+
+/// What the notation view's widgets share: the faces they draw with and the state (see the module
+/// documentation).
+#[derive(Debug)]
+pub(super) struct Score {
+    /// The bundled faces: Bravura and the score's text face, for `ui::record_items`.
+    faces: Faces,
+    /// The state, replaced whole when the window's document is replaced.
+    state: RefCell<ScoreState>,
+}
+
+impl Score {
+    /// The shared state of `doc`'s view (see [`ScoreState::new`]).
+    #[must_use]
+    pub(super) fn new(doc: &Document, faces: Faces, geometry: PageGeometry) -> Self {
+        let state = ScoreState::new(doc, &faces, geometry);
+        Self {
+            faces,
+            state: RefCell::new(state),
+        }
+    }
+
+    /// The faces the music is drawn with.
+    #[must_use]
+    pub(super) const fn faces(&self) -> &Faces {
+        &self.faces
+    }
+
+    /// The state, borrowed to read. `None` only if it is being changed at this moment, which the
+    /// single-threaded interface never does while a widget reads (see the module documentation);
+    /// a widget then draws nothing rather than panic.
+    #[must_use]
+    pub(super) fn read(&self) -> Option<Ref<'_, ScoreState>> {
+        self.state.try_borrow().ok()
+    }
+
+    /// Runs `change` on the state, borrowed to change it; `None` (nothing done) only if it is
+    /// borrowed at this moment, which never happens (see [`Score::read`]).
+    pub(super) fn change<T>(&self, change: impl FnOnce(&mut ScoreState) -> T) -> Option<T> {
+        self.state
+            .try_borrow_mut()
+            .ok()
+            .map(|mut state| change(&mut state))
+    }
+
+    /// Replaces the whole state by `doc`'s (a new, opened or recovered project, NV1), keeping the
+    /// texts (the language did not change), at 100 % (NV7).
+    pub(super) fn replace(&self, doc: &Document, geometry: PageGeometry) {
+        let fresh = ScoreState::new(doc, &self.faces, geometry);
+        self.change(|state| {
+            let label = std::mem::take(&mut state.label);
+            let description = std::mem::take(&mut state.description);
+            *state = ScoreState {
+                label,
+                description,
+                ..fresh
+            };
+        });
+    }
+
+    /// Sets the zoom's step (clamped to [`ZOOM_STEPS`]).
+    pub(super) fn set_zoom(&self, step: usize) {
+        self.change(|state| state.zoom = step.min(ZOOM_STEPS.len().saturating_sub(1)));
+    }
+
+    /// Sets the accessibility node's name and description (NV6).
+    pub(super) fn set_texts(&self, label: String, description: String) {
+        self.change(|state| {
+            state.label = label;
+            state.description = description;
+        });
+    }
+
+    /// The accessibility node's name and description, cloned.
+    #[must_use]
+    pub(super) fn texts(&self) -> (String, String) {
+        self.read()
+            .map(|state| (state.label.clone(), state.description.clone()))
+            .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ACTUAL_SIZE, ColumnLayout, PIXELS_PER_MM, ZOOM_STEPS, zoom_factor, zoom_step_by};
+    use orchestra_notation_layout::page::PageGeometry;
+    use orchestra_ui::Point;
+
+    #[test]
+    fn zoom_steps_stay_inside_the_range() {
+        assert_eq!(zoom_step_by(ACTUAL_SIZE, 1), ACTUAL_SIZE + 1);
+        assert_eq!(zoom_step_by(ACTUAL_SIZE, -1), ACTUAL_SIZE - 1);
+        assert_eq!(zoom_step_by(0, -5), 0);
+        assert_eq!(zoom_step_by(ZOOM_STEPS.len() - 1, 5), ZOOM_STEPS.len() - 1);
+        assert_eq!(zoom_step_by(0, i32::MAX), ZOOM_STEPS.len() - 1);
+        assert_eq!(zoom_step_by(ZOOM_STEPS.len() - 1, i32::MIN), 0);
+        assert!((zoom_factor(ACTUAL_SIZE) - 1.0).abs() < f32::EPSILON);
+        assert!((zoom_factor(usize::MAX) - 4.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn a_paper_point_goes_back_to_where_it_was() {
+        let layout = ColumnLayout::new(PageGeometry::default(), 9, 16.0, 5);
+        let scale = PIXELS_PER_MM * zoom_factor(9);
+        let width = layout.size().width + 300.0;
+        for (page, mm) in [
+            (0, Point::new(10.0, 20.0)),
+            (3, Point::new(105.0, 148.5)),
+            (4, Point::new(200.0, 290.0)),
+        ] {
+            let point = layout.point_of(page, mm, width, scale);
+            let (back, paper) = layout.paper_of(point, width, scale);
+            assert_eq!(back, page);
+            assert!((paper.x - mm.x).abs() < 1e-3 && (paper.y - mm.y).abs() < 1e-3);
+        }
+        // Above the first page and below the last: clamped to them.
+        assert_eq!(layout.paper_of(Point::new(0.0, -50.0), width, scale).0, 0);
+        assert_eq!(layout.paper_of(Point::new(0.0, 1e9), width, scale).0, 4);
+    }
+}

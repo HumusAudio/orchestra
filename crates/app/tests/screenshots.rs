@@ -133,8 +133,10 @@ fn bad_sizes_are_rejected() {
     assert!((SCALE - 2.0).abs() < f32::EPSILON);
 }
 
-/// The main window's scene shows the score area (F2.21a1): under the menu bar, the window is
-/// the sunken surface the pages will lie on (F2.21a2), its colour at the area's centre.
+/// The main window's scene shows the score area (F2.21a1) with the notation view in it (F2.21a2,
+/// ADR-0061): the new project's blank page, at 100 % wider than the narrow scene, so the paper is
+/// at the area's centre, and the sunken backdrop just inside the area's top left corner (the gap
+/// around the pages, NV5).
 #[test]
 #[expect(
     clippy::cast_possible_truncation,
@@ -166,9 +168,17 @@ fn the_main_window_shows_the_score_area() {
         &mut list,
     );
     let area = window.ui().rect(window.score_area()).unwrap();
-    let sunken = theme().color(ColorToken::SurfaceSunken);
+    let paper = theme().color(ColorToken::Paper);
     let column = (f32::midpoint(area.x0, area.x1) * SCALE) as u32;
     let row = (f32::midpoint(area.y0, area.y1) * SCALE) as u32;
     let [red, green, blue, _] = image.pixel(column, row).unwrap();
+    assert_eq!((red, green, blue), (paper.r, paper.g, paper.b));
+    let sunken = theme().color(ColorToken::SurfaceSunken);
+    let [red, green, blue, _] = image
+        .pixel(
+            ((area.x0 + 2.0) * SCALE) as u32,
+            ((area.y0 + 2.0) * SCALE) as u32,
+        )
+        .unwrap();
     assert_eq!((red, green, blue), (sunken.r, sunken.g, sunken.b));
 }
