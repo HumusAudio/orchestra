@@ -51,7 +51,8 @@ fn controls(demo: &mut MainWindow) -> Vec<(Role, Option<String>, u64)> {
 #[test]
 fn the_window_is_named_and_holds_the_menus_and_nothing_else() {
     // F2.21a1 (choice V1 of F2.21a): the demonstration's controls are gone; the window is the
-    // menus and the score area, which has no node of its own until the notation view (F2.21a2).
+    // menus and the score area. The notation view in it (F2.21a2) brings its scroll area and its
+    // Document node, checked in `tests/notation.rs`.
     let (mut demo, _) = demo();
     let nodes = controls(&mut demo);
     assert!(nodes.iter().any(|(role, label, _)| *role == Role::Window
@@ -62,7 +63,6 @@ fn the_window_is_named_and_holds_the_menus_and_nothing_else() {
         Role::Slider,
         Role::TextInput,
         Role::Splitter,
-        Role::ScrollView,
     ] {
         assert!(
             nodes.iter().all(|(role, _, _)| *role != gone),

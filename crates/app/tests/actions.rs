@@ -56,13 +56,35 @@ fn the_registry_builds_on_every_platform_with_its_defaults() {
             registry.lookup(Context::GLOBAL, f11),
             (platform != Platform::MacOs).then_some(ids.full_screen)
         );
-        // Choice E: only Quit, Full screen, About (F2.12a3b), Preferences (F2.12a4a), Open and
-        // Save as (F2.12a5a), New and Save (F2.12a5b) are enabled outside a field.
+        // The zoom (F2.21a2, ADR-0061 NV4): Primary+= and Primary++ zoom in, Primary+- out,
+        // Primary+0 to actual size, on every platform.
+        assert_eq!(
+            registry.lookup(Context::GLOBAL, ch(PRIMARY, '=')),
+            Some(ids.zoom_in)
+        );
+        assert_eq!(
+            registry.lookup(Context::GLOBAL, ch(PRIMARY, '+')),
+            Some(ids.zoom_in)
+        );
+        assert_eq!(
+            registry.lookup(Context::GLOBAL, ch(PRIMARY, '-')),
+            Some(ids.zoom_out)
+        );
+        assert_eq!(
+            registry.lookup(Context::GLOBAL, ch(PRIMARY, '0')),
+            Some(ids.actual_size)
+        );
+        // Choice E: only Quit, Full screen, the zoom (F2.21a2), About (F2.12a3b), Preferences
+        // (F2.12a4a), Open and Save as (F2.12a5a), New and Save (F2.12a5b) are enabled outside a
+        // field.
         for id in ids.all() {
             let enabled = registry.state(id).unwrap().enabled;
             let expected = [
                 ids.quit,
                 ids.full_screen,
+                ids.zoom_in,
+                ids.zoom_out,
+                ids.actual_size,
                 ids.about,
                 ids.preferences,
                 ids.new,

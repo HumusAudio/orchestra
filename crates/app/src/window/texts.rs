@@ -8,6 +8,7 @@ use orchestra_ui::{ActionId, MenuModel, Platform, SystemTexts, WindowButtonNames
 use crate::about::AboutTexts;
 use crate::actions::{self, ActionIds, ActionTexts};
 use crate::files::{FileTexts, ProjectTexts};
+use crate::notation::ZoomRequest;
 use crate::preferences::{KeyboardMessage, PreferencesMessage, PreferencesTexts, ThemeMessage};
 use crate::project::SaveAnswer;
 use crate::recovery::RecoveryAnswer;
@@ -38,6 +39,8 @@ pub enum WindowMessage {
     Keyboard(KeyboardMessage),
     /// The theme editor of the Preferences' Appearance section (F2.12b1).
     Theme(ThemeMessage),
+    /// Primary+wheel over the score (F2.21a2, ADR-0061 NV4): zoom the notation view.
+    Zoom(ZoomRequest),
 }
 
 /// The texts of the main window, from the catalogues (CLAUDE.md §7).

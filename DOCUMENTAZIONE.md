@@ -9768,7 +9768,8 @@ pub struct MainWindow {
 }
 ```
 
-L'area della partitura è un widget a sé, `ScoreArea` (`crates/app/src/notation.rs`): prende tutto
+L'area della partitura è un widget a sé, `ScoreArea` (`crates/app/src/notation.rs`, da F2.21a2
+`notation/mod.rs`, dove contiene la vista della notazione: vedi la sezione seguente): prende tutto
 lo spazio che la barra lascia (`Length::Fill` in entrambe le direzioni), non chiede dimensioni e
 dipinge `surface-sunken`, lo sfondo su cui staranno le pagine (V5). Non ha ancora un nodo di
 accessibilità: lo porta la vista di notazione ("Partitura, N pagine", V7).
@@ -9821,6 +9822,120 @@ lingua, e i campi tengono il loro menu nella nuova lingua. `tests/screenshots.rs
 `main-window` mostra `surface-sunken` al centro dell'area. In `orchestra-ui`, `tests/menus.rs`: un
 campo in un dialogo apre il suo menu con il pulsante secondario, e un clic secondario fuori dal
 pannello non apre nulla.
+
+#### La vista della notazione (`notation`, F2.21a2)
+
+Il passo F2.21a2 riempie l'area della partitura con la musica del progetto aperto, su pagine
+(ADR-0061). La vista è un piccolo albero di widget persistenti dentro l'area della partitura (NV1):
+
+```text
+ScoreArea                       the area under the menu bar (F2.21a1): `surface-sunken`
+└─ ScrollArea (both, focusable) scrolling (NV5)
+   └─ PageColumn                the pages, stacked and centred; the Document node (NV6)
+      ├─ PageWidget             one sheet of paper (NV2)
+      │  ├─ SystemWidget        one placed system: one display-list segment (ADR-0056 EG7)
+      │  └─ …
+      └─ …
+```
+
+Il modulo è diventato una cartella, `crates/app/src/notation/`:
+
+| File | Cosa |
+|---|---|
+| `notation/mod.rs` | `ScoreArea` (ora un contenitore per la vista), `NotationView` (ciò che la finestra chiama), `ZoomRequest` |
+| `notation/score.rs` | lo stato condiviso (`Score`, `ScoreState`), i passi dello zoom, `ColumnLayout` (dove stanno le pagine) |
+| `notation/widgets.rs` | `PageColumn`, `PageWidget`, `SystemWidget` |
+
+**Una sola copia della musica.** I sistemi disposti vivono solo nella `PageView` di
+`orchestra-notation-layout` (ADR-0056 EG9). I widget condividono un unico `Rc<Score>` e tengono solo
+l'indice della pagina o del sistema che mostrano; prendono in prestito lo stato quando si misurano,
+si dispongono o si registrano. L'interfaccia ha un solo thread, quindi basta un `RefCell`, e ogni
+prestito finisce prima che la funzione che l'ha preso ritorni.
+
+```rust
+pub(super) struct Score {
+    faces: Faces,                 // Bravura and the score's text face, for record_items
+    state: RefCell<ScoreState>,   // engraver, words, page view, zoom, accessibility texts
+}
+```
+
+**Un sistema si disegna da sé.** `SystemWidget::record` legge il suo sistema dalla vista a pagine e
+passa gli elementi di ogni battuta, rigo per rigo, a `ui::record_items` nel colore `ink`, al numero
+attuale di pixel logici per spazio. Il suo rettangolo copre tutta la larghezza della pagina (una
+graffa o una parentesi stanno a sinistra dei righi) e esattamente l'inchiostro del sistema, così la
+linea superiore del rigo si ricava dalla cima dell'inchiostro:
+
+```rust
+let left = cx.rect.x0 + geometry.margins.left * state.pixels_per_mm();
+let line = cx.rect.y0 - system.ink.0 * space;
+for bar in &system.row {
+    for (items, staff_top) in bar.staves.iter().zip(&system.row.staff_tops) {
+        let origin = Point::new(left + bar.x * space, line + staff_top * space);
+        record_items(recorder, self.score.faces(), items, origin, space, ColorToken::Ink);
+    }
+}
+```
+
+Una pagina è un rettangolo `paper` con un bordo `border` di un pixel; dispone i suoi sistemi al
+margine superiore più `Page::tops` (NV2). Una partitura vuota (un progetto nuovo non ha strumenti)
+mostra una pagina bianca.
+
+**Lo zoom (NV3, NV4).** Al 100 % un millimetro vale `96 / 25.4` pixel logici: la convenzione CSS per
+la "dimensione reale", con sopra il fattore di scala del sistema come per tutta l'interfaccia. Lo
+zoom va a scatti fissi dal 25 al 400 % (`ZOOM_STEPS`) e non incide mai di nuovo: cambiano solo i
+pixel per spazio. Tre azioni nuove nel menu Vista: *Zoom avanti* (Primario+= e Primario++,
+ripetibile), *Zoom indietro* (Primario+-, ripetibile) e *Dimensioni effettive* (Primario+0);
+Primario+rotella sopra la partitura ingrandisce di un passo per scatto (i pixel di un touchpad si
+raccolgono in scatti da 50 pixel).
+
+**Il punto fermo.** Uno zoom deve lasciare dov'è la carta sotto il puntatore (o sotto il centro
+della vista, per il menu). `NotationView::zoom_to` trasforma il punto in una pagina e in un punto
+della sua carta in millimetri con la disposizione dello zoom vecchio, poi di nuovo nelle coordinate
+della colonna con quella del nuovo, e sceglie lo scorrimento che lo riporta sotto il punto fermo.
+Entrambe le direzioni usano lo stesso `ColumnLayout`, quello con cui la colonna si dispone, così il
+punto tiene al pixel; vicino a un bordo l'area di scorrimento limita lo scorrimento e il punto può
+spostarsi.
+
+```rust
+let (page, paper) = before.paper_of(Point::new(offset.x + local.x, offset.y + local.y),
+                                    width_before, old_scale);
+let target = after.point_of(page, paper, width_after, new_scale);
+area.set_offset(Point::new((target.x - local.x).max(0.0), (target.y - local.y).max(0.0)));
+```
+
+**Seguire il documento.** Il flusso del progetto ha un segnale nuovo, da leggere una volta,
+`ProjectFlow::take_replaced`: dopo *Nuovo*, un'apertura o un recupero la finestra chiama
+`NotationView::replace`, che ricostruisce lo stato al 100 % e dall'inizio (NV7) e rifà i widget delle
+pagine. Una modifica passa da `MainWindow::execute` (la strada che prenderà l'inserimento di F2.22):
+l'editor esegue il comando, la vista lo segue con `NotationView::apply`. Per sapere quali widget
+registrare di nuovo, `PageUpdate` di `orchestra-notation-layout` ora elenca i sistemi che ha rimesso
+in pagina (`placed_systems`); se ogni pagina tiene gli stessi sistemi i widget restano e si
+registrano di nuovo solo quelli (EG7), altrimenti i widget delle pagine si rifanno.
+
+**Accessibilità (NV6).** `orchestra-ui` acquista il ruolo `AccessRole::Document` (il `Document` di
+AccessKit). La colonna è quel nodo, chiamato *Partitura* (`score-view`) con il numero di pagine come
+descrizione (`score-view-pages`, un plurale Fluent), formattata di nuovo quando cambia la lingua.
+
+**Test e misure.** `tests/notation.rs`: l'unica pagina bianca di un progetto nuovo, al 100 % e
+centrata; un widget per pagina e per sistema, in ordine, i sistemi dentro la loro pagina; i passi e
+i limiti dello zoom attraverso le azioni; Primario+rotella tiene la carta sotto il puntatore entro un
+pixel e la rotella sola scorre; il nodo Document in inglese e in italiano; *Nuovo* riporta il 100 % e
+l'inizio; una modifica che lascia le pagine lascia i widget e rimette in pagina uno o due sistemi;
+una modifica che aggiunge pagine ne rifà i widget. I test di unità in `score.rs` controllano i
+limiti dei passi e che un punto della carta torni dov'era. Il benchmark
+`crates/app/benches/notation_view.rs` (Gungraun) misura l'apertura di una partitura, un passo di
+scorrimento e un passo di zoom, sulle partiture semplici normale e pesante in una finestra di
+1280 × 800:
+
+| Caso | Normale (100 battute × 10 righi) | Pesante |
+|---|---|---|
+| `open` | 63,9 M istruzioni | 1946 M |
+| `scroll_step` | 0,68 M | 1,82 M |
+| `zoom_step` | 0,75 M | 2,70 M |
+
+Aprire la partitura pesante incide e mette in pagina tutti i suoi sistemi: F2.21b inciderà solo
+quelli in vista (EG6). Lo screenshot `score-window` (in entrambe le guide) mostra la partitura
+dimostrativa delle scene di incisione aperta come progetto, al 75 %.
 
 #### Gli screenshot
 

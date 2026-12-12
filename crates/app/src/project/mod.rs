@@ -658,6 +658,11 @@ pub enum ProjectEffect {
 
 /// The open project and the step it is in (see the module documentation).
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one pending request (close_waiting) and three one-shot signals the window takes \
+              (put_away, recovered, replaced), each read and reset on its own"
+)]
 pub struct ProjectFlow {
     /// The project.
     project: OpenProject,
@@ -672,6 +677,11 @@ pub struct ProjectFlow {
     /// A recovery copy became the project since the last [`ProjectFlow::take_recovered`]
     /// (ADR-0054 AR6): the interface moves the copy under its own session.
     recovered: bool,
+    /// The project's document was replaced since the last [`ProjectFlow::take_replaced`]: a new,
+    /// opened or recovered project took the place of the one before (F2.21a2, ADR-0061 NV1). The
+    /// notation view then builds itself again from the new document; an edit of the same
+    /// document is not a replacement (the view follows it through its change set).
+    replaced: bool,
 }
 
 impl ProjectFlow {
@@ -684,6 +694,7 @@ impl ProjectFlow {
             close_waiting: false,
             put_away: false,
             recovered: false,
+            replaced: false,
         }
     }
 
@@ -748,6 +759,16 @@ impl ProjectFlow {
     #[must_use = "the answer is given only once: dropping it loses it"]
     pub fn take_recovered(&mut self) -> bool {
         std::mem::take(&mut self.recovered)
+    }
+
+    /// Whether the project's document was replaced since the last call, and forgets it (F2.21a2,
+    /// ADR-0061 NV1): `true` after *New*, an opening or a recovery that put a new document in
+    /// place, whatever the step that did it; `false` after a save (same document) or a step that
+    /// was cancelled or failed (the document stays). The notation view builds itself again when
+    /// it answers `true`. O(1).
+    #[must_use = "the answer is given only once: dropping it loses it"]
+    pub fn take_replaced(&mut self) -> bool {
+        std::mem::take(&mut self.replaced)
     }
 
     /// *Recover* (ADR-0054 AR6): reads the recovery copy at `copy` on the worker, as an opening
@@ -819,6 +840,7 @@ impl ProjectFlow {
                 Ok(document) => {
                     self.project = OpenProject::recovered(*document, original);
                     self.recovered = true;
+                    self.replaced = true;
                     None
                 }
                 Err(error) => Some(ProjectEffect::RecoveryFailed(RecoveryFailure::Open(error))),
@@ -830,6 +852,7 @@ impl ProjectFlow {
                 Ok(document) => {
                     self.project = OpenProject::with_document(*document, Some(path));
                     self.put_away = true;
+                    self.replaced = true;
                     None
                 }
                 Err(error) => Some(ProjectEffect::Failed(ProjectError::Open { path, error })),
@@ -974,6 +997,7 @@ impl ProjectFlow {
                 Ok(project) => {
                     self.project = project;
                     self.put_away = true;
+                    self.replaced = true;
                     None
                 }
                 Err(error) => Some(ProjectEffect::Failed(ProjectError::New(error))),

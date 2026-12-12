@@ -75,3 +75,9 @@ harness = false
 [[bench]]
 name = "autosave"
 harness = false
+
+# Instruction-count benchmark of the notation view: opening a score, one scroll step, one zoom
+# step (ADR-0061 NV8, SCALETTA F2.21a2).
+[[bench]]
+name = "notation_view"
+harness = false

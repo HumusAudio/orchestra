@@ -24,20 +24,45 @@ view are two ways of looking at the same notes.
 - *Video* is just another kind of track on the same timeline, so music and picture can never drift
   apart.
 
-The notation view and the DAW view are not in this preview yet: they come with the next phases of
-development, and this chapter will show them side by side.
+In this preview the notation view shows the score on its pages (see *The score* below); writing
+in it and the DAW view come with the next steps of development, and this chapter will then show
+the two views side by side.
 
 == The main window
 
 When Orchestra starts, its window has the menus along the top and, under them, the area where the
-score will be shown. In this preview the area is still empty: the pages of the score arrive in it
-with the next step of development.
+score is shown. A new project has no instruments yet, so its score is a single blank page.
 
 #screenshot(
   "/dist/screenshots/main-window.png",
   [The main window: the menus at the top, the score's area under them.],
   width: 85%,
 )
+
+== The score
+
+The score is shown as it will be printed: on pages, one below the other, each with its margins,
+the music laid out in systems that fill the width of the page. The pages are A4 for now; the
+choice of paper size and staff size comes later.
+
+- *Scroll* with the mouse wheel or the touchpad (hold Shift to scroll sideways), with the scroll
+  bars, or with the keyboard: click the score, then use the arrow keys, Page Up and Page Down, Home
+  and End.
+- *Zoom* with *View → Zoom in* and *Zoom out*, or *Ctrl+=* (also Ctrl++) and *Ctrl+-* (⌘ on macOS);
+  hold the keys to keep zooming. Holding Ctrl (⌘) while turning the wheel zooms around the pointer:
+  the music under it stays where it is. The zoom goes from 25 % to 400 %.
+- *View → Actual size* (*Ctrl+0*, ⌘0 on macOS) goes back to 100 %, where a page is as large on
+  screen as on paper (as your system measures the screen).
+
+Every project opens at 100 %, at the top of the first page.
+
+#screenshot(
+  "/dist/screenshots/score-window.png",
+  [A score at 75 %: the first page, with its systems for violin, cello and piano.],
+)
+
+A screen reader announces the score as a document named *Score*, with its number of pages.
+Reading the music itself note by note comes with selection and note input.
 
 #note("Note")[
   Small timing changes made in the DAW view — the kind that make a performance sound human —
@@ -49,8 +74,9 @@ with the next step of development.
 
 Orchestra has a light and a dark appearance. By default it follows the setting of your operating
 system and changes with it; you can also choose light or dark yourself, pick one of ten colour
-themes or make your own (see *Appearance* in the Preferences chapter). When the score arrives, it
-will be able to follow the dark appearance or always stay on white paper, as you prefer.
+themes or make your own (see *Appearance* in the Preferences chapter). The score follows the
+appearance too: its paper and its ink are two colours of the theme. An option to keep the score
+always on white paper comes with a later step.
 
 == Adjusting values
 
@@ -76,6 +102,8 @@ Linux and Windows they use Ctrl, on macOS ⌘. These already work:
 
 - *F11* (⌃⌘F on macOS) switches full screen on and off.
 - *Ctrl+Q* (⌘Q on macOS) quits Orchestra; on Windows close the window with Alt+F4, as usual.
+- *Ctrl+=* or *Ctrl++* zooms the score in, *Ctrl+-* zooms it out, *Ctrl+0* shows it at actual
+  size (⌘ on macOS).
 - In a text box, *Ctrl+Z* undoes your typing, *Ctrl+Shift+Z* (and Ctrl+Y on Windows) redoes it,
   and *Ctrl+X*, *Ctrl+C*, *Ctrl+V* and *Ctrl+A* cut, copy, paste and select all. While you are
   typing in a box, Undo only undoes what you typed there, never a change to your project.

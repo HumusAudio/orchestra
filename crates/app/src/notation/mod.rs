@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! # The notation view (F2.21a1 the area, F2.21a2 the view; ADR-0061)
+//!
+//! The part of the main window under the menu bar where the open project's score is shown on
+//! pages. The widgets (ADR-0061 NV1):
+//!
+//! ```text
+//! ScoreArea                       the area under the menu bar (F2.21a1): `surface-sunken`
+//! └─ ScrollArea (both, focusable) scrolling (NV5)
+//!    └─ PageColumn                the pages, stacked and centred; the Document node (NV6)
+//!       ├─ PageWidget             one sheet of paper (NV2)
+//!       │  ├─ SystemWidget        one placed system: one display-list segment (ADR-0056 EG7)
+//!       │  └─ …
+//!       └─ …
+//! ```
+//!
+//! [`NotationView`] owns the shared state ([`score::Score`]) and the widgets' IDs, and is what the
+//! main window calls: it **builds** the view from a document (a new, opened or recovered project:
+//! the state is replaced and the page widgets are made again), **follows an edit** through the
+//! engraver and the page view (only the systems placed again are recorded again), and **zooms**
+//! (NV3, NV4) keeping a point of the paper still.
+//!
+//! # The zoom's anchor
+//! A zoom changes the size of every page, so the scroll offset must change too, or the music under
+//! the pointer would slide away. Before the zoom, the point under the anchor (the pointer for
+//! Primary+wheel, the viewport's centre for the menu's commands) is turned into a page and a
+//! point of its paper in millimetres; after it, that paper point is turned back into the column's
+//! coordinates at the new size, and the offset is chosen so it lands under the anchor again.
+//! Both directions use the same [`score::ColumnLayout`] the column lays itself out with, so the
+//! anchor holds to the pixel (the scroll area then clamps the offset to the content's limits:
+//! near an edge the point may move).
+//!
+//! # Cost
+//! Building: the whole engraving of the document (F2.21b engraves only what is in view, EG6) and
+//! one widget per page and per system. An edit: the incremental engraving, then O(pages) to ask
+//! the pages to be laid out again and O(systems placed again) to record them. A zoom or a scroll
+//! step: every page and system arranged again, and the systems in view recorded again (those out
+//! of view record an empty segment, ADR-0045 WF1); measured by the benchmark `notation_view`.
+
+mod score;
+mod widgets;
+
+use std::ops::Range;
+use std::rc::Rc;
+
+use orchestra_core_model::{ChangeSet, Document};
+use orchestra_i18n::{FluentArgs, Localizer};
+use orchestra_notation_layout::page::PageGeometry;
+use orchestra_text::Faces;
+use orchestra_ui::{
+    ColorToken, Constraints, DisplayList, LayoutCx, LayoutProps, Length, Point, RecordCx, Recorder,
+    Rect, ScrollArea, Size, Ui, Widget, WidgetId,
+};
+
+pub use score::{ACTUAL_SIZE, PIXELS_PER_MM, ScoreState, ZOOM_STEPS, zoom_factor};
+use score::{Score, zoom_step_by};
+use widgets::{PageColumn, PageWidget, SystemWidget};
+
+use crate::WindowMessage;
+
+/// A zoom asked by the user (NV4): a number of steps (positive: larger) and the point to keep
+/// still, logical pixels of the window (`None`: the viewport's centre).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ZoomRequest {
+    /// Steps of [`ZOOM_STEPS`]: +1 for *Zoom in*, −1 for *Zoom out*, one per notch of the wheel.
+    pub steps: i32,
+    /// The point to keep still: the pointer's for Primary+wheel, `None` for the menu's commands.
+    pub anchor: Option<Point>,
+}
+
+/// The score area: the place of the view under the menu bar (F2.21a1). It fills the space it is
+/// given with the document area's colour (`surface-sunken`, ADR-0037 T3), the backdrop around the
+/// pages, and places its one child, the view's scroll area, over all of it.
+///
+/// # Why a widget of its own
+/// The main window keeps its ID ([`crate::MainWindow::score_area`]) so the tests and the
+/// screenshots can find the area, and the view inside it is built and rebuilt without touching
+/// the window's frame. Not focusable and without an accessibility node of its own: the scroll
+/// area and the column inside it have theirs (NV6).
+#[derive(Debug, Default)]
+pub(crate) struct ScoreArea;
+
+impl<M: 'static> Widget<M> for ScoreArea {
+    fn measure(&mut self, cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
+        // The child fills the area: it gets every pixel the area gets. The area itself asks for
+        // nothing (its layout props fill both directions, so the window's column gives it every
+        // pixel under the bar anyway; asking for an infinite size would break a parent that
+        // measures without a bound).
+        // Without a bound in a direction (a parent measuring the natural size) the child is
+        // measured in `arrange` only, at the area's real size.
+        if constraints.max.width.is_finite() && constraints.max.height.is_finite() {
+            for index in 0..cx.child_count() {
+                let _ = cx.measure_child(index, Constraints::tight(constraints.max));
+            }
+        }
+        constraints.constrain(Size::new(0.0, 0.0))
+    }
+
+    fn arrange(&mut self, cx: &mut LayoutCx<'_, M>, rect: Rect) {
+        // The child measured for the largest size; when the area is smaller than that (the
+        // window's column measures without a bound in some passes) it is measured again here at
+        // the area's real size, then placed over the whole area.
+        let size = Size::new(rect.width().max(0.0), rect.height().max(0.0));
+        for index in 0..cx.child_count() {
+            let _ = cx.measure_child(index, Constraints::tight(size));
+            cx.place_child(index, rect);
+        }
+    }
+
+    fn record(&self, cx: &RecordCx, recorder: &mut Recorder<'_>) {
+        // One filled rectangle: O(1), recorded again only when the window's size changes.
+        recorder.fill_rect(cx.rect, ColorToken::SurfaceSunken);
+    }
+}
+
+/// The notation view of the main window (see the module documentation).
+#[derive(Debug)]
+pub struct NotationView {
+    /// The state its widgets share.
+    score: Rc<Score>,
+    /// The page geometry of every project (NV9: the default, A4 portrait).
+    geometry: PageGeometry,
+    /// The scroll area, the score area's child.
+    scroll: WidgetId,
+    /// The column of pages, the scroll area's child.
+    column: WidgetId,
+    /// The page widgets, in order.
+    pages: Vec<WidgetId>,
+    /// The system widgets, in the page view's order.
+    systems: Vec<WidgetId>,
+    /// Each page's systems when the page widgets were made: an edit that keeps them keeps the
+    /// widgets too.
+    runs: Vec<Range<usize>>,
+}
+
+impl NotationView {
+    /// Builds the view of `doc` inside `area` (the score area, empty): the scroll area, the
+    /// column, the pages and their systems. `None` only if `area` is not a widget of `ui`.
+    pub fn new(
+        ui: &mut Ui<WindowMessage>,
+        area: WidgetId,
+        doc: &Document,
+        faces: Faces,
+    ) -> Option<Self> {
+        let geometry = PageGeometry::default();
+        let score = Rc::new(Score::new(doc, faces, geometry));
+        let fill = LayoutProps::default()
+            .width(Length::Fill(1.0))
+            .height(Length::Fill(1.0));
+        let scroll = ui.add(area, ScrollArea::both().focusable(), fill).ok()?;
+        // `Fill` in both directions: at least the viewport, so Primary+wheel over the backdrop
+        // beside the pages still reaches the column, and the pages are centred in the viewport.
+        let column = ui
+            .add(scroll, PageColumn::new(Rc::clone(&score)), fill)
+            .ok()?;
+        let mut view = Self {
+            score,
+            geometry,
+            scroll,
+            column,
+            pages: Vec::new(),
+            systems: Vec::new(),
+            runs: Vec::new(),
+        };
+        view.add_pages(ui);
+        Some(view)
+    }
+
+    /// The scroll area (tests, screenshots).
+    #[must_use]
+    pub const fn scroll_area(&self) -> WidgetId {
+        self.scroll
+    }
+
+    /// The column of pages, the view's accessibility node (tests).
+    #[must_use]
+    pub const fn column(&self) -> WidgetId {
+        self.column
+    }
+
+    /// The page widgets, in order (tests).
+    #[must_use]
+    pub fn pages(&self) -> &[WidgetId] {
+        &self.pages
+    }
+
+    /// The system widgets, in order (tests).
+    #[must_use]
+    pub fn systems(&self) -> &[WidgetId] {
+        &self.systems
+    }
+
+    /// The zoom's step, an index into [`ZOOM_STEPS`].
+    #[must_use]
+    pub fn zoom(&self) -> usize {
+        self.score.read().map_or(ACTUAL_SIZE, |state| state.zoom())
+    }
+
+    /// The zoom in per cent (100 at actual size).
+    #[must_use]
+    pub fn zoom_percent(&self) -> u16 {
+        ZOOM_STEPS.get(self.zoom()).copied().unwrap_or(100)
+    }
+
+    /// How many pages the view shows (at least one).
+    #[must_use]
+    pub fn page_count(&self) -> usize {
+        self.score.read().map_or(1, |state| state.shown_pages())
+    }
+
+    /// The view's state, to read (tests, benchmarks).
+    #[must_use]
+    pub fn state(&self) -> Option<std::cell::Ref<'_, ScoreState>> {
+        self.score.read()
+    }
+
+    /// A new document took the place of the old one (a new, opened or recovered project, NV1):
+    /// the state is built again from it, at 100 % and at the top (NV7), and the page widgets
+    /// are made again; the accessibility texts follow with `localizer`.
+    pub fn replace(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        list: &mut DisplayList,
+        doc: &Document,
+        localizer: Option<&Localizer>,
+    ) {
+        self.score.replace(doc, self.geometry);
+        self.remove_pages(ui, list);
+        self.add_pages(ui);
+        if let Some(area) = ui.widget_mut::<ScrollArea>(self.scroll) {
+            area.set_offset(Point::new(0.0, 0.0));
+        }
+        ui.request_layout(self.scroll);
+        self.set_texts(ui, localizer);
+    }
+
+    /// Follows one edit of the window's document (NV1, ADR-0056 EG5): the engraver and the page
+    /// view update what the edit touched; when every page still holds the same systems the
+    /// widgets stay, the pages are laid out again (a system may have moved on its page) and only
+    /// the systems placed again are recorded again (EG7); otherwise the page widgets are made
+    /// again. Answers how many systems were placed again.
+    pub fn apply(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        list: &mut DisplayList,
+        doc: &Document,
+        change: &ChangeSet,
+        localizer: Option<&Localizer>,
+    ) -> usize {
+        let Some(update) = self.score.change(|state| state.apply(doc, change)) else {
+            return 0;
+        };
+        let same = self.score.read().is_some_and(|state| {
+            let pages = state.view().pages();
+            pages.len() == self.runs.len()
+                && pages
+                    .iter()
+                    .zip(&self.runs)
+                    .all(|(page, run)| page.systems == *run)
+        });
+        if same {
+            for page in &self.pages {
+                ui.request_layout(*page);
+            }
+            for index in &update.placed_systems {
+                if let Some(system) = self.systems.get(*index) {
+                    ui.request_record(*system);
+                }
+            }
+        } else {
+            self.remove_pages(ui, list);
+            self.add_pages(ui);
+            ui.request_layout(self.column);
+            self.set_texts(ui, localizer);
+        }
+        update.placed
+    }
+
+    /// Zooms by `request` (NV3, NV4), keeping its anchor still (see the module documentation);
+    /// `false` when the zoom is already at that end of its range.
+    pub fn zoom_by(&mut self, ui: &mut Ui<WindowMessage>, request: ZoomRequest) -> bool {
+        let old = self.zoom();
+        self.zoom_to(ui, zoom_step_by(old, request.steps), request.anchor)
+    }
+
+    /// Zooms to step `step` of [`ZOOM_STEPS`] (*Actual size* is [`ACTUAL_SIZE`]), keeping
+    /// `anchor` still (`None`: the viewport's centre); `false` if the zoom was already there.
+    pub fn zoom_to(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        step: usize,
+        anchor: Option<Point>,
+    ) -> bool {
+        let step = step.min(ZOOM_STEPS.len().saturating_sub(1));
+        let old = self.zoom();
+        if step == old {
+            return false;
+        }
+        let gap = ui
+            .widget::<PageColumn>(self.column)
+            .map_or(0.0, PageColumn::gap);
+        let (viewport, offset) = ui
+            .widget::<ScrollArea>(self.scroll)
+            .map_or((Rect::EMPTY, Point::new(0.0, 0.0)), |area| {
+                (area.viewport(), area.offset())
+            });
+        let (Some(before), Some(old_scale)) = (
+            self.score.read().map(|state| state.column(gap)),
+            self.score.read().map(|state| state.pixels_per_mm()),
+        ) else {
+            return false;
+        };
+        self.score.set_zoom(step);
+        let (Some(after), Some(new_scale)) = (
+            self.score.read().map(|state| state.column(gap)),
+            self.score.read().map(|state| state.pixels_per_mm()),
+        ) else {
+            return false;
+        };
+        // The anchor in the viewport, then in the column's coordinates (the column's top left at
+        // the origin): the offset plus the anchor's place in the viewport.
+        let anchor = anchor.unwrap_or_else(|| {
+            Point::new(
+                f32::midpoint(viewport.x0, viewport.x1),
+                f32::midpoint(viewport.y0, viewport.y1),
+            )
+        });
+        let local = Point::new(anchor.x - viewport.x0, anchor.y - viewport.y0);
+        let width_before = before.size().width.max(viewport.width());
+        let width_after = after.size().width.max(viewport.width());
+        let (page, paper) = before.paper_of(
+            Point::new(offset.x + local.x, offset.y + local.y),
+            width_before,
+            old_scale,
+        );
+        let target = after.point_of(page, paper, width_after, new_scale);
+        if let Some(area) = ui.widget_mut::<ScrollArea>(self.scroll) {
+            area.set_offset(Point::new(
+                (target.x - local.x).max(0.0),
+                (target.y - local.y).max(0.0),
+            ));
+        }
+        // Every page and system changes size: each is measured again (a widget's size is cached
+        // by its constraints, which for a system do not tell the zoom).
+        ui.request_layout(self.scroll);
+        ui.request_layout(self.column);
+        for id in self.pages.iter().chain(&self.systems) {
+            ui.request_layout(*id);
+        }
+        true
+    }
+
+    /// Sets the texts of the view's accessibility node in `localizer`'s language (NV6): *Score*,
+    /// and the number of pages. Nothing without a localizer (the program always has one; a
+    /// catalogue that fails to load leaves the texts as they were).
+    pub fn set_texts(&self, ui: &mut Ui<WindowMessage>, localizer: Option<&Localizer>) {
+        let Some(localizer) = localizer else {
+            return;
+        };
+        let mut args = FluentArgs::new();
+        args.set(
+            "count",
+            u64::try_from(self.page_count()).unwrap_or(u64::MAX),
+        );
+        let (Ok(label), Ok(description)) = (
+            localizer.format("score-view", None),
+            localizer.format("score-view-pages", Some(&args)),
+        ) else {
+            return;
+        };
+        // Fluent's isolation marks around the number reach the screen reader otherwise (as for
+        // the keys' names, `crate::actions`).
+        let description = description.replace(['\u{2068}', '\u{2069}'], "");
+        self.score.set_texts(label, description);
+        ui.request_layout(self.column);
+    }
+
+    /// Adds one page widget per shown page and, in each, one system widget per system on it.
+    fn add_pages(&mut self, ui: &mut Ui<WindowMessage>) {
+        let runs: Vec<Range<usize>> = self.score.read().map_or_else(Vec::new, |state| {
+            let pages = state.view().pages();
+            if pages.is_empty() {
+                // An empty score: one blank page (NV1's consequences), holding no system.
+                std::iter::once(0..0).collect()
+            } else {
+                pages.iter().map(|page| page.systems.clone()).collect()
+            }
+        });
+        for (index, run) in runs.iter().enumerate() {
+            let page = PageWidget::new(Rc::clone(&self.score), index);
+            let Ok(page) = ui.add(self.column, page, LayoutProps::default()) else {
+                continue;
+            };
+            self.pages.push(page);
+            for system in run.clone() {
+                let widget = SystemWidget::new(Rc::clone(&self.score), system);
+                if let Ok(id) = ui.add(page, widget, LayoutProps::default()) {
+                    self.systems.push(id);
+                }
+            }
+        }
+        // The runs as the page view has them (empty for the blank page of an empty score, so an
+        // edit that adds the first page makes the widgets again).
+        self.runs = self.score.read().map_or_else(Vec::new, |state| {
+            state
+                .view()
+                .pages()
+                .iter()
+                .map(|page| page.systems.clone())
+                .collect()
+        });
+    }
+
+    /// Removes every page widget (and their systems with them).
+    fn remove_pages(&mut self, ui: &mut Ui<WindowMessage>, list: &mut DisplayList) {
+        for page in self.pages.drain(..) {
+            // Fails only for a widget that is not there: nothing to remove then.
+            let _ = ui.remove(page, list);
+        }
+        self.systems.clear();
+        self.runs.clear();
+    }
+}

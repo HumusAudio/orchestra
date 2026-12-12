@@ -465,6 +465,12 @@ const PIANO_LOWER: &[Note] = &[
     ),
 ];
 
+/// The demonstration score alone (F2.21a2): the document of [`demo_document`], for the main
+/// window's `score-window` scene, which opens it as the project.
+pub(crate) fn demo_score() -> Option<Document> {
+    demo_document().map(|(document, _)| document)
+}
+
 /// Builds the demonstration document: ten bars for violin, cello and piano (see the module docs).
 /// Returns the document and its four staves, top to bottom (the piano's two last). `None` only if
 /// a literal below were invalid, which `ok_or_bug` reports in debug builds.

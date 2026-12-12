@@ -68,3 +68,4 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0058](0058-instrument-groups.md) | Instrument groups: brackets and sub-brackets over consecutive tracks, file version 3 | Accepted |
 | [0059](0059-engraving-choices-breaks.md) | Engraving choices in the document: forced system and page breaks, file version 4 | Accepted |
 | [0060](0060-engraving-choices-spacing.md) | Engraving choices in the document: the spacing (global, per bar, per passage), file version 5 | Accepted (precision of SP8: the spacing in the engraving, F2.20b2) |
+| [0061](0061-notation-view.md) | The notation view: pages and systems as widgets, zoom, scrolling | Accepted |
