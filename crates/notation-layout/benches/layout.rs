@@ -460,6 +460,25 @@ fn pages(input: Broken) -> (Broken, PageView) {
     black_box((input, view))
 }
 
+// A score's lazy page view opened (F2.21b, ADR-0056 EG6): the breaking and an estimate of every
+// system's height, no system placed, the pages stacked. On the heavy score this is what the
+// notation view pays for the systems at opening, against `pages` placing every one.
+#[library_benchmark]
+#[bench::normal(engine(Size::Normal))]
+#[bench::heavy(engine(Size::Heavy))]
+fn lazy_pages(input: Broken) -> (Broken, PageView) {
+    let faces = faces();
+    let mut words = Words::new(&faces);
+    let view = PageView::new_lazy(
+        black_box(&input.0),
+        &input.1,
+        &mut words,
+        PageGeometry::default(),
+        PrefixGaps::default(),
+    );
+    black_box((input, view))
+}
+
 // The input of a page view's update: the editor after the command, the engine already updated
 // (its index of drawn objects included), the page view one command behind, the shaper of words,
 // the command's change and the engine's update.
@@ -535,7 +554,7 @@ fn repaging(input: Repage) -> (Repage, PageUpdate) {
 library_benchmark_group!(
     name = layout,
     benchmarks = [
-        cells, columns, row, full, update, breaking, rebreaking, pages, repaging
+        cells, columns, row, full, update, breaking, rebreaking, pages, lazy_pages, repaging
     ]
 );
 

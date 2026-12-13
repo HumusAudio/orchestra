@@ -305,6 +305,7 @@ impl MainWindow {
             return Ok(None);
         };
         let change = flow.project_mut().editor_mut().execute(command)?;
+        // The systems in sight are placed again at once (F2.21b, EG6), the others wait.
         let mut placed = 0;
         if let Some(notation) = self.notation.as_mut() {
             let document = flow.project().editor().document();
@@ -318,6 +319,58 @@ impl MainWindow {
         }
         self.refresh_title();
         Ok(Some(placed))
+    }
+
+    /// Places the notation view's waiting systems that are in sight (F2.21b, EG6, L3:
+    /// [`NotationView::follow`]), after anything that may have scrolled, zoomed, resized or
+    /// replaced the view. Nothing without a view or a project; O(log systems) when nothing in
+    /// sight waits.
+    pub(super) fn follow_view(&mut self, list: &mut DisplayList) {
+        if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
+            let _ = notation.follow(
+                &mut self.ui,
+                list,
+                flow.project().editor().document(),
+                self.localizer.as_deref(),
+            );
+        }
+    }
+
+    /// Whether the notation view has systems waiting to be placed (F2.21b L4): the window then
+    /// wakes itself up at once to place some ([`Self::view_work`]).
+    pub(super) fn view_waiting(&self) -> bool {
+        self.flow.is_some()
+            && self
+                .notation
+                .as_ref()
+                .is_some_and(|notation| notation.waiting() > 0)
+    }
+
+    /// One call of the notation view's idle work (F2.21b L4, [`NotationView::work`]): a few
+    /// waiting systems placed, the nearest to the view first.
+    pub(super) fn view_work(&mut self, list: &mut DisplayList) {
+        if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
+            let _ = notation.work(
+                &mut self.ui,
+                list,
+                flow.project().editor().document(),
+                self.localizer.as_deref(),
+            );
+        }
+    }
+
+    /// Places every waiting system of the notation view now (F2.21b L6,
+    /// [`NotationView::finish`]): the screenshots' scenes and the tests call it to see the score
+    /// as it is once the idle work is over. Nothing without a view or a project.
+    pub fn finish_view(&mut self, list: &mut DisplayList) {
+        if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
+            let _ = notation.finish(
+                &mut self.ui,
+                list,
+                flow.project().editor().document(),
+                self.localizer.as_deref(),
+            );
+        }
     }
 
     /// Zooms the notation view by `request` (F2.21a2, ADR-0061 NV3–NV4); nothing without a view.

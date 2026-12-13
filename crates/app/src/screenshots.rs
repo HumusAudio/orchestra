@@ -1034,6 +1034,10 @@ fn record_score_window(bounds: Rect, list: &mut DisplayList, context: &SceneCont
         });
     }
     window.layout(bounds, list);
+    // Every system placed, as once the idle work is over (F2.21b L6): the picture never depends
+    // on how far that work had gone.
+    window.finish_view(list);
+    window.layout(bounds, list);
 }
 
 /// The theme of every screenshot: Studio's dark half (ADR-0041 S3, which amends ADR-0014 §7 and

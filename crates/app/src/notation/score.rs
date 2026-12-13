@@ -17,10 +17,20 @@
 //!   convention for "actual size" (NV3). The system's scale factor (DPI) applies on top of it,
 //!   in the renderer, as for the rest of the interface (ADR-0039 D2).
 //!
+//! # Lazy systems (F2.21b, ADR-0056 EG6)
+//! The page view is lazy ([`PageView::new_lazy`]): opening the score engraves every cell and
+//! column and breaks the lines (S1–S3), but places no system; each waits with an estimated
+//! height until the view places it, because it comes into sight ([`ScoreState::place`]) or
+//! because the interface is idle ([`ScoreState::place_pending`]). To know which systems are in
+//! sight the view asks where each one stands in the column of pages
+//! ([`ScoreState::system_span`], [`ScoreState::systems_between`]), from the same page tops and
+//! inks its widgets are laid out with.
+//!
 //! # Cost
 //! Everything here is O(1) but the building of the state ([`ScoreState::new`]: the engraving of
-//! the whole document, ADR-0056 S1–S4) and the following of an edit ([`ScoreState::apply`]: the
-//! engraver's and the page view's incremental updates).
+//! every cell and column and the breaking, ADR-0056 S1–S3, and an estimate of each system's
+//! height), the following of an edit ([`ScoreState::apply`]: the engraver's and the page view's
+//! incremental updates), the placing of systems, and O(log systems) to find a system's place.
 
 use std::cell::{Ref, RefCell};
 
@@ -195,17 +205,19 @@ impl std::fmt::Debug for ScoreState {
 }
 
 impl ScoreState {
-    /// The whole of `doc` engraved and placed on pages of `geometry`, at 100 % (NV7: a project
-    /// always opens at actual size). The texts are empty until [`Score::set_texts`].
+    /// The whole of `doc` engraved and broken into systems on pages of `geometry`, no system
+    /// placed yet (F2.21b, EG6: the view places those it shows), at 100 % (NV7: a project always
+    /// opens at actual size). The texts are empty until [`Score::set_texts`].
     ///
     /// # Cost
-    /// The engraving of every cell and column, the breaking and every system placed (ADR-0056;
-    /// F2.21b will place only the systems in view, EG6).
+    /// The engraving of every cell and column, the breaking, and an estimate of every system's
+    /// height (ADR-0056 S1–S3; measured in F2.21b on the heavy reference score: 217 million
+    /// instructions for the lazy page view against 566 million to place every system).
     #[must_use]
     pub(super) fn new(doc: &Document, faces: &Faces, geometry: PageGeometry) -> Self {
         let engraver = Engraver::new(doc, Options::default());
         let mut words = Words::new(faces);
-        let view = PageView::new(doc, &engraver, &mut words, geometry, PrefixGaps::default());
+        let view = PageView::new_lazy(doc, &engraver, &mut words, geometry, PrefixGaps::default());
         Self {
             engraver,
             words,
@@ -217,12 +229,77 @@ impl ScoreState {
     }
 
     /// Follows one edit of the document (ADR-0056 EG5): the engraver first, then the page view,
-    /// which answers which systems it placed again. O(what the edit touched), plus O(systems) to
-    /// stack the pages.
+    /// which leaves the systems the edit touched waiting (EG6: the notation view then places
+    /// those in sight). O(what the edit touched), plus O(systems) to stack the pages.
     pub(super) fn apply(&mut self, doc: &Document, change: &ChangeSet) -> PageUpdate {
         let update = self.engraver.apply(doc, change);
         self.view
             .apply(doc, &self.engraver, &mut self.words, change, &update)
+    }
+
+    /// Places the waiting systems among `indices` ([`PageView::place`]); answers those placed.
+    /// One `place_row` per system placed, O(systems) to stack the pages again.
+    pub(super) fn place(&mut self, doc: &Document, indices: std::ops::Range<usize>) -> Vec<usize> {
+        self.view
+            .place(doc, &self.engraver, &mut self.words, indices)
+    }
+
+    /// Places waiting systems near system `near` until `budget` cells are placed
+    /// ([`PageView::place_pending`]); answers those placed.
+    pub(super) fn place_pending(
+        &mut self,
+        doc: &Document,
+        near: usize,
+        budget: usize,
+    ) -> Vec<usize> {
+        self.view
+            .place_pending(doc, &self.engraver, &mut self.words, near, budget)
+    }
+
+    /// Where system `index` stands in the column of pages laid out with a gap of `gap` pixels:
+    /// the y of its highest and lowest ink, logical pixels from the column's top (the column's
+    /// own coordinates, those of the scroll area's content). The same arithmetic as the system
+    /// widget's rectangle (`widgets::system_rect`), on the page given by the page view. `None` for
+    /// an index past the last system.
+    ///
+    /// # Cost
+    /// O(log pages): the page is found by a binary search (the pages hold consecutive runs).
+    #[must_use]
+    pub fn system_span(&self, index: usize, gap: f32) -> Option<(f32, f32)> {
+        let pages = self.view.pages();
+        let page = pages.partition_point(|p| p.systems.end <= index);
+        let placed = pages.get(page)?;
+        let k = index.checked_sub(placed.systems.start)?;
+        let top = *placed.tops.get(k)?;
+        let system = self.view.systems().get(index)?;
+        let paper = self
+            .column(gap)
+            .page_rect(page, Rect::new(0.0, 0.0, 0.0, 0.0));
+        let mm = self.pixels_per_mm();
+        let space = self.pixels_per_space();
+        let line = paper.y0 + self.view.geometry().margins.top * mm + top * space;
+        Some((line + system.ink.0 * space, line + system.ink.1 * space))
+    }
+
+    /// The systems whose ink meets the band `top..bottom` of the column (logical pixels, the
+    /// column's coordinates, see [`Self::system_span`]), as a range of indices; empty (at the
+    /// place the band would be) when none does.
+    ///
+    /// # Cost
+    /// O(log systems × log pages): two binary searches, the systems standing in order down the
+    /// column (each page below the one before, each system below the one before on its page).
+    #[must_use]
+    pub fn systems_between(&self, top: f32, bottom: f32, gap: f32) -> std::ops::Range<usize> {
+        let count = self.view.systems().len();
+        // The first system whose lowest ink reaches the band, and the first one wholly below it.
+        let first = partition(count, |k| {
+            self.system_span(k, gap).is_some_and(|(_, low)| low < top)
+        });
+        let end = partition(count, |k| {
+            self.system_span(k, gap)
+                .is_some_and(|(high, _)| high <= bottom)
+        });
+        first..end.max(first)
     }
 
     /// The page view: the placed systems and the pages.
@@ -261,6 +338,22 @@ impl ScoreState {
     pub(super) fn column(&self, gap: f32) -> ColumnLayout {
         ColumnLayout::new(self.view.geometry(), self.zoom, gap, self.shown_pages())
     }
+}
+
+/// The first index in `0..count` for which `before` is false, `before` being true for a prefix of
+/// the indices and false after it (the slice method `partition_point`, over indices). O(log
+/// count) calls of `before`.
+fn partition(count: usize, before: impl Fn(usize) -> bool) -> usize {
+    let (mut low, mut high) = (0, count);
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if before(middle) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    low
 }
 
 /// What the notation view's widgets share: the faces they draw with and the state (see the module

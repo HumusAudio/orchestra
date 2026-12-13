@@ -801,3 +801,57 @@ found by position). Approved as recommended by the owner on 2026-12-10.
   full-score row. **Measured after:** the same edit places one system, 0.68 million instructions
   on the normal score and 2.0 million on the heavy one (`layout/repaging`); no other benchmark
   moved by more than 0.7 %.
+
+## Lazy systems (F2.21b, approved by the owner on 2026-12-13)
+
+EG6 written out, with the owner's choices L1–L7 of F2.21b (all as recommended). EG6 holds as
+written: S1, S2 and S3 still run at once on opening and after every edit; only S4 is lazy.
+
+- **R66 — A lazy page view places a system only when asked; the others wait with an estimated
+  height.** `PageView::new_lazy` breaks the document and stacks its pages with no system placed:
+  each `PlacedSystem` has `row: None` and an estimated `ink`. After an edit, every system the edit
+  touched waits again instead of being placed (`PageUpdate::waiting`). `PageView::place` places
+  given systems; `PageView::place_pending` places the waiting systems nearest to a given one,
+  outwards, until a budget of cells (bars × staves) is spent, at least one. Each call stacks the
+  pages again once. `PageView::new` keeps the eager view of F2.20a3a (tests, benchmarks,
+  specimen). Once nothing waits, the lazy view equals the eager one, system for system and page
+  for page: the property-based oracle follows a lazy view through the same random edits,
+  placing one system after each step, and compares a fully placed copy with the eager view.
+- **R67 — The height of a waiting system is estimated from its cells (L1).** `line::estimate_row`
+  gathers what the real row's vertical profile reads from the cells, and nothing else: the column
+  boxes of R64 at their x under the system's force (the bars laid end to end at their spacing
+  widths, prefixes left out, so the staves of a bar still face each other column by column), and
+  the stems and flags one by one (beamed stems at their cell's length). `vertical::estimate`
+  spaces the staves by the very rule of R51–R53 and returns the extent of their ink. What the row
+  draws itself (beams, slurs, ties, dynamics, hairpins, ottava lines, words, tuplet brackets, a
+  piano's dynamics between its staves) is left out, so the estimate is usually a little short.
+  **Measured** on the reference scores: mean error 2–3 % on the plain scores and 4–7 % on the
+  full ones, 15 % at worst, short in almost every system; 144 million instructions for the 343
+  systems of the heavy plain score, against 493 million to place them. **Rejected:** a fixed
+  average height (no cost, far worse errors); computing only the vertical part of the real row
+  exactly (it needs the row's own items, nearly the cost of placing it); profile columns four
+  times wider for the estimate (measured: 3 % fewer instructions, no gain worth a second rule).
+- **R68 — A touched system keeps its height while it waits (L2).** When an edit leaves waiting
+  a system of the same bars, it keeps the ink it had (placed or estimated); only a system of new
+  bars gets a new estimate. So an edit out of sight moves nothing on the pages until the system
+  is placed again.
+- **R69 — The view places what is in sight, keeps it still, and catches up when idle (L2–L4).**
+  The notation view (ADR-0061) places at once, before a frame is shown, every waiting system whose
+  ink meets the viewport widened by one viewport height above and below, plus one system on each
+  side (L3); it does so after every layout, input, assistive action, menu action, edit and
+  wake-up. While systems wait, the window asks to be woken at once (ADR-0040 W2's wake-up), and
+  each wake-up places up to 300 cells (about 6 million instructions, about 4 ms on the reference
+  laptop), the nearest to the first system in sight first (L4); the input events of a batch come
+  after it, so the user waits for one call at most. Placing a system replaces its estimate with
+  its real height and moves what is below it, possibly to another page: the view notes the first
+  system in sight and its place before placing, and scrolls by as much as it moved after (L2).
+  **Rejected:** a worker thread (the engraver is not shared between threads, and the worker of
+  ADR-0054 is for files); waiting for the whole idle work before stacking the pages again (pages
+  and scroll bar would show the estimates for longer, with no gain for what is in sight).
+- **Measured** (`notation_view`, instructions, 1280 × 800): opening the heavy plain score
+  1 946 → 1 603 million (−17.6 %, about 1.07 s on the reference laptop), the normal one
+  63.9 → 54.3 million (−14.9 %); one idle call 5.3 million (normal) and 6.5 million (heavy); a
+  scroll or zoom step +0.3–0.6 % (the search for the systems in sight). The rest of the opening is
+  S1 and S2 of every cell and column (about 250 ms on the development machine for the heavy
+  score), which EG6 keeps at once: making them lazy too would need a new decision (noted for
+  F2.23).

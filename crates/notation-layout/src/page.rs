@@ -43,13 +43,41 @@
 //! marked [`Page::overflow`] (never split: a system is one line of music). On every page but the
 //! last, when the systems fill at least [`PAGE_FILL`] of the height, the room left is shared
 //! evenly between them (vertical justification, Gould); the last page starts at the top and
-//! keeps its natural gaps. The heights are the systems' real ink ([`PlacedRow::ink_extent`]),
-//! so every system is placed: the page view of F2.21 engraves only what is in view (EG6) and will
-//! need a cheaper estimate of the heights for the others.
+//! keeps its natural gaps. The heights are the systems' real ink ([`PlacedRow::ink_extent`]) for
+//! a placed system, an estimate for a system a lazy view has not placed yet (below).
+//!
+//! ## Lazy systems (F2.21b, ADR-0056 EG6, owner's choices L1–L5)
+//! [`PageView::new`] places every system, and after an edit every touched one: the view of
+//! F2.20a3a, kept for the tests, the benchmarks and the specimen. [`PageView::new_lazy`] places
+//! none: each system **waits** ([`PlacedSystem::row`] is `None`) with an **estimated height**,
+//! and after an edit the touched systems wait again instead of being placed. The caller places
+//! what it shows with [`PageView::place`] and the rest when it has time with
+//! [`PageView::place_pending`] (the nearest to a given system first, up to a budget of cells);
+//! each call stacks the pages again once. Once no system waits, the view equals the eager one,
+//! system for system and page for page (the oracle checks it after every random edit).
+//!
+//! - **The estimate (L1)** is `line::estimate_row`: the vertical profile of the row from its
+//!   cells alone, the column boxes of S1 ([`crate::cell::ColumnInk`]) at their x under the
+//!   system's force, and the stems and flags one by one, spaced by the very rule of the real row
+//!   (`vertical::estimate`). It leaves out what the row draws itself (beams, slurs, ties,
+//!   dynamics, hairpins, ottava lines, words, tuplet brackets), so it is usually a little short:
+//!   measured in F2.21b on the reference scores, 2–3 % on average on the plain scores, 4–7 % on
+//!   the full ones, 15 % at worst. It costs about two fifths of placing the system: 144 million
+//!   instructions for the 343 systems of the heavy plain score, against 493 million to place them
+//!   (the lazy view opens at 215 million with its breaking, the eager one at 566 million).
+//! - **A touched system keeps its height (L2)**: when an edit leaves a system of the same bars
+//!   waiting, it keeps the ink it had (placed or estimated) rather than a new estimate, so an
+//!   edit out of sight moves nothing on the pages until the system is placed again; a system of
+//!   new bars gets an estimate.
+//! - **When the real height arrives** the systems below it move, possibly to another page. The
+//!   page view does nothing about it: keeping what the user looks at still is the view's work
+//!   (the app's notation view scrolls by as much as the first system in sight moved).
 //!
 //! ## Cost
-//! Opening: the breaking (module [`crate::breaking`]) and every system placed. One edit: the
-//! breaking's update, the touched or changed systems placed again, O(systems) to stack the pages.
+//! Opening: the breaking (module [`crate::breaking`]) and every system placed, or, lazy, every
+//! system estimated. One edit: the breaking's update, the touched or changed systems placed again
+//! (lazy: left waiting, O(1) each with the kept height), O(systems) to stack the pages. Placing:
+//! one `place_row` per system, O(systems) to stack the pages once per call.
 
 use std::ops::Range;
 
@@ -57,7 +85,7 @@ use orchestra_core_model::{BarId, ChangeSet, Document, IdSet, ObjectRef};
 
 use crate::breaking::{BreakSetting, BreakUpdate, Breaker, System, input_of};
 use crate::engraver::{Engraver, Update};
-use crate::line::{BarInput, PlacedRow, PrefixGaps, RowSetting, place_row};
+use crate::line::{BarInput, PlacedRow, PrefixGaps, RowSetting, estimate_row, place_row};
 use crate::text::Words;
 
 /// The smallest distance between two systems on a page, ink to ink, staff spaces: the gap of the
@@ -132,17 +160,38 @@ impl PageGeometry {
     }
 }
 
-/// One system placed: what the breaking decided, its bars and the placed row.
+/// One system of the page view: what the breaking decided, its bars and, once it is placed, the
+/// placed row. A lazy page view (F2.21b, ADR-0056 EG6) holds systems not placed yet: their `row`
+/// is `None` and their `ink` an estimate.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedSystem {
     /// The breaking's system (first bar, count, force, ending).
     pub system: System,
     /// Its bars.
     pub bars: Vec<BarId>,
-    /// The placed row: its bars' items, staff by staff, and each staff's top line.
-    pub row: PlacedRow,
-    /// Its highest and lowest ink, staff spaces from its first staff's top line (y down).
+    /// The placed row: its bars' items, staff by staff, and each staff's top line; `None` while
+    /// the system waits to be placed (a lazy view's system out of view, F2.21b).
+    pub row: Option<PlacedRow>,
+    /// Its highest and lowest ink, staff spaces from its first staff's top line (y down): the
+    /// real ink of the placed row, or, while the system waits, an estimate (see the module
+    /// documentation, "Lazy systems").
     pub ink: (f32, f32),
+}
+
+impl PlacedSystem {
+    /// Whether the system is placed (its row is there), or waits with an estimated ink.
+    #[must_use]
+    pub const fn is_placed(&self) -> bool {
+        self.row.is_some()
+    }
+
+    /// How many cells it shows: its bars times `staves`. The measure of the work of placing it,
+    /// for [`PageView::place_pending`]'s budget. O(1).
+    const fn cells(&self, staves: usize) -> usize {
+        self.system
+            .bars
+            .saturating_mul(if staves == 0 { 1 } else { staves })
+    }
 }
 
 /// One page: a run of systems and where each stands.
@@ -162,8 +211,11 @@ pub struct Page {
 pub struct PageUpdate {
     /// What the breaking did.
     pub breaking: BreakUpdate,
-    /// Systems placed again.
+    /// Systems placed again (none in a lazy view, which leaves them waiting: see `waiting`).
     pub placed: usize,
+    /// Systems a lazy view left waiting to be placed, with an estimated ink, because the edit
+    /// touched them or made them anew (F2.21b, EG6); always 0 in a view that is not lazy.
+    pub waiting: usize,
     /// Which systems were placed again: their indices into [`PageView::systems`] after the
     /// update, ascending (`placed` of them). The notation view re-records exactly these systems'
     /// segments (F2.21a2, ADR-0061 NV1, ADR-0056 EG7); a kept system that only moved needs no
@@ -180,14 +232,21 @@ pub struct PageView {
     gaps: PrefixGaps,
     /// The line breaking.
     breaker: Breaker,
-    /// Every system placed, in order.
+    /// Every system, placed or waiting, in order.
     systems: Vec<PlacedSystem>,
     /// The pages.
     pages: Vec<Page>,
+    /// Whether the view is lazy (F2.21b, EG6): it places a system only when asked
+    /// ([`PageView::place`], [`PageView::place_pending`]) and gives the others an estimated ink.
+    lazy: bool,
+    /// How many systems wait to be placed (always 0 in a view that is not lazy).
+    waiting: usize,
 }
 
 impl PageView {
-    /// Breaks, places and stacks the whole document.
+    /// Breaks, places and stacks the whole document: every system placed at once, and after
+    /// every edit every touched system placed again (the view of F2.20a3a, which the tests and
+    /// the benchmarks compare with).
     #[must_use]
     pub fn new(
         doc: &Document,
@@ -195,6 +254,34 @@ impl PageView {
         words: &mut Words,
         geometry: PageGeometry,
         gaps: PrefixGaps,
+    ) -> Self {
+        Self::build(doc, engraver, words, geometry, gaps, false)
+    }
+
+    /// Breaks the whole document and stacks it with **no system placed** (F2.21b, ADR-0056
+    /// EG6): every system waits with an estimated ink, and so does, after an edit, every system
+    /// the edit touched. The caller places the systems it shows ([`Self::place`]) and the others
+    /// when it has time ([`Self::place_pending`]); once none waits, the view equals the one
+    /// [`Self::new`] builds (the oracle holds it).
+    #[must_use]
+    pub fn new_lazy(
+        doc: &Document,
+        engraver: &Engraver,
+        words: &mut Words,
+        geometry: PageGeometry,
+        gaps: PrefixGaps,
+    ) -> Self {
+        Self::build(doc, engraver, words, geometry, gaps, true)
+    }
+
+    /// [`Self::new`] or, when `lazy`, [`Self::new_lazy`].
+    fn build(
+        doc: &Document,
+        engraver: &Engraver,
+        words: &mut Words,
+        geometry: PageGeometry,
+        gaps: PrefixGaps,
+        lazy: bool,
     ) -> Self {
         let breaker = Breaker::new(
             doc,
@@ -210,12 +297,21 @@ impl PageView {
             breaker,
             systems: Vec::new(),
             pages: Vec::new(),
+            lazy,
+            waiting: 0,
         };
         let systems: Vec<System> = view.breaker.systems().to_vec();
         view.systems = systems
             .iter()
-            .map(|s| view.place(doc, engraver, words, *s))
+            .map(|s| {
+                if lazy {
+                    Self::estimate(doc, engraver, *s, None)
+                } else {
+                    view.place_system(doc, engraver, words, *s)
+                }
+            })
             .collect();
+        view.waiting = if lazy { view.systems.len() } else { 0 };
         view.stack();
         view
     }
@@ -232,10 +328,123 @@ impl PageView {
         &self.breaker
     }
 
-    /// Every system, in order.
+    /// Every system, in order: placed, or waiting with an estimated ink in a lazy view.
     #[must_use]
     pub fn systems(&self) -> &[PlacedSystem] {
         &self.systems
+    }
+
+    /// Whether the view is lazy ([`Self::new_lazy`]).
+    #[must_use]
+    pub const fn is_lazy(&self) -> bool {
+        self.lazy
+    }
+
+    /// How many systems wait to be placed (always 0 in a view that is not lazy). O(1).
+    #[must_use]
+    pub const fn waiting(&self) -> usize {
+        self.waiting
+    }
+
+    /// Places the systems of `indices` (into [`Self::systems`]) that wait, then stacks the pages
+    /// again if any was placed: their real ink replaces the estimate, so systems may move, even
+    /// from one page to another (the caller keeps what the user looks at still, F2.21b L2).
+    /// Indices out of range and systems already placed are skipped. Answers the systems placed,
+    /// in the order of `indices`.
+    ///
+    /// # Cost
+    /// One `place_row` per system placed, then O(systems) to stack the pages, once.
+    pub fn place(
+        &mut self,
+        doc: &Document,
+        engraver: &Engraver,
+        words: &mut Words,
+        indices: impl IntoIterator<Item = usize>,
+    ) -> Vec<usize> {
+        let mut placed = Vec::new();
+        for index in indices {
+            if self.systems.get(index).is_some_and(|s| !s.is_placed()) {
+                self.place_at(doc, engraver, words, index);
+                placed.push(index);
+            }
+        }
+        if !placed.is_empty() {
+            self.stack();
+        }
+        placed
+    }
+
+    /// Places waiting systems, the nearest to system `near` first (by index: `near`, then
+    /// `near + 1`, `near − 1`, `near + 2`…), until they show at least `budget` cells (bars times
+    /// staves: the work of placing them) or none waits; at least one when any waits. Stacks the
+    /// pages again once at the end, like [`Self::place`]. Answers the systems placed, in the
+    /// order they were placed.
+    ///
+    /// This is the work a lazy view does when the interface is idle (F2.21b L4): the caller
+    /// chooses the budget so that one call stays well under a frame, and calls again while
+    /// [`Self::waiting`] is not 0.
+    ///
+    /// # Cost
+    /// O(systems) to walk outwards from `near` (a few hundred steps on the heavy score), one
+    /// `place_row` per system placed, O(systems) to stack the pages.
+    pub fn place_pending(
+        &mut self,
+        doc: &Document,
+        engraver: &Engraver,
+        words: &mut Words,
+        near: usize,
+        budget: usize,
+    ) -> Vec<usize> {
+        let mut placed = Vec::new();
+        let count = self.systems.len();
+        if self.waiting == 0 || count == 0 {
+            return placed;
+        }
+        let staves = engraver.staves().len();
+        let near = near.min(count - 1);
+        let mut spent = 0_usize;
+        // Distance 0, then, at each distance, the system below `near` and the one above; an
+        // index out of range is skipped.
+        'outwards: for distance in 0..count {
+            let below = near.checked_add(distance);
+            let above = if distance == 0 {
+                None
+            } else {
+                near.checked_sub(distance)
+            };
+            for index in [below, above].into_iter().flatten() {
+                if self.systems.get(index).is_none_or(PlacedSystem::is_placed) {
+                    continue;
+                }
+                spent = spent.saturating_add(
+                    self.systems
+                        .get(index)
+                        .map_or(0, |system| system.cells(staves)),
+                );
+                self.place_at(doc, engraver, words, index);
+                placed.push(index);
+                if spent >= budget || self.waiting == 0 {
+                    break 'outwards;
+                }
+            }
+        }
+        if !placed.is_empty() {
+            self.stack();
+        }
+        placed
+    }
+
+    /// Places the waiting system at `index` (the callers checked that it waits), without
+    /// stacking the pages. O(one `place_row`).
+    fn place_at(&mut self, doc: &Document, engraver: &Engraver, words: &mut Words, index: usize) {
+        let Some(system) = self.systems.get(index).map(|s| s.system) else {
+            return;
+        };
+        let placed = self.place_system(doc, engraver, words, system);
+        if let Some(slot) = self.systems.get_mut(index) {
+            *slot = placed;
+            self.waiting = self.waiting.saturating_sub(1);
+        }
     }
 
     /// The pages, in order.
@@ -283,6 +492,7 @@ impl PageView {
         let mut out = PageUpdate {
             breaking,
             placed: 0,
+            waiting: 0,
             placed_systems: Vec::new(),
         };
         let old = std::mem::take(&mut self.systems);
@@ -320,21 +530,33 @@ impl PageView {
             if let Some(mut kept) = reusable {
                 kept.system = system;
                 placed.push(kept);
+            } else if self.lazy {
+                // A lazy view leaves the system waiting (EG6). A system of the same bars keeps
+                // the height it had (its old ink, placed or estimated), so that an edit out of
+                // view moves nothing until the system is placed again; a new one is estimated.
+                let same_bars = found
+                    .and_then(|k| old.get(k))
+                    .and_then(Option::as_ref)
+                    .filter(|s| s.bars == ids)
+                    .map(|s| s.ink);
+                out.waiting += 1;
+                placed.push(Self::estimate(doc, engraver, system, same_bars));
             } else {
                 out.placed += 1;
                 // Its index once pushed: `placed` grows in the breaking's order, so the list
                 // stays ascending without a sort.
                 out.placed_systems.push(placed.len());
-                placed.push(self.place(doc, engraver, words, system));
+                placed.push(self.place_system(doc, engraver, words, system));
             }
         }
         self.systems = placed;
+        self.waiting = self.systems.iter().filter(|s| !s.is_placed()).count();
         self.stack();
         out
     }
 
     /// Places one system.
-    fn place(
+    fn place_system(
         &self,
         doc: &Document,
         engraver: &Engraver,
@@ -363,7 +585,33 @@ impl PageView {
         PlacedSystem {
             system,
             bars,
-            row,
+            row: Some(row),
+            ink,
+        }
+    }
+
+    /// A system left waiting (F2.21b, EG6): its bars and an ink, `kept` when the caller has one
+    /// (the old height of a system of the same bars), else estimated from its cells
+    /// ([`estimate_row`]). O(the estimate: the columns and the stems of its cells).
+    fn estimate(
+        doc: &Document,
+        engraver: &Engraver,
+        system: System,
+        kept: Option<(f32, f32)>,
+    ) -> PlacedSystem {
+        let inputs: Vec<BarInput<'_>> = (system.first..system.first + system.bars)
+            .filter_map(|b| input_of(engraver, b))
+            .collect();
+        let bars = inputs
+            .iter()
+            .filter_map(|input| doc.bars().id_at(input.bar))
+            .collect();
+        let ink =
+            kept.unwrap_or_else(|| estimate_row(doc, engraver.staves(), &inputs, system.force));
+        PlacedSystem {
+            system,
+            bars,
+            row: None,
             ink,
         }
     }

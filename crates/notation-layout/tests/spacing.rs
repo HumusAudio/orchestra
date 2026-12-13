@@ -379,11 +379,20 @@ fn a_factor_places_again_only_the_systems_it_moves() {
                 system.force,
                 system.ends_at_break,
             );
-            assert_eq!(placed.row, again, "{step}: system at {}", system.first);
+            assert_eq!(
+                placed.row,
+                Some(again),
+                "{step}: system at {}",
+                system.first
+            );
         }
         let line = geometry.line_width();
         for placed in view.systems() {
-            let width = placed.row.bars.last().map_or(0.0, |b| b.x + b.width);
+            let width = placed
+                .row
+                .as_ref()
+                .and_then(|row| row.bars.last())
+                .map_or(0.0, |b| b.x + b.width);
             let ragged = !placed.system.ends_at_break
                 && placed.system.force.to_bits() == 1.0_f32.to_bits()
                 && width < line;

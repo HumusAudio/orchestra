@@ -238,6 +238,12 @@ impl Widget<WindowMessage> for SystemWidget {
         let Some(system) = state.view().systems().get(self.index) else {
             return;
         };
+        // A system still waiting to be placed (F2.21b, EG6) records nothing: it is out of sight,
+        // since the view places every system in sight before a frame is shown (L3), and its
+        // segment is recorded again once it is placed.
+        let Some(row) = system.row.as_ref() else {
+            return;
+        };
         let space = state.pixels_per_space();
         let geometry = state.view().geometry();
         // The staves start at the left margin; the first staff's top line stands the system's
@@ -245,8 +251,8 @@ impl Widget<WindowMessage> for SystemWidget {
         let left = cx.rect.x0 + geometry.margins.left * state.pixels_per_mm();
         let line = cx.rect.y0 - system.ink.0 * space;
         // O(items): each bar's items, staff by staff, at that staff's top line (F2.20a2a1).
-        for bar in &system.row {
-            for (items, staff_top) in bar.staves.iter().zip(&system.row.staff_tops) {
+        for bar in row {
+            for (items, staff_top) in bar.staves.iter().zip(&row.staff_tops) {
                 let origin = Point::new(left + bar.x * space, line + staff_top * space);
                 record_items(
                     recorder,

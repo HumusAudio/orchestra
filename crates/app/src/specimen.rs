@@ -1138,9 +1138,14 @@ pub(crate) fn record_engraving_pages(bounds: Rect, list: &mut DisplayList, conte
             .iter()
             .zip(&first.tops)
         {
-            for bar in &system.row {
+            // The specimen's page view is eager: every system is placed (one that were not would
+            // simply be left out).
+            let Some(row) = system.row.as_ref() else {
+                continue;
+            };
+            for bar in row {
                 // Each staff's items at its own top line, as the row spaced them.
-                for (items, staff_top) in bar.staves.iter().zip(&system.row.staff_tops) {
+                for (items, staff_top) in bar.staves.iter().zip(&row.staff_tops) {
                     let origin =
                         Point::new(left + bar.x * space, top + (system_top + staff_top) * space);
                     record_items(rec, &context.faces, items, origin, space, ColorToken::Text);

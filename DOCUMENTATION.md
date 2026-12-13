@@ -4584,6 +4584,65 @@ every column of the score again: about half a second on the heavy score, the pri
 global edit (noted for F2.23). No existing benchmark moved by more than 1 % (`breaking normal`
 +0.5 %: one multiplication more in every width).
 
+#### Lazy systems (`page`, `line`, `vertical`, F2.21b)
+
+Step F2.21b writes out ADR-0056 EG6 (rules R66–R69, the owner's choices L1–L7 of 2026-12-13): the
+page view can **place a system only when it is asked to**. Until now `PageView` placed every
+system when it opened and every touched system after an edit, so opening the heavy reference score
+in the window cost almost two billion instructions, about a third of them in placing 343 systems
+nobody was looking at.
+
+**Two constructors.** `PageView::new` is the eager view of F2.20a3a, kept for the tests, the
+benchmarks and the specimen. `PageView::new_lazy` breaks the score and stacks the pages without
+placing anything: every `PlacedSystem` **waits**, with `row: None` and an **estimated** `ink`. A
+lazy view places on request:
+
+```rust
+let mut view = PageView::new_lazy(&doc, &engraver, &mut words, geometry, gaps);
+let placed = view.place(&doc, &engraver, &mut words, 3..7);       // these, if they wait
+let more = view.place_pending(&doc, &engraver, &mut words, 5, 300); // near 5, up to 300 cells
+assert!(view.systems()[5].is_placed());
+```
+
+`place_pending` walks outwards from the system it is given (5, 6, 4, 7, 3…) and stops once the
+systems it placed show the budget's number of cells (bars times staves), at least one system. Both
+calls stack the pages again once at the end. After an edit, `apply` leaves every touched system
+waiting (`PageUpdate::waiting`) instead of placing it; a touched system whose bars are the same
+**keeps the height it had**, so an edit out of sight moves nothing until the system is placed
+again (R68).
+
+**The estimate (R67).** `line::estimate_row` gathers what the real row's vertical profile reads
+from the cells and nothing more: the box of ink above and below each rhythmic column (F2.20a3c's
+`ColumnInk`) at its x under the system's force, and the stems and flags one by one. The bars are
+laid end to end at their spacing widths: the prefixes are left out, but every staff of a bar moves
+alike, so two staves still face each other column by column. `vertical::estimate` then spaces the
+staves by the very rule of the real row (the shared part is `fill_boxes`) and returns the extent:
+
+```rust
+let need = below_previous
+    .iter()
+    .zip(&above)
+    .map(|(low, high)| (low - STAFF_HEIGHT) - high + INK_MARGIN)
+    .fold(0.0_f32, f32::max);
+top += STAFF_HEIGHT + need.max(least);
+```
+
+What the row draws itself (beams, slurs, ties, dynamics, hairpins, ottava lines, words, tuplet
+brackets) is not there, so the estimate is a little short in almost every system. Measured on the
+reference scores: 2–3 % on average on the plain ones, 4–7 % on the full ones, 15 % at worst.
+
+**Tests and measures.** `tests/lazy.rs`: a lazy view places nothing and its estimates stay within
+20 % of every real height (10 % on average); placed in full it equals the eager view, systems and
+pages; `place` places only the waiting systems it is given; `place_pending` goes outwards and keeps
+to its budget; an edit out of sight leaves its system waiting with its old height, and once placed
+it equals the eager view's. The oracle (`tests/oracle.rs`) now follows a lazy view through the same
+random edits, places one system after each step, and checks that a fully placed copy equals the
+eager view (1 500 cases passed by hand). The new benchmark `layout/lazy_pages` opens the lazy view:
+7.7 million instructions on the normal score, **215 million on the heavy one**, against 566
+million for `pages`, which places every system (the estimates cost about 144 million of the 215,
+the breaking 73). Reserving the boxes' vectors at once and reading each staff's extremes from its
+boxes took the estimate from 175 to 144 million.
+
 #### Engraved items into the display list (`record_items`)
 
 `crates/ui/src/score.rs` is the one bridge between engraving and drawing (F2.17b, ADR-0056 EG7):
@@ -9230,8 +9289,9 @@ ink's top:
 ```rust
 let left = cx.rect.x0 + geometry.margins.left * state.pixels_per_mm();
 let line = cx.rect.y0 - system.ink.0 * space;
-for bar in &system.row {
-    for (items, staff_top) in bar.staves.iter().zip(&system.row.staff_tops) {
+let Some(row) = system.row.as_ref() else { return }; // waiting (F2.21b): nothing to draw
+for bar in row {
+    for (items, staff_top) in bar.staves.iter().zip(&row.staff_tops) {
         let origin = Point::new(left + bar.x * space, line + staff_top * space);
         record_items(recorder, self.score.faces(), items, origin, space, ColorToken::Ink);
     }
@@ -9297,6 +9357,70 @@ in a 1280 × 800 window:
 Opening the heavy score engraves and places every one of its systems: F2.21b engraves only those in
 view (EG6). The screenshot `score-window` (in both guides) shows the demonstration score of the
 engraving scenes opened as the project, at 75 %.
+
+#### Systems placed when they come into sight (`notation`, F2.21b)
+
+Step F2.21b makes the notation view lazy (ADR-0056 R69, ADR-0061 NV10–NV12). `ScoreState` builds
+`PageView::new_lazy`, so opening a score engraves every cell and column and breaks the lines, but
+places no system; a waiting system's widget records nothing.
+
+**What is in sight is placed before the frame (L3).** `NotationView::follow` finds the systems
+whose ink meets the viewport widened by one viewport height above and below
+(`MARGIN_VIEWPORTS`), adds one system on each side, places those that wait, and lays out and
+records the interface at once. The main window calls it after every layout, input event,
+assistive action, system-menu action, edit and wake-up (`MainWindow::follow_view`), so a frame
+never shows a waiting system in sight. Finding the band is two binary searches over the systems,
+which stand in order down the column; `ScoreState::system_span` gives a system's place with the
+same arithmetic as the system widget's rectangle:
+
+```rust
+let paper = self.column(gap).page_rect(page, Rect::new(0.0, 0.0, 0.0, 0.0));
+let line = paper.y0 + self.view.geometry().margins.top * mm + top * space;
+Some((line + system.ink.0 * space, line + system.ink.1 * space))
+```
+
+**What the user looks at stays still (L2).** A placed system's real height replaces its estimate,
+and what is below it moves, possibly to another page. Before placing, the view notes the first
+system in sight and where its ink starts in the column; after, it scrolls by as much as that system
+moved:
+
+```rust
+let moved = after - before;
+if moved != 0.0
+    && let Some(area) = ui.widget_mut::<ScrollArea>(self.scroll)
+{
+    let offset = area.offset();
+    area.set_offset(Point::new(offset.x, (offset.y + moved).max(0.0)));
+    ui.request_layout(self.scroll);
+}
+```
+
+**The idle work (L4).** While systems wait, `MainWindow::next_wakeup` asks to be woken at once and
+each `advance` calls `NotationView::work`: up to `IDLE_BUDGET` cells (300, about 6 million
+instructions, about 4 ms on the reference laptop) placed, the nearest to the first system in sight
+first. The input events of a batch come after it, so the user never waits for more than one call;
+once nothing waits the window stops waking itself. `MainWindow::finish_view` places everything at
+once, for the `score-window` screenshot (its picture never depends on how far the idle work had
+gone) and the tests. An edit answers how many systems it placed **in sight**: the touched systems
+out of sight wait, with the height they had.
+
+**Tests and measures.** `tests/notation.rs` gains: opening places only the systems in sight and a
+few around them; an edit in sight is placed at once, one out of sight waits and keeps the widgets;
+the window wakes itself up until every system is placed, then stops; placing the waiting systems
+above the sight keeps the first system in sight within a pixel of where it was while the column
+moves under it. The benchmark `notation_view` (1280 × 800 window) now reads:
+
+| Case | Normal (100 bars × 10 staves) | Heavy |
+|---|---|---|
+| `open` | 54.3 M instructions (was 63.9 M) | 1,603 M (was 1,946 M) |
+| `idle_work` | 5.3 M | 6.5 M |
+| `scroll_step` | 0.68 M | 1.83 M |
+| `zoom_step` | 0.75 M | 2.71 M |
+
+`scroll_step` and `zoom_step` now start from a view with every system placed; they grew by
+0.3–0.6 % (the search for the systems in sight). Opening the heavy score still costs about 1.07 s on
+the reference laptop: what remains is the engraving of every cell and column (S1, S2), which EG6
+keeps at once; making it lazy too would be a decision of its own (noted for F2.23).
 
 #### The screenshots
 
