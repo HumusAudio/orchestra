@@ -1093,12 +1093,44 @@ fn check_pages(
                 drawn: None,
             },
         );
-        if placed.row != again {
+        if placed.row.as_ref() != Some(&again) {
             return Err(format!(
                 "the placed system at bar {} is stale",
                 system.first
             ));
         }
+    }
+    Ok(())
+}
+
+/// The lazy page view (F2.21b) against the eager one after the same edits: its count of waiting
+/// systems is right, a waiting system has no row, and a copy with every waiting system placed
+/// equals the eager view, systems (rows and inks) and pages alike.
+fn check_lazy(
+    lazy: &PageView,
+    eager: &PageView,
+    engraver: &Engraver,
+    doc: &Document,
+    words: &mut Words,
+) -> Result<(), String> {
+    let waiting = lazy.systems().iter().filter(|s| !s.is_placed()).count();
+    if waiting != lazy.waiting() {
+        return Err(format!(
+            "the lazy view counts {} waiting systems, {waiting} wait",
+            lazy.waiting()
+        ));
+    }
+    let mut done = lazy.clone();
+    let near = done.systems().len() / 2;
+    let _ = done.place_pending(doc, engraver, words, near, usize::MAX);
+    if done.waiting() != 0 {
+        return Err("systems still wait after placing every one".to_owned());
+    }
+    if done.systems() != eager.systems() {
+        return Err("the lazy view, once placed, differs from the eager one".to_owned());
+    }
+    if done.pages() != eager.pages() {
+        return Err("the lazy view's pages, once placed, differ from the eager one's".to_owned());
     }
     Ok(())
 }
@@ -1143,6 +1175,17 @@ fn the_engine_always_equals_a_fresh_engraving() {
             narrow_page(),
             PrefixGaps::default(),
         );
+        // The lazy page view (F2.21b, ADR-0056 EG6), following the same edits: after each one it
+        // places one system (as a view would place the one in sight), and once every waiting
+        // system is placed it must equal the eager view above, system for system and page for
+        // page.
+        let mut lazy = PageView::new_lazy(
+            editor.document(),
+            &engraver,
+            &mut words,
+            narrow_page(),
+            PrefixGaps::default(),
+        );
         let mut known: Vec<TupletId> = Vec::new();
         for (op, a, b) in steps {
             // The `ChangeSet` of the step, or `None` if nothing changed (a refused command, an
@@ -1179,6 +1222,11 @@ fn the_engine_always_equals_a_fresh_engraving() {
                 .map_err(|e| TestCaseError::fail(format!("after op {op} ({a}, {b}): {e}")))?;
             view.apply(editor.document(), &engraver, &mut words, &change, &update);
             check_pages(&view, &engraver, editor.document(), &mut words)
+                .map_err(|e| TestCaseError::fail(format!("after op {op} ({a}, {b}): {e}")))?;
+            lazy.apply(editor.document(), &engraver, &mut words, &change, &update);
+            let count = lazy.systems().len().max(1);
+            lazy.place(editor.document(), &engraver, &mut words, [b % count]);
+            check_lazy(&lazy, &view, &engraver, editor.document(), &mut words)
                 .map_err(|e| TestCaseError::fail(format!("after op {op} ({a}, {b}): {e}")))?;
         }
         Ok(())

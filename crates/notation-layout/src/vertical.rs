@@ -70,6 +70,12 @@
 //! draws itself. A box is a little more cautious sideways than the items it stands for, never
 //! less.
 //!
+//! ## An estimate without the row (F2.21b, ADR-0056 EG6)
+//! The page view stacks a system it has not placed yet with an estimated height: [`estimate`]
+//! spaces the staves by the same rule from the cells' boxes alone (gathered by
+//! `line::estimate_row` without placing an item) and returns the extent of their ink. Both share
+//! the reading of the boxes ([`fill_boxes`]); see [`estimate`] for what it leaves out.
+//!
 //! ## Cost
 //! O(b + i + s × c) for the b column boxes and the i items not copied from cells (plus the stems
 //! and flags) of the row, its s staves and its c columns (the row's width over [`STEP`]: a few
@@ -212,39 +218,9 @@ pub(crate) fn gaps(
 fn profile(out: &[PlacedBar], cells: &CellInk, staff: usize, profiles: (&mut [f32], &mut [f32])) {
     let (above, below) = profiles;
     let last = above.len().saturating_sub(1);
-    // The column of an x: a float-to-integer cast truncates towards zero, which for the
-    // non-negative values left by the clamp is the floor, without a call to `floorf` (measured in
-    // F2.20a2a2: two calls per item were a sixth of the profile's cost).
-    let column = |x: f32| -> usize {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped to the columns' range first"
-        )]
-        let k = (x * (1.0 / STEP)).clamp(0.0, f32::from(u16::MAX)) as usize;
-        k.min(last)
-    };
+    let column = |x: f32| column_of(x, last);
     // The cells' columns: each box already holds only ink outside the staff, on its side.
-    for ink in cells.boxes(staff) {
-        let (first, end) = (column(ink.left), column(ink.right));
-        let span = if ink.above {
-            above.get_mut(first..=end)
-        } else {
-            below.get_mut(first..=end)
-        };
-        let Some(span) = span else {
-            continue;
-        };
-        if ink.above {
-            for a in span {
-                *a = a.min(ink.reach);
-            }
-        } else {
-            for b in span {
-                *b = b.max(ink.reach);
-            }
-        }
-    }
+    fill_boxes(cells, staff, (&mut *above, &mut *below));
     for (index, bar) in out.iter().enumerate() {
         // The staff's list without the items copied from its cell: before them the bar's prefix,
         // after them what the row drew (all appended: nothing the row adds is put in between).
@@ -292,6 +268,132 @@ fn profile(out: &[PlacedBar], cells: &CellInk, staff: usize, profiles: (&mut [f3
     }
 }
 
+/// The profile column of an x (staff spaces from the row's start), clamped to `0..=last`.
+///
+/// A float-to-integer cast truncates towards zero, which for the non-negative values left by the
+/// clamp is the floor, without a call to `floorf` (measured in F2.20a2a2: two calls per item were
+/// a sixth of the profile's cost). O(1).
+fn column_of(x: f32, last: usize) -> usize {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to the columns' range first"
+    )]
+    let k = (x * (1.0 / STEP)).clamp(0.0, f32::from(u16::MAX)) as usize;
+    k.min(last)
+}
+
+/// Writes the boxes of staff `staff` gathered in `cells` into its two profiles (`above` keeps the
+/// highest point per column, `below` the lowest): the part of [`profile`] that reads the cells'
+/// columns (F2.20a3c), shared with [`estimate`] (F2.21b), which reads nothing else.
+///
+/// # Cost
+/// O(boxes of the staff + the profile columns they cover).
+fn fill_boxes(cells: &CellInk, staff: usize, profiles: (&mut [f32], &mut [f32])) {
+    let (above, below) = profiles;
+    let last = above.len().saturating_sub(1);
+    for ink in cells.boxes(staff) {
+        let (first, end) = (column_of(ink.left, last), column_of(ink.right, last));
+        let span = if ink.above {
+            above.get_mut(first..=end)
+        } else {
+            below.get_mut(first..=end)
+        };
+        let Some(span) = span else {
+            continue;
+        };
+        if ink.above {
+            for a in span {
+                *a = a.min(ink.reach);
+            }
+        } else {
+            for b in span {
+                *b = b.max(ink.reach);
+            }
+        }
+    }
+}
+
+/// An estimate of a row's highest and lowest ink, staff spaces from its first staff's top line
+/// (y down), from its cells' ink alone (F2.21b, ADR-0056 EG6): what the page view stacks for a
+/// system it has not placed yet.
+///
+/// `cells` holds the boxes of every column the row would copy from its cells and of their stems
+/// and flags ([`CellInk`], filled by `line::estimate_row` without placing a single item), `width`
+/// is the row's width (staff spaces: the number of profile columns follows from it) and
+/// `joined[k]` tells whether staves `k` and `k + 1` belong to one instrument.
+///
+/// # How it relates to the real extent
+/// The staves are spaced by the very rule of [`gaps`] (the profiles by columns, the margin, the
+/// minimums), and the extent is the highest point of any staff's profile above its top line and
+/// the lowest below its bottom line, each moved by the staff's top line; a row of no box still
+/// spans its staves (0 to the last staff's bottom line), as the staff lines do in the real row.
+/// What the row draws itself is left out: the bar prefixes and the courtesy signs at a break
+/// (inside the staff for the most part), beams (their stems are counted at the length the cell
+/// gave them), tuplet brackets, ties, slurs, dynamics, hairpins, ottava lines and words, and the
+/// dynamics a piano holds between its staves (which may widen their distance). The estimate is
+/// therefore usually a little short of the real extent where such marks stand outside the
+/// staves; the page view replaces it with the real one as soon as the system is placed. The
+/// columns' x ignore the bars' prefixes (the caller lays the bars end to end at their spacing
+/// widths): every staff of a bar is shifted alike, so two staves still face each other column by
+/// column.
+///
+/// # Cost
+/// O(boxes + staves × columns): no item is read, nothing is shaped.
+pub(crate) fn estimate(cells: &CellInk, width: f32, joined: &[bool]) -> (f32, f32) {
+    let staves = cells.staves;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a row is at most a few hundred staff spaces wide: clamped to 1..=65 536 columns"
+    )]
+    let columns = (width / STEP).ceil().clamp(1.0, 65_536.0) as usize + 1;
+    let mut above = vec![0.0_f32; columns];
+    let mut below = vec![STAFF_HEIGHT; columns];
+    let mut below_previous = vec![STAFF_HEIGHT; columns];
+    // The extent starts as the staves themselves: the first top line to the last bottom line.
+    let mut extent = (0.0_f32, 0.0_f32);
+    let mut top = 0.0_f32;
+    for staff in 0..staves {
+        above.fill(0.0);
+        below.fill(STAFF_HEIGHT);
+        fill_boxes(cells, staff, (&mut above, &mut below));
+        if staff > 0 {
+            // The distance below the previous staff, exactly as `gaps` decides it from the same
+            // boxes.
+            let need = below_previous
+                .iter()
+                .zip(&above)
+                .map(|(low, high)| (low - STAFF_HEIGHT) - high + INK_MARGIN)
+                .fold(0.0_f32, f32::max);
+            let least = if joined.get(staff - 1).copied().unwrap_or(false) {
+                MIN_INSIDE_INSTRUMENT
+            } else {
+                MIN_BETWEEN_INSTRUMENTS
+            };
+            top += STAFF_HEIGHT + need.max(least);
+        }
+        // The staff's highest and lowest ink, read from its boxes rather than from the two
+        // profiles (the same values: each column holds the extreme of the boxes over it), which
+        // spares two passes over the columns per staff (measured: the passes over the columns
+        // were the largest part of an estimate).
+        let (high, low) =
+            cells
+                .boxes(staff)
+                .iter()
+                .fold((0.0_f32, STAFF_HEIGHT), |(high, low), ink| {
+                    if ink.above {
+                        (high.min(ink.reach), low)
+                    } else {
+                        (high, low.max(ink.reach))
+                    }
+                });
+        extent = (extent.0.min(top + high), extent.1.max(top + low));
+        std::mem::swap(&mut below_previous, &mut below);
+    }
+    extent
+}
+
 /// What a row's cells say about its ink outside the staves (F2.20a3c, ADR-0056 R64), gathered by
 /// `line::place_row` while it copies the cells' items into the bars: the boxes of every copied
 /// column ([`crate::cell::ColumnInk`]) moved to the row's x, staff by staff, and, for each bar and
@@ -332,6 +434,16 @@ impl CellInk {
             staves,
             boxes: (0..staves).map(|_| Vec::new()).collect(),
             copied: Vec::with_capacity(staves * bars),
+        }
+    }
+
+    /// Makes room for `additional` more boxes of staff `staff` at once, so that a caller that
+    /// knows about how many it will add (the estimate of F2.21b: about three per column, its two
+    /// sides and a stem) does not grow the vector box by box (measured: the growth was a sixth
+    /// of an estimate's instructions). O(1) amortised.
+    pub(crate) fn reserve(&mut self, staff: usize, additional: usize) {
+        if let Some(boxes) = self.boxes.get_mut(staff) {
+            boxes.reserve(additional);
         }
     }
 

@@ -25,6 +25,9 @@ impl WindowApp for MainWindow {
 
     fn layout(&mut self, bounds: Rect, list: &mut DisplayList) {
         self.ui.layout(bounds, list);
+        // A new size may bring waiting systems into sight (F2.21b); the first layout is the first
+        // time the view knows its viewport at all.
+        self.follow_view(list);
     }
 
     fn input(&mut self, event: &InputEvent, list: &mut DisplayList) {
@@ -42,6 +45,9 @@ impl WindowApp for MainWindow {
             );
         }
         self.handle_messages(list);
+        // A scroll or a zoom may bring waiting systems into sight (F2.21b); placed now, before
+        // the frame is shown.
+        self.follow_view(list);
     }
 
     fn access_update(&mut self, full: bool) -> Option<AccessUpdate> {
@@ -56,6 +62,8 @@ impl WindowApp for MainWindow {
         // get the current tree with the next update.
         let _ = self.ui.access_action(action, list);
         self.handle_messages(list);
+        // An assistive technology may scroll the view (F2.21b).
+        self.follow_view(list);
     }
 
     fn pointer_shape(&self) -> PointerShape {
@@ -80,6 +88,14 @@ impl WindowApp for MainWindow {
         self.show_offer(list);
         // The automatic save's notices (AR2, AR7), when nothing holds the user.
         self.show_notices(list);
+        // The notation view (F2.21b, EG6): a document replaced in this batch shows its systems in
+        // sight at once; then, while systems wait, a few more are placed in each batch (L4).
+        // Every input event of the batch comes after this, so the work holds the user up for
+        // one call at most.
+        self.follow_view(list);
+        if self.view_waiting() {
+            self.view_work(list);
+        }
     }
 
     fn attach_waker(&mut self, waker: WindowWaker) {
@@ -105,12 +121,16 @@ impl WindowApp for MainWindow {
         // A notice that may open now wakes the window at once; one that waits for a dialog, a
         // menu or a drag to end is looked at again in the batch that ends it (an input).
         let notice = (self.notice_waiting() && self.calm()).then(|| self.ui.now());
+        // Systems of the notation view waiting to be placed wake the window at once (F2.21b L4);
+        // each wake-up places a few, so the waking stops once none waits.
+        let view = self.view_waiting().then(|| self.ui.now());
         [
             self.ui.next_wakeup(),
             self.settings.next_wakeup(),
             autosave,
             offer,
             notice,
+            view,
         ]
         .into_iter()
         .flatten()
@@ -135,6 +155,8 @@ impl WindowApp for MainWindow {
         // Chosen in the system's menu: the same path as a shortcut, then the app's reaction.
         self.ui.run_action(action, list);
         self.handle_messages(list);
+        // A zoom from the menu may bring waiting systems into sight (F2.21b).
+        self.follow_view(list);
     }
 
     fn take_menu_updates(&mut self, out: &mut Vec<(ActionId, ActionState)>) {

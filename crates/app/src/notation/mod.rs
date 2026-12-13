@@ -31,9 +31,28 @@
 //! anchor holds to the pixel (the scroll area then clamps the offset to the content's limits:
 //! near an edge the point may move).
 //!
+//! # Systems placed when they come into sight (F2.21b, ADR-0056 EG6)
+//! The page view is lazy (owner's choices L1–L5 of F2.21b): building the view places no system,
+//! and an edit leaves the systems it touched waiting. Every system waits with an estimated
+//! height, so the pages are stacked from the start. After every batch of input, layout, edit or
+//! wake-up the main window calls [`NotationView::follow`], which places at once the waiting
+//! systems **in sight and within a margin** around it ([`MARGIN_VIEWPORTS`] viewport heights
+//! above and below, and at least one system on each side, L3), so a frame never shows a waiting
+//! system; while some still wait, the window wakes itself up at once and
+//! [`NotationView::work`] places a few more, the nearest to the view first, up to
+//! [`IDLE_BUDGET`] cells a call (L4), until none waits. An input event always comes before the
+//! next such call, so the work never holds the user up for more than one call.
+//!
+//! # What the user looks at stays still (L2)
+//! A placed system's real height replaces its estimate, so the systems below it move, and may go
+//! to another page. Before placing, the view notes the first system in sight and where it
+//! stands; after, it scrolls by exactly as much as that system moved, so what is in sight stays
+//! where it was (only what is below the first system in sight may move, by its own change of
+//! height).
+//!
 //! # Cost
-//! Building: the whole engraving of the document (F2.21b engraves only what is in view, EG6) and
-//! one widget per page and per system. An edit: the incremental engraving, then O(pages) to ask
+//! Building: the engraving of every cell and column, the breaking, an estimate of every
+//! system's height, one widget per page and per system, then the systems in sight placed. An edit: the incremental engraving, then O(pages) to ask
 //! the pages to be laid out again and O(systems placed again) to record them. A zoom or a scroll
 //! step: every page and system arranged again, and the systems in view recorded again (those out
 //! of view record an empty segment, ADR-0045 WF1); measured by the benchmark `notation_view`.
@@ -58,6 +77,18 @@ use score::{Score, zoom_step_by};
 use widgets::{PageColumn, PageWidget, SystemWidget};
 
 use crate::WindowMessage;
+
+/// How far beyond the viewport the view places the waiting systems at once, in viewport heights
+/// above and below it (F2.21b, L3): one, so a scroll of up to a whole screen finds its systems
+/// already placed; at least one system on each side is placed too, whatever its height.
+pub(crate) const MARGIN_VIEWPORTS: f32 = 1.0;
+
+/// The work of one idle call ([`NotationView::work`], F2.21b L4), in cells (bars times staves):
+/// placing a cell of the reference scores costs about 19 000 instructions (566 million for the
+/// 30 000 cells of the heavy score), so 300 cells are about 6 million instructions, about 4 ms on
+/// the reference laptop (ADR-0007), a quarter of a frame at 60 fps. At least one system is placed
+/// per call, whatever its size.
+pub(crate) const IDLE_BUDGET: usize = 300;
 
 /// A zoom asked by the user (NV4): a number of steps (positive: larger) and the point to keep
 /// still, logical pixels of the window (`None`: the viewport's centre).
@@ -136,7 +167,8 @@ pub struct NotationView {
 
 impl NotationView {
     /// Builds the view of `doc` inside `area` (the score area, empty): the scroll area, the
-    /// column, the pages and their systems. `None` only if `area` is not a widget of `ui`.
+    /// column, the pages and their systems, none placed yet (F2.21b: the first layout places
+    /// those in sight, [`Self::follow`]). `None` only if `area` is not a widget of `ui`.
     pub fn new(
         ui: &mut Ui<WindowMessage>,
         area: WidgetId,
@@ -236,10 +268,12 @@ impl NotationView {
     }
 
     /// Follows one edit of the window's document (NV1, ADR-0056 EG5): the engraver and the page
-    /// view update what the edit touched; when every page still holds the same systems the
-    /// widgets stay, the pages are laid out again (a system may have moved on its page) and only
-    /// the systems placed again are recorded again (EG7); otherwise the page widgets are made
-    /// again. Answers how many systems were placed again.
+    /// view update what the edit touched, leaving the touched systems waiting (EG6), and then the
+    /// waiting systems in sight are placed at once ([`Self::follow`]). When every page still
+    /// holds the same systems the widgets stay, the pages are laid out again (a system may have
+    /// moved on its page) and only the systems placed again are recorded again (EG7); otherwise
+    /// the page widgets are made again. Answers how many systems were placed again: those in
+    /// sight; the others wait ([`Self::waiting`]).
     pub fn apply(
         &mut self,
         ui: &mut Ui<WindowMessage>,
@@ -251,6 +285,213 @@ impl NotationView {
         let Some(update) = self.score.change(|state| state.apply(doc, change)) else {
             return 0;
         };
+        // A lazy view places nothing in `apply` (`placed_systems` is empty), but a waiting system
+        // records nothing: the touched systems' segments are recorded again, empty until placed.
+        let waiting: Vec<usize> = self.score.read().map_or_else(Vec::new, |state| {
+            state
+                .view()
+                .systems()
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| !s.is_placed())
+                .map(|(k, _)| k)
+                .collect()
+        });
+        let mut changed = update.placed_systems;
+        changed.extend(waiting);
+        self.refresh(ui, list, &changed, localizer);
+        update.placed + self.follow(ui, list, doc, localizer)
+    }
+
+    /// How many systems wait to be placed (F2.21b): the window keeps waking itself up while some
+    /// do, to place them with [`Self::work`].
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.score.read().map_or(0, |state| state.view().waiting())
+    }
+
+    /// Places at once the waiting systems in sight and within the margin around it (F2.21b L3,
+    /// see the module documentation), keeping the first system in sight still (L2); a few
+    /// rounds at most, since placing systems moves the others and may bring a waiting one into
+    /// sight. Answers how many systems it placed; when it placed any, the interface is laid out
+    /// and recorded again at once, so the next frame shows them.
+    ///
+    /// Nothing before the first layout (the viewport is not known yet: the first layout calls it).
+    ///
+    /// # Cost
+    /// O(log systems) to find the band's systems; then, only when some wait there, one
+    /// `place_row` per system placed, O(systems) to stack the pages, the widgets refreshed.
+    pub fn follow(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        list: &mut DisplayList,
+        doc: &Document,
+        localizer: Option<&Localizer>,
+    ) -> usize {
+        // Four rounds: the first places what is in sight; a second is needed only when heights
+        // changed enough to bring other waiting systems into the band. Bounded so that a pathological
+        // case can never loop.
+        let mut total = 0;
+        for _ in 0..4 {
+            let Some((viewport, offset)) = self.viewport(ui) else {
+                break;
+            };
+            let gap = self.gap(ui);
+            let height = viewport.height();
+            let wanted = self.score.read().map_or(0..0, |state| {
+                let band = state.systems_between(
+                    offset.y - MARGIN_VIEWPORTS * height,
+                    offset.y + (1.0 + MARGIN_VIEWPORTS) * height,
+                    gap,
+                );
+                // At least one system on each side of the band (L3).
+                let count = state.view().systems().len();
+                band.start.saturating_sub(1)..(band.end + 1).min(count)
+            });
+            let anchor = self.anchor(ui);
+            let placed = self
+                .score
+                .change(|state| state.place(doc, wanted))
+                .unwrap_or_default();
+            if placed.is_empty() {
+                break;
+            }
+            total += placed.len();
+            self.settle(ui, list, &placed, anchor, localizer);
+        }
+        if total > 0 {
+            ui.frame(list);
+        }
+        total
+    }
+
+    /// The idle work (F2.21b L4): places waiting systems, the nearest to the first system in
+    /// sight first, up to [`IDLE_BUDGET`] cells (at least one system), keeping the first system in
+    /// sight still (L2). Answers how many it placed (0 when none waits); the interface is laid out
+    /// and recorded again when it placed any.
+    pub fn work(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        list: &mut DisplayList,
+        doc: &Document,
+        localizer: Option<&Localizer>,
+    ) -> usize {
+        self.place_near(ui, list, doc, IDLE_BUDGET, localizer)
+    }
+
+    /// Places every waiting system now (F2.21b L6): for the screenshots' scenes and the tests,
+    /// which compare with an eager view. Keeps the first system in sight still, as the idle work
+    /// does. Answers how many it placed.
+    pub fn finish(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        list: &mut DisplayList,
+        doc: &Document,
+        localizer: Option<&Localizer>,
+    ) -> usize {
+        self.place_near(ui, list, doc, usize::MAX, localizer)
+    }
+
+    /// [`Self::work`] with a budget of `budget` cells.
+    fn place_near(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        list: &mut DisplayList,
+        doc: &Document,
+        budget: usize,
+        localizer: Option<&Localizer>,
+    ) -> usize {
+        if self.waiting() == 0 {
+            return 0;
+        }
+        let anchor = self.anchor(ui);
+        let near = anchor.map_or(0, |(index, _)| index);
+        let placed = self
+            .score
+            .change(|state| state.place_pending(doc, near, budget))
+            .unwrap_or_default();
+        if !placed.is_empty() {
+            self.settle(ui, list, &placed, anchor, localizer);
+            ui.frame(list);
+        }
+        placed.len()
+    }
+
+    /// The scroll area's viewport and offset at the last layout; `None` before the first layout
+    /// (an empty viewport) or without the area.
+    fn viewport(&self, ui: &Ui<WindowMessage>) -> Option<(Rect, Point)> {
+        let area = ui.widget::<ScrollArea>(self.scroll)?;
+        let viewport = area.viewport();
+        (viewport.height() > 0.0).then(|| (viewport, area.offset()))
+    }
+
+    /// The gap between the pages, as the column laid them out.
+    fn gap(&self, ui: &Ui<WindowMessage>) -> f32 {
+        ui.widget::<PageColumn>(self.column)
+            .map_or(0.0, PageColumn::gap)
+    }
+
+    /// The first system in sight and the y of its highest ink in the column (L2's anchor);
+    /// without one in sight (a blank page, or before the first layout), `None`. O(log systems).
+    fn anchor(&self, ui: &Ui<WindowMessage>) -> Option<(usize, f32)> {
+        let (viewport, offset) = self.viewport(ui)?;
+        let gap = self.gap(ui);
+        let state = self.score.read()?;
+        let band = state.systems_between(offset.y, offset.y + viewport.height(), gap);
+        // The band is empty between two systems (only paper in sight): the next system below.
+        let index = if band.is_empty() {
+            band.start.min(state.view().systems().len().checked_sub(1)?)
+        } else {
+            band.start
+        };
+        state.system_span(index, gap).map(|(top, _)| (index, top))
+    }
+
+    /// After systems were placed: the widgets follow ([`Self::refresh`]), then the scroll offset
+    /// moves by as much as the anchor moved, so what was in sight stays (L2).
+    fn settle(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        list: &mut DisplayList,
+        placed: &[usize],
+        anchor: Option<(usize, f32)>,
+        localizer: Option<&Localizer>,
+    ) {
+        self.refresh(ui, list, placed, localizer);
+        let Some((index, before)) = anchor else {
+            return;
+        };
+        let gap = self.gap(ui);
+        let Some(after) = self
+            .score
+            .read()
+            .and_then(|state| state.system_span(index, gap))
+            .map(|(top, _)| top)
+        else {
+            return;
+        };
+        let moved = after - before;
+        if moved != 0.0
+            && let Some(area) = ui.widget_mut::<ScrollArea>(self.scroll)
+        {
+            let offset = area.offset();
+            area.set_offset(Point::new(offset.x, (offset.y + moved).max(0.0)));
+            ui.request_layout(self.scroll);
+        }
+    }
+
+    /// The widgets follow the page view after the systems `changed` were placed, or left waiting,
+    /// again: when every page still holds the same systems the widgets stay, the pages are laid
+    /// out again and the changed systems recorded again (EG7); otherwise the page widgets are
+    /// made again, and the accessibility texts (the number of pages) follow. O(pages + changed
+    /// systems), or O(widgets) when they are made again.
+    fn refresh(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        list: &mut DisplayList,
+        changed: &[usize],
+        localizer: Option<&Localizer>,
+    ) {
         let same = self.score.read().is_some_and(|state| {
             let pages = state.view().pages();
             pages.len() == self.runs.len()
@@ -263,7 +504,7 @@ impl NotationView {
             for page in &self.pages {
                 ui.request_layout(*page);
             }
-            for index in &update.placed_systems {
+            for index in changed {
                 if let Some(system) = self.systems.get(*index) {
                     ui.request_record(*system);
                 }
@@ -274,7 +515,6 @@ impl NotationView {
             ui.request_layout(self.column);
             self.set_texts(ui, localizer);
         }
-        update.placed
     }
 
     /// Zooms by `request` (NV3, NV4), keeping its anchor still (see the module documentation);

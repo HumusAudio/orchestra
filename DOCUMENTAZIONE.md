@@ -4928,6 +4928,68 @@ ogni colonna della partitura: circa mezzo secondo su quella pesante, il prezzo d
 globale e rara (annotato per F2.23). Nessun benchmark esistente si è mosso più dell'1 %
 (`breaking normal` +0,5 %: una moltiplicazione in più in ogni larghezza).
 
+#### I sistemi pigri (`page`, `line`, `vertical`, F2.21b)
+
+Il passo F2.21b mette in pratica EG6 di ADR-0056 (regole R66–R69, scelte L1–L7 del proprietario del
+2026-12-13): la vista a pagine può **mettere in pagina un sistema solo quando glielo si chiede**.
+Finora `PageView` disponeva tutti i sistemi all'apertura e ogni sistema toccato dopo una modifica,
+così aprire nella finestra la partitura pesante di riferimento costava quasi due miliardi di
+istruzioni, circa un terzo per disporre 343 sistemi che nessuno stava guardando.
+
+**Due costruttori.** `PageView::new` è la vista "impaziente" di F2.20a3a, tenuta per i test, i
+benchmark e il campionario. `PageView::new_lazy` divide la partitura in sistemi e impila le pagine
+senza disporre nulla: ogni `PlacedSystem` **aspetta**, con `row: None` e un `ink` **stimato**. Una
+vista pigra dispone su richiesta:
+
+```rust
+let mut view = PageView::new_lazy(&doc, &engraver, &mut words, geometry, gaps);
+let placed = view.place(&doc, &engraver, &mut words, 3..7);       // these, if they wait
+let more = view.place_pending(&doc, &engraver, &mut words, 5, 300); // near 5, up to 300 cells
+assert!(view.systems()[5].is_placed());
+```
+
+`place_pending` si allarga a partire dal sistema indicato (5, 6, 4, 7, 3…) e si ferma quando i
+sistemi disposti mostrano il numero di celle del budget (battute per righi), almeno un sistema.
+Entrambe le chiamate impilano di nuovo le pagine una volta sola, alla fine. Dopo una modifica,
+`apply` lascia in attesa ogni sistema toccato (`PageUpdate::waiting`) invece di disporlo; un sistema
+toccato con le stesse battute **tiene l'altezza che aveva**, così una modifica fuori vista non
+sposta nulla finché il sistema non viene disposto di nuovo (R68).
+
+**La stima (R67).** `line::estimate_row` raccoglie ciò che il profilo verticale della riga vera
+legge dalle celle e nient'altro: il rettangolo d'inchiostro sopra e sotto ogni colonna ritmica (il
+`ColumnInk` di F2.20a3c) alla sua x con la forza del sistema, e i gambi e le code uno per uno. Le
+battute sono messe una dopo l'altra alla loro larghezza di spaziatura: i prefissi restano fuori, ma
+tutti i righi di una battuta si spostano insieme, quindi due righi restano affacciati colonna per
+colonna. `vertical::estimate` poi distanzia i righi con la stessa regola della riga vera (la parte
+comune è `fill_boxes`) e restituisce l'estensione:
+
+```rust
+let need = below_previous
+    .iter()
+    .zip(&above)
+    .map(|(low, high)| (low - STAFF_HEIGHT) - high + INK_MARGIN)
+    .fold(0.0_f32, f32::max);
+top += STAFF_HEIGHT + need.max(least);
+```
+
+Ciò che la riga disegna da sé (travature, legature di portamento e di valore, dinamiche, forcelle,
+linee d'ottava, parole, parentesi dei gruppi irregolari) non c'è, quindi la stima è un po' corta in
+quasi ogni sistema. Misurato sulle partiture di riferimento: 2–3 % in media sulle semplici, 4–7 %
+sulle complete, 15 % al massimo.
+
+**Test e misure.** `tests/lazy.rs`: una vista pigra non dispone nulla e le sue stime restano entro
+il 20 % di ogni altezza vera (10 % in media); disposta per intero è uguale alla vista impaziente,
+sistemi e pagine; `place` dispone solo i sistemi in attesa che riceve; `place_pending` si allarga e
+rispetta il budget; una modifica fuori vista lascia il suo sistema in attesa con l'altezza di prima,
+e una volta disposto è uguale a quello della vista impaziente. L'oracolo (`tests/oracle.rs`) ora
+segue anche una vista pigra con le stesse modifiche casuali, dispone un sistema dopo ogni passo e
+controlla che una copia disposta per intero sia uguale alla vista impaziente (1 500 casi passati a
+mano). Il nuovo benchmark `layout/lazy_pages` apre la vista pigra: 7,7 milioni di istruzioni sulla
+partitura normale, **215 milioni sulla pesante**, contro i 566 milioni di `pages`, che dispone ogni
+sistema (le stime costano circa 144 milioni dei 215, la divisione in sistemi 73). Riservare subito
+i vettori dei rettangoli e leggere gli estremi di ogni rigo dai suoi rettangoli ha portato la stima
+da 175 a 144 milioni.
+
 #### Gli elementi incisi nella lista di disegno (`record_items`)
 
 `crates/ui/src/score.rs` è l'unico ponte fra incisione e disegno (F2.17b, ADR-0056 EG7): registra
@@ -9878,8 +9940,9 @@ linea superiore del rigo si ricava dalla cima dell'inchiostro:
 ```rust
 let left = cx.rect.x0 + geometry.margins.left * state.pixels_per_mm();
 let line = cx.rect.y0 - system.ink.0 * space;
-for bar in &system.row {
-    for (items, staff_top) in bar.staves.iter().zip(&system.row.staff_tops) {
+let Some(row) = system.row.as_ref() else { return }; // waiting (F2.21b): nothing to draw
+for bar in row {
+    for (items, staff_top) in bar.staves.iter().zip(&row.staff_tops) {
         let origin = Point::new(left + bar.x * space, line + staff_top * space);
         record_items(recorder, self.score.faces(), items, origin, space, ColorToken::Ink);
     }
@@ -9948,6 +10011,73 @@ scorrimento e un passo di zoom, sulle partiture semplici normale e pesante in un
 Aprire la partitura pesante incide e mette in pagina tutti i suoi sistemi: F2.21b inciderà solo
 quelli in vista (EG6). Lo screenshot `score-window` (in entrambe le guide) mostra la partitura
 dimostrativa delle scene di incisione aperta come progetto, al 75 %.
+
+#### I sistemi disposti quando entrano in vista (`notation`, F2.21b)
+
+Il passo F2.21b rende pigra la vista della notazione (ADR-0056 R69, ADR-0061 NV10–NV12).
+`ScoreState` costruisce `PageView::new_lazy`, quindi aprire una partitura incide ogni cella e ogni
+colonna e divide le righe, ma non dispone nessun sistema; il widget di un sistema in attesa non
+registra nulla.
+
+**Ciò che è in vista si dispone prima del fotogramma (L3).** `NotationView::follow` trova i sistemi
+il cui inchiostro tocca la finestra di visualizzazione allargata di un'altezza della finestra sopra e
+sotto (`MARGIN_VIEWPORTS`), aggiunge un sistema per parte, dispone quelli in attesa, e impagina e
+registra subito l'interfaccia. La finestra principale la chiama dopo ogni impaginazione, evento di
+input, azione delle tecnologie assistive, azione del menu di sistema, modifica e risveglio
+(`MainWindow::follow_view`), così un fotogramma non mostra mai un sistema in attesa in vista. Trovare
+la fascia costa due ricerche binarie sui sistemi, che stanno in ordine lungo la colonna;
+`ScoreState::system_span` dà il posto di un sistema con la stessa aritmetica del rettangolo del suo
+widget:
+
+```rust
+let paper = self.column(gap).page_rect(page, Rect::new(0.0, 0.0, 0.0, 0.0));
+let line = paper.y0 + self.view.geometry().margins.top * mm + top * space;
+Some((line + system.ink.0 * space, line + system.ink.1 * space))
+```
+
+**Ciò che l'utente guarda resta fermo (L2).** L'altezza vera di un sistema disposto prende il posto
+della stima, e ciò che sta sotto si sposta, magari su un'altra pagina. Prima di disporre, la vista
+annota il primo sistema in vista e dove comincia il suo inchiostro nella colonna; dopo, scorre di
+quanto quel sistema si è spostato:
+
+```rust
+let moved = after - before;
+if moved != 0.0
+    && let Some(area) = ui.widget_mut::<ScrollArea>(self.scroll)
+{
+    let offset = area.offset();
+    area.set_offset(Point::new(offset.x, (offset.y + moved).max(0.0)));
+    ui.request_layout(self.scroll);
+}
+```
+
+**Il lavoro nei momenti liberi (L4).** Finché ci sono sistemi in attesa, `MainWindow::next_wakeup`
+chiede di essere svegliata subito e ogni `advance` chiama `NotationView::work`: fino a `IDLE_BUDGET`
+celle (300, circa 6 milioni di istruzioni, circa 4 ms sul portatile di riferimento) disposte, prima
+le più vicine al primo sistema in vista. Gli eventi di input di un gruppo arrivano dopo, quindi
+l'utente non aspetta mai più di una chiamata; quando nulla aspetta più, la finestra smette di
+svegliarsi. `MainWindow::finish_view` dispone tutto subito, per lo screenshot `score-window` (la sua
+immagine non dipende mai da quanto lavoro era già stato fatto) e per i test. Una modifica risponde
+quanti sistemi ha disposto **in vista**: i sistemi toccati fuori vista aspettano, con l'altezza che
+avevano.
+
+**Test e misure.** `tests/notation.rs` aggiunge: l'apertura dispone solo i sistemi in vista e pochi
+attorno; una modifica in vista si dispone subito, una fuori vista aspetta e tiene i widget; la
+finestra si sveglia da sola finché ogni sistema è disposto, poi smette; disporre i sistemi in attesa
+sopra la vista tiene il primo sistema in vista entro un pixel da dov'era mentre la colonna si sposta
+sotto di lui. Il benchmark `notation_view` (finestra 1280 × 800) ora dice:
+
+| Caso | Normale (100 battute × 10 righi) | Pesante |
+|---|---|---|
+| `open` | 54,3 M istruzioni (erano 63,9 M) | 1.603 M (erano 1.946 M) |
+| `idle_work` | 5,3 M | 6,5 M |
+| `scroll_step` | 0,68 M | 1,83 M |
+| `zoom_step` | 0,75 M | 2,71 M |
+
+`scroll_step` e `zoom_step` ora partono da una vista con ogni sistema disposto; sono cresciuti dello
+0,3–0,6 % (la ricerca dei sistemi in vista). Aprire la partitura pesante costa ancora circa 1,07 s
+sul portatile di riferimento: ciò che resta è l'incisione di ogni cella e colonna (S1, S2), che EG6
+tiene immediata; renderla pigra a sua volta sarebbe una decisione a sé (annotata per F2.23).
 
 #### Gli screenshot
 

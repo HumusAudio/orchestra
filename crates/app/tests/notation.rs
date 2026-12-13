@@ -3,7 +3,10 @@
 //! The notation view of the main window (F2.21a2, ADR-0061): the pages and systems as widgets
 //! (NV1), the zoom and its anchor (NV3, NV4), scrolling (NV5), the accessibility node (NV6), the
 //! view built again for a new document at 100 % and at the top (NV7), and an edit followed
-//! incrementally (NV1, ADR-0056 EG7). Headless, as every test (CLAUDE.md §3).
+//! incrementally (NV1, ADR-0056 EG7). The lazy systems (F2.21b, ADR-0056 EG6): only the systems
+//! in sight are placed when the view opens or after an edit, the window wakes itself up until the
+//! others are placed, and placing them keeps what is in sight still (L2–L4). Headless, as every
+//! test (CLAUDE.md §3).
 
 #![expect(
     clippy::unwrap_used,
@@ -12,7 +15,7 @@
 
 use accesskit::Role;
 use orchestra_app::{ACTUAL_SIZE, MainWindow, PIXELS_PER_MM, SceneContext, ZOOM_STEPS};
-use orchestra_core_model::Command;
+use orchestra_core_model::{Command, Document};
 use orchestra_core_time::BarIndex;
 use orchestra_i18n::Locale;
 use orchestra_test_scores::{Instruments, Size, plain};
@@ -284,30 +287,177 @@ fn a_new_document_starts_at_actual_size_at_the_top() {
     assert_eq!(offset(&window), Point::new(0.0, 0.0));
 }
 
-#[test]
-fn an_edit_places_only_what_it_touched_and_keeps_the_widgets() {
-    let (mut window, mut list) = window(true);
-    let before: Vec<_> = window.notation().unwrap().systems().to_vec();
-    // One event of the first voice in bar 50 is deleted: its system alone is placed again (the
-    // neighbouring bars' systems too when a tie or a slur reaches them; one or two in all).
-    let event = {
-        let document = window.project().unwrap().project().editor().document();
-        let voice = &document.tracks()[0].instrument().voices()[0];
-        voice
-            .events_at(BarIndex::new(50))
-            .first()
-            .unwrap()
-            .event()
-            .id()
-    };
-    let placed = window
-        .execute(&Command::DeleteEvent(event), &mut list)
+/// The command deleting the first event of the first voice in bar `bar`.
+fn delete_in_bar(window: &MainWindow, bar: u32) -> Command {
+    let document = window.project().unwrap().project().editor().document();
+    let voice = &document.tracks()[0].instrument().voices()[0];
+    let event = voice
+        .events_at(BarIndex::new(bar))
+        .first()
         .unwrap()
+        .event()
+        .id();
+    Command::DeleteEvent(event)
+}
+
+/// The systems of the view that are in sight: their ink meets the viewport (F2.21b).
+fn in_sight(window: &MainWindow) -> std::ops::Range<usize> {
+    let view = window.notation().unwrap();
+    let area = window
+        .ui()
+        .widget::<ScrollArea>(view.scroll_area())
         .unwrap();
+    let (viewport, offset) = (area.viewport(), area.offset());
+    let gap = column_gap(window);
+    view.state()
+        .unwrap()
+        .systems_between(offset.y, offset.y + viewport.height(), gap)
+}
+
+/// The gap the column leaves between its pages: the first page's top in the column.
+fn column_gap(window: &MainWindow) -> f32 {
+    let view = window.notation().unwrap();
+    let column = window.ui().rect(view.column()).unwrap();
+    page_rect(window, 0).y0 - column.y0
+}
+
+#[test]
+fn an_edit_out_of_sight_waits_and_keeps_the_widgets() {
+    let (mut window, mut list) = window(true);
+    // Every system placed first, as once the idle work is over.
+    window.finish_view(&mut list);
     window.layout(WINDOW, &mut list);
-    assert!((1..=2).contains(&placed), "{placed} systems placed again");
+    let before: Vec<_> = window.notation().unwrap().systems().to_vec();
+    let waiting = window.notation().unwrap().waiting();
+    assert_eq!(waiting, 0);
+    // One event of the first voice in bar 50 is deleted: its system (and the neighbouring bars'
+    // systems when a tie or a slur reaches them) is out of sight, so it waits (F2.21b, EG6).
+    let command = delete_in_bar(&window, 50);
+    let placed = window.execute(&command, &mut list).unwrap().unwrap();
+    window.layout(WINDOW, &mut list);
+    assert_eq!(placed, 0, "nothing in sight was touched");
+    let now = window.notation().unwrap().waiting();
+    assert!(
+        (1..=2).contains(&(now - waiting)),
+        "{now} wait, {waiting} before"
+    );
     // Same pages, same systems: the widgets stay.
     assert_eq!(window.notation().unwrap().systems(), before.as_slice());
+}
+
+#[test]
+fn an_edit_in_sight_is_placed_at_once() {
+    let (mut window, mut list) = window(true);
+    let before: Vec<_> = window.notation().unwrap().systems().to_vec();
+    let command = delete_in_bar(&window, 0);
+    let placed = window.execute(&command, &mut list).unwrap().unwrap();
+    window.layout(WINDOW, &mut list);
+    assert!((1..=2).contains(&placed), "{placed} systems placed again");
+    // The first system is placed, as is every system in sight.
+    let view = window.notation().unwrap();
+    let state = view.state().unwrap();
+    for k in in_sight(&window) {
+        assert!(state.view().systems()[k].is_placed(), "system {k}");
+    }
+    drop(state);
+    assert_eq!(view.systems(), before.as_slice());
+}
+
+#[test]
+fn opening_places_only_the_systems_in_sight() {
+    let (window, _) = window(true);
+    let view = window.notation().unwrap();
+    let state = view.state().unwrap();
+    let systems = state.view().systems();
+    let sight = in_sight(&window);
+    assert!(!sight.is_empty(), "the first page is in sight");
+    for k in sight.clone() {
+        assert!(systems[k].is_placed(), "system {k} in sight");
+    }
+    // A margin of a viewport around the sight and a system more on each side (L3), no more:
+    // most of the hundred bars' systems still wait.
+    let placed = systems.iter().filter(|s| s.is_placed()).count();
+    assert!(
+        placed >= sight.len() && placed <= sight.len() + 6,
+        "{placed}"
+    );
+    assert!(view.waiting() > systems.len() / 2, "{}", view.waiting());
+}
+
+#[test]
+fn the_window_wakes_itself_up_until_every_system_is_placed() {
+    let (mut window, mut list) = window(true);
+    assert!(window.notation().unwrap().waiting() > 0);
+    let mut calls = 0;
+    while window.notation().unwrap().waiting() > 0 {
+        // The window asks to be woken up at once while systems wait (L4).
+        let wakeup = window.next_wakeup().unwrap();
+        window.advance(wakeup, &mut list);
+        calls += 1;
+        assert!(calls <= 100, "the idle work ends");
+    }
+    // A few systems per call (each call places at least one, up to its budget), so more than
+    // one call for the hundred bars' systems.
+    assert!(calls > 1, "{calls} calls");
+    assert_eq!(window.next_wakeup(), None, "no more waking up");
+}
+
+#[test]
+fn placing_the_waiting_systems_keeps_what_is_in_sight_still() {
+    let context = SceneContext::new().unwrap();
+    let mut window = MainWindow::new(
+        &context.faces,
+        &orchestra_app::theme(),
+        "Orchestra",
+        &context.window_texts,
+    );
+    let mut list = DisplayList::new();
+    // A short window, so that the margin placed around the sight (one viewport, L3) leaves
+    // systems waiting above it on the same page.
+    let short = Rect::new(0.0, 0.0, 1000.0, 300.0);
+    // The full reference score (slurs, dynamics, hairpins: what an estimate leaves out) with its
+    // first instrument alone: several systems on each page, so a system placed above the sight
+    // moves what is below it (F2.21b L2).
+    let mut parts = orchestra_test_scores::full(Size::Normal).to_parts();
+    parts.tracks.truncate(1);
+    parts.groups.clear();
+    let document = Document::from_parts(&parts).unwrap();
+    window.open_document(document, &mut list);
+    window.layout(short, &mut list);
+    // Scrolled down to the lower part of the third page (the second holds one system before a
+    // forced page break): the systems there are placed, those above them still wait.
+    let page = page_rect(&window, 2);
+    let y = page.y0 - page_rect(&window, 0).y0 + 0.75 * page.height();
+    let area = window.notation().unwrap().scroll_area();
+    window
+        .ui_mut()
+        .widget_mut::<ScrollArea>(area)
+        .unwrap()
+        .set_offset(Point::new(0.0, y));
+    window.ui_mut().request_layout(area);
+    window.layout(short, &mut list);
+    let gap = column_gap(&window);
+    let first = in_sight(&window).start;
+    let span = |window: &MainWindow| {
+        window
+            .notation()
+            .unwrap()
+            .state()
+            .unwrap()
+            .system_span(first, gap)
+            .unwrap()
+            .0
+    };
+    let before = (span(&window) - offset(&window).y, offset(&window).y);
+    assert!(window.notation().unwrap().waiting() > 0);
+    window.finish_view(&mut list);
+    window.layout(short, &mut list);
+    assert_eq!(window.notation().unwrap().waiting(), 0);
+    let after = (span(&window) - offset(&window).y, offset(&window).y);
+    // The system stands where it stood in the viewport, to a pixel's rounding of the pages…
+    assert!((before.0 - after.0).abs() <= 1.0, "{before:?} {after:?}");
+    // …while the column under it did move: the estimates above it were not exact.
+    assert!((before.1 - after.1).abs() > 0.0, "{before:?} {after:?}");
 }
 
 #[test]

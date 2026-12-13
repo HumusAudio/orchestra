@@ -5,11 +5,16 @@
 //!
 //! # The cases
 //! - `open`: a project's document becomes the window's ([`MainWindow::open_document`]) and the
-//!   window is laid out and recorded: the whole engraving (S1–S4, every system placed until
-//!   F2.21b makes the systems out of view lazy, ADR-0056 EG6), one widget per page and system,
-//!   and the systems in view recorded.
-//! - `scroll_step`: one notch of the wheel over the score at 100 %: the scroll area arranges its
-//!   content again and the systems in view are recorded again (ADR-0045 WF1, option A; NV5).
+//!   window is laid out and recorded: the engraving of every cell and column and the breaking
+//!   (S1–S3), an estimate of every system's height, one widget per page and system, then only
+//!   the systems in sight and a margin around it placed (S4) and recorded (F2.21b, ADR-0056 EG6;
+//!   before F2.21b every system was placed here).
+//! - `idle_work`: one wake-up of the window right after the opening, while systems wait: one call
+//!   of the notation view's idle work (F2.21b L4, `IDLE_BUDGET` cells placed, the pages stacked
+//!   again, the widgets refreshed). Its share of a frame while the window catches up.
+//! - `scroll_step`: one notch of the wheel over the score at 100 %, every system already placed
+//!   (the idle work over): the scroll area arranges its content again and the systems in view
+//!   are recorded again (ADR-0045 WF1, option A; NV5).
 //! - `zoom_step`: one step of *Zoom in* (100 → 110 %) with the viewport's centre kept still, then
 //!   the layout: every page and system measured and arranged again, the systems in view recorded
 //!   at the new size (NV3).
@@ -37,6 +42,7 @@
 )]
 
 use std::hint::black_box;
+use std::time::Instant;
 
 use gungraun::prelude::*;
 use orchestra_app::{MainWindow, SceneContext, ZoomRequest};
@@ -67,10 +73,11 @@ fn to_open(size: Size) -> (MainWindow, DisplayList, Document) {
     (window, list, plain(size, Instruments::Plain))
 }
 
-// The window holding the score of `size`, laid out, the pointer over the score.
+// The window holding the score of `size`, laid out, every system placed (the idle work over,
+// F2.21b), the pointer over the score.
 fn opened(size: Size) -> (MainWindow, DisplayList) {
-    let (mut window, mut list, document) = to_open(size);
-    window.open_document(document, &mut list);
+    let (mut window, mut list) = just_opened(size);
+    window.finish_view(&mut list);
     window.layout(WINDOW, &mut list);
     window.input(
         &InputEvent::PointerMoved {
@@ -81,6 +88,22 @@ fn opened(size: Size) -> (MainWindow, DisplayList) {
     (window, list)
 }
 
+// The window right after opening the score of `size`: the systems in sight placed, the others
+// waiting (F2.21b).
+fn just_opened(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list, document) = to_open(size);
+    window.open_document(document, &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+// `just_opened` and the time of the wake-up the window asks for (at once: systems wait).
+fn waiting(size: Size) -> (MainWindow, DisplayList, Instant) {
+    let (window, list) = just_opened(size);
+    let at = window.next_wakeup().unwrap();
+    (window, list, at)
+}
+
 #[library_benchmark]
 #[bench::normal(to_open(Size::Normal))]
 #[bench::heavy(to_open(Size::Heavy))]
@@ -88,6 +111,15 @@ fn open(input: (MainWindow, DisplayList, Document)) -> (MainWindow, DisplayList)
     let (mut window, mut list, document) = input;
     window.open_document(black_box(document), &mut list);
     window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(waiting(Size::Normal))]
+#[bench::heavy(waiting(Size::Heavy))]
+fn idle_work(input: (MainWindow, DisplayList, Instant)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list, at) = input;
+    window.advance(black_box(at), &mut list);
     (window, list)
 }
 
@@ -120,7 +152,7 @@ fn zoom_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
 
 library_benchmark_group!(
     name = notation_view,
-    benchmarks = [open, scroll_step, zoom_step]
+    benchmarks = [open, idle_work, scroll_step, zoom_step]
 );
 
 main!(library_benchmark_groups = notation_view);

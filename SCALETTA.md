@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.52, approvata dal proprietario il 2026-12-12.**
+> **Stato di questo documento: v1.53, approvata dal proprietario il 2026-12-13.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1314,7 +1314,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.20b2 | **Spaziatura nell'incisione**: i fattori moltiplicano la cedevolezza delle molle (mai le lunghezze minime), densità, contrasto e margine al posto delle costanti di `column.rs`, invalidazione nel motore e nella ripartizione solo dove serve, benchmark | ✅ PR #165 | 0,5–1 |
 | F2.21a1 | **Finestra principale**: `demo.rs` diviso nel modulo `window` (`MainWindow`, solo collegamento), contenuto dimostrativo tolto, area della partitura; colori `paper` e `ink` (inchiostro su carta ≥ 7:1); screenshot e guide spostati dalla dimostrazione (V1, V2, V6) | ✅ PR #166 | 1 |
 | F2.21a2 | **Vista notazione**: pagine e sistemi come widget, zoom (25–400 %, 100 % = misura reale), scorrimento, un nodo di accessibilità, scena `score-window` e sezione "La partitura" delle guide, ADR-0061 (V3–V5, V7, V8) | ✅ PR #167 | 1–2 |
-| F2.21b | **Incisione solo quando serve** (ADR-0056 EG6): subito i sistemi visibili, gli altri dopo | ⬜ | 1 |
+| F2.21b | **Incisione solo quando serve** (ADR-0056 EG6): subito i sistemi visibili, gli altri dopo (L1–L7, ADR-0056 R66–R69, ADR-0061 NV10–NV12) | ✅ PR #168 | 1 |
 | F2.21c | **Selezione** e opzione "carta sempre bianca" (ADR-0014) | ⬜ | 1 |
 | F2.22 | **Inserimento note da tastiera** (step input) e modifica → comandi, undo/redo | ⬜ | 3 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi | ⬜ | 1–2 |
@@ -1637,7 +1637,11 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   delle celle (circa 16 istruzioni per elemento in S1). Se l'apertura diventasse un problema, va
   rivalutato il calcolo dell'inchiostro mentre S1 disegna gli elementi, oggi scartato (lì S1 ha solo
   un'estensione verticale approssimata: servirebbe comunque il rettangolo completo di ogni elemento).
-- **F2.21b** Da F2.21a2: aprire la partitura pesante nella vista costa 1946 milioni di istruzioni
+- **F2.23** Da F2.21b: con i sistemi pigri aprire la partitura pesante costa 1603 milioni di
+  istruzioni (≈ 1,07 s sul portatile di riferimento), quasi tutti nell'incisione di ogni cella e
+  colonna (S1, S2), che EG6 tiene immediata. Valutare celle e colonne pigre per le partiture molto
+  grandi con le misure sul portatile di riferimento: servirebbe un nuovo ADR.
+- **F2.21b** (**fatto in F2.21b**: 1946 → 1603 milioni) Da F2.21a2: aprire la partitura pesante nella vista costa 1946 milioni di istruzioni
   (≈ 1,3 s sul portatile di riferimento), perché ogni sistema è inciso e messo in pagina; la normale
   63,9 milioni. Misurare di nuovo con il benchmark `notation_view` (`open`) dopo i sistemi pigri.
 - **F2.21** Da ADR-0056: sistemi incisi solo quando servono (EG6: subito quelli visibili più un
@@ -2039,3 +2043,4 @@ raccomandato.
 | 2026-12-11 | 1.50 | F2.20b2 fatto (PR #165; scelte Z1–Z4 come raccomandate, precisazione di ADR-0060 SP8: scala dei fattori applicata alla forza, `SpacingRule` per contrasto e margine), quindi F2.20b fatto; nota in F2.23 (cambio di contrasto o margine ≈ 0,5 s sulla partitura pesante); prossimo passo F2.21 | proprietario |
 | 2026-12-11 | 1.51 | F2.21 diviso in F2.21a1, F2.21a2, F2.21b e F2.21c; F2.21a1 fatto (PR #166; V1–V9 come raccomandate, precisazione di ADR-0037: `paper` e `ink`, coppia a 7:1); corretto in `orchestra-ui` il menu contestuale dei campi nei dialoghi; nota P4 della sesta revisione fatta; prossimo passo F2.21a2 | proprietario |
 | 2026-12-12 | 1.52 | F2.21a2 fatto (PR #167; V3–V5, V7, V8 come raccomandate, ADR-0061 Accepted: NV1–NV9); nota per F2.21b sul costo di apertura della partitura pesante (benchmark `notation_view`); prossimo passo F2.21b | proprietario |
+| 2026-12-13 | 1.53 | F2.21b fatto (PR #168; L1–L7 come raccomandate: stima dell'altezza dalle celle, vista ferma sul primo sistema in vista, margine di una finestra, lavoro a blocchi nei momenti liberi; precisazioni di ADR-0056 R66–R69 e ADR-0061 NV10–NV12); nota in F2.23 (celle e colonne pigre, nuovo ADR); prossimo passo F2.21c | proprietario |

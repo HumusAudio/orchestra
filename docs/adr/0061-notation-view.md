@@ -1,7 +1,8 @@
 # ADR-0061 — The notation view: pages and systems as widgets, zoom, scrolling
 
 - **Status:** Accepted (owner, 2026-12-12; SCALETTA F2.21a2: choices V3–V5, V7, V8 of F2.21a
-  approved as recommended, then this text).
+  approved as recommended, then this text). Precision of F2.21b (2026-12-13): the lazy systems,
+  at the end.
 - **Date:** 2026-12-12
 - **Refines:** ADR-0056 EG7 (what the layout hands to `ui`: one display-list segment per engraved
   system), EG9 (placed items kept once) and EG12 (the page geometry is an input of the layout, not
@@ -152,3 +153,31 @@ setting for it (US Letter in en-US, the staff size) comes with the layouts of AD
   exists; F2.21b makes the systems out of view lazy (EG6) and will need an estimate of their
   height.
 - The incremental path is ready for the first edits from the interface (F2.22).
+
+## Precision of F2.21b: lazy systems (approved by the owner on 2026-12-13)
+
+ADR-0056 EG6 as written out in its R66–R69 (owner's choices L1–L7 of F2.21b), in the view:
+
+- **NV10 — The view's page view is lazy.** `ScoreState` builds `PageView::new_lazy`: opening a
+  score places no system; every system widget exists (NV1 unchanged) and a waiting system's
+  widget records nothing. `NotationView::follow` places the waiting systems in sight and within
+  one viewport height around it, plus one system on each side, then lays out and records the
+  interface at once, so no frame shows a waiting system in sight; the main window calls it after
+  every layout, input event, assistive action, system-menu action, edit and wake-up.
+  `ScoreState::system_span` and `ScoreState::systems_between` find the systems in a band of the
+  column by binary search, from the same page tops and inks the widgets are laid out with.
+- **NV11 — What is in sight stays still.** Before placing, the view notes the first system in
+  sight and the y of its highest ink in the column; after placing (and stacking the pages again),
+  it moves the scroll offset by as much as that system moved. The widgets follow as after an
+  edit: the same runs of systems per page keep the widgets (pages laid out again, the placed
+  systems recorded again), other runs make the page widgets again with the accessibility texts.
+- **NV12 — The idle work.** While systems wait, `MainWindow::next_wakeup` asks to be woken at
+  once, and each `advance` runs one `NotationView::work`: up to `IDLE_BUDGET` (300) cells placed,
+  the nearest to the first system in sight first, the view kept still as in NV11. The window stops
+  waking itself once nothing waits. `NotationView::finish` (`MainWindow::finish_view`) places
+  everything at once, for the screenshots' scenes (the `score-window` scene shows the score with
+  the idle work over, so its picture never depends on how far that work had gone) and the tests.
+- **NV8's benchmark** gains `idle_work` (one wake-up right after the opening); `scroll_step` and
+  `zoom_step` measure a view with every system placed. Measured: see ADR-0056 R69.
+- An edit now answers how many systems it placed **in sight**; the systems it touched out of sight
+  wait (ADR-0056 R68: with the height they had).

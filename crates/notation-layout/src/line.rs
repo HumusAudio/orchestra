@@ -501,6 +501,65 @@ pub fn place_row(
     )
 }
 
+/// An estimate of the highest and lowest ink of the row [`place_row`] would place from these
+/// `bars` under `force`, staff spaces from its first staff's top line (y down), without placing
+/// it (F2.21b, ADR-0056 EG6): the page view stacks it for a system out of view until the system
+/// is placed.
+///
+/// It gathers what `place_row` gathers for the vertical profile from the cells, and nothing else:
+/// the ink boxes of every column ([`crate::cell::ColumnInk`], summed up by S1) at the column's x
+/// under `force`, and the stems and flags one by one (beamed stems at the length their cell gave
+/// them: the beams are drawn by the row). The bars are laid end to end at their spacing widths,
+/// without their prefixes and barlines, which the breaking measured but which hold no column ink;
+/// [`vertical::estimate`] then spaces the staves by the very rule of the real row and returns
+/// the extent. See there for what the estimate leaves out.
+///
+/// # Cost
+/// O(columns + stems and flags of the cells + staves × profile columns): no item is copied, no
+/// word is shaped, no spanner is drawn. Measured in F2.21b against placing the same systems (see
+/// `DOCUMENTATION.md`).
+pub(crate) fn estimate_row(
+    doc: &Document,
+    staves: &[StaffId],
+    bars: &[BarInput<'_>],
+    force: f32,
+) -> (f32, f32) {
+    let links = links(doc, staves);
+    let mut cell_ink = vertical::CellInk::new(staves.len(), 0);
+    // About three boxes per column of each staff (its ink above, below, and a stem or a flag).
+    for s in 0..staves.len() {
+        let columns: usize = bars
+            .iter()
+            .filter_map(|input| input.cells.get(s))
+            .map(|cell| cell.columns.len())
+            .sum();
+        cell_ink.reserve(s, columns.saturating_mul(3));
+    }
+    let mut column_x = Vec::new();
+    // The bar's left edge in the row, staff spaces.
+    let mut x = 0.0_f32;
+    for input in bars {
+        let columns = input.columns;
+        let spacing_width = columns.width(force);
+        columns.column_x(force, &mut column_x);
+        for (s, cell) in input.cells.iter().enumerate() {
+            for column in &cell.columns {
+                // Where `place_row` would put the column, its spacing starting at the bar's edge.
+                let base = column_base(cell, column, (columns, &column_x), (0.0, spacing_width));
+                cell_ink.add_column(s, x + to_spaces(to_units(base)), &column.ink);
+                let range = (column.items.start as usize)..(column.items.end as usize);
+                for item in cell.items.get(range).unwrap_or_default() {
+                    if crate::cell::stands_alone(item) {
+                        cell_ink.add_item(s, x, &item.moved(base, 0.0));
+                    }
+                }
+            }
+        }
+        x += spacing_width;
+    }
+    vertical::estimate(&cell_ink, x, &links.instrument)
+}
+
 /// A cell's item moved into its bar, with its index in the cell's items: what the row holds back
 /// to draw again (beamed stems, the marks on their stem side) or to anchor what it draws later
 /// (tuplets, ties).

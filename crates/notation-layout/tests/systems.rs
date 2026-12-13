@@ -70,7 +70,8 @@ fn every_justified_system_is_as_wide_as_the_line() {
             "a hundred bars on several systems"
         );
         for placed in view.systems() {
-            let width = row_width(&placed.row);
+            // Every system of an eager view is placed (0 would fail the test loudly).
+            let width = placed.row.as_ref().map_or(0.0, row_width);
             let ragged = !placed.system.ends_at_break
                 && placed.system.force.to_bits() == 1.0_f32.to_bits()
                 && width < line;
@@ -197,7 +198,8 @@ fn forced_breaks_are_fixed_points() {
     let line = view.geometry().line_width();
     for placed in view.systems() {
         if placed.system.ends_at_break {
-            let width = row_width(&placed.row);
+            // Every system of an eager view is placed (0 would fail the test loudly).
+            let width = placed.row.as_ref().map_or(0.0, row_width);
             assert!((width - line).abs() < 1e-3, "{:?}: {width}", placed.system);
         }
     }
@@ -690,7 +692,12 @@ fn placed_systems_follow_edits_like_fresh_placements() {
                 system.force,
                 system.ends_at_break,
             );
-            assert_eq!(placed.row, again, "{step}: system at {}", system.first);
+            assert_eq!(
+                placed.row,
+                Some(again),
+                "{step}: system at {}",
+                system.first
+            );
         }
     }
 }
