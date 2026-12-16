@@ -74,9 +74,17 @@ Reading the music itself note by note comes with selection and note input.
 
 Orchestra has a light and a dark appearance. By default it follows the setting of your operating
 system and changes with it; you can also choose light or dark yourself, pick one of ten colour
-themes or make your own (see *Appearance* in the Preferences chapter). The score follows the
-appearance too: its paper and its ink are two colours of the theme. An option to keep the score
-always on white paper comes with a later step.
+themes or make your own (see *Appearance* in the Preferences chapter).
+
+The score has a paper of its own. By default it is light, whatever the appearance: in the dark
+appearance the music sits on a light page inside the dark window, as in the picture above. If you
+prefer a dark page, with the dark or with the light appearance, or a page that changes together
+with the appearance, choose it in *Score paper* (see *Appearance* in the Preferences chapter).
+
+#screenshot(
+  "/dist/screenshots/score-window-dark-paper.png",
+  [The same score on the dark paper.],
+)
 
 == Adjusting values
 

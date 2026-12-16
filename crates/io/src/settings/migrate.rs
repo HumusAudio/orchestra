@@ -7,7 +7,12 @@
 //! - **`v1 → v2`** (F2.14b1, ADR-0054 AR4): adds `autosave` with its defaults, on every 2 minutes
 //!   ([`v1_to_v2`]). Nothing of version 1 changes meaning. The golden files of version 1
 //!   (`tests/golden/settings-v1/`) are read through it in the tests, those of version 2
-//!   (`tests/golden/settings-v2/`) directly.
+//!   (`tests/golden/settings-v2/`) through `v2 → v3`.
+//! - **`v2 → v3`** (F2.21c1, ADR-0062 SP3): adds `"paper": "light"` to the theme's object
+//!   ([`v2_to_v3`]). Here the meaning does change, on the owner's choice: a version-2 file's paper
+//!   followed the theme, a migrated one starts on light paper, the new default. No release was ever
+//!   published with the old behaviour, so no user loses a habit. The golden files of version 3
+//!   (`tests/golden/settings-v3/`) are read directly.
 //!
 //! The machinery itself is also tested with a test-only chain below.
 //!
@@ -23,7 +28,7 @@ use crate::migration::{Migration, MigrationError};
 
 /// The chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Its length is always
 /// `FORMAT_VERSION - 1` (checked by a unit test).
-const MIGRATIONS: [Migration; 1] = [v1_to_v2];
+const MIGRATIONS: [Migration; 2] = [v1_to_v2, v2_to_v3];
 
 /// `v1 → v2`: adds `"autosave": { "enabled": true, "minutes": 2 }` (ADR-0054 AR4). The defaults
 /// are written explicitly, rather than left to the lenient reader, so that the migrated tree is a
@@ -38,6 +43,34 @@ fn v1_to_v2(mut tree: Value) -> Result<Value, MigrationError> {
     let defaults = AutosaveSettings::default();
     map.entry("autosave")
         .or_insert_with(|| json!({ "enabled": defaults.enabled, "minutes": defaults.minutes }));
+    Ok(tree)
+}
+
+/// `v2 → v3`: adds `"paper": "light"` to the `theme` object (ADR-0062 SP3), written explicitly for
+/// the same reason as in [`v1_to_v2`]: the migrated tree is a complete version-3 file.
+///
+/// The cases of the lenient file:
+/// - `theme` is an object without `paper`: the field is added (the usual case);
+/// - `theme` already has a `paper` (written by hand: version 2 never had one): it is kept, to be
+///   read leniently like any field;
+/// - `theme` is missing (a file written by hand): a `theme` object holding only the paper is added,
+///   and the reader gives its other fields their defaults, as it did before;
+/// - `theme` is not an object: left as it is, so the reader reports the wrong type exactly as for
+///   a version-2 file; the theme then takes its defaults, light paper included.
+///
+/// O(1).
+///
+/// # Errors
+/// [`MigrationError::NotAnObject`] if the tree is not an object.
+fn v2_to_v3(mut tree: Value) -> Result<Value, MigrationError> {
+    let map = tree.as_object_mut().ok_or(MigrationError::NotAnObject)?;
+    // Not an object: left alone, the reader reports it (see above).
+    if let Value::Object(theme) = map
+        .entry("theme")
+        .or_insert_with(|| Value::Object(serde_json::Map::new()))
+    {
+        theme.entry("paper").or_insert_with(|| json!("light"));
+    }
     Ok(tree)
 }
 
@@ -97,6 +130,39 @@ mod tests {
         assert_eq!(
             run(json!([1]), 1, 2).err(),
             Some((1, MigrationError::NotAnObject))
+        );
+    }
+
+    /// `v2 → v3` adds the light paper to the theme, keeps a paper written by hand, creates the
+    /// theme when it is missing and leaves a theme of the wrong type to the reader.
+    #[test]
+    fn version_2_gains_the_light_paper() {
+        let v2 = json!({"orchestra_settings": 2, "theme": {"use": "forest", "mode": "dark"}});
+        assert_eq!(
+            run(v2, 2, 3).ok(),
+            Some(json!({
+                "orchestra_settings": 3,
+                "theme": {"use": "forest", "mode": "dark", "paper": "light"}
+            }))
+        );
+        let by_hand = json!({"orchestra_settings": 2, "theme": {"paper": "theme"}});
+        assert_eq!(
+            run(by_hand, 2, 3).ok(),
+            Some(json!({"orchestra_settings": 3, "theme": {"paper": "theme"}}))
+        );
+        let missing = json!({"orchestra_settings": 2});
+        assert_eq!(
+            run(missing, 2, 3).ok(),
+            Some(json!({"orchestra_settings": 3, "theme": {"paper": "light"}}))
+        );
+        let wrong = json!({"orchestra_settings": 2, "theme": 7});
+        assert_eq!(
+            run(wrong, 2, 3).ok(),
+            Some(json!({"orchestra_settings": 3, "theme": 7}))
+        );
+        assert_eq!(
+            run(json!([1]), 2, 3).err(),
+            Some((2, MigrationError::NotAnObject))
         );
     }
 

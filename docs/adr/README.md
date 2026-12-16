@@ -21,7 +21,7 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0011](0011-plugin-hosting.md) | Plugin hosting: own host layer, one process per plugin | Accepted |
 | [0012](0012-gui-toolkit.md) | GUI: no toolkit, own interface on low-level building blocks | Accepted |
 | [0013](0013-github-hosting-and-workflow.md) | GitHub hosting, protected `main`, PR workflow | Accepted |
-| [0014](0014-visual-identity-logo-and-themes.md) | Visual identity: one logo, light and dark themes | Accepted |
+| [0014](0014-visual-identity-logo-and-themes.md) | Visual identity: one logo, light and dark themes | Accepted (§4's first sentence superseded by ADR-0062) |
 | [0015](0015-rational-type.md) | The rational type: own `i64` fraction, exact `i128` intermediates, typed overflow | Accepted |
 | [0016](0016-test-and-benchmark-tools.md) | Test and benchmark tools: Gungraun, proptest, own allocation counter | Accepted |
 | [0017](0017-benchmark-regression-gate.md) | Benchmark regression gate: same-job comparison with the merge base, +5% instructions | Accepted |
@@ -44,7 +44,7 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0034](0034-public-api-policy.md) | Public API of the library crates: one path per item, exhaustive errors | Accepted |
 | [0035](0035-release-build-profile.md) | Release build profile: one codegen unit per crate | Accepted (precision F2.12b3b: the development profile) |
 | [0036](0036-ui-building-blocks.md) | UI building blocks: versions, features, native libraries (amends ADR-0012) | Accepted |
-| [0037](0037-themes-tokens-and-customisation.md) | Themes: tokens, ten built-in pairs, user customisation (amends ADR-0014) | Accepted (precisions F2.12b1, F2.12b2a, F2.12b3) |
+| [0037](0037-themes-tokens-and-customisation.md) | Themes: tokens, ten built-in pairs, user customisation (amends ADR-0014) | Accepted (precisions F2.12b1, F2.12b2a, F2.12b3, F2.21a1; F2.21a1 amended by ADR-0062) |
 | [0038](0038-system-theme-detection.md) | Reading the system light/dark preference: our portal code on Linux, winit elsewhere | Accepted |
 | [0039](0039-drawing-abstraction.md) | The drawing abstraction: a segmented display list of themed commands | Accepted (precisions F2.11c, F2.12b3a) |
 | [0040](0040-window-and-event-loop.md) | The window and the event loop: on-demand frames, our own input events | Accepted (precisions F2.09e, F2.10b2, F2.10c1, F2.10c2, F2.11d1, F2.12a4a, F2.12a5b, F2.12b1) |
@@ -57,7 +57,7 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0047](0047-text-field.md) | The text field: byte offsets on graphemes, platform editing keys, a local undo, IME, the clipboard | Accepted (precisions F2.10b1, F2.10b2, F2.10b3, F2.10c1, F2.10c2) |
 | [0048](0048-actions-shortcuts-menus-popups.md) | Actions, shortcuts, menus and popups: one registry, contexts, one menu model, a popup layer | Accepted (precisions F2.11c, F2.11d1, F2.11d2a, F2.11d2b, F2.11e1, F2.11e2, F2.12a4a, F2.12c1) |
 | [0049](0049-own-title-bar.md) | Our own title bar, only where the system draws none | Accepted (precisions F2.11b2, F2.11b3, F2.12a5b) |
-| [0050](0050-dialogs-settings-file-preferences.md) | Dialogs, the settings file and the Preferences: modal layers, a lenient versioned file, changes applied at once | Accepted (precisions F2.12a2; DG2 amended and precisions F2.12a3a; precisions F2.12a3b, F2.12a4a, F2.12a4b1, F2.12a4b2, F2.12a5a, F2.12a5b, F2.12c1, F2.12b1) |
+| [0050](0050-dialogs-settings-file-preferences.md) | Dialogs, the settings file and the Preferences: modal layers, a lenient versioned file, changes applied at once | Accepted (precisions F2.12a2; DG2 amended and precisions F2.12a3a; precisions F2.12a3b, F2.12a4a, F2.12a4b1, F2.12a4b2, F2.12a5a, F2.12a5b, F2.12c1, F2.12b1; the score's paper, settings version 3, F2.21c1) |
 | [0051](0051-shortcut-files.md) | Shortcut files: the whole keyboard in a versioned file of its own | Accepted |
 | [0052](0052-theme-files.md) | Theme files: one custom theme in a versioned file of its own | Accepted |
 | [0053](0053-runtime-language.md) | The interface's language while the program runs: views rebuilt from the model, the system's languages read | Accepted |
@@ -69,3 +69,4 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0059](0059-engraving-choices-breaks.md) | Engraving choices in the document: forced system and page breaks, file version 4 | Accepted |
 | [0060](0060-engraving-choices-spacing.md) | Engraving choices in the document: the spacing (global, per bar, per passage), file version 5 | Accepted (precision of SP8: the spacing in the engraving, F2.20b2) |
 | [0061](0061-notation-view.md) | The notation view: pages and systems as widgets, zoom, scrolling | Accepted (precision F2.21b: lazy systems) |
+| [0062](0062-score-paper.md) | The score's paper, chosen apart from the theme: light by default, settings version 3 (supersedes ADR-0014 §4's first sentence) | Accepted |

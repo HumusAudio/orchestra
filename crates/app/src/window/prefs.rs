@@ -62,8 +62,8 @@ impl MainWindow {
         });
         match effect {
             Effect::None => {}
-            Effect::Theme(pair, mode) => {
-                self.apply_theme(pair, mode, list);
+            Effect::Theme(pair, mode, paper) => {
+                self.apply_theme(pair, mode, paper, list);
                 // Another theme chosen in the drop-down: the theme editor shows it (F2.12b1).
                 if chose_theme && let Some(editor) = self.theme_editor.as_mut() {
                     editor.chosen_changed(
@@ -131,17 +131,19 @@ impl MainWindow {
         }
     }
 
-    /// Draws with `pair` in `mode` from now on: the window's colours (the request) and the
+    /// Draws with `pair` in `mode`, the score on `paper` (ADR-0062), from now on: the window's
+    /// colours (the request) and the
     /// interface's density, text and shape tokens (the light half's: the same in both halves of
     /// every built-in pair, see `main.rs`; a custom theme changes colours only, F2.12b1).
     pub(super) fn apply_theme(
         &mut self,
         pair: orchestra_ui::ThemePair,
         mode: orchestra_ui::ThemeMode,
+        paper: orchestra_ui::ScorePaper,
         list: &mut DisplayList,
     ) {
         self.requests
-            .push_back(WindowRequest::SetTheme { pair, mode });
+            .push_back(WindowRequest::SetTheme { pair, mode, paper });
         self.ui
             .set_theme(pair.instance(orchestra_ui::Appearance::Light));
         self.ui.frame(list);
@@ -176,11 +178,11 @@ impl MainWindow {
     /// Preferences, or the system's file chooser, whose answer comes back to the editor.
     pub(super) fn theme_outcome(&mut self, outcome: ThemeOutcome, list: &mut DisplayList) {
         let apply = |demo: &mut Self, list: &mut DisplayList| {
-            let (pair, mode) = crate::settings::convert::theme_from_settings(
+            let (pair, mode, paper) = crate::settings::convert::theme_from_settings(
                 &demo.settings.settings().theme,
                 &mut Vec::new(),
             );
-            demo.apply_theme(pair, mode, list);
+            demo.apply_theme(pair, mode, paper, list);
         };
         match outcome {
             ThemeOutcome::None => {}

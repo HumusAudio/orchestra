@@ -30,6 +30,11 @@ sezioni con il mouse oppure con le frecce in su e in giù; Tab passa alle impost
   altre), ognuna con una metà chiara e una scura.
 - *Modalità* sceglie quale metà usare: *Sistema* segue l'impostazione chiara o scura del tuo
   sistema e cambia insieme a lei, *Chiaro* e *Scuro* la fissano.
+- *Carta della partitura* sceglie i colori della pagina della partitura, indipendentemente dalla
+  modalità: *Chiara* (la scelta predefinita) tiene la musica su una pagina chiara anche nella
+  modalità scura, *Scura* la mette su una pagina scura anche nella modalità chiara, *Come il tema*
+  dà alla pagina la stessa metà del resto della finestra. La carta e l'inchiostro vengono sempre
+  dallo stesso tema, così la musica resta ben leggibile qualunque cosa tu scelga.
 - *Cursore lampeggiante* spegne il lampeggio del cursore nelle caselle di testo: il cursore resta
   fisso.
 
@@ -80,7 +85,8 @@ partito. Il codice nella casella segue il selettore, e il selettore segue un cod
 
 Le ultime due righe, *Carta della partitura* e *Inchiostro della partitura*, sono i colori della
 partitura: la pagina e tutto ciò che vi è stampato. Nella metà chiara di ogni tema la carta è bianca
-o quasi; nella metà scura è scura e l'inchiostro chiaro. L'inchiostro deve risaltare sulla carta più
+o quasi; nella metà scura è scura e l'inchiostro chiaro. Quale delle due metà mostra la partitura
+lo sceglie *Carta della partitura*, non la modalità. L'inchiostro deve risaltare sulla carta più
 del testo normale (sette a uno, il livello più severo delle linee guida sull'accessibilità), perché
 le linee del rigo e i simboli piccoli sono più sottili delle lettere.
 

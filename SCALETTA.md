@@ -1315,7 +1315,8 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.21a1 | **Finestra principale**: `demo.rs` diviso nel modulo `window` (`MainWindow`, solo collegamento), contenuto dimostrativo tolto, area della partitura; colori `paper` e `ink` (inchiostro su carta ≥ 7:1); screenshot e guide spostati dalla dimostrazione (V1, V2, V6) | ✅ PR #166 | 1 |
 | F2.21a2 | **Vista notazione**: pagine e sistemi come widget, zoom (25–400 %, 100 % = misura reale), scorrimento, un nodo di accessibilità, scena `score-window` e sezione "La partitura" delle guide, ADR-0061 (V3–V5, V7, V8) | ✅ PR #167 | 1–2 |
 | F2.21b | **Incisione solo quando serve** (ADR-0056 EG6): subito i sistemi visibili, gli altri dopo (L1–L7, ADR-0056 R66–R69, ADR-0061 NV10–NV12) | ✅ PR #168 | 1 |
-| F2.21c | **Selezione** e opzione "carta sempre bianca" (ADR-0014) | ⬜ | 1 |
+| F2.21c1 | **Carta della partitura** scelta a parte dal tema: chiara (predefinita), scura o come il tema; file delle impostazioni v3 (ADR-0062, sostituisce ADR-0014 §4) | 🔄 | 0,5 |
+| F2.21c2 | **Selezione** (cosa si seleziona, ricerca dell'elemento cliccato con l'indice di F2.20a4, selezione per ID fuori dal documento, colore leggibile su carta chiara e scura, tastiera e lettore di schermo) | ⬜ | 1–2 |
 | F2.22 | **Inserimento note da tastiera** (step input) e modifica → comandi, undo/redo | ⬜ | 3 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi | ⬜ | 1–2 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU | ⬜ | 1 |

@@ -78,7 +78,7 @@ pub use theme::contrast::{
 };
 pub use theme::custom::{CustomTheme, Override};
 pub use theme::density::{Density, Spacing};
-pub use theme::mode::{Appearance, ThemeMode};
+pub use theme::mode::{Appearance, ScorePaper, ThemeMode};
 pub use theme::pair::ThemePair;
 pub use theme::text::{
     Family, FamilyToken, MAX_TEXT_SIZE, MIN_TEXT_SIZE, SizeToken, Typography, Weight,

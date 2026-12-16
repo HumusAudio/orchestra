@@ -77,7 +77,7 @@ pub use preferences::{
     theme_values,
 };
 pub use preferences::{
-    Effect, FINE_MODIFIERS, MODES, PlaybackTexts, PreferencesMessage, PreferencesTexts,
+    Effect, FINE_MODIFIERS, MODES, PAPERS, PlaybackTexts, PreferencesMessage, PreferencesTexts,
     PreferencesView, SECTIONS, SavingTexts, SavingWidgets, Section, apply as apply_preference,
     open_preferences, playback_value_text, refresh_saving, show_section,
 };
@@ -100,7 +100,8 @@ pub use settings::convert::{
     SettingsProblem, apply_settings_shortcuts, custom_theme_from_settings,
     custom_theme_to_settings, fine_modifier_from_settings, fine_modifier_to_settings,
     language_from_settings, language_to_settings, layout_to_entries, mode_to_settings,
-    shortcuts_to_settings, theme_from_settings, tuning_from_settings, tuning_to_settings,
+    paper_to_settings, shortcuts_to_settings, theme_from_settings, tuning_from_settings,
+    tuning_to_settings,
 };
 pub use settings::{SettingsStore, WRITE_DELAY};
 pub use template::Template;

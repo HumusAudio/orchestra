@@ -5414,10 +5414,11 @@ primo campo è la sua versione del formato, `orchestra_settings`:
 
 ```json
 {
-  "orchestra_settings": 2,
+  "orchestra_settings": 3,
   "theme": {
     "use": "custom:Night desk",
     "mode": "dark",
+    "paper": "light",
     "custom": [
       { "name": "Night desk", "base": "slate",
         "light": [ { "color": "accent", "value": "#3366ccff" } ],
@@ -5442,6 +5443,11 @@ sovrascrive mai**, mentre un lettore della versione 1 avviserebbe di un campo sc
 riscriverebbe il file senza, perdendo la scelta dell'utente. La migrazione `v1 → v2` (`migrate.rs`)
 scrive i valori predefiniti nell'albero, così la lettura vede sempre un file di versione 2
 completo; per il resto un file di versione 1 non cambia significato.
+
+**Versione 3** (F2.21c1, ADR-0062). `theme.paper`, la carta della partitura scelta a parte dalla
+modalità: `"light"` (la predefinita), `"dark"` o `"theme"`. La migrazione `v2 → v3` aggiunge
+`"light"` all'oggetto del tema (creando l'oggetto quando manca, tenendo una `paper` scritta a mano,
+lasciando alla lettura un tema del tipo sbagliato); vedi *La carta della partitura* più avanti.
 
 **Dove sta** (`crates/io/src/platform/config_dir.rs`, DG7). Su Linux in
 `$XDG_CONFIG_HOME/orchestra/` (oppure `~/.config/orchestra/` quando la variabile manca, è vuota o
@@ -5527,7 +5533,8 @@ etichette di F2.11d2a), mai questa.
 **Test e benchmark.** `crates/io/tests/settings_cases.rs`: i file golden di
 `tests/golden/settings-v1/` (`defaults.json`, `everything.json`) si leggono, attraverso la
 migrazione, nelle loro impostazioni con i valori predefiniti del salvataggio automatico e senza
-avvisi; quelli di `tests/golden/settings-v2/` si leggono nelle loro impostazioni e si riscrivono
+avvisi; quelli di `tests/golden/settings-v2/` si leggono attraverso la migrazione `v2 → v3` con la carta
+chiara; quelli di `tests/golden/settings-v3/` si leggono nelle loro impostazioni e si riscrivono
 byte per byte; i campi del salvataggio automatico si leggono con tolleranza uno per uno (un
 intervallo di 0 o 61, un numero con la virgola, un interruttore che non è un booleano, un campo
 sconosciuto); un test di proprietà dell'andata e ritorno; un campo
@@ -10078,6 +10085,76 @@ sotto di lui. Il benchmark `notation_view` (finestra 1280 × 800) ora dice:
 0,3–0,6 % (la ricerca dei sistemi in vista). Aprire la partitura pesante costa ancora circa 1,07 s
 sul portatile di riferimento: ciò che resta è l'incisione di ogni cella e colonna (S1, S2), che EG6
 tiene immediata; renderla pigra a sua volta sarebbe una decisione a sé (annotata per F2.23).
+
+#### La carta della partitura (`orchestra-ui` `theme`, `preferences`, F2.21c1)
+
+**Che cos'è** (ADR-0062). La pagina su cui è incisa la partitura ha due colori del tema, `paper` e
+`ink` (F2.21a1). Fino a questo passo venivano dalla metà che l'interfaccia mostrava, quindi la
+modalità scura disegnava una pagina scura. Ora la carta è una scelta a sé, **Carta della
+partitura** nella sezione Aspetto delle Preferenze, con tre valori: *Chiara* (la predefinita),
+*Scura* e *Come il tema*. Con *Chiara* la musica sta su una pagina chiara anche nella finestra
+scura; con *Scura* sta su una pagina scura anche nella finestra chiara; *Come il tema* è il
+comportamento di prima.
+
+**Una metà dà entrambi i colori.** `ScorePaper` (`crates/ui/src/theme/mode.rs`) dice quale metà
+della coppia dà la pagina, data la metà che l'interfaccia mostra:
+
+```rust
+pub const fn resolve(self, shown: Appearance) -> Appearance {
+    match self {
+        Self::Light => Appearance::Light,
+        Self::Dark => Appearance::Dark,
+        Self::FollowTheme => shown,
+    }
+}
+```
+
+`ThemePair::drawn` (`pair.rs`) costruisce l'istanza con cui disegna la finestra: la metà mostrata,
+copiata, con soltanto `paper` e `ink` sostituiti da quelli della metà della carta. Carta e
+inchiostro viaggiano sempre insieme dalla **stessa** metà, così il controllo di F2.21a1 (inchiostro
+su carta a 7:1 in ogni metà predefinita) copre ogni combinazione senza un nuovo test di contrasto, e
+una coppia tiene la sua carta (il bianco caldo di Parchment, i colori di un tema personalizzato)
+invece di un bianco fisso.
+
+**Calcolata quando cambia la scelta, non a ogni fotogramma.** Lo `ThemeState` della finestra
+(`crates/ui/src/window/appearance.rs`) ora tiene la carta e l'istanza disegnata (circa 112 byte).
+`set_choice(pair, mode, paper)` la ricalcola e risponde `true` solo quando è diversa da quella
+tenuta, così scegliere una carta uguale a quella già disegnata non ridisegna nulla; `set_system` la
+ricalcola quando cambia la metà mostrata. `theme()` presta al renderer l'istanza tenuta come prima
+prestava la metà della coppia, quindi un fotogramma costa esattamente quanto prima.
+
+**Il percorso di una scelta.** `PreferencesMessage::Paper(index)` (un indice in `PAPERS`) scrive
+`theme.paper` nelle impostazioni e risponde `Effect::Theme(pair, mode, paper)`; la finestra
+principale manda `WindowRequest::SetTheme { pair, mode, paper }` (`window/prefs.rs`), e all'avvio
+`main.rs` mette la carta salvata in `WindowOptions::paper`. `theme_from_settings` ora restituisce
+la terna, e `paper_to_settings` ne è l'inverso per la carta.
+
+**Il file delle impostazioni, versione 3.** `orchestra-io` aggiunge `Paper` (`"light"`, `"dark"`,
+`"theme"`) in `ThemeSettings`, letto con tolleranza (una parola sconosciuta: il valore predefinito e
+un avviso) e scritto dopo `mode`. La migrazione `v2 → v3` scrive `"light"`, il valore predefinito
+scelto dal proprietario, invece di `"theme"`, il comportamento di prima: nessuna versione
+pubblicata ha mai avuto quel comportamento, quindi nessuno perde un'abitudine (ADR-0062 SP3).
+
+**Screenshot.** `screenshots::theme()` è la metà scura di Studio con la carta predefinita, così
+`score-window` e le scene dell'incisione mostrano una pagina chiara nella finestra scura; la nuova
+`score-window-dark-paper` (una scena `Themed`) mostra la stessa finestra sulla carta scura. Le altre
+scene non disegnano né carta né inchiostro e non sono cambiate.
+
+**Testi.** `prefs-paper` (*Carta della partitura*, `score_paper_ink` del glossario) e i suoi tre
+valori `prefs-paper-light`, `-dark`, `-theme` nelle sei lingue; la nuova voce del glossario
+`score_paper_choice` spiega l'accordo con il genere di "carta" (it *Chiara*, *Scura*; fr *Clair*,
+*Sombre*; es *Claro*, *Oscuro*) e perché il terzo valore nomina il tema invece di dire
+"Automatico", come fa la scelta simile di Firefox.
+
+**Test.** `ScorePaper::resolve` e `ThemePair::drawn` in ogni coppia predefinita e in ogni
+combinazione (`orchestra-ui`); `ThemeState` con la carta (`the_paper_changes_only_the_page`: cambia
+solo la pagina, si ridisegna solo quando cambia qualcosa di visibile, la carta resta mentre il
+sistema cambia l'interfaccia); i quattro casi della migrazione; i file golden della versione 3 letti
+e riscritti byte per byte, quelli della versione 2 letti attraverso la migrazione con la carta
+chiara; il test di proprietà dell'andata e ritorno con la carta; nell'app, il test unitario delle
+Preferenze (ogni valore scritto e applicato, un indice fuori dal gruppo ignorato) e il giro da
+tastiera di `tests/actions.rs` (Tab fino al gruppo, Fine sceglie *Come il tema*, una richiesta
+`SetTheme` con quella carta).
 
 #### Gli screenshot
 

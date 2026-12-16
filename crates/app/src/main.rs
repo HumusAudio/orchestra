@@ -50,7 +50,7 @@ fn main() -> ExitCode {
         eprintln!("orchestra: settings: {warning}");
     }
     let mut problems = Vec::new();
-    let (pair, mode) = theme_from_settings(&store.settings().theme, &mut problems);
+    let (pair, mode, paper) = theme_from_settings(&store.settings().theme, &mut problems);
     // The language of the settings (F2.12a4b1), applied from the start; *System language* (the
     // default) is the first of the system's languages that one of ours serves, en-US when none
     // does (ADR-0053 LR2–LR4, F2.13).
@@ -89,6 +89,7 @@ fn main() -> ExitCode {
         title,
         pair,
         mode,
+        paper,
         width: 960.0,
         height: 600.0,
         faces,

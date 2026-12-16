@@ -11,7 +11,7 @@
 use std::collections::HashSet;
 
 use orchestra_app::{SCALE, SCENES, Scene, ScreenshotError, render, theme};
-use orchestra_ui::{Appearance, BuiltInTheme, ColorToken, CpuRenderer, Rect};
+use orchestra_ui::{Appearance, BuiltInTheme, ColorToken, CpuRenderer, Rect, ScorePaper};
 
 /// Names are unique (one file each) and in kebab case (lower-case ASCII letters, digits and
 /// single hyphens), so they are valid file names on every platform and case-insensitive file
@@ -85,11 +85,18 @@ fn every_scene_renders_opaque_and_deterministic() {
 /// itself: the title bar's strip (F2.11b3) has the window's frame line there; 3 logical pixels in,
 /// inside its resize band, is a background in every scene. Which background: `surface` where the
 /// menu bar is drawn (Linux and Windows), `surface-sunken` on macOS, whose menus are the system's,
-/// so the main window's score area (F2.21a1) reaches the window's top.
+/// so the main window's score area (F2.21a1) reaches the window's top. The score is on the default
+/// light paper (ADR-0062 SP2): the theme is the dark half with the light half's paper and ink, and
+/// nothing else of it changed.
 #[test]
 fn screenshots_use_studio_dark() {
-    let dark = *BuiltInTheme::Studio.pair().instance(Appearance::Dark);
-    assert_eq!(theme(), dark);
+    let pair = *BuiltInTheme::Studio.pair();
+    let dark = pair.dark;
+    assert_eq!(theme(), pair.drawn(Appearance::Dark, ScorePaper::Light));
+    assert_eq!(
+        theme().color(ColorToken::Paper),
+        pair.light.color(ColorToken::Paper)
+    );
     let backgrounds = [ColorToken::Surface, ColorToken::SurfaceSunken].map(|token| {
         let color = dark.color(token);
         [color.r, color.g, color.b, 255]

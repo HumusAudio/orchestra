@@ -29,7 +29,7 @@ use orchestra_invariant::ok_or_bug;
 use orchestra_text::Faces;
 use orchestra_ui::{
     Appearance, BuiltInTheme, ButtonState, CpuRenderer, DisplayList, DrawError, Image, InputEvent,
-    Key, Modifiers, NamedKey, Point, Rect, Theme, WindowApp,
+    Key, Modifiers, NamedKey, Point, Rect, ScorePaper, Theme, WindowApp,
 };
 
 use crate::MainWindow;
@@ -188,6 +188,12 @@ pub const SCENES: &[Scene] = &[
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
         record: Record::Plain(record_score_window),
+    },
+    Scene {
+        name: "score-window-dark-paper",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Themed(record_score_window_dark_paper),
     },
     Scene {
         name: "context-menu",
@@ -619,8 +625,8 @@ fn custom_theme_scene(
     // The last theme sent to the window: the one it would draw with now.
     let mut drawn_with = theme();
     while let Some(request) = demo.take_window_request() {
-        if let orchestra_ui::WindowRequest::SetTheme { pair, .. } = request {
-            drawn_with = *pair.instance(Appearance::Dark);
+        if let orchestra_ui::WindowRequest::SetTheme { pair, paper, .. } = request {
+            drawn_with = pair.drawn(Appearance::Dark, paper);
         }
     }
     Some((demo, drawn_with))
@@ -1041,10 +1047,33 @@ fn record_score_window(bounds: Rect, list: &mut DisplayList, context: &SceneCont
 }
 
 /// The theme of every screenshot: Studio's dark half (ADR-0041 S3, which amends ADR-0014 §7 and
-/// ADR-0037 T10 on the owner's request).
+/// ADR-0037 T10 on the owner's request), with the default score paper, the light half's
+/// (ADR-0062 SP2): what a new user sees in the dark interface. Only the scenes that show the score
+/// (or the engraving) draw paper and ink, so the other scenes are unchanged by it.
 #[must_use]
 pub fn theme() -> Theme {
-    *BuiltInTheme::Studio.pair().instance(Appearance::Dark)
+    BuiltInTheme::Studio
+        .pair()
+        .drawn(Appearance::Dark, ScorePaper::default())
+}
+
+/// The theme of `score-window-dark-paper` (F2.21c1): Studio's dark half with its own dark paper,
+/// the *Dark* choice of the Appearance section (ADR-0062).
+fn dark_paper_theme() -> Theme {
+    BuiltInTheme::Studio
+        .pair()
+        .drawn(Appearance::Dark, ScorePaper::Dark)
+}
+
+/// The main window with the demonstration score on the dark paper (F2.21c1): the same picture as
+/// `score-window`, drawn with [`dark_paper_theme`] so the guides can show both papers side by side.
+fn record_score_window_dark_paper(
+    bounds: Rect,
+    list: &mut DisplayList,
+    context: &SceneContext,
+) -> Theme {
+    record_score_window(bounds, list, context);
+    dark_paper_theme()
 }
 
 /// Draws `scene` into a new image with `renderer` (reuse one renderer for the whole catalogue: it

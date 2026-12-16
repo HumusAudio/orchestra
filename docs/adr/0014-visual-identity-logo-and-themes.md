@@ -1,7 +1,9 @@
 # ADR-0014 — Visual identity: one logo, light and dark themes from the start
 
 - **Status:** Accepted (owner's decision, 2026-10-29). §1, §3 and §7 amended by ADR-0037; **§7
-  amended again by ADR-0041** (2026-11-11): the guides' screenshots use Studio's dark half.
+  amended again by ADR-0041** (2026-11-11): the guides' screenshots use Studio's dark half. **§4's
+  first sentence superseded by ADR-0062** (2026-12-16): the score's paper is light by default and
+  chosen apart from the theme.
 - **Date:** 2026-10-29
 
 ## Context
@@ -42,7 +44,8 @@ interface ours, so theming is entirely our responsibility.
 3. Every theme must meet **WCAG 2.2 AA** contrast for text (4.5:1, 3:1 for large text and
    essential graphics); checked by an automated test over the token pairs, like the translation
    parity tests.
-4. **The score page** follows the theme by default (dark paper and light ink in dark mode), with an
+4. *(First sentence superseded by ADR-0062: the paper is light by default, and light, dark or the
+   theme's is a choice of its own.)* **The score page** follows the theme by default (dark paper and light ink in dark mode), with an
    independent option to always show the score on white paper, because many musicians prefer the
    printed-page look. Printing and PDF export always use light colours.
 5. **System preference detection** lives in `platform/` modules behind a trait (ADR-0006):

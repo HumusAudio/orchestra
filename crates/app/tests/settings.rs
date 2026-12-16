@@ -14,22 +14,23 @@ use std::path::Path;
 use orchestra_app::{
     SettingsProblem, apply_settings_shortcuts, custom_theme_from_settings,
     custom_theme_to_settings, language_from_settings, language_to_settings, mode_to_settings,
-    registry, shortcuts_to_settings, theme_from_settings,
+    paper_to_settings, registry, shortcuts_to_settings, theme_from_settings,
 };
 use orchestra_i18n::Locale;
 use orchestra_io::settings::{
-    self, DEFAULT_PAIR, Language, Mode, Settings, ShortcutEntry, ThemeChoice, ThemeOverride,
+    self, DEFAULT_PAIR, Language, Mode, Paper, Settings, ShortcutEntry, ThemeChoice, ThemeOverride,
 };
-use orchestra_ui::{BuiltInTheme, Platform, ThemeMode};
+use orchestra_ui::{BuiltInTheme, Platform, ScorePaper, ThemeMode};
 
-/// The settings of the io crate's golden file with every kind of value.
+/// The settings of the io crate's newest golden file with every kind of value (version 3, whose
+/// paper is dark, ADR-0062).
 fn everything() -> Settings {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("io")
         .join("tests")
         .join("golden")
-        .join("settings-v1")
+        .join("settings-v3")
         .join("everything.json");
     let parsed = settings::from_bytes(&std::fs::read(path).unwrap()).unwrap();
     assert_eq!(parsed.warnings, Vec::new());
@@ -42,9 +43,11 @@ fn everything() -> Settings {
 fn the_defaults_agree() {
     assert_eq!(DEFAULT_PAIR, BuiltInTheme::default().id());
     let mut problems = Vec::new();
-    let (pair, mode) = theme_from_settings(&Settings::default().theme, &mut problems);
+    let (pair, mode, paper) = theme_from_settings(&Settings::default().theme, &mut problems);
     assert_eq!(pair, *BuiltInTheme::Studio.pair());
     assert_eq!(mode, ThemeMode::System);
+    // The light paper by default, whatever the mode (ADR-0062 SP2).
+    assert_eq!(paper, ScorePaper::Light);
     assert_eq!(
         language_from_settings(&Settings::default().language, &mut problems),
         None
@@ -58,8 +61,9 @@ fn the_defaults_agree() {
 fn the_golden_file_is_understood() {
     let settings = everything();
     let mut problems = Vec::new();
-    let (pair, mode) = theme_from_settings(&settings.theme, &mut problems);
+    let (pair, mode, paper) = theme_from_settings(&settings.theme, &mut problems);
     assert_eq!(mode, ThemeMode::Dark);
+    assert_eq!(paper, ScorePaper::Dark);
     let night = &settings.theme.custom[0];
     let converted = custom_theme_from_settings(night, &mut problems);
     assert_eq!(converted.base, BuiltInTheme::Slate);
@@ -80,7 +84,7 @@ fn unknown_names_become_problems() {
     let mut problems = Vec::new();
     let mut theme = Settings::default().theme;
     theme.choice = ThemeChoice::BuiltIn("sepia".to_owned());
-    let (pair, _) = theme_from_settings(&theme, &mut problems);
+    let (pair, _, _) = theme_from_settings(&theme, &mut problems);
     assert_eq!(pair, *BuiltInTheme::Studio.pair());
     let mut custom = everything().theme.custom[0].clone();
     custom.base = "nowhere".to_owned();
@@ -149,7 +153,7 @@ fn shortcuts_round_trip_through_the_registry() {
     });
 }
 
-/// The small inverses.
+/// The small inverses: modes, papers and languages.
 #[test]
 fn modes_and_languages_invert() {
     for mode in [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark] {
@@ -158,6 +162,13 @@ fn modes_and_languages_invert() {
         assert_eq!(theme_from_settings(&theme, &mut Vec::new()).1, mode);
     }
     assert_eq!(mode_to_settings(ThemeMode::Light), Mode::Light);
+    // The score's paper goes to the file and back (ADR-0062).
+    for paper in [ScorePaper::Light, ScorePaper::Dark, ScorePaper::FollowTheme] {
+        let mut theme = Settings::default().theme;
+        theme.paper = paper_to_settings(paper);
+        assert_eq!(theme_from_settings(&theme, &mut Vec::new()).2, paper);
+    }
+    assert_eq!(paper_to_settings(ScorePaper::FollowTheme), Paper::Theme);
     for locale in [None, Some(Locale::EnGb), Some(Locale::De)] {
         assert_eq!(
             language_from_settings(&language_to_settings(locale), &mut Vec::new()),
