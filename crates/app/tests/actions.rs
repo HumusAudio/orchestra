@@ -169,8 +169,8 @@ fn about_opens_its_dialog_and_escape_closes_it() {
 }
 
 /// The Preferences (F2.12a4a, ADR-0050 DG8–DG9): Ctrl+, opens them; a mode chosen applies at
-/// once (a request to the window) and goes into the settings, written later; the blink turned
-/// off reaches the interface; Ctrl+, again closes them.
+/// once (a request to the window) and goes into the settings, written later; so does a score paper
+/// (ADR-0062, F2.21c1); the blink turned off reaches the interface; Ctrl+, again closes them.
 #[test]
 fn the_preferences_apply_at_once_and_their_shortcut_closes_them() {
     let (mut demo, mut list) = demo();
@@ -193,6 +193,21 @@ fn the_preferences_apply_at_once_and_their_shortcut_closes_them() {
     assert_eq!(
         demo.settings().settings().theme.mode,
         orchestra_io::settings::Mode::Dark
+    );
+    // Tab to the paper's group (under the mode), End chooses *Follow theme*; the mode stays.
+    for key in [NamedKey::Tab, NamedKey::End] {
+        press(&mut demo, &mut list, &Key::Named(key), Modifiers::default());
+    }
+    match demo.take_window_request() {
+        Some(WindowRequest::SetTheme { mode, paper, .. }) => {
+            assert_eq!(mode, orchestra_ui::ThemeMode::Dark);
+            assert_eq!(paper, orchestra_ui::ScorePaper::FollowTheme);
+        }
+        other => panic!("expected a theme request, got {other:?}"),
+    }
+    assert_eq!(
+        demo.settings().settings().theme.paper,
+        orchestra_io::settings::Paper::Theme
     );
     // Tab to the blinking cursor's check box, Space turns it off.
     for key in [NamedKey::Tab, NamedKey::Space] {

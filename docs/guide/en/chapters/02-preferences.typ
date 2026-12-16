@@ -30,6 +30,11 @@ the sections with the mouse or with the up and down arrow keys; Tab goes to the 
   each with a light and a dark half.
 - *Mode* chooses which half to use: *System* follows your system's light or dark setting and changes
   with it, *Light* and *Dark* fix it.
+- *Score paper* chooses the colours of the score's page, apart from the mode: *Light* (the
+  default) keeps the music on a light page even in the dark mode, *Dark* puts it on a dark page
+  even in the light mode, *Follow theme* gives the page the same half as the rest of the window.
+  The paper and the ink always come from the same theme, so the music stays easy to read whatever
+  you choose.
 - *Blinking cursor* turns off the blinking of the cursor in text boxes: the cursor stays still.
 
 === Your own themes
@@ -79,7 +84,8 @@ the picker follows a code you type.
 
 The last two rows, *Score paper* and *Score ink*, are the colours of the score: the page and
 everything printed on it. In the light half of every theme the paper is white or nearly so; in the
-dark half it is dark and the ink light. The ink must stand out on the paper more than ordinary text
+dark half it is dark and the ink light. Which of the two halves the score shows is chosen by *Score
+paper*, not by the mode. The ink must stand out on the paper more than ordinary text
 does (seven to one, the strictest level of the accessibility guidelines), because staff lines and
 small symbols are thinner than letters.
 

@@ -22,13 +22,14 @@
 //!
 //! # What this file holds
 //! - [`ShellEvent`]: our own user event for `winit`'s proxy (W3);
-//! - [`ThemeState`]: the pair, the mode and the half in use, and the rule that decides whether a
+//! - [`ThemeState`]: the pair, the mode, the score's paper and the half in use, the instance drawn
+//!   (the shown half with the paper's paper and ink, ADR-0062), and the rule that decides whether a
 //!   new system answer changes what is drawn (pure logic, tested without a display);
 //! - [`appearance_from_winit`]: `winit`'s theme as ours (`winit` lives only in this module, W1).
 
 use winit::window::Theme as WinitTheme;
 
-use crate::{Appearance, Theme, ThemeMode, ThemePair};
+use crate::{Appearance, ScorePaper, Theme, ThemeMode, ThemePair};
 
 /// Our own event, sent to the event loop from any thread through `winit`'s `EventLoopProxy`
 /// (ADR-0040 W3). Later variants will carry the audio engine's meters and transport.
@@ -62,9 +63,15 @@ impl From<accesskit_winit::Event> for ShellEvent {
 
 /// The theme the window draws with, and how it follows the system (ADR-0037 T1, ADR-0038).
 ///
-/// The user's choice is a pair and a mode (ADR-0037 T1); the half shown depends on the mode and,
-/// for *System*, on the system's answer. This struct keeps the three together so the window
-/// always draws with the half they select.
+/// The user's choice is a pair, a mode (ADR-0037 T1) and the score's paper (ADR-0062); the half
+/// shown depends on the mode and, for *System*, on the system's answer. This struct keeps them
+/// together so the window always draws with the half they select, its paper and ink replaced by
+/// those of the paper's half.
+///
+/// # The instance drawn is kept, not computed per frame
+/// [`ThemePair::drawn`] copies an instance and writes two tokens: cheap, but the renderer asks for
+/// the theme every frame. The state computes it whenever one of its inputs changes (a few times a
+/// day) and lends it by reference, as it lent the pair's half before ADR-0062.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ThemeState {
     /// The pair chosen by the user.
@@ -76,37 +83,50 @@ pub(crate) struct ThemeState {
     system: Option<Appearance>,
     /// The half in use, `mode.resolve(system)`.
     appearance: Appearance,
+    /// The user's choice of the score's paper (ADR-0062).
+    paper: ScorePaper,
+    /// The instance drawn: `pair.drawn(appearance, paper)`, kept in step by every setter.
+    drawn: Theme,
 }
 
 impl ThemeState {
     /// The state before the system has said anything: `None`, which for *System* is dark
     /// (ADR-0037 T9). The window replaces it with the first answer before its first frame.
-    pub(crate) const fn new(pair: ThemePair, mode: ThemeMode) -> Self {
+    pub(crate) fn new(pair: ThemePair, mode: ThemeMode, paper: ScorePaper) -> Self {
+        let appearance = mode.resolve(None);
         Self {
             pair,
             mode,
             system: None,
-            appearance: mode.resolve(None),
+            appearance,
+            paper,
+            drawn: pair.drawn(appearance, paper),
         }
     }
 
-    /// Takes the user's new choice of pair and mode (the Preferences, ADR-0050 DG9, F2.12a4a).
-    /// Returns `true` when what is drawn changed (another pair, or another half), so the whole
-    /// window must be redrawn (ADR-0037 T6).
+    /// Takes the user's new choice of pair, mode and paper (the Preferences, ADR-0050 DG9,
+    /// F2.12a4a, ADR-0062). Returns `true` when what is drawn changed (another pair, another half,
+    /// or another paper), so the whole window must be redrawn (ADR-0037 T6).
     ///
     /// The half is resolved with the system's last answer: back to *System*, the window shows the
     /// system's half at once, without waiting for the system to speak again.
     ///
     /// # Complexity
-    /// O(1) plus the comparison of two pairs (a few hundred bytes of tokens).
+    /// O(1) plus the comparison of two instances (a few hundred bytes of tokens). Comparing the
+    /// instance drawn, rather than the inputs, also answers `false` for a change nobody sees (a new
+    /// paper equal to the shown half's, a pair edited only in the half not shown).
     #[must_use = "`true` when the theme changed: the window must be drawn again"]
-    pub(crate) fn set_choice(&mut self, pair: ThemePair, mode: ThemeMode) -> bool {
-        let appearance = mode.resolve(self.system);
-        let changed = appearance != self.appearance || pair != self.pair;
+    pub(crate) fn set_choice(
+        &mut self,
+        pair: ThemePair,
+        mode: ThemeMode,
+        paper: ScorePaper,
+    ) -> bool {
         self.pair = pair;
         self.mode = mode;
-        self.appearance = appearance;
-        changed
+        self.paper = paper;
+        self.appearance = mode.resolve(self.system);
+        self.redraw_if_changed()
     }
 
     /// The user's mode.
@@ -129,12 +149,27 @@ impl ThemeState {
         let next = self.mode.resolve(system);
         let changed = next != self.appearance;
         self.appearance = next;
+        // The instance drawn follows the half; `changed` stays the half's answer, so a system
+        // change in a mode that ignores it still reports nothing (the paper cannot change here).
+        if changed {
+            self.drawn = self.pair.drawn(self.appearance, self.paper);
+        }
         changed
     }
 
-    /// The theme instance to draw with now. O(1), a reference into the pair.
+    /// Computes the instance drawn again from the inputs and answers whether it differs from the
+    /// one kept. O(1): one copy and one comparison of about 112 bytes.
+    fn redraw_if_changed(&mut self) -> bool {
+        let drawn = self.pair.drawn(self.appearance, self.paper);
+        let changed = drawn != self.drawn;
+        self.drawn = drawn;
+        changed
+    }
+
+    /// The theme instance to draw with now: the shown half with the paper's paper and ink
+    /// (ADR-0062). O(1), a reference to the instance kept.
     pub(crate) const fn theme(&self) -> &Theme {
-        self.pair.instance(self.appearance)
+        &self.drawn
     }
 
     /// The half in use: the window tells the application when it changes

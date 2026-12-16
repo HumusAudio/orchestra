@@ -7,14 +7,15 @@
 //! One file, `settings.json`, in the directory of [`directory`] (DG7). Plain JSON like the
 //! project file (ADR-0029 S1), indented with two spaces and always written in the same order, so
 //! that a person can read it and change it by hand. Its first field is the **format version**,
-//! `"orchestra_settings": 2`, read before anything else (ADR-0010 §1):
+//! `"orchestra_settings": 3`, read before anything else (ADR-0010 §1):
 //!
 //! ```json
 //! {
-//!   "orchestra_settings": 2,
+//!   "orchestra_settings": 3,
 //!   "theme": {
 //!     "use": "studio",
 //!     "mode": "system",
+//!     "paper": "light",
 //!     "custom": [
 //!       { "name": "Mine", "base": "slate",
 //!         "light": [ { "color": "accent", "value": "#3366ccff" } ], "dark": [] }
@@ -37,6 +38,11 @@
 //!   Orchestra then sees a newer file and keeps it **read-only** (below) instead of reading it as
 //!   version 1, warning about an unknown field and writing the file back without it. The
 //!   migration `v1 → v2` adds the defaults (`settings::migrate`).
+//! - **3** (F2.21c1, ADR-0062): `theme.paper`, the score's paper chosen apart from the theme:
+//!   `"light"` (the default), `"dark"` or `"theme"` (the half the interface shows). The migration
+//!   `v2 → v3` adds `"light"`, the new default: before version 3 the paper simply followed the
+//!   theme, but no release of Orchestra was ever published with that behaviour, and the owner
+//!   chose that every file starts from the new default (ADR-0062 SP3).
 //!
 //! # Plain types of its own
 //! This crate does not depend on `orchestra-ui`, and `orchestra-ui` does not depend on it (DG6):
@@ -98,7 +104,7 @@ use crate::safe_write::IoFailure;
 use crate::versioned::ReadFailure;
 
 /// The version of the settings file this program writes, and the newest it fully understands.
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 /// The largest settings file read (1 MiB). Ordinary files are a few kilobytes; a larger one is not
 /// a settings file (or is damaged), and refusing it bounds the work at start-up.
@@ -188,16 +194,19 @@ pub struct ThemeSettings {
     pub choice: ThemeChoice,
     /// *System*, *Light* or *Dark*.
     pub mode: Mode,
+    /// The score's paper (ADR-0062; version 3): light by default, whatever the mode.
+    pub paper: Paper,
     /// The user's custom themes, with unique names, in the file's order.
     pub custom: Vec<CustomTheme>,
 }
 
 impl Default for ThemeSettings {
-    /// Studio, *System*, no custom theme.
+    /// Studio, *System*, light paper, no custom theme.
     fn default() -> Self {
         Self {
             choice: ThemeChoice::BuiltIn(DEFAULT_PAIR.to_owned()),
             mode: Mode::System,
+            paper: Paper::Light,
             custom: Vec::new(),
         }
     }
@@ -226,6 +235,22 @@ pub enum Mode {
     Light,
     /// Always dark (`"dark"`).
     Dark,
+}
+
+/// The score's paper (ADR-0062 SP1): which half of the theme gives the colours of the page the
+/// score is engraved on and of its ink. Kept apart from [`Mode`] because the two answer different
+/// questions: the mode chooses how the interface looks, the paper how the music looks, and many
+/// musicians want a light page in a dark interface (ADR-0014 §4's reason).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Paper {
+    /// The light half's paper and ink, whatever the mode (`"light"`): the default.
+    #[default]
+    Light,
+    /// The dark half's paper and ink, whatever the mode (`"dark"`).
+    Dark,
+    /// The paper and ink of the half the interface shows (`"theme"`): the page changes with the
+    /// interface, as it did before version 3.
+    Theme,
 }
 
 /// A custom theme (ADR-0037 T7): a base pair plus overrides for each half.

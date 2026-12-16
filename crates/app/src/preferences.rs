@@ -9,7 +9,8 @@
 //! controls on the right ([`show_section`]). The sections:
 //! - **Appearance** (F2.12a4a): the **Theme** (a drop-down of the ten built-in pairs, ADR-0037
 //!   T1, by their names in the catalogues, plus the custom theme in use, if the settings chose
-//!   one, choice 4 of F2.12a4a), the **Mode** (*System / Light / Dark*, a group of options) and
+//!   one, choice 4 of F2.12a4a), the **Mode** (*System / Light / Dark*, a group of options), the
+//!   **Score paper** (*Light / Dark / Follow theme*, a group of options, ADR-0062, F2.21c1) and
 //!   **Blinking cursor** (a check box, ADR-0047 TF8);
 //! - **Language** (F2.12a4b1, F2.13): *System language (Italiano)*, naming the language the
 //!   system's languages give (ADR-0053 LR5), or one of the six languages, each named in its own
@@ -25,7 +26,7 @@
 //!
 //! # Changes apply at once (DG8)
 //! Every change goes to the settings ([`apply`]), which the store writes half a second later
-//! (DG6), and to the interface at once ([`Effect`]): a new pair or mode is a
+//! (DG6), and to the interface at once ([`Effect`]): a new pair, mode or paper is a
 //! [`WindowRequest::SetTheme`](orchestra_ui::WindowRequest) for the window's colours plus
 //! `Ui::set_theme` for the pair's tokens; the blink is `Ui::set_caret_blink`; the fine modifier is
 //! `Ui::set_fine_modifier`; a language is [`Effect::Language`], which the main window carries out
@@ -41,15 +42,15 @@ use orchestra_i18n::{I18nError, Locale, Localizer};
 use orchestra_io::settings::{AutosaveSettings, Settings};
 use orchestra_ui::{
     ActionId, Appearance, BuiltInTheme, DisplayList, DropDown, FineModifier, Flex, Grid, KeyNames,
-    Label, LargeDialog, LayoutProps, Length, ListBox, Platform, RadioGroup, Space, ThemeMode,
-    ThemePair, Toggle, Track, Ui, UiError, WidgetId, modifier_label,
+    Label, LargeDialog, LayoutProps, Length, ListBox, Platform, RadioGroup, ScorePaper, Space,
+    ThemeMode, ThemePair, Toggle, Track, Ui, UiError, WidgetId, modifier_label,
 };
 
 use crate::autosave_dialogs::AutosavePlace;
 use crate::settings::convert::{
     SettingsProblem, fine_modifier_from_settings, fine_modifier_to_settings,
-    language_from_settings, language_to_settings, mode_to_settings, theme_from_settings,
-    tuning_from_settings, tuning_to_settings,
+    language_from_settings, language_to_settings, mode_to_settings, paper_to_settings,
+    theme_from_settings, tuning_from_settings, tuning_to_settings,
 };
 use crate::window::WindowMessage;
 use orchestra_ui::{MenuModel, TextField};
@@ -74,6 +75,10 @@ pub use theme::{
 /// The modes of the group, in its order (ADR-0014 §1).
 pub const MODES: [ThemeMode; 3] = [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark];
 
+/// The score's papers of the group, in its order (ADR-0062 SP4): the default first, then the other
+/// fixed half, then the one that depends on the interface.
+pub const PAPERS: [ScorePaper; 3] = [ScorePaper::Light, ScorePaper::Dark, ScorePaper::FollowTheme];
+
 /// The modifiers of fine adjustment of the Keyboard section, in its order (DG9).
 pub const FINE_MODIFIERS: [FineModifier; 3] = [
     FineModifier::Primary,
@@ -84,7 +89,7 @@ pub const FINE_MODIFIERS: [FineModifier; 3] = [
 /// The Preferences' sections, in the list's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
-    /// Theme, mode, blinking cursor.
+    /// Theme, mode, score paper, blinking cursor.
     Appearance,
     /// The interface's language.
     Language,
@@ -116,6 +121,8 @@ pub enum PreferencesMessage {
     Theme(usize),
     /// A mode was chosen, by its index in [`MODES`].
     Mode(usize),
+    /// A score paper was chosen, by its index in [`PAPERS`] (ADR-0062).
+    Paper(usize),
     /// The cursor's blink was turned on or off.
     CaretBlink(bool),
     /// A language was chosen: 0 for the system's, then [`Locale::ALL`]'s order.
@@ -152,6 +159,10 @@ pub struct PreferencesTexts {
     pub mode: String,
     /// `prefs-mode-system`, `prefs-mode-light`, `prefs-mode-dark`, in [`MODES`]' order.
     pub modes: [String; 3],
+    /// `prefs-paper` (ADR-0062).
+    pub paper: String,
+    /// `prefs-paper-light`, `prefs-paper-dark`, `prefs-paper-theme`, in [`PAPERS`]' order.
+    pub papers: [String; 3],
     /// `prefs-caret-blink`.
     pub caret_blink: String,
     /// The built-in pairs' names (`theme-studio`…), in [`BuiltInTheme::ALL`]'s order.
@@ -239,6 +250,12 @@ impl PreferencesTexts {
                 text("prefs-mode-system")?,
                 text("prefs-mode-light")?,
                 text("prefs-mode-dark")?,
+            ],
+            paper: text("prefs-paper")?,
+            papers: [
+                text("prefs-paper-light")?,
+                text("prefs-paper-dark")?,
+                text("prefs-paper-theme")?,
             ],
             caret_blink: text("prefs-caret-blink")?,
             pairs,
@@ -430,7 +447,7 @@ pub fn show_section(
     // A label and its control on each line, the labels in one column; as many lines as the
     // section has (an empty line would still take the grid's spacing).
     let lines = match section {
-        Section::Appearance => 3,
+        Section::Appearance => 4,
         Section::Language | Section::Saving | Section::Playback | Section::Keyboard => 1,
     };
     // Appearance scrolls (F2.12b1: the theme editor's 26 colours do not fit a small window); the
@@ -512,8 +529,8 @@ pub fn show_section(
     Ok(SectionWidgets::default())
 }
 
-/// The Appearance section's controls (theme, mode, blinking cursor, then the theme editor of
-/// F2.12b1) in `grid`, whose three lines it fills, and in `parent`, the scrolling column that holds
+/// The Appearance section's controls (theme, mode, score paper, blinking cursor, then the theme
+/// editor of F2.12b1) in `grid`, whose four lines it fills, and in `parent`, the scrolling column that holds
 /// the grid and receives the editor underneath it.
 ///
 /// # Why a function of its own?
@@ -564,12 +581,28 @@ fn appearance_section(
         .label(texts.mode.clone()),
         control(1),
     )?;
+    // The score's paper (ADR-0062 SP4), under the mode it is independent of: the same kind of
+    // control, in `PAPERS`' order.
+    let paper = match settings.theme.paper {
+        orchestra_io::settings::Paper::Light => 0,
+        orchestra_io::settings::Paper::Dark => 1,
+        orchestra_io::settings::Paper::Theme => 2,
+    };
+    ui.add(grid, Label::new(texts.paper.clone()), label(2))?;
+    ui.add(
+        grid,
+        RadioGroup::new(texts.papers.to_vec(), paper, |index| {
+            WindowMessage::Preferences(PreferencesMessage::Paper(index))
+        })
+        .label(texts.paper.clone()),
+        control(2),
+    )?;
     ui.add(
         grid,
         Toggle::checkbox(texts.caret_blink.clone(), settings.caret_blink, |on| {
             WindowMessage::Preferences(PreferencesMessage::CaretBlink(on))
         }),
-        control(2),
+        control(3),
     )?;
     // The theme editor under the grid (F2.12b1).
     let mut editor = ThemeEditor::build(
@@ -665,8 +698,9 @@ pub enum Effect {
     None,
     /// Show this section's controls.
     Section(Section),
-    /// Draw with this pair in this mode (the window's colours, the interface's tokens).
-    Theme(ThemePair, ThemeMode),
+    /// Draw with this pair in this mode, the score on this paper (the window's colours, the
+    /// interface's tokens).
+    Theme(ThemePair, ThemeMode, ScorePaper),
     /// Turn the cursor's blink on or off.
     CaretBlink(bool),
     /// Use this modifier of fine adjustment.
@@ -702,6 +736,13 @@ pub fn apply(settings: &mut Settings, message: PreferencesMessage) -> Effect {
                 return Effect::None;
             };
             settings.theme.mode = mode_to_settings(*mode);
+            theme_effect(settings)
+        }
+        PreferencesMessage::Paper(index) => {
+            let Some(paper) = PAPERS.get(index) else {
+                return Effect::None;
+            };
+            settings.theme.paper = paper_to_settings(*paper);
             theme_effect(settings)
         }
         PreferencesMessage::CaretBlink(on) => {
@@ -758,8 +799,8 @@ pub fn apply(settings: &mut Settings, message: PreferencesMessage) -> Effect {
 /// The theme the settings choose now, as an [`Effect`].
 fn theme_effect(settings: &Settings) -> Effect {
     let mut problems: Vec<SettingsProblem> = Vec::new();
-    let (pair, mode) = theme_from_settings(&settings.theme, &mut problems);
-    Effect::Theme(pair, mode)
+    let (pair, mode, paper) = theme_from_settings(&settings.theme, &mut problems);
+    Effect::Theme(pair, mode, paper)
 }
 
 /// Gives the label `id` the text `text`, laying it out again only when it changed (a label laid
@@ -806,7 +847,7 @@ mod tests {
         PreferencesTexts::new(&localizer, Platform::Linux, actions.keys()).unwrap()
     }
 
-    /// A theme and a mode go into the settings and come back as the pair and mode to draw.
+    /// A theme, a mode and a paper go into the settings and come back as what to draw.
     #[test]
     fn theme_and_mode_are_written_and_applied() {
         let mut settings = Settings::default();
@@ -816,7 +857,11 @@ mod tests {
             .unwrap();
         assert_eq!(
             apply(&mut settings, PreferencesMessage::Theme(forest)),
-            Effect::Theme(*BuiltInTheme::Forest.pair(), ThemeMode::System)
+            Effect::Theme(
+                *BuiltInTheme::Forest.pair(),
+                ThemeMode::System,
+                ScorePaper::Light
+            )
         );
         assert_eq!(
             settings.theme.choice,
@@ -824,9 +869,35 @@ mod tests {
         );
         assert_eq!(
             apply(&mut settings, PreferencesMessage::Mode(2)),
-            Effect::Theme(*BuiltInTheme::Forest.pair(), ThemeMode::Dark)
+            Effect::Theme(
+                *BuiltInTheme::Forest.pair(),
+                ThemeMode::Dark,
+                ScorePaper::Light
+            )
         );
         assert_eq!(settings.theme.mode, orchestra_io::settings::Mode::Dark);
+        // The score's paper (ADR-0062): each value of the group, written and applied with the
+        // theme and the mode unchanged; an index outside the group changes nothing.
+        for (index, paper, written) in [
+            (1, ScorePaper::Dark, orchestra_io::settings::Paper::Dark),
+            (
+                2,
+                ScorePaper::FollowTheme,
+                orchestra_io::settings::Paper::Theme,
+            ),
+            (0, ScorePaper::Light, orchestra_io::settings::Paper::Light),
+        ] {
+            assert_eq!(
+                apply(&mut settings, PreferencesMessage::Paper(index)),
+                Effect::Theme(*BuiltInTheme::Forest.pair(), ThemeMode::Dark, paper)
+            );
+            assert_eq!(settings.theme.paper, written);
+        }
+        assert_eq!(
+            apply(&mut settings, PreferencesMessage::Paper(3)),
+            Effect::None
+        );
+        assert_eq!(settings.theme.paper, orchestra_io::settings::Paper::Light);
         assert_eq!(
             apply(&mut settings, PreferencesMessage::CaretBlink(false)),
             Effect::CaretBlink(false)

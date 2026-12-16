@@ -1,7 +1,9 @@
 # ADR-0037 — Themes: tokens, ten built-in pairs, user customisation
 
 - **Status:** Accepted (owner, 2026-11-10; T9 changed by the owner from light to dark). **T10 §7
-  amended by ADR-0041** (2026-11-11): the guides' screenshots use Studio's dark half.
+  amended by ADR-0041** (2026-11-11): the guides' screenshots use Studio's dark half. The precision
+  of F2.21a1 is **amended by ADR-0062** (2026-12-16): the page's paper and ink come from the half
+  the user's score paper picks, light by default.
 - **Date:** 2026-11-10
 - **Amends:** ADR-0014, "Light and dark themes" §1, §3 and §7 (details in T10). Everything else in
   ADR-0014 is unchanged: no hard-coded colour, semantic tokens, WCAG 2.2 AA, the score page
@@ -277,7 +279,8 @@ in the implementation and are shown to the owner with the step.
   Light halves: white paper (Parchment's warm `#fdfbf6`), the half's `text` as ink. Dark halves:
   the half's `surface-raised` as paper (black in Absolute and Signal), the half's `text` as ink:
   light ink on dark paper, as ADR-0014 §4 wants for the dark mode. "Always white paper" stays an
-  option for F2.21c.
+  option for F2.21c. *(Amended by ADR-0062: the window draws the paper and ink of the half the
+  score paper picks, light by default; these values are still each half's own.)*
 - **One more contrast pair**, T4's 32nd: `ink` on `paper` must reach **7:1** (WCAG 1.4.6, the
   enhanced level), a third kind besides text (4.5:1) and graphics (3:1): staff lines, stems and
   small symbols are thinner than text strokes. T5's tests check it for every built-in instance.

@@ -5039,10 +5039,11 @@ and even changed by hand; its first field is its own format version, `orchestra_
 
 ```json
 {
-  "orchestra_settings": 2,
+  "orchestra_settings": 3,
   "theme": {
     "use": "custom:Night desk",
     "mode": "dark",
+    "paper": "light",
     "custom": [
       { "name": "Night desk", "base": "slate",
         "light": [ { "color": "accent", "value": "#3366ccff" } ],
@@ -5066,6 +5067,11 @@ version-2 file treats it as newer and **never writes over it**, while a version-
 warn about an unknown field and write the file back without it, losing the user's choice. The
 migration `v1 → v2` (`migrate.rs`) writes the defaults into the tree, so the reader always sees a
 complete version-2 file; a version-1 file is otherwise unchanged in meaning.
+
+**Version 3** (F2.21c1, ADR-0062). `theme.paper`, the score's paper chosen apart from the mode:
+`"light"` (the default), `"dark"` or `"theme"`. The migration `v2 → v3` adds `"light"` to the theme's
+object (creating the object when it is missing, keeping a `paper` written by hand, leaving a theme
+of the wrong type to the reader); see *The score's paper* below.
 
 **Where it lives** (`crates/io/src/platform/config_dir.rs`, DG7). On Linux in
 `$XDG_CONFIG_HOME/orchestra/` (or `~/.config/orchestra/` when the variable is unset, empty or
@@ -5143,7 +5149,8 @@ spelling (the labels of F2.11d2a), never this one.
 **Tests and benchmarks.** `crates/io/tests/settings_cases.rs`: the golden files of
 `tests/golden/settings-v1/` (`defaults.json`, `everything.json`) read through the migration to
 their settings with the automatic save's defaults and no warning; those of
-`tests/golden/settings-v2/` read to their settings and are written back byte for byte; the
+`tests/golden/settings-v2/` read through the migration `v2 → v3` with the light paper; those of
+`tests/golden/settings-v3/` read to their settings and are written back byte for byte; the
 automatic save's fields read leniently one by one (an interval of 0 or 61, a fraction, a switch
 that is not a boolean, an unknown field); a property test of the round trip; one wrong field
 after another keeping the others; custom themes and overrides checked one by one; a newer
@@ -9421,6 +9428,73 @@ moves under it. The benchmark `notation_view` (1280 × 800 window) now reads:
 0.3–0.6 % (the search for the systems in sight). Opening the heavy score still costs about 1.07 s on
 the reference laptop: what remains is the engraving of every cell and column (S1, S2), which EG6
 keeps at once; making it lazy too would be a decision of its own (noted for F2.23).
+
+#### The score's paper (`orchestra-ui` `theme`, `preferences`, F2.21c1)
+
+**What it is** (ADR-0062). The page the score is engraved on has two colours of the theme, `paper`
+and `ink` (F2.21a1). Until this step they came from the half the interface showed, so the dark
+mode drew a dark page. Now the paper is a choice of its own, **Score paper** in the Preferences'
+Appearance section, with three values: *Light* (the default), *Dark* and *Follow theme*. With
+*Light* the music sits on a light page even in the dark window; with *Dark* it sits on a dark page
+even in the light window; *Follow theme* is the old behaviour.
+
+**One half gives both colours.** `ScorePaper` (`crates/ui/src/theme/mode.rs`) says which half of
+the pair gives the page, given the half the interface shows:
+
+```rust
+pub const fn resolve(self, shown: Appearance) -> Appearance {
+    match self {
+        Self::Light => Appearance::Light,
+        Self::Dark => Appearance::Dark,
+        Self::FollowTheme => shown,
+    }
+}
+```
+
+`ThemePair::drawn` (`pair.rs`) builds the instance a window draws with: the shown half, a copy,
+with only `paper` and `ink` replaced by those of the paper's half. Paper and ink always travel
+together from the **same** half, so the check of F2.21a1 (ink on paper at 7:1 in every built-in
+half) covers every combination with no new test of contrast, and a pair keeps its own paper
+(Parchment's warm white, a custom theme's colours) instead of a fixed white.
+
+**Computed when the choice changes, not per frame.** The window's `ThemeState`
+(`crates/ui/src/window/appearance.rs`) now keeps the paper and the drawn instance (about 112
+bytes). `set_choice(pair, mode, paper)` computes it again and answers `true` only when it differs
+from the one kept, so choosing a paper equal to what is already drawn redraws nothing;
+`set_system` recomputes it when the shown half changes. `theme()` lends the kept instance to the
+renderer as it lent the pair's half before, so a frame costs exactly what it cost.
+
+**The path of a choice.** `PreferencesMessage::Paper(index)` (an index in `PAPERS`) writes
+`theme.paper` into the settings and answers `Effect::Theme(pair, mode, paper)`; the main window
+sends `WindowRequest::SetTheme { pair, mode, paper }` (`window/prefs.rs`), and at start-up
+`main.rs` puts the saved paper in `WindowOptions::paper`. `theme_from_settings` now returns the
+triple, and `paper_to_settings` is its inverse for the paper.
+
+**The settings file, version 3.** `orchestra-io` gains `Paper` (`"light"`, `"dark"`, `"theme"`) in
+`ThemeSettings`, read leniently (an unknown word: the default and a warning) and written after
+`mode`. The migration `v2 → v3` writes `"light"`, the owner's default, rather than `"theme"`, the
+old behaviour: no release ever had that behaviour, so nobody loses a habit (ADR-0062 SP3).
+
+**Screenshots.** `screenshots::theme()` is Studio's dark half with the default paper, so
+`score-window` and the engraving scenes show a light page in the dark window; the new
+`score-window-dark-paper` (a `Themed` scene) shows the same window on the dark paper. The other
+scenes draw neither paper nor ink and did not change.
+
+**Texts.** `prefs-paper` (*Score paper*, the glossary's `score_paper_ink`) and its three values
+`prefs-paper-light`, `-dark`, `-theme` in the six languages; the new glossary entry
+`score_paper_choice` explains the agreement with the paper's gender (it *Chiara*, *Scura*; fr
+*Clair*, *Sombre*; es *Claro*, *Oscuro*) and why the third value names the theme instead of saying
+"Automatic", as Firefox's similar choice does.
+
+**Tests.** `ScorePaper::resolve` and `ThemePair::drawn` in every built-in pair and every
+combination (`orchestra-ui`); `ThemeState` with the paper (`the_paper_changes_only_the_page`: only
+the page changes, a redraw only when something visible changes, the paper stays while the system
+turns the interface); the migration's four cases; the golden files of version 3 read and written
+back byte for byte, those of version 2 read through the migration with the light paper; the
+property test of the round trip with the paper; in the app, the Preferences' unit test (each value
+written and applied, an index outside the group ignored) and the keyboard round of
+`tests/actions.rs` (Tab to the group, End chooses *Follow theme*, a `SetTheme` request with that
+paper).
 
 #### The screenshots
 

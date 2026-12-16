@@ -21,13 +21,14 @@ use std::fmt;
 
 use orchestra_i18n::Locale;
 use orchestra_io::settings::{
-    self as file, CustomTheme as FileCustom, Language, Mode, ShortcutEntry, ThemeChoice,
+    self as file, CustomTheme as FileCustom, Language, Mode, Paper, ShortcutEntry, ThemeChoice,
     ThemeOverride,
 };
 use orchestra_playback::{Tuning, TuningValue};
 use orchestra_ui::{
     BuiltInTheme, ColorToken, CustomTheme, Density, Family, FamilyToken, FineModifier, LoadWarning,
-    Override, Registry, ShapeToken, Shortcut, ShortcutTextError, SizeToken, ThemeMode, ThemePair,
+    Override, Registry, ScorePaper, ShapeToken, Shortcut, ShortcutTextError, SizeToken, ThemeMode,
+    ThemePair,
 };
 
 /// A setting the interface could not use as written. Logged, never shown as an error (DG6).
@@ -107,7 +108,8 @@ impl fmt::Display for SettingsProblem {
     }
 }
 
-/// The theme the settings choose: the resolved pair and the mode (ADR-0037 T1, T7).
+/// The theme the settings choose: the resolved pair, the mode (ADR-0037 T1, T7) and the score's
+/// paper (ADR-0062).
 ///
 /// A custom theme is resolved from its base and overrides; a built-in identifier that is not
 /// known, or a custom theme whose base is not known, gives Studio with a problem.
@@ -115,7 +117,12 @@ impl fmt::Display for SettingsProblem {
 pub fn theme_from_settings(
     settings: &file::ThemeSettings,
     problems: &mut Vec<SettingsProblem>,
-) -> (ThemePair, ThemeMode) {
+) -> (ThemePair, ThemeMode, ScorePaper) {
+    let paper = match settings.paper {
+        Paper::Light => ScorePaper::Light,
+        Paper::Dark => ScorePaper::Dark,
+        Paper::Theme => ScorePaper::FollowTheme,
+    };
     let mode = match settings.mode {
         Mode::System => ThemeMode::System,
         Mode::Light => ThemeMode::Light,
@@ -133,7 +140,7 @@ pub fn theme_from_settings(
                 |custom| custom_theme_from_settings(custom, problems).resolve(),
             ),
     };
-    (pair, mode)
+    (pair, mode, paper)
 }
 
 /// The built-in pair `id`, or Studio with a problem.
@@ -240,6 +247,16 @@ pub const fn mode_to_settings(mode: ThemeMode) -> Mode {
         ThemeMode::System => Mode::System,
         ThemeMode::Light => Mode::Light,
         ThemeMode::Dark => Mode::Dark,
+    }
+}
+
+/// The interface's score paper as the file's (ADR-0062).
+#[must_use]
+pub const fn paper_to_settings(paper: ScorePaper) -> Paper {
+    match paper {
+        ScorePaper::Light => Paper::Light,
+        ScorePaper::Dark => Paper::Dark,
+        ScorePaper::FollowTheme => Paper::Theme,
     }
 }
 

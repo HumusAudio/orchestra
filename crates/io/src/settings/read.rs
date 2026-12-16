@@ -15,7 +15,7 @@
 use serde_json::{Map, Value};
 
 use super::{
-    AutosaveSettings, CUSTOM_PREFIX, CustomTheme, FineModifier, Language, Mode, Settings,
+    AutosaveSettings, CUSTOM_PREFIX, CustomTheme, FineModifier, Language, Mode, Paper, Settings,
     ShortcutEntry, ThemeChoice, ThemeOverride, ThemeSettings, Warning,
 };
 
@@ -128,7 +128,7 @@ fn read_autosave(map: &Map<String, Value>, warnings: &mut Vec<Warning>) -> Autos
     autosave
 }
 
-/// The theme's object: `use`, `mode`, `custom`. The custom themes are read first, because `use`
+/// The theme's object: `use`, `mode`, `paper`, `custom`. The custom themes are read first, because `use`
 /// may name one of them.
 fn read_theme(map: &Map<String, Value>, warnings: &mut Vec<Warning>) -> ThemeSettings {
     let mut theme = ThemeSettings::default();
@@ -158,6 +158,16 @@ fn read_theme(map: &Map<String, Value>, warnings: &mut Vec<Warning>) -> ThemeSet
                     }
                 }
             }
+            // The score's paper (version 3, ADR-0062): an unknown word keeps the default, light,
+            // with a warning, like every other value of this lenient file.
+            "paper" => {
+                if let Some(text) = string(value, &path, warnings) {
+                    match paper(text) {
+                        Some(paper) => theme.paper = paper,
+                        None => warnings.push(Warning::InvalidValue(path)),
+                    }
+                }
+            }
             _ => warnings.push(Warning::UnknownField(path)),
         }
     }
@@ -182,6 +192,16 @@ fn mode(text: &str) -> Option<Mode> {
         "system" => Some(Mode::System),
         "light" => Some(Mode::Light),
         "dark" => Some(Mode::Dark),
+        _ => None,
+    }
+}
+
+/// The paper's word (ADR-0062 SP3).
+fn paper(text: &str) -> Option<Paper> {
+    match text {
+        "light" => Some(Paper::Light),
+        "dark" => Some(Paper::Dark),
+        "theme" => Some(Paper::Theme),
         _ => None,
     }
 }

@@ -40,7 +40,7 @@ use std::fmt;
 
 use winit::event_loop::{ControlFlow, EventLoop};
 
-use crate::{DisplayList, DrawError, Rect, ThemeMode, ThemePair};
+use crate::{DisplayList, DrawError, Rect, ScorePaper, ThemeMode, ThemePair};
 
 /// What a window shows (ADR-0040 W1): the interface records itself through this trait and never
 /// sees `winit`.
@@ -383,8 +383,9 @@ pub enum WindowRequest {
     /// edges of our own frame, ADR-0049 TB7, F2.11b3). Must follow that press closely, like
     /// [`WindowRequest::Drag`]. Ignored where the system draws the frame.
     Resize(ResizeEdge),
-    /// Draw with `pair` in `mode` from now on (the Preferences, ADR-0050 DG9, F2.12a4a): the
-    /// window redraws everything when what it shows changed (another pair or another half; layout
+    /// Draw with `pair` in `mode`, the score on `paper`, from now on (the Preferences, ADR-0050
+    /// DG9, F2.12a4a, ADR-0062): the window redraws everything when what it shows changed (another
+    /// pair, another half or another paper; layout
     /// does not depend on colours, so nothing is re-recorded). With *Light* or *Dark* it also
     /// asks the system to give its own decorations that half (`winit`'s `set_theme`: the title
     /// bar of Windows and macOS); back to *System* it asks for none, because while a half is
@@ -396,6 +397,8 @@ pub enum WindowRequest {
         pair: ThemePair,
         /// The mode (ADR-0014 §1).
         mode: ThemeMode,
+        /// The half that gives the score's paper and ink (ADR-0062).
+        paper: ScorePaper,
     },
     /// Build the system's menu bar again from [`WindowApp::system_menu`] and install it in place
     /// of the one shown (macOS, ADR-0053 LR1, F2.13): the menus' names changed with the language.
@@ -451,6 +454,8 @@ pub struct WindowOptions {
     /// preference when it opens and follows its changes while it is open (ADR-0038); with
     /// *Light* or *Dark* the system is not consulted for drawing.
     pub mode: ThemeMode,
+    /// The half that gives the score's paper and ink (ADR-0062), whatever the mode.
+    pub paper: ScorePaper,
     /// The initial width, logical pixels.
     pub width: f32,
     /// The initial height, logical pixels.

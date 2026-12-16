@@ -155,6 +155,13 @@ prefs-mode = Mode
 prefs-mode-system = System
 prefs-mode-light = Light
 prefs-mode-dark = Dark
+# The score's paper (ADR-0062, F2.21c1; glossary: score_paper_ink, score_paper_choice): which
+# colours the page of the score takes, apart from the Mode. The values agree with "paper"
+# (light paper, dark paper); the last one makes the page follow the Mode.
+prefs-paper = Score paper
+prefs-paper-light = Light
+prefs-paper-dark = Dark
+prefs-paper-theme = Follow theme
 prefs-caret-blink = Blinking cursor
 theme-absolute = Absolute
 theme-graphite = Graphite

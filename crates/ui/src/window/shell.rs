@@ -114,7 +114,7 @@ impl<A: WindowApp> Shell<A> {
         let title = options.title.clone();
         Self {
             app,
-            theme: ThemeState::new(options.pair, options.mode),
+            theme: ThemeState::new(options.pair, options.mode, options.paper),
             options,
             proxy,
             appearance: None,
@@ -497,7 +497,9 @@ impl<A: WindowApp> Shell<A> {
                         let _refused = open.window.drag_resize_window(resize_direction(edge));
                     }
                 }
-                WindowRequest::SetTheme { pair, mode } => self.set_theme(pair, mode),
+                WindowRequest::SetTheme { pair, mode, paper } => {
+                    self.set_theme(pair, mode, paper);
+                }
                 // Only where one is installed (macOS): dropping the old host after the new one is
                 // in place keeps the bar from being empty in between (`init_for_nsapp` replaces
                 // the application's main menu; the old `Menu` then has nothing to show).
@@ -520,7 +522,8 @@ impl<A: WindowApp> Shell<A> {
         }
     }
 
-    /// The user chose `pair` in `mode` ([`WindowRequest::SetTheme`], F2.12a4a): the system's
+    /// The user chose `pair` in `mode`, the score on `paper` ([`WindowRequest::SetTheme`],
+    /// F2.12a4a, ADR-0062): the system's
     /// decorations are told the forced half (or none for *System*), and the window is redrawn
     /// when what it shows changed.
     ///
@@ -529,9 +532,14 @@ impl<A: WindowApp> Shell<A> {
     /// stale: after `set_theme(None)` the window's own theme (the system's again) is fed to the
     /// reporter, which drops it when it is the same as before. On Linux `winit` reports no theme
     /// and the portal never stopped reporting, so there is nothing to feed.
-    fn set_theme(&mut self, pair: crate::ThemePair, mode: crate::ThemeMode) {
+    fn set_theme(
+        &mut self,
+        pair: crate::ThemePair,
+        mode: crate::ThemeMode,
+        paper: crate::ScorePaper,
+    ) {
         let was = self.theme.mode();
-        let changed = self.theme.set_choice(pair, mode);
+        let changed = self.theme.set_choice(pair, mode, paper);
         if let Some(open) = self.open.as_ref() {
             let forced = forced_theme(mode);
             if was != mode {

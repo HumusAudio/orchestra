@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.53, approvata dal proprietario il 2026-12-13.**
+> **Stato di questo documento: v1.54, approvata dal proprietario il 2026-12-16.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1315,7 +1315,8 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.21a1 | **Finestra principale**: `demo.rs` diviso nel modulo `window` (`MainWindow`, solo collegamento), contenuto dimostrativo tolto, area della partitura; colori `paper` e `ink` (inchiostro su carta ≥ 7:1); screenshot e guide spostati dalla dimostrazione (V1, V2, V6) | ✅ PR #166 | 1 |
 | F2.21a2 | **Vista notazione**: pagine e sistemi come widget, zoom (25–400 %, 100 % = misura reale), scorrimento, un nodo di accessibilità, scena `score-window` e sezione "La partitura" delle guide, ADR-0061 (V3–V5, V7, V8) | ✅ PR #167 | 1–2 |
 | F2.21b | **Incisione solo quando serve** (ADR-0056 EG6): subito i sistemi visibili, gli altri dopo (L1–L7, ADR-0056 R66–R69, ADR-0061 NV10–NV12) | ✅ PR #168 | 1 |
-| F2.21c | **Selezione** e opzione "carta sempre bianca" (ADR-0014) | ⬜ | 1 |
+| F2.21c1 | **Carta della partitura** scelta a parte dal tema: chiara (predefinita), scura o come il tema; file delle impostazioni v3 (ADR-0062, sostituisce ADR-0014 §4) | ✅ PR #169 | 0,5 |
+| F2.21c2 | **Selezione** (cosa si seleziona, ricerca dell'elemento cliccato con l'indice di F2.20a4, selezione per ID fuori dal documento, colore leggibile su carta chiara e scura, tastiera e lettore di schermo) | ⬜ | 1–2 |
 | F2.22 | **Inserimento note da tastiera** (step input) e modifica → comandi, undo/redo | ⬜ | 3 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi | ⬜ | 1–2 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU | ⬜ | 1 |
@@ -1673,6 +1674,11 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   righe) concentra tutta l'applicazione in un solo oggetto, `Demo`. Con le viste vere va diviso
   per vista (notazione, DAW, Preferenze, file e recupero), ognuna con il suo stato e i suoi
   messaggi; `Demo` resta solo il collegamento fra di esse.
+- **F2.21c2** Da F2.21c1 (ADR-0062): la carta della partitura si sceglie a parte dal tema (chiara,
+  scura o come il tema), quindi i colori della selezione, e più avanti del cursore di riproduzione,
+  devono essere leggibili sia sulla carta chiara sia su quella scura con qualunque metà
+  dell'interfaccia; probabilmente servono colori del tema propri della pagina, da decidere
+  nell'analisi di F2.21c2.
 - **F2.22** Da F2.20a3b (ADR-0059): i comandi da tastiera e da menu per mettere, cambiare e togliere
   le interruzioni di sistema e di pagina (`Command::SetBreak` esiste già).
 - **F2.22** Da ADR-0026 §11 (X4, X6, X7), comandi composti rimandati qui: svuotare le battute e
@@ -2044,3 +2050,4 @@ raccomandato.
 | 2026-12-11 | 1.51 | F2.21 diviso in F2.21a1, F2.21a2, F2.21b e F2.21c; F2.21a1 fatto (PR #166; V1–V9 come raccomandate, precisazione di ADR-0037: `paper` e `ink`, coppia a 7:1); corretto in `orchestra-ui` il menu contestuale dei campi nei dialoghi; nota P4 della sesta revisione fatta; prossimo passo F2.21a2 | proprietario |
 | 2026-12-12 | 1.52 | F2.21a2 fatto (PR #167; V3–V5, V7, V8 come raccomandate, ADR-0061 Accepted: NV1–NV9); nota per F2.21b sul costo di apertura della partitura pesante (benchmark `notation_view`); prossimo passo F2.21b | proprietario |
 | 2026-12-13 | 1.53 | F2.21b fatto (PR #168; L1–L7 come raccomandate: stima dell'altezza dalle celle, vista ferma sul primo sistema in vista, margine di una finestra, lavoro a blocchi nei momenti liberi; precisazioni di ADR-0056 R66–R69 e ADR-0061 NV10–NV12); nota in F2.23 (celle e colonne pigre, nuovo ADR); prossimo passo F2.21c | proprietario |
+| 2026-12-16 | 1.54 | F2.21c diviso in F2.21c1 e F2.21c2; F2.21c1 fatto (PR #169; W1–W5 come raccomandate, poi la carta scelta a parte dal tema e chiara in modo predefinito: ADR-0062, che sostituisce la prima frase di ADR-0014 §4; file delle impostazioni versione 3); nota in F2.21c2 (colori leggibili su carta chiara e scura); prossimo passo F2.21c2 | proprietario |

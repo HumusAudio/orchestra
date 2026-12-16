@@ -79,9 +79,18 @@ delle note.
 
 Orchestra ha un aspetto chiaro e uno scuro. In modo predefinito segue l'impostazione del tuo
 sistema operativo e cambia insieme a lei; puoi anche scegliere tu chiaro o scuro, uno dei dieci temi
-di colori o farne uno tuo (vedi *Aspetto* nel capitolo sulle Preferenze). Anche la partitura
-segue l'aspetto: la sua carta e il suo inchiostro sono due colori del tema. Un'opzione per tenere
-la partitura sempre su carta bianca arriverà con un passo successivo.
+di colori o farne uno tuo (vedi *Aspetto* nel capitolo sulle Preferenze).
+
+La partitura ha una carta tutta sua. In modo predefinito è chiara, qualunque sia l'aspetto:
+nell'aspetto scuro la musica sta su una pagina chiara dentro la finestra scura, come nell'immagine
+qui sopra. Se preferisci una pagina scura, con l'aspetto scuro o con quello chiaro, oppure una
+pagina che cambia insieme all'aspetto, sceglila in *Carta della partitura* (vedi *Aspetto* nel
+capitolo sulle Preferenze).
+
+#screenshot(
+  "/dist/screenshots/score-window-dark-paper.png",
+  [La stessa partitura sulla carta scura.],
+)
 
 == Regolare i valori
 

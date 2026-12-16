@@ -57,6 +57,7 @@ apple-pages-settings = "https://support.apple.com/<locale>/guide/pages/tan2f9dbf
 omni-it = "https://support.omnigroup.com/doc-assets//OmniOutliner-Mac/OmniOutliner-Mac-v4.5.3.0/it/EPUB/xhtml/11_menucommands.xhtml — OmniOutliner's Italian manual: Window menu 'Contrai', 'Ridimensiona', 'Porta tutto in primo piano'"
 gtk-window-controls = "https://gitlab.gnome.org/GNOME/gtk/-/tree/main/po — GTK 4 catalogues (it, fr, de, es, en_GB): the window buttons' names of gtk/gtkwindowcontrols.c (Close, Minimize, Maximize) and the window menu's Restore of gtk/gtkwindowhandle.c"
 qt-mdi = "https://github.com/qt/qttranslations/tree/dev/translations — qtbase_<lang>.ts, context QMdiSubWindow (Minimize, Maximize, Restore, Close of Qt's window buttons)"
+firefox-web-appearance = "https://support.mozilla.org/kb/change-website-appearance-settings-firefox and https://bugzilla.mozilla.org/show_bug.cgi?id=1788822 — Firefox's Website appearance (Automatic / Light / Dark): the page's colours chosen apart from the browser's theme, and the bug that found 'Automatic' says nothing of what the choice does"
 firefox-zoom = "https://github.com/mozilla-l10n/firefox-l10n — <lang>/browser/browser/menubar.ftl (menu-view-full-zoom-enlarge, -reduce, -actual-size): Firefox's View → Zoom items (it, fr, de, es-ES, en-GB; en-US from mozilla-firefox/firefox)"
 qt-buttons = "https://github.com/qt/qttranslations/tree/dev/translations — qtbase_<lang>.ts, context QPlatformTheme (the standard buttons of Qt's and KDE's dialogs: OK, Cancel, Close)"
 firefox-about = "https://github.com/mozilla-l10n/firefox-l10n — <lang>/browser/browser/menubar.ftl (menu-about: the Help menu's About item and its access key) and aboutDialog.ftl (aboutDialog-title), en-GB, it, fr, de, es-ES"
@@ -1025,6 +1026,19 @@ de = "Partiturpapier, Partiturtinte"
 es = "Papel de la partitura, Tinta de la partitura"
 sources = ["musescore-ui"]
 note = "The names of the colour tokens 'paper' and 'ink' in the theme editor (theme-color-paper, theme-color-ink; F2.21a1): the page the score is engraved on and everything engraved on it. No program we checked names the ink: MuseScore Studio only offers 'Invert score colors' ('Inverti i colori della partitura', 'Inverser les couleurs de la partition', 'Partiturfarben invertieren', 'Invertir los colores de la partitura', en_GB 'Invert score colours') and 'Choose notepaper' ('Notenpapier wählen', 'Choisir le papier musique'). We keep its 'score' in each language (partitura, partition, Partitur, partitura) and the plain metaphor of a printed page, paper and ink, which reads the same in the six languages: carta/inchiostro, papier/encre, Papier/Tinte, papel/tinta. de: compounds without a hyphen, as MuseScore's 'Partiturfarben' and 'Notenpapier'. Research 2026-12-11 on MuseScore's shipped catalogues (main branch)."
+review = true
+
+[[term]]
+id = "score_paper_choice"
+category = "general"
+en-US = "Light, Dark, Follow theme"
+en-GB = "Light, Dark, Follow theme"
+it = "Chiara, Scura, Come il tema"
+fr = "Clair, Sombre, Selon le thème"
+de = "Hell, Dunkel, Wie die Darstellung"
+es = "Claro, Oscuro, Según el tema"
+sources = ["musescore-ui", "firefox-web-appearance"]
+note = """The three values of the Appearance section's 'Score paper' (prefs-paper-*, F2.21c1, ADR-0062); the label itself is score_paper_ink's 'Score paper'. The nearest model is Firefox's 'Website appearance', the content's colours chosen apart from the program's theme (Automatic / Light / Dark); its 'Automatic' was found to say nothing of what it does (bug 1788822), so the third value names what it follows: the theme, in each language the word of the Theme control (glossary: theme; de 'Darstellung'). Light and Dark are the Mode's words (prefs-mode-light, -dark) made to agree with the paper's gender: it 'carta' is feminine (Chiara, Scura), fr 'papier' and es 'papel' masculine (Clair, Sombre; Claro, Oscuro), de needs no agreement in a list (Hell, Dunkel). MuseScore Studio has no such choice (only 'Invert score colors', see score_paper_ink). Research 2026-12-16."""
 review = true
 
 [[term]]

@@ -3,8 +3,9 @@
 //! The settings file (ADR-0050 DG6–DG7, SCALETTA F2.12a2), case by case:
 //! - **Golden files** of every version (CLAUDE.md §9: every version's files stay readable):
 //!   version 1 (`tests/golden/settings-v1/`) read through the migration to the expected settings
-//!   with the automatic save's defaults; version 2 (`tests/golden/settings-v2/`) read to the
-//!   expected settings and written back byte for byte.
+//!   with the automatic save's defaults; version 2 (`tests/golden/settings-v2/`) read through the
+//!   migration to the expected settings with the light paper; version 3
+//!   (`tests/golden/settings-v3/`) read to the expected settings and written back byte for byte.
 //! - **Round trip**: a property test over generated settings, `to_bytes` then `from_bytes` gives
 //!   the same settings with no warning.
 //! - **Leniency**: every field wrong on its own keeps the others; unknown fields; a newer version;
@@ -23,12 +24,13 @@ use std::path::{Path, PathBuf};
 
 use orchestra_io::settings::{
     self, AutosaveSettings, BROKEN_FILE_NAME, Broken, CustomTheme, FILE_NAME, FineModifier,
-    Language, Mode, Settings, ShortcutEntry, ThemeChoice, ThemeOverride, ThemeSettings, Warning,
+    Language, Mode, Paper, Settings, ShortcutEntry, ThemeChoice, ThemeOverride, ThemeSettings,
+    Warning,
 };
 use orchestra_test_support::TempDir;
 use proptest::prelude::*;
 
-/// A golden file of `version` (`"settings-v1"`, `"settings-v2"`).
+/// A golden file of `version` (`"settings-v1"`, `"settings-v2"`, `"settings-v3"`).
 fn golden(version: &str, name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
@@ -37,8 +39,16 @@ fn golden(version: &str, name: &str) -> PathBuf {
         .join(name)
 }
 
+/// The settings `everything.json` of version 3 holds: those of version 2 and a dark paper
+/// (ADR-0062), the one value that is not a default.
+fn everything_v3() -> Settings {
+    let mut settings = everything_v2();
+    settings.theme.paper = Paper::Dark;
+    settings
+}
+
 /// The settings `everything.json` of version 2 holds: those of version 1 and an automatic save
-/// off, every 15 minutes.
+/// off, every 15 minutes (the paper light, as the migration `v2 → v3` adds it).
 fn everything_v2() -> Settings {
     Settings {
         autosave: AutosaveSettings {
@@ -49,13 +59,14 @@ fn everything_v2() -> Settings {
     }
 }
 
-/// The settings `everything.json` of version 1 holds (the automatic save at its defaults, as the
-/// migration adds it).
+/// The settings `everything.json` of version 1 holds (the automatic save at its defaults and the
+/// light paper, as the migrations add them).
 fn everything() -> Settings {
     Settings {
         theme: ThemeSettings {
             choice: ThemeChoice::Custom("Night desk".to_owned()),
             mode: Mode::Dark,
+            paper: Paper::Light,
             custom: vec![
                 CustomTheme {
                     name: "Night desk".to_owned(),
@@ -132,8 +143,8 @@ fn golden_files_of_version_1() {
     }
 }
 
-/// The golden files of version 2 read to their settings with no warning, and are written back
-/// identical.
+/// The golden files of version 2 read through the migration `v2 → v3` to their settings, with the
+/// light paper (ADR-0062 SP3) and no warning.
 #[test]
 fn golden_files_of_version_2() {
     for (name, expected) in [
@@ -141,6 +152,22 @@ fn golden_files_of_version_2() {
         ("everything.json", everything_v2()),
     ] {
         let bytes = fs::read(golden("settings-v2", name)).unwrap();
+        let parsed = settings::from_bytes(&bytes).unwrap();
+        assert_eq!(parsed.settings, expected, "{name}");
+        assert!(parsed.warnings.is_empty(), "{name}: {:?}", parsed.warnings);
+        assert!(!parsed.newer);
+    }
+}
+
+/// The golden files of version 3 read to their settings with no warning, and are written back
+/// identical.
+#[test]
+fn golden_files_of_version_3() {
+    for (name, expected) in [
+        ("defaults.json", Settings::default()),
+        ("everything.json", everything_v3()),
+    ] {
+        let bytes = fs::read(golden("settings-v3", name)).unwrap();
         // A checkout on Windows may turn the newlines into CRLF (`.gitattributes` keeps them LF,
         // this is a second guard): the comparison is on the meaning of the bytes.
         let bytes: Vec<u8> = bytes.into_iter().filter(|&b| b != b'\r').collect();
@@ -182,7 +209,10 @@ fn any_settings() -> impl Strategy<Value = Settings> {
     (
         custom,
         any::<bool>(),
-        prop_oneof![Just(Mode::System), Just(Mode::Light), Just(Mode::Dark)],
+        (
+            prop_oneof![Just(Mode::System), Just(Mode::Light), Just(Mode::Dark)],
+            prop_oneof![Just(Paper::Light), Just(Paper::Dark), Just(Paper::Theme)],
+        ),
         prop_oneof![
             Just(Language::System),
             "[a-z]{2}(-[A-Z]{2})?".prop_map(Language::Tag)
@@ -208,7 +238,7 @@ fn any_settings() -> impl Strategy<Value = Settings> {
             |(
                 custom,
                 use_custom,
-                mode,
+                (mode, paper),
                 language,
                 caret_blink,
                 fine_modifier,
@@ -233,6 +263,7 @@ fn any_settings() -> impl Strategy<Value = Settings> {
                     theme: ThemeSettings {
                         choice,
                         mode,
+                        paper,
                         custom,
                     },
                     language: if language == Language::Tag("system".to_owned()) {
@@ -272,7 +303,8 @@ fn read(text: &str) -> (Settings, Vec<Warning>) {
 fn a_wrong_field_keeps_the_others() {
     let (settings, warnings) = read(
         r#"{ "orchestra_settings": 1,
-             "theme": { "use": "custom:Missing", "mode": "sepia", "custom": 3 },
+             "theme": { "use": "custom:Missing", "mode": "sepia", "paper": "white",
+                        "custom": 3 },
              "language": "",
              "caret_blink": "no",
              "fine_modifier": "ctrl",
@@ -302,6 +334,7 @@ fn a_wrong_field_keeps_the_others() {
         Warning::WrongType("shortcuts[2]".to_owned()),
         Warning::WrongType("theme.custom".to_owned()),
         Warning::InvalidValue("theme.mode".to_owned()),
+        Warning::InvalidValue("theme.paper".to_owned()),
         Warning::InvalidValue("theme.use".to_owned()),
     ];
     // `serde_json` reads objects into sorted maps, so the warnings come in the keys' order.

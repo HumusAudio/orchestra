@@ -493,7 +493,7 @@ pub(crate) fn set_color(
 /// The instance of the chosen theme's `half`, as the window draws it.
 #[must_use]
 pub(crate) fn instance(settings: &Settings, half: Appearance) -> Theme {
-    let (pair, _) = theme_from_settings(&settings.theme, &mut Vec::new());
+    let (pair, _, _) = theme_from_settings(&settings.theme, &mut Vec::new());
     *pair.instance(half)
 }
 

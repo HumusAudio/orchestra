@@ -20,7 +20,7 @@ use serde::Serialize;
 use crate::SaveError;
 
 use super::{
-    CUSTOM_PREFIX, CustomTheme, FORMAT_VERSION, FineModifier, Language, Mode, Settings,
+    CUSTOM_PREFIX, CustomTheme, FORMAT_VERSION, FineModifier, Language, Mode, Paper, Settings,
     ThemeChoice, ThemeOverride,
 };
 
@@ -62,6 +62,8 @@ struct Theme<'a> {
     choice: String,
     /// `"system"`, `"light"` or `"dark"`.
     mode: &'static str,
+    /// The score's paper: `"light"`, `"dark"` or `"theme"` (version 3, ADR-0062).
+    paper: &'static str,
     /// The custom themes.
     custom: Vec<Custom<'a>>,
 }
@@ -145,6 +147,11 @@ pub(crate) fn to_bytes(settings: &Settings) -> Result<Vec<u8>, SaveError> {
                 Mode::System => "system",
                 Mode::Light => "light",
                 Mode::Dark => "dark",
+            },
+            paper: match theme.paper {
+                Paper::Light => "light",
+                Paper::Dark => "dark",
+                Paper::Theme => "theme",
             },
             custom: theme.custom.iter().map(custom_theme).collect(),
         },

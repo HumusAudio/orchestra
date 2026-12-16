@@ -584,3 +584,10 @@ other preference, and the note is gone. How the interface is shown again in the 
 what *System language* means (the system's languages read at start-up and when it is chosen,
 named in brackets after it), is decided in **ADR-0053**; the settings file's `language` field
 (`"system"` or one of the six tags) is unchanged, so no migration is needed.
+
+## The score's paper (F2.21c1, ADR-0062, approved by the owner on 2026-12-16)
+
+- **The settings file is version 3** (DG6): `theme.paper` (`"light"`, `"dark"` or `"theme"`), with
+  a migration `v2 → v3` that writes `"light"` and golden files of version 3 (ADR-0062 SP3).
+- **The Appearance section** (DG9) gains *Score paper*, a group of three options between the Mode
+  and *Blinking cursor*, applied at once like every preference (DG8; ADR-0062 SP4).
