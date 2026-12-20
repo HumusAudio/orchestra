@@ -546,6 +546,8 @@ theme-color-success = Éxito
 theme-color-shadow = Sombra
 theme-color-paper = Papel de la partitura
 theme-color-ink = Tinta de la partitura
+theme-color-ink-selected = Selección en la partitura
+theme-color-selection-fill = Fondo de las selecciones en la partitura
 
 ## The notation view (F2.21a2, ADR-0061 NV6): the name assistive technologies give the score, and
 ## the description read after it, the number of pages ($count, a whole number from 1).
@@ -554,4 +556,26 @@ score-view-pages =
     { $count ->
         [one] { $count } página
        *[other] { $count } páginas
+    }
+# Since F2.21c2a (ADR-0063 SL5), with what is selected: $selected objects (a whole number from
+# 1; glossary: selected_items), or a range of $bars bars on $staves staves (glossary: measure,
+# staff). One message each, so every language builds its own sentence.
+score-view-pages-objects =
+    { $count ->
+        [one] { $count } página
+       *[other] { $count } páginas
+    }, { $selected ->
+        [one] { $selected } elemento seleccionado
+       *[other] { $selected } elementos seleccionados
+    }
+score-view-pages-range =
+    { $count ->
+        [one] { $count } página
+       *[other] { $count } páginas
+    }, { $bars ->
+        [one] { $bars } compás seleccionado
+       *[other] { $bars } compases seleccionados
+    } en { $staves ->
+        [one] { $staves } pentagrama
+       *[other] { $staves } pentagramas
     }

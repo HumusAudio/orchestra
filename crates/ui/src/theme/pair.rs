@@ -25,36 +25,49 @@ impl ThemePair {
         }
     }
 
-    /// The instance a window draws with: the half for `shown`, whose **paper and ink** are
-    /// replaced by those of the half `paper` picks (ADR-0062 SP1). Every other token is the shown
-    /// half's: only the score's page changes.
+    /// The instance a window draws with: the half for `shown`, whose **page tokens**
+    /// ([`PAGE_TOKENS`]: paper, ink, and since F2.21c2a the selected ink and a selected range's
+    /// tint) are replaced by those of the half `paper` picks (ADR-0062 SP1, ADR-0063 SL4). Every
+    /// other token is the shown half's: only the score's page changes.
     ///
     /// When both halves are the same (`paper` picks `shown`), the result is that half unchanged.
-    /// The ink on the paper is always readable: both colours come from one half, and every half
-    /// of the built-in pairs reaches 7:1 (ADR-0037, F2.21a1; a custom theme's editor warns).
+    /// What is drawn on the page is always readable: all the page tokens come from one half, and
+    /// every half of the built-in pairs passes their contrast pairs (ADR-0037 T4; a custom theme's
+    /// editor warns).
     ///
     /// # Complexity
-    /// O(1): a copy of one instance (about 112 bytes) and two token writes. Called when the user
+    /// O(1): a copy of one instance (about 120 bytes) and four token writes. Called when the user
     /// or the system changes the theme, never per frame (the window keeps the result).
     #[must_use]
     pub fn drawn(&self, shown: Appearance, paper: ScorePaper) -> Theme {
-        let base = *self.instance(shown);
         let page = self.instance(paper.resolve(shown));
-        base.with_color(ColorToken::Paper, page.color(ColorToken::Paper))
-            .with_color(ColorToken::Ink, page.color(ColorToken::Ink))
+        PAGE_TOKENS
+            .iter()
+            .fold(*self.instance(shown), |theme, &token| {
+                theme.with_color(token, page.color(token))
+            })
     }
 }
 
+/// The colour tokens of the score's page (ADR-0062 SP1, ADR-0063 SL4): they all come from the half
+/// the score paper picks, so whatever is drawn on the page is checked against the same paper.
+pub const PAGE_TOKENS: [ColorToken; 4] = [
+    ColorToken::Paper,
+    ColorToken::Ink,
+    ColorToken::InkSelected,
+    ColorToken::SelectionFill,
+];
+
 #[cfg(test)]
 mod tests {
-    //! The drawn instance takes only the paper and the ink from the paper's half.
+    //! The drawn instance takes only the page tokens from the paper's half.
     use super::*;
     use crate::BuiltInTheme;
 
     /// In every built-in pair and every combination, the drawn instance is the shown half with the
-    /// paper's half's paper and ink, and nothing else changed.
+    /// paper's half's page tokens (paper, ink, selected ink, range tint), and nothing else changed.
     #[test]
-    fn only_paper_and_ink_change() {
+    fn only_the_page_tokens_change() {
         for theme in BuiltInTheme::ALL {
             let pair = theme.pair();
             for shown in [Appearance::Light, Appearance::Dark] {
@@ -64,7 +77,12 @@ mod tests {
                     let expected = pair
                         .instance(shown)
                         .with_color(ColorToken::Paper, page.color(ColorToken::Paper))
-                        .with_color(ColorToken::Ink, page.color(ColorToken::Ink));
+                        .with_color(ColorToken::Ink, page.color(ColorToken::Ink))
+                        .with_color(ColorToken::InkSelected, page.color(ColorToken::InkSelected))
+                        .with_color(
+                            ColorToken::SelectionFill,
+                            page.color(ColorToken::SelectionFill),
+                        );
                     assert_eq!(drawn, expected, "{theme:?} {shown:?} {paper:?}");
                 }
             }

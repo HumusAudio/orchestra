@@ -89,6 +89,12 @@ paper*, not by the mode. The ink must stand out on the paper more than ordinary 
 does (seven to one, the strictest level of the accessibility guidelines), because staff lines and
 small symbols are thinner than letters.
 
+After them, *Score selection* and *Score selection background* are the colours of what is selected
+on the page: the blue of selected notes and the pale tint under a selected range of bars (see
+*Selecting* in the Introduction). They come from the same half as the paper, so they always suit
+the page they are drawn on. A selected note must stand out on the paper as text does (four and a
+half to one), and the ink on the tint as much as on the paper itself.
+
 #screenshot(
   "/dist/screenshots/theme-picker.png",
   [The colour picker: the square, the hue strip, and the colour before and now.],

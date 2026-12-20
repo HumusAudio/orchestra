@@ -58,8 +58,11 @@ fn every_builtin_instance_passes_every_pair() {
 #[test]
 fn counts_match_the_adr() {
     assert_eq!(BuiltInTheme::ALL.len(), 10);
-    assert_eq!(CONTRAST_PAIRS.len(), 32);
-    assert_eq!(ColorToken::ALL.len(), 26);
+    // 31 of T4, the ink on the paper (F2.21a1), the selected ink on the paper and the ink on a
+    // selected range (F2.21c2a, ADR-0063 SL4).
+    assert_eq!(CONTRAST_PAIRS.len(), 34);
+    // 24 of T3, paper and ink (F2.21a1), selected ink and range tint (F2.21c2a).
+    assert_eq!(ColorToken::ALL.len(), 28);
     // 5 of ADR-0037 T3 and `dialog-frame`, added in F2.12a3a (ADR-0050 DG2 as amended).
     assert_eq!(ShapeToken::ALL.len(), 6);
 }
@@ -409,5 +412,50 @@ fn the_ink_reaches_seven_to_one_on_the_paper() {
                 "{theme:?} {appearance:?}"
             );
         }
+    }
+}
+
+/// The CIE L\*a\*b\* coordinates of an sRGB colour (D65 white): the oracle of the colour
+/// difference below. Tests only, so the platform's `cbrt` and `powf` are fine here (the program
+/// itself never needs a colour difference).
+fn lab(color: Color) -> (f64, f64, f64) {
+    let linear = |c: u8| {
+        let c = f64::from(c) / 255.0;
+        if c <= 0.040_45 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let (red, green, blue) = (linear(color.r), linear(color.g), linear(color.b));
+    // sRGB to CIE XYZ (D65), each divided by the white point's coordinate.
+    let x = (0.4124 * red + 0.3576 * green + 0.1805 * blue) / 0.950_47;
+    let y = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    let z = (0.0193 * red + 0.1192 * green + 0.9505 * blue) / 1.088_83;
+    let f = |t: f64| {
+        if t > 0.008_856 {
+            t.cbrt()
+        } else {
+            7.787 * t + 16.0 / 116.0
+        }
+    };
+    (
+        116.0 * f(y) - 16.0,
+        500.0 * (f(x) - f(y)),
+        200.0 * (f(y) - f(z)),
+    )
+}
+
+/// The selected ink of every built-in instance (F2.21c2a, ADR-0063 SL4) looks clearly different
+/// from its ink: a colour difference ΔE\*ab (CIE76) of at least 40, so a selected note never passes
+/// for an unselected one, even where both are dark (a navy ink and a blue selection). The contrast
+/// pairs already require 4.5:1 on the paper and 7:1 for the ink on a range's tint.
+#[test]
+fn the_selected_ink_stands_out_from_the_ink() {
+    for (label, theme) in every_instance() {
+        let (l1, a1, b1) = lab(theme.color(ColorToken::Ink));
+        let (l2, a2, b2) = lab(theme.color(ColorToken::InkSelected));
+        let difference = ((l1 - l2).powi(2) + (a1 - a2).powi(2) + (b1 - b2).powi(2)).sqrt();
+        assert!(difference >= 40.0, "{label}: ΔE {difference:.1}");
     }
 }

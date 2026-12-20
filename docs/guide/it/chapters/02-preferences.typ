@@ -90,6 +90,13 @@ lo sceglie *Carta della partitura*, non la modalità. L'inchiostro deve risaltar
 del testo normale (sette a uno, il livello più severo delle linee guida sull'accessibilità), perché
 le linee del rigo e i simboli piccoli sono più sottili delle lettere.
 
+Dopo di loro, *Selezione nella partitura* e *Sfondo delle selezioni nella partitura* sono i colori
+di ciò che è selezionato sulla pagina: il blu delle note selezionate e la tinta tenue sotto un
+intervallo di battute selezionato (vedi *Selezionare* nell'Introduzione). Vengono dalla stessa metà
+della carta, quindi si adattano sempre alla pagina su cui si disegnano. Una nota selezionata deve
+risaltare sulla carta quanto il testo (quattro e mezzo a uno), e l'inchiostro sulla tinta quanto
+sulla carta stessa.
+
 #screenshot(
   "/dist/screenshots/theme-picker.png",
   [Il selettore dei colori: il quadrato, la striscia della tinta, e il colore di prima e di adesso.],

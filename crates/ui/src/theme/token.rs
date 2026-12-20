@@ -54,7 +54,7 @@ macro_rules! color_tokens {
 
             /// The token with this stable name, or `None` if no token has it.
             ///
-            /// O(n) in the number of tokens (26): a linear scan of [`Self::ALL`]. It runs only
+            /// O(n) in the number of tokens (28): a linear scan of [`Self::ALL`]. It runs only
             /// when a custom theme is read from the settings file, never per frame, so a hash
             /// table would be overhead for nothing.
             #[must_use]
@@ -152,6 +152,16 @@ color_tokens! {
     /// `paper` it must reach **7:1** (WCAG's enhanced level, ADR-0037 T4 as precised in F2.21a1):
     /// musical symbols are small and thin, so the text minimum of 4.5:1 is not enough.
     Ink => ink, "ink";
+    /// Everything engraved for a **selected** object (F2.21c2a, ADR-0063 SL4): its noteheads,
+    /// stem, marks, slur, dynamic… drawn in this colour instead of `ink`. Taken, like `paper` and
+    /// `ink`, from the half the score paper picks (ADR-0062 SP1), so it is readable on the page
+    /// whatever the interface shows. On `paper` it must reach **4.5:1**, and it must look clearly
+    /// different from `ink` (the built-in themes keep a colour difference ΔE\*ab ≥ 40 from it).
+    InkSelected => ink_selected, "ink-selected";
+    /// The background of a selected **range** of bars (F2.21c2a, ADR-0063 SL4): an opaque tint of
+    /// the paper drawn under the music of the range, so `ink` on it must still reach **7:1**.
+    /// Taken from the paper's half, like `paper`.
+    SelectionFill => selection_fill, "selection-fill";
 }
 
 /// A shape token: a size in **logical pixels**, multiplied by the window's scale factor when

@@ -63,16 +63,17 @@ mod widgets;
 use std::ops::Range;
 use std::rc::Rc;
 
-use orchestra_core_model::{ChangeSet, Document};
+use orchestra_core_model::{ChangeSet, Document, Selection};
 use orchestra_i18n::{FluentArgs, Localizer};
 use orchestra_notation_layout::page::PageGeometry;
 use orchestra_text::Faces;
 use orchestra_ui::{
-    ColorToken, Constraints, DisplayList, LayoutCx, LayoutProps, Length, Point, RecordCx, Recorder,
-    Rect, ScrollArea, Size, Ui, Widget, WidgetId,
+    ButtonState, ColorToken, Constraints, DisplayList, EventCx, Handled, Key, LayoutCx,
+    LayoutProps, Length, Modifiers, NamedKey, Point, RecordCx, Recorder, Rect, ScrollArea, Size,
+    Ui, Widget, WidgetEvent, WidgetId,
 };
 
-pub use score::{ACTUAL_SIZE, PIXELS_PER_MM, ScoreState, ZOOM_STEPS, zoom_factor};
+pub use score::{ACTUAL_SIZE, PIXELS_PER_MM, ScoreHit, ScoreState, ZOOM_STEPS, zoom_factor};
 use score::{Score, zoom_step_by};
 use widgets::{PageColumn, PageWidget, SystemWidget};
 
@@ -100,6 +101,19 @@ pub struct ZoomRequest {
     pub anchor: Option<Point>,
 }
 
+/// A click on the music, or on nothing (F2.21c2a, ADR-0063 SL1–SL2): what the widgets tell the
+/// window, which changes its selection with the document in hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScoreClick {
+    /// What the click hit: an object and the bar on the staff under the pointer; `None` for a click
+    /// away from every system (the paper's margins, the backdrop) and for Escape.
+    pub hit: Option<ScoreHit>,
+    /// The primary modifier was held (Ctrl, ⌘ on macOS): the object is added or removed.
+    pub toggle: bool,
+    /// Shift was held: a range is extended to the bar clicked.
+    pub extend: bool,
+}
+
 /// The score area: the place of the view under the menu bar (F2.21a1). It fills the space it is
 /// given with the document area's colour (`surface-sunken`, ADR-0037 T3), the backdrop around the
 /// pages, and places its one child, the view's scroll area, over all of it.
@@ -108,12 +122,13 @@ pub struct ZoomRequest {
 /// The main window keeps its ID ([`crate::MainWindow::score_area`]) so the tests and the
 /// screenshots can find the area, and the view inside it is built and rebuilt without touching
 /// the window's frame. Not focusable and without an accessibility node of its own: the scroll
-/// area and the column inside it have theirs (NV6).
+/// area and the column inside it have theirs (NV6). It takes the view's Escape, which clears the
+/// selection (F2.21c2a).
 #[derive(Debug, Default)]
 pub(crate) struct ScoreArea;
 
-impl<M: 'static> Widget<M> for ScoreArea {
-    fn measure(&mut self, cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
+impl Widget<WindowMessage> for ScoreArea {
+    fn measure(&mut self, cx: &mut LayoutCx<'_, WindowMessage>, constraints: Constraints) -> Size {
         // The child fills the area: it gets every pixel the area gets. The area itself asks for
         // nothing (its layout props fill both directions, so the window's column gives it every
         // pixel under the bar anyway; asking for an infinite size would break a parent that
@@ -128,7 +143,7 @@ impl<M: 'static> Widget<M> for ScoreArea {
         constraints.constrain(Size::new(0.0, 0.0))
     }
 
-    fn arrange(&mut self, cx: &mut LayoutCx<'_, M>, rect: Rect) {
+    fn arrange(&mut self, cx: &mut LayoutCx<'_, WindowMessage>, rect: Rect) {
         // The child measured for the largest size; when the area is smaller than that (the
         // window's column measures without a bound in some passes) it is measured again here at
         // the area's real size, then placed over the whole area.
@@ -142,6 +157,30 @@ impl<M: 'static> Widget<M> for ScoreArea {
     fn record(&self, cx: &RecordCx, recorder: &mut Recorder<'_>) {
         // One filled rectangle: O(1), recorded again only when the window's size changes.
         recorder.fill_rect(cx.rect, ColorToken::SurfaceSunken);
+    }
+
+    fn event(&mut self, cx: &mut EventCx<'_, WindowMessage>, event: &WidgetEvent<'_>) -> Handled {
+        // Escape clears the selection (F2.21c2a, ADR-0063 SL2). Keys go to the focused widget and
+        // bubble (ADR-0045 WB7): the scroll area is the view's focusable widget, it ignores
+        // Escape, and the area is its parent, so the view's Escape arrives here. Dialogs and
+        // menus are layers of their own and take their Escape before it could come here. An
+        // Escape with a modifier is left alone (it may be someone's shortcut).
+        if let WidgetEvent::Key {
+            key: Key::Named(NamedKey::Escape),
+            state: ButtonState::Pressed,
+            modifiers,
+            ..
+        } = *event
+            && modifiers == Modifiers::default()
+        {
+            cx.emit(WindowMessage::ScoreClick(ScoreClick {
+                hit: None,
+                toggle: false,
+                extend: false,
+            }));
+            return Handled::Yes;
+        }
+        Handled::No
     }
 }
 
@@ -591,21 +630,84 @@ impl NotationView {
         true
     }
 
+    /// Shows `selection` (F2.21c2a, ADR-0063 SL4): what is drawn as selected is derived again
+    /// from it and the document, and when that changed the systems in sight are recorded again
+    /// and the accessibility description follows (SL5). Answers whether anything changed.
+    ///
+    /// # Why only the systems in sight
+    /// A system out of sight records an empty segment (ADR-0045 WF1) and is recorded again when a
+    /// scroll or a zoom brings it into sight (ADR-0061 NV5), with the selection of that moment. So
+    /// recording the systems in sight is enough for every kind of object, including those no
+    /// index can place in a bar (a clef or key change), and costs what a scroll step costs.
+    ///
+    /// # Cost
+    /// [`ScoreState::set_highlight`], then O(log systems) to find those in sight and their
+    /// recording.
+    pub fn show_selection(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        doc: &Document,
+        selection: &Selection,
+        localizer: Option<&Localizer>,
+    ) -> bool {
+        let changed = self
+            .score
+            .change(|state| state.set_highlight(doc, selection))
+            .unwrap_or(false);
+        if changed {
+            for index in self.in_sight(ui) {
+                if let Some(system) = self.systems.get(index) {
+                    ui.request_record(*system);
+                }
+            }
+            self.set_texts(ui, localizer);
+        }
+        changed
+    }
+
+    /// The systems in sight, plus one on each side (a system's ink can reach a little beyond its
+    /// rectangle); every system before the first layout (no viewport yet). O(log systems).
+    fn in_sight(&self, ui: &Ui<WindowMessage>) -> Range<usize> {
+        let count = self.systems.len();
+        let Some((viewport, offset)) = self.viewport(ui) else {
+            return 0..count;
+        };
+        let gap = self.gap(ui);
+        self.score.read().map_or(0..count, |state| {
+            let band = state.systems_between(offset.y, offset.y + viewport.height(), gap);
+            band.start.saturating_sub(1)..(band.end + 1).min(count)
+        })
+    }
+
     /// Sets the texts of the view's accessibility node in `localizer`'s language (NV6): *Score*,
-    /// and the number of pages. Nothing without a localizer (the program always has one; a
-    /// catalogue that fails to load leaves the texts as they were).
+    /// and the number of pages, with what is selected since F2.21c2a (ADR-0063 SL5: *3 pages, 2
+    /// items selected*, *3 pages, 4 bars selected on 2 staves*). Nothing without a localizer (the
+    /// program always has one; a catalogue that fails to load leaves the texts as they were).
     pub fn set_texts(&self, ui: &mut Ui<WindowMessage>, localizer: Option<&Localizer>) {
         let Some(localizer) = localizer else {
             return;
         };
+        let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
         let mut args = FluentArgs::new();
-        args.set(
-            "count",
-            u64::try_from(self.page_count()).unwrap_or(u64::MAX),
-        );
+        args.set("count", count(self.page_count()));
+        // One message per kind of selection, each with every number it needs, so each language
+        // builds its own sentence (CLAUDE.md §7: never concatenated).
+        let (objects, range) = self.score.read().map_or((0, None), |state| {
+            (state.highlight().objects(), state.highlight().range())
+        });
+        let key = if let Some(range) = range {
+            args.set("bars", count(range.bars.1 - range.bars.0 + 1));
+            args.set("staves", count(range.staves.1 - range.staves.0 + 1));
+            "score-view-pages-range"
+        } else if objects > 0 {
+            args.set("selected", count(objects));
+            "score-view-pages-objects"
+        } else {
+            "score-view-pages"
+        };
         let (Ok(label), Ok(description)) = (
             localizer.format("score-view", None),
-            localizer.format("score-view-pages", Some(&args)),
+            localizer.format(key, Some(&args)),
         ) else {
             return;
         };

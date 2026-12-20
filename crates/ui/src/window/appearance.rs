@@ -92,10 +92,14 @@ pub(crate) struct ThemeState {
 impl ThemeState {
     /// The state before the system has said anything: `None`, which for *System* is dark
     /// (ADR-0037 T9). The window replaces it with the first answer before its first frame.
-    pub(crate) fn new(pair: ThemePair, mode: ThemeMode, paper: ScorePaper) -> Self {
+    ///
+    /// The pair is taken by reference (F2.21c2a): with the two colour tokens of the selection a
+    /// pair is 258 bytes, past what is cheap to copy into every call (clippy's
+    /// `large_types_passed_by_value`); it is copied once, into the state.
+    pub(crate) fn new(pair: &ThemePair, mode: ThemeMode, paper: ScorePaper) -> Self {
         let appearance = mode.resolve(None);
         Self {
-            pair,
+            pair: *pair,
             mode,
             system: None,
             appearance,
@@ -118,11 +122,11 @@ impl ThemeState {
     #[must_use = "`true` when the theme changed: the window must be drawn again"]
     pub(crate) fn set_choice(
         &mut self,
-        pair: ThemePair,
+        pair: &ThemePair,
         mode: ThemeMode,
         paper: ScorePaper,
     ) -> bool {
-        self.pair = pair;
+        self.pair = *pair;
         self.mode = mode;
         self.paper = paper;
         self.appearance = mode.resolve(self.system);

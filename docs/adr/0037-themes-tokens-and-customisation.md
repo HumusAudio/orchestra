@@ -3,7 +3,7 @@
 - **Status:** Accepted (owner, 2026-11-10; T9 changed by the owner from light to dark). **T10 §7
   amended by ADR-0041** (2026-11-11): the guides' screenshots use Studio's dark half. The precision
   of F2.21a1 is **amended by ADR-0062** (2026-12-16): the page's paper and ink come from the half
-  the user's score paper picks, light by default.
+  the user's score paper picks, light by default. The selection's two page tokens, F2.21c2a: accepted with ADR-0063 (2026-12-20), at the end.
 - **Date:** 2026-11-10
 - **Amends:** ADR-0014, "Light and dark themes" §1, §3 and §7 (details in T10). Everything else in
   ADR-0014 is unchanged: no hard-coded colour, semantic tokens, WCAG 2.2 AA, the score page
@@ -290,3 +290,15 @@ in the implementation and are shown to the owner with the step.
 - **Names in the editor**: *Score paper* and *Score ink* (glossary `score_paper_ink`, in the six
   languages). Custom themes saved before F2.21a1 have no override for them and take the base's
   values (T7): no migration.
+
+## Precision of F2.21c2a: the selection's two page tokens (accepted with ADR-0063 (2026-12-20))
+
+- **Two colour tokens** join T3's list, after `paper` and `ink`: `ink-selected` (everything
+  engraved for a selected object) and `selection-fill` (the opaque tint under a selected range of
+  bars). There are now 28 colour tokens. Values in every built-in pair: `#1a5fd0` and `#dce8fc` in
+  the light halves, `#6fa6ff` and `#1f3554` in the dark halves.
+- **Two contrast pairs** join T4 (34 pairs): `ink-selected` on `paper` at 4.5:1 (*text*), `ink`
+  on `selection-fill` at 7:1 (*notation*). T5's tests also check, in every built-in instance, a
+  colour difference ΔE\*ab ≥ 40 between `ink-selected` and `ink`.
+- Custom themes saved before need no migration (T7: a missing override takes the base's value).
+  Details and reasons: ADR-0063 SL4.

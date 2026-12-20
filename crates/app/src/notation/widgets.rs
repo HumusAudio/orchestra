@@ -9,19 +9,60 @@
 //! ```
 //!
 //! Each widget holds an `Rc` of the shared [`Score`] and the index of what it shows; none holds a
-//! copy of the music (EG9). Sizes and positions are computed from the state at every measure and
+//! copy of the music (EG9).
+//!
+//! # Clicks (F2.21c2a, ADR-0063 SL1–SL2)
+//! A press of the primary button on a system asks the state what is under the pointer
+//! ([`ScoreState::click`]) and sends a [`ScoreClick`] to the window, which changes its selection
+//! (it has the document; the widgets do not). A press anywhere else in the column (the paper
+//! around the systems, the backdrop) sends a click on nothing, which clears the selection. Sizes and positions are computed from the state at every measure and
 //! arrange, so a zoom only asks the widgets to be laid out again ([`super::NotationView`]).
 
 use std::rc::Rc;
 
 use orchestra_ui::{
-    AccessInfo, AccessRole, ColorToken, Constraints, EventCx, Handled, LayoutCx, Point, RecordCx,
-    Recorder, Rect, Size, StrokeStyle, WheelDelta, Widget, WidgetEvent, record_items,
+    AccessInfo, AccessRole, ButtonState, ColorToken, Constraints, EventCx, Handled, LayoutCx,
+    Point, PointerButton, RecordCx, Recorder, Rect, Size, StrokeStyle, WheelDelta, Widget,
+    WidgetEvent, record_items, record_items_where,
 };
 
-use super::ZoomRequest;
 use super::score::{Score, ScoreState};
+use super::{ScoreClick, ZoomRequest};
 use crate::WindowMessage;
+
+/// How far from an item's ink a click still hits it, logical pixels (F2.21c2a, ADR-0063 SL1):
+/// about what a finger's or a trackpad's imprecision needs, the size of the focus ring, so a stem
+/// or a staccato dot one pixel wide at small zooms can still be clicked.
+const CLICK_TOLERANCE: f32 = 3.0;
+
+/// The tint of a selected range reaches this far above its first staff and below its last, staff
+/// spaces (F2.21c2a, ADR-0063 SL4): one space, so the outer staff lines are inside it.
+const RANGE_MARGIN: f32 = 1.0;
+
+/// Where a press of the primary button happened, if `event` is one (F2.21c2a, ADR-0063 SL2):
+/// only that press is a click on the music; other buttons, releases and moves are not.
+const fn press(event: &WidgetEvent<'_>) -> Option<Point> {
+    match *event {
+        WidgetEvent::PointerButton {
+            button: PointerButton::Left,
+            state: ButtonState::Pressed,
+            position,
+            ..
+        } => Some(position),
+        _ => None,
+    }
+}
+
+/// The click with `hit` and the modifiers held now (ADR-0063 SL2): Primary toggles, Shift
+/// extends.
+fn click(cx: &EventCx<'_, WindowMessage>, hit: Option<super::score::ScoreHit>) -> ScoreClick {
+    let modifiers = cx.modifiers();
+    ScoreClick {
+        hit,
+        toggle: modifiers.primary,
+        extend: modifiers.shift,
+    }
+}
 
 /// Logical pixels of a touchpad's scrolling that make one notch of the wheel for the zoom (NV4):
 /// about what a notch scrolls in the scroll area (three lines of 24 to 36 pixels would be too
@@ -90,6 +131,13 @@ impl Widget<WindowMessage> for PageColumn {
     }
 
     fn event(&mut self, cx: &mut EventCx<'_, WindowMessage>, event: &WidgetEvent<'_>) -> Handled {
+        // A press that no system took: on the paper around the music or on the backdrop. A click
+        // on nothing (F2.21c2a): the window clears its selection, unless a modifier is held.
+        if press(event).is_some() {
+            let click = click(cx, None);
+            cx.emit(WindowMessage::ScoreClick(click));
+            return Handled::Yes;
+        }
         // Only Primary+wheel (NV4); the plain wheel bubbles to the scroll area, which scrolls.
         let WidgetEvent::Wheel { delta, position } = event else {
             return Handled::No;
@@ -207,8 +255,10 @@ impl Widget<WindowMessage> for PageWidget {
 }
 
 /// One placed system (NV1): records its items through `ui::record_items`, in `ink`, at the
-/// current zoom. One display-list segment, re-recorded alone when the system is placed again
-/// (ADR-0056 EG7) or moves.
+/// current zoom; since F2.21c2a the selected ones in `ink-selected` over a selected range's
+/// `selection-fill` (ADR-0063 SL4), and a press on it is a click on the music (SL1). One
+/// display-list segment, re-recorded alone when the system is placed again (ADR-0056 EG7), moves,
+/// or shows a different selection.
 #[derive(Debug)]
 pub(super) struct SystemWidget {
     /// The shared state.
@@ -250,19 +300,84 @@ impl Widget<WindowMessage> for SystemWidget {
         // highest ink below the widget's top (the widget spans exactly the ink, `system_rect`).
         let left = cx.rect.x0 + geometry.margins.left * state.pixels_per_mm();
         let line = cx.rect.y0 - system.ink.0 * space;
-        // O(items): each bar's items, staff by staff, at that staff's top line (F2.20a2a1).
+        let highlight = state.highlight();
+        // A selected range's tint first, under the music (F2.21c2a, ADR-0063 SL4): one rectangle
+        // per bar of the range in this system, from a space above its first staff to a space
+        // below its last. The bars of a system are consecutive from `system.system.first`.
+        if let Some(range) = highlight.range()
+            && let (Some(top), Some(bottom)) = (
+                row.staff_tops.get(range.staves.0),
+                row.staff_tops.get(range.staves.1),
+            )
+        {
+            let y0 = line + (top - RANGE_MARGIN) * space;
+            let y1 = line + (bottom + 4.0 + RANGE_MARGIN) * space;
+            for (k, bar) in row.iter().enumerate() {
+                let index = system.system.first + k;
+                if (range.bars.0..=range.bars.1).contains(&index) {
+                    let x0 = left + bar.x * space;
+                    let x1 = left + (bar.x + bar.width) * space;
+                    recorder.fill_rect(Rect::new(x0, y0, x1, y1), ColorToken::SelectionFill);
+                }
+            }
+        }
+        // O(items): each bar's items, staff by staff, at that staff's top line (F2.20a2a1). With
+        // objects selected, two passes over each list: the others in `ink`, then the selected in
+        // `ink-selected` on top, filtered while recording (no list is built).
+        let selected =
+            |item: &orchestra_notation_layout::item::Item| highlight.contains(item.target());
         for bar in row {
             for (items, staff_top) in bar.staves.iter().zip(&row.staff_tops) {
                 let origin = Point::new(left + bar.x * space, line + staff_top * space);
-                record_items(
-                    recorder,
-                    self.score.faces(),
-                    items,
-                    origin,
-                    space,
-                    ColorToken::Ink,
-                );
+                if highlight.is_empty() || highlight.objects() == 0 {
+                    record_items(
+                        recorder,
+                        self.score.faces(),
+                        items,
+                        origin,
+                        space,
+                        ColorToken::Ink,
+                    );
+                } else {
+                    record_items_where(
+                        recorder,
+                        self.score.faces(),
+                        items,
+                        origin,
+                        space,
+                        ColorToken::Ink,
+                        &|item| !selected(item),
+                    );
+                    record_items_where(
+                        recorder,
+                        self.score.faces(),
+                        items,
+                        origin,
+                        space,
+                        ColorToken::InkSelected,
+                        &selected,
+                    );
+                }
             }
         }
+    }
+
+    fn event(&mut self, cx: &mut EventCx<'_, WindowMessage>, event: &WidgetEvent<'_>) -> Handled {
+        // Only a press of the primary button: a click on the music (F2.21c2a, ADR-0063 SL1).
+        let Some(position) = press(event) else {
+            return Handled::No;
+        };
+        let hit = self.score.read().and_then(|state| {
+            let system = state.view().systems().get(self.index)?;
+            let space = state.pixels_per_space();
+            // The system's start and its first staff's top line, as `record` places them.
+            let left = cx.rect().x0 + state.view().geometry().margins.left * state.pixels_per_mm();
+            let line = cx.rect().y0 - system.ink.0 * space;
+            let at = Point::new((position.x - left) / space, (position.y - line) / space);
+            state.click(self.index, at, CLICK_TOLERANCE / space)
+        });
+        let click = click(cx, hit);
+        cx.emit(WindowMessage::ScoreClick(click));
+        Handled::Yes
     }
 }

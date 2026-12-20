@@ -70,7 +70,8 @@ pub use files::{
     save_changes_dialog, save_request, unavailable_dialog, window_title,
 };
 pub use notation::{
-    ACTUAL_SIZE, NotationView, PIXELS_PER_MM, ScoreState, ZOOM_STEPS, ZoomRequest, zoom_factor,
+    ACTUAL_SIZE, NotationView, PIXELS_PER_MM, ScoreClick, ScoreHit, ScoreState, ZOOM_STEPS,
+    ZoomRequest, zoom_factor,
 };
 pub use preferences::{
     ChoiceRow, SharedRows, SliderRow, ThemeEditor, ThemeMessage, ThemeOutcome, ThemeTexts,

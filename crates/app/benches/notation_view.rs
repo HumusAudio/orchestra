@@ -18,6 +18,12 @@
 //! - `zoom_step`: one step of *Zoom in* (100 → 110 %) with the viewport's centre kept still, then
 //!   the layout: every page and system measured and arranged again, the systems in view recorded
 //!   at the new size (NV3).
+//! - `click_note` (F2.21c2a, ADR-0063): a click (press and release) on a notehead of the first
+//!   system, every system placed, then the layout: the hit test over that system's items
+//!   (`hit::hit`), the selection changed, what is drawn as selected derived again, the systems in
+//!   sight recorded again in two passes (ink and selected ink), the accessibility texts.
+//! - `select_range` (F2.21c2a): a range of two bars on every staff selected (a click on a bar,
+//!   then Shift on another), then the layout: the systems in sight recorded again with the tint.
 //!
 //! # Budget
 //! CLAUDE.md §5: from input to frame ≤ 50 ms, scrolling at 60 fps with the GPU and ≥ 30 fps with
@@ -45,10 +51,13 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use gungraun::prelude::*;
-use orchestra_app::{MainWindow, SceneContext, ZoomRequest};
-use orchestra_core_model::Document;
+use orchestra_app::{MainWindow, SceneContext, ScoreClick, ScoreHit, ZoomRequest};
+use orchestra_core_model::{BarCell, Document};
+use orchestra_notation_layout::item::Shape;
 use orchestra_test_scores::{Instruments, Size, plain};
-use orchestra_ui::{DisplayList, InputEvent, Point, Rect, WheelDelta, WindowApp};
+use orchestra_ui::{
+    ButtonState, DisplayList, InputEvent, Point, PointerButton, Rect, WheelDelta, WindowApp,
+};
 
 // The window's size: a laptop's window at 1080p, less the system's own bars.
 const WINDOW: Rect = Rect::new(0.0, 0.0, 1280.0, 800.0);
@@ -150,9 +159,116 @@ fn zoom_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
     (window, list)
 }
 
+// `opened`, and the window point of the centre of the first black notehead of the first system:
+// where `click_note` clicks.
+fn to_click(size: Size) -> (MainWindow, DisplayList, Point) {
+    let (window, list) = opened(size);
+    let at = {
+        let view = window.notation().unwrap();
+        let state = view.state().unwrap();
+        let system = &state.view().systems()[0];
+        let row = system.row.as_ref().unwrap();
+        let rect = window.ui().rect(view.systems()[0]).unwrap();
+        let space = state.pixels_per_space();
+        let left = rect.x0 + state.view().geometry().margins.left * state.pixels_per_mm();
+        let line = rect.y0 - system.ink.0 * space;
+        let (bar_x, top, item) = row
+            .bars
+            .iter()
+            .flat_map(|bar| {
+                bar.staves
+                    .iter()
+                    .zip(&row.staff_tops)
+                    .flat_map(move |(items, top)| items.iter().map(move |i| (bar.x, *top, *i)))
+            })
+            .find(|(_, _, item)| {
+                matches!(item.shape(), Shape::Glyph(g) if format!("{g:?}") == "NoteheadBlack")
+            })
+            .unwrap();
+        let (l, t, r, b) = item.bounds();
+        Point::new(
+            left + (bar_x + f32::midpoint(l, r)) * space,
+            line + (top + f32::midpoint(t, b)) * space,
+        )
+    };
+    (window, list, at)
+}
+
+// `opened`, and the clicks of a range: the second bar of the first staff, then Shift on the third
+// bar of the last staff.
+fn to_range(size: Size) -> (MainWindow, DisplayList, [ScoreClick; 2]) {
+    let (window, list) = opened(size);
+    let clicks = {
+        let document = window.project().unwrap().project().editor().document();
+        let staves: Vec<_> = document
+            .tracks()
+            .iter()
+            .flat_map(|t| {
+                t.instrument()
+                    .staves()
+                    .iter()
+                    .map(orchestra_core_model::Staff::id)
+            })
+            .collect();
+        let bars = document.bars().ids();
+        let click = |staff, bar, extend| ScoreClick {
+            hit: Some(ScoreHit {
+                object: None,
+                cell: BarCell { staff, bar },
+            }),
+            toggle: false,
+            extend,
+        };
+        [
+            click(staves[0], bars[1], false),
+            click(*staves.last().unwrap(), bars[2], true),
+        ]
+    };
+    (window, list, clicks)
+}
+
+#[library_benchmark]
+#[bench::normal(to_click(Size::Normal))]
+#[bench::heavy(to_click(Size::Heavy))]
+fn click_note(input: (MainWindow, DisplayList, Point)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list, at) = input;
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        window.input(
+            black_box(&InputEvent::PointerButton {
+                button: PointerButton::Left,
+                state,
+                position: at,
+                clicks: 1,
+            }),
+            &mut list,
+        );
+    }
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_range(Size::Normal))]
+#[bench::heavy(to_range(Size::Heavy))]
+fn select_range(input: (MainWindow, DisplayList, [ScoreClick; 2])) -> (MainWindow, DisplayList) {
+    let (mut window, mut list, clicks) = input;
+    for click in clicks {
+        window.score_click(black_box(click), &mut list);
+    }
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 library_benchmark_group!(
     name = notation_view,
-    benchmarks = [open, idle_work, scroll_step, zoom_step]
+    benchmarks = [
+        open,
+        idle_work,
+        scroll_step,
+        zoom_step,
+        click_note,
+        select_range
+    ]
 );
 
 main!(library_benchmark_groups = notation_view);

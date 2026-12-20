@@ -34,9 +34,12 @@
 
 use std::cell::{Ref, RefCell};
 
-use orchestra_core_model::{ChangeSet, Document};
+use std::num::NonZeroU64;
+
+use orchestra_core_model::{BarCell, ChangeSet, Document, IdSet, Selected, Selection};
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
+use orchestra_notation_layout::hit::hit;
 use orchestra_notation_layout::line::PrefixGaps;
 use orchestra_notation_layout::page::{PageGeometry, PageUpdate, PageView};
 use orchestra_notation_layout::text::Words;
@@ -191,6 +194,77 @@ pub struct ScoreState {
     label: String,
     /// The accessibility node's description (*3 pages*), in the interface's language.
     description: String,
+    /// What is drawn as selected (F2.21c2a, ADR-0063 SL4), derived from the window's selection.
+    highlight: Highlight,
+}
+
+/// What the view draws as selected (F2.21c2a, ADR-0063 SL4), derived from the window's
+/// [`Selection`] by [`ScoreState::set_highlight`]: the raw IDs whose items take `ink-selected`, and
+/// the cells a selected range tints with `selection-fill`.
+///
+/// # Why derived, and kept here
+/// The selection names objects; the widgets draw items. An event's noteheads carry their notes'
+/// IDs, not the event's (ADR-0056 EG7), so selecting an event must colour those notes too: the
+/// set is the selection widened to what is drawn. Computed once per change of the selection or
+/// of the document, so a system's recording tests each item with one hash lookup and reads no
+/// document (the widgets have none).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Highlight {
+    /// The raw IDs drawn in `ink-selected`.
+    ids: IdSet<u64>,
+    /// A selected range, if the selection is one.
+    range: Option<RangeCells>,
+    /// How many objects are selected (the selection's own count, not the widened set's): for the
+    /// accessibility description.
+    objects: usize,
+}
+
+/// A selected range as the view draws it: inclusive spans of the staves (indices into the
+/// engraver's staves, the rows' order) and of the bars (indices into the document's bars).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct RangeCells {
+    /// The first and last staff, top to bottom.
+    pub(super) staves: (usize, usize),
+    /// The first and last bar, in score order.
+    pub(super) bars: (usize, usize),
+}
+
+impl Highlight {
+    /// Whether nothing is drawn as selected. O(1).
+    #[must_use]
+    pub(super) fn is_empty(&self) -> bool {
+        self.ids.is_empty() && self.range.is_none()
+    }
+
+    /// Whether `target` (an item's model ID) is drawn as selected. O(1) average.
+    #[must_use]
+    pub(super) fn contains(&self, target: Option<NonZeroU64>) -> bool {
+        target.is_some_and(|id| self.ids.contains(&id.get()))
+    }
+
+    /// The selected range's cells, if any.
+    #[must_use]
+    pub(super) const fn range(&self) -> Option<RangeCells> {
+        self.range
+    }
+
+    /// How many objects are selected.
+    #[must_use]
+    pub(super) const fn objects(&self) -> usize {
+        self.objects
+    }
+}
+
+/// What a click on a system found (F2.21c2a, ADR-0063 SL1): the object under the pointer, if any,
+/// and the bar on the staff under it. Built by [`ScoreState::click`]; the window turns it into a
+/// change of its selection (it has the document to tell what the object is).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScoreHit {
+    /// The object hit, unless the click is on a bar's empty part (or its barline, which stands for
+    /// the bar).
+    pub object: Option<NonZeroU64>,
+    /// The bar on the staff under the pointer.
+    pub cell: BarCell,
 }
 
 impl std::fmt::Debug for ScoreState {
@@ -225,6 +299,7 @@ impl ScoreState {
             zoom: ACTUAL_SIZE,
             label: String::new(),
             description: String::new(),
+            highlight: Highlight::default(),
         }
     }
 
@@ -306,6 +381,93 @@ impl ScoreState {
     #[must_use]
     pub const fn view(&self) -> &PageView {
         &self.view
+    }
+
+    /// What is drawn as selected (F2.21c2a).
+    #[must_use]
+    pub(super) const fn highlight(&self) -> &Highlight {
+        &self.highlight
+    }
+
+    /// Whether the items carrying `id` are drawn in `ink-selected` (F2.21c2a): for the tests and
+    /// the screenshots, which cannot read colours from the display list by object. O(1) average.
+    #[must_use]
+    pub fn is_highlighted(&self, id: NonZeroU64) -> bool {
+        self.highlight.contains(Some(id))
+    }
+
+    /// Derives what is drawn as selected from `selection` (see [`Highlight`]); answers whether it
+    /// changed. A note or an event the document no longer has adds nothing (the window prunes its
+    /// selection after every edit anyway); a range on a staff the engraver does not show (never,
+    /// both follow the same document) is not drawn.
+    ///
+    /// # Cost
+    /// O(selected objects × notes per chord) hash insertions, plus O(staves) to find a range's
+    /// two staves; nothing for an empty selection.
+    pub(super) fn set_highlight(&mut self, doc: &Document, selection: &Selection) -> bool {
+        let mut fresh = Highlight {
+            objects: selection.objects().len(),
+            ..Highlight::default()
+        };
+        for object in selection.objects() {
+            let _ = fresh.ids.insert(object.raw().get());
+            // An event is drawn through its own items (stem, flag, rest, marks) and its
+            // noteheads, which carry their notes' IDs: the notes are drawn as selected too.
+            if let Selected::Event(id) = *object
+                && let Some(chord) = doc.event(id).and_then(|e| e.event().chord())
+            {
+                fresh.ids.extend(chord.notes().map(|note| note.id().get()));
+            }
+        }
+        if let Some(range) = selection.range() {
+            let staves = self.engraver.staves();
+            let staff = |cell: BarCell| staves.iter().position(|s| *s == cell.staff);
+            let bar = |cell: BarCell| {
+                doc.bars()
+                    .index_of(cell.bar)
+                    .and_then(|index| usize::try_from(index.get()).ok())
+            };
+            if let (Some(s0), Some(s1), Some(b0), Some(b1)) = (
+                staff(range.anchor),
+                staff(range.focus),
+                bar(range.anchor),
+                bar(range.focus),
+            ) {
+                fresh.range = Some(RangeCells {
+                    staves: (s0.min(s1), s0.max(s1)),
+                    bars: (b0.min(b1), b0.max(b1)),
+                });
+            }
+        }
+        let changed = fresh != self.highlight;
+        self.highlight = fresh;
+        changed
+    }
+
+    /// What the point `at` of system `index` touches (F2.21c2a, ADR-0063 SL1): `at` in staff
+    /// spaces from the system's start (the left margin) and its first staff's top line,
+    /// `tolerance` in staff spaces. `None` for a waiting system (never clicked: it is out of
+    /// sight), a system without bars or staves, or a staff or bar the engraver cannot name.
+    ///
+    /// A barline's items carry the ID of the bar they end (`line::bar_target`): a click on one is
+    /// a click on that bar, not on an object.
+    ///
+    /// # Cost
+    /// [`hit`]'s: O(items of the system).
+    #[must_use]
+    pub fn click(&self, index: usize, at: Point, tolerance: f32) -> Option<ScoreHit> {
+        let system = self.view.systems().get(index)?;
+        let row = system.row.as_ref()?;
+        let found = hit(row, at.x, at.y, tolerance)?;
+        let cell = BarCell {
+            staff: *self.engraver.staves().get(found.staff)?,
+            bar: row.bars.get(found.bar)?.bar,
+        };
+        // Any bar of the system: a barline at the end of a bar may be hit from the next one.
+        let object = found
+            .target
+            .filter(|id| !row.bars.iter().any(|b| b.bar.get() == id.get()));
+        Some(ScoreHit { object, cell })
     }
 
     /// The zoom's step, an index into [`ZOOM_STEPS`].

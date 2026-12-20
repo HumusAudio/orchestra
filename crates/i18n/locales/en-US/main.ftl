@@ -553,6 +553,8 @@ theme-color-success = Success
 theme-color-shadow = Shadow
 theme-color-paper = Score paper
 theme-color-ink = Score ink
+theme-color-ink-selected = Score selection
+theme-color-selection-fill = Score selection background
 
 ## The notation view (F2.21a2, ADR-0061 NV6): the name assistive technologies give the score, and
 ## the description read after it, the number of pages ($count, a whole number from 1).
@@ -561,4 +563,26 @@ score-view-pages =
     { $count ->
         [one] { $count } page
        *[other] { $count } pages
+    }
+# Since F2.21c2a (ADR-0063 SL5), with what is selected: $selected objects (a whole number from
+# 1; glossary: selected_items), or a range of $bars bars on $staves staves (glossary: measure,
+# staff). One message each, so every language builds its own sentence.
+score-view-pages-objects =
+    { $count ->
+        [one] { $count } page
+       *[other] { $count } pages
+    }, { $selected ->
+        [one] { $selected } item selected
+       *[other] { $selected } items selected
+    }
+score-view-pages-range =
+    { $count ->
+        [one] { $count } page
+       *[other] { $count } pages
+    }, { $bars ->
+        [one] { $bars } measure
+       *[other] { $bars } measures
+    } selected on { $staves ->
+        [one] { $staves } staff
+       *[other] { $staves } staves
     }

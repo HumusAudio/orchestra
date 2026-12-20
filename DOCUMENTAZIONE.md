@@ -3107,6 +3107,57 @@ un segno % distinto dalla sua battuta d'origine, una catena di legature) e spost
 i passaggi e di uno solo tra i comandi casuali di `tests/update_props.rs`. Quattro bug iniettati
 sono stati presi.
 
+#### La selezione (`selection`, F2.21c2a)
+
+**Che cos'è** (ADR-0063 SL3). Quello che l'utente ha scelto in una finestra: niente, alcuni
+**oggetti**, oppure un **intervallo** di battute su più righi. È un valore semplice, `Selection`,
+che vive **accanto** al documento e mai dentro: non si salva, selezionare non è una modifica e la
+cronologia di annulla non lo vede mai (ADR-0003 §2, ADR-0026 §3). Sta in `orchestra-core-model` solo
+perché ogni vista e ogni comando dipendono già da questo crate: oggi seleziona la vista della
+notazione, in F3 la vista DAW selezionerà le stesse note, e i comandi di F2.22 agiranno su di essa.
+Ogni finestra ne tiene esattamente una.
+
+**La sua forma.** Oggetti e intervalli non si mescolano mai, quindi il tipo è un'enumerazione:
+
+```rust
+pub enum Selection {
+    #[default]
+    None,
+    Objects(Vec<Selected>),
+    Range(BarRange),
+}
+```
+
+`Selected` distingue note ed eventi da tutto il resto (`Note(NoteId)`, `Event(EventId)`,
+`Object(NonZeroU64)`): un evento si disegna anche attraverso le sue teste, che portano gli ID delle
+loro note, e il documento sa dire subito se una nota o un evento esistono ancora. Ogni altro oggetto
+(una legatura, una dinamica, un cambio di chiave…) si tiene per il suo ID grezzo: l'incisione dà alla
+vista solo ID grezzi, e siccome un unico contatore dà tutti gli ID del documento (ADR-0022 §1), il
+valore grezzo basta a nominarlo. `Document::selectable(raw)` trasforma l'ID grezzo di un elemento
+cliccato in un `Selected` con due ricerche in tabelle hash, costruendo gli ID tipizzati con
+`from_counter` (dentro il crate; `from_raw` resta per il caricamento dei file). Un `BarRange` è un
+`anchor` e un `focus`, ciascuno un `BarCell` (un rigo e una battuta): il rettangolo fra i due,
+qualunque venga prima.
+
+**Le operazioni** seguono i clic di ADR-0063 SL2: `select_only` (un clic semplice su un oggetto),
+`toggle` (Primario+clic: aggiunge o toglie; togliere l'ultimo lascia `None`; un intervallo viene
+sostituito), `select_bar` (un clic semplice su una battuta), `extend_to` (Maiusc+clic: sposta il
+fuoco e tiene l'ancora; senza intervallo seleziona la cella), `clear`. Aggiungere e togliere è una
+scansione lineare di un vettore piccolo, che conserva anche l'ordine in cui gli oggetti sono stati
+scelti.
+
+**Dopo una modifica** la finestra chiama `prune(&document, &change)`: una nota o un evento che il
+documento non ha più se ne vanno, un altro oggetto se ne va se l'insieme delle modifiche lo elenca
+fra i tolti (i suoi ID grezzi si raccolgono e si ordinano una volta, poi ogni oggetto selezionato è
+una ricerca binaria), un intervallo se ne va se l'ancora o il fuoco nominano una battuta o un rigo
+che non ci sono più. Un oggetto solo **sostituito** tiene il suo ID e resta selezionato, così chi
+modifica una nota selezionata può continuare a lavorarci.
+
+**Test** (nel modulo): aggiungere e togliere, i due tipi che si sostituiscono a vicenda,
+l'estensione, la potatura di una legatura tolta con una vera transazione dell'editor, di ID che il
+documento non ha mai avuto e di un intervallo su una battuta mancante, e `selectable` che distingue
+una nota, un evento e una legatura.
+
 ### orchestra-text
 
 Il crate da cui passano tutti gli altri per mettere lettere e simboli musicali sullo schermo
@@ -4990,6 +5041,51 @@ sistema (le stime costano circa 144 milioni dei 215, la divisione in sistemi 73)
 i vettori dei rettangoli e leggere gli estremi di ogni rigo dai suoi rettangoli ha portato la stima
 da 175 a 144 milioni.
 
+#### Che cosa tocca un punto di un sistema (`hit`, F2.21c2a)
+
+**Che cos'è** (ADR-0063 SL1). La vista della notazione trasforma un clic in un punto di una riga
+disposta, in spazi di rigo dall'inizio della riga e dalla linea superiore del suo primo rigo, e
+chiede a `hit::hit(row, x, y, tolerance)` che cosa c'è. La risposta, `RowHit`, ha tre parti:
+
+- **la battuta**: la prima battuta il cui bordo destro sta a destra del punto, trovata con
+  `partition_point` (le battute sono ordinate per x); a sinistra della riga è la prima, a destra
+  l'ultima;
+- **il rigo**: il più vicino. Il confine dopo un rigo sta a metà fra la sua linea inferiore
+  (`top + 4`) e la linea superiore del rigo seguente, così ogni punto del sistema appartiene a un
+  solo rigo, compreso lo spazio sopra il primo e sotto l'ultimo;
+- **l'oggetto** (`target`): l'ID del modello dell'elemento più vicino al punto, entro `tolerance`.
+
+**Scegliere l'oggetto.** Ogni elemento che porta un ID si misura con il riquadro del suo inchiostro
+(`Item::bounds`, spostato nella riga dalla x della sua battuta e dall'alto del suo rigo). La
+distanza è quella di Chebyshev dal punto al riquadro, zero all'interno, quindi il riquadro
+allargato della tolleranza è esattamente ciò che conta come colpito. Spesso più elementi stanno
+alla stessa distanza (una testa dentro il riquadro della legatura sopra di lei), quindi il
+confronto prosegue con altre due chiavi:
+
+```rust
+let better = best.is_none_or(|(d, k, a, _)| (distance, rank, area) <= (d, k, a));
+```
+
+Il **rango** è 0 per un simbolo (un glifo, diritto o girato, o un glifo delle parole della
+partitura) e 1 per una linea o una curva: l'utente mira al simbolo, mentre gambi, tagli
+addizionali, travature, legature e forcelle attraversano e circondano i simboli. La regola è nata
+da un test che falliva: un taglio addizionale è più sottile della sua testa, quindi con la sola area
+vinceva al centro della testa. Poi vince l'**area** più piccola (l'oggetto più specifico), poi,
+grazie a `<=`, l'elemento disegnato per ultimo. Una legatura di portamento è due elementi, le
+estremità e il colmo: il suo riquadro si allunga fino all'altezza del colmo, così si può cliccare
+tutto l'arco. Gli elementi senza ID (le linee del rigo, la chiave all'inizio di un sistema, una
+graffa) si saltano: un clic lì seleziona la battuta.
+
+**Costo.** Due ricerche binarie per la battuta e il rigo, poi una scansione degli elementi della
+riga, un riquadro ciascuno: un clic non è un percorso caldo, e scorrere tutta la riga trova una
+legatura o una forcella disegnata nella lista di una battuta precedente là dove sta davvero.
+
+**Test** (`tests/hit.rs`, sulla partitura di riferimento semplice): un punto al centro di ogni
+testa dei primi sistemi trova quella nota (o la testa identica di un'altra voce in un unisono, che
+si disegna due volte nello stesso punto); un punto al centro di ogni altro elemento con un ID trova
+qualcosa; i punti fra due righi vanno al più vicino, quelli oltre la riga alla prima o all'ultima
+battuta e al primo o all'ultimo rigo; una riga vuota non colpisce nulla.
+
 #### Gli elementi incisi nella lista di disegno (`record_items`)
 
 `crates/ui/src/score.rs` è l'unico ponte fra incisione e disegno (F2.17b, ADR-0056 EG7): registra
@@ -5011,6 +5107,11 @@ list.record(SegmentId(1), |rec| {
     record_items(rec, &context.faces, &items, origin, STAFF_SPACE, ColorToken::Text);
 });
 ```
+
+Da F2.21c2a `record_items` è un involucro sottile: chiama `record_items_where` con un filtro che
+tiene ogni elemento (`&|_| true`), così i due non possono mai divergere; la forma filtrata, usata
+per disegnare la selezione sopra il resto, è spiegata in *La selezione nella vista della
+notazione*.
 
 **Il campionario dell'incisione.** La scena `engraving-specimen` (`crates/app/src/specimen.rs`)
 disegna tutte le primitive su un solo foglio: tutte le chiavi, le armature da −7 a +7 in chiave di
@@ -10155,6 +10256,112 @@ chiara; il test di proprietà dell'andata e ritorno con la carta; nell'app, il t
 Preferenze (ogni valore scritto e applicato, un indice fuori dal gruppo ignorato) e il giro da
 tastiera di `tests/actions.rs` (Tab fino al gruppo, Fine sceglie *Come il tema*, una richiesta
 `SetTheme` con quella carta).
+
+#### La selezione nella vista della notazione (`notation`, `orchestra-ui`, F2.21c2a)
+
+**Che cosa vede l'utente** (ADR-0063 SL2). Un clic su una testa seleziona quella nota, un clic su
+un gambo, una pausa o un'articolazione seleziona l'accordo o la pausa, un clic su una legatura,
+una dinamica, una forcella o un cambio di chiave seleziona quell'oggetto; Ctrl (⌘ su macOS)
+aggiunge o toglie un oggetto; un clic sulla parte vuota di una battuta seleziona quella battuta su
+quel rigo, e Maiusc+clic la estende a un rettangolo di battute su più righi; un clic sulla carta
+lontano dalla musica, o Esc, toglie la selezione. Ciò che è selezionato si disegna in blu; un
+intervallo è una tinta azzurra tenue sotto la musica.
+
+**Dalla pressione alla selezione.** I widget non hanno il documento, quindi dicono solo che cosa è
+stato colpito. `SystemWidget::event` trasforma una pressione del tasto principale in un punto della
+sua riga, con gli stessi calcoli che `record` usa per collocare la riga (il margine sinistro, la
+linea superiore del primo rigo), e interroga lo stato condiviso:
+
+```rust
+let at = Point::new((position.x - left) / space, (position.y - line) / space);
+state.click(self.index, at, CLICK_TOLERANCE / space)
+```
+
+`ScoreState::click` chiama `hit::hit` e dà un nome a ciò che ha trovato: la battuta sul rigo come
+`BarCell` (i righi dell'incisore danno lo `StaffId`), e l'oggetto, a meno che il suo ID sia una delle
+battute del sistema (una stanghetta sta per la sua battuta). Il widget manda
+`WindowMessage::ScoreClick` con quel `ScoreHit` e i modificatori premuti (`toggle` per Primario,
+`extend` per Maiusc). Una pressione che nessun sistema ha preso arriva a `PageColumn`, che manda un
+clic sul nulla; Esc, che risale dall'area di scorrimento con il fuoco, arriva a `ScoreArea`, che ne
+manda uno anche lei. `MainWindow::score_click` applica la tabella di SL2 con il documento in mano
+(`Document::selectable` distingue una nota da un evento da qualunque altra cosa), mostra il
+risultato e dà il fuoco della tastiera all'area di scorrimento.
+
+**Che cosa si disegna come selezionato.** `NotationView::show_selection` chiede allo stato di
+ricavare dalla selezione un `Highlight`: gli ID grezzi da disegnare in `ink-selected` (gli oggetti
+selezionati, più le note di ogni accordo selezionato, perché le sue teste portano gli ID delle
+note), l'intervallo come indici di righi e battute, e il numero di oggetti per il lettore di
+schermo. Solo quando è cambiato si registrano di nuovo i sistemi **in vista** e si reimpostano i
+testi di accessibilità: un sistema fuori vista registra un segmento vuoto e si registra di nuovo
+quando entra in vista, quindi mostrerà la selezione di quel momento (ADR-0063 SL6, una regola più
+semplice dell'indice di F2.20a4 che l'analisi aveva proposto, e che copre anche i cambi di chiave e
+d'armatura).
+
+**La registrazione di un sistema.** Prima un intervallo selezionato: un rettangolo
+`selection-fill` per ogni battuta dell'intervallo nel sistema, da uno spazio sopra il primo rigo a
+uno sotto l'ultimo. Poi gli elementi: senza oggetti selezionati, esattamente come prima; altrimenti
+ogni lista si registra due volte con il nuovo `ui::record_items_where`, gli elementi non
+selezionati in `ink`, poi quelli selezionati in `ink-selected` sopra:
+
+```rust
+let selected = |item: &orchestra_notation_layout::item::Item| {
+    highlight.contains(item.target())
+};
+```
+
+`record_items_where` è `record_items` con un filtro interrogato a ogni passata sulla lista (linee,
+travature, curve, glifi girati, graffe, le due serie di glifi, le parole); una legatura si tiene o
+si scarta tutta intera attraverso l'elemento delle sue estremità. Non si costruisce mai una lista
+degli elementi selezionati, quindi la registrazione continua a non allocare nulla oltre alle arene
+della lista di disegno; `record_items` stesso è il filtro che tiene tutto.
+
+Il filtro è una chiusura **generica** (`keep: &impl Fn(&Item) -> bool`), non un `&dyn Fn`: la
+prima versione prendeva un `&dyn Fn`, e i benchmark della CI hanno trovato `scroll_step` e
+`zoom_step` più cari del 6–12 % anche senza nulla di selezionato, una chiamata indiretta per
+elemento e passata. Generico, ogni chiamante ha la sua copia con il filtro incorporato, e il
+`|_| true` di `record_items` sparisce: i due benchmark sono tornati ai valori di `main` (±0,1 %).
+
+**Due token della pagina** (`crates/ui/src/theme/token.rs`, ADR-0063 SL4). `ink-selected` e
+`selection-fill` si aggiungono a `paper` e `ink` (28 token di colore). Come loro vengono dalla metà
+che sceglie la carta della partitura: `ThemePair::drawn` ora copia i quattro `PAGE_TOKENS`, così la
+selezione è sempre verificata contro la carta su cui si disegna. La tabella dei contrasti guadagna
+due coppie (34): `ink-selected` su `paper` a 4,5:1, `ink` su `selection-fill` a 7:1; un test di
+`tests/theme.rs` vuole anche una differenza di colore ΔE\*ab di almeno 40 fra `ink-selected` e
+`ink` in ogni istanza predefinita, così una nota selezionata non passa mai per una non selezionata
+dove entrambe sono scure. Ogni coppia usa lo stesso blu: `#1a5fd0` su una tinta `#dce8fc` nelle
+metà chiare, `#6fa6ff` su `#1f3554` in quelle scure. L'editor dei temi li chiama *Selezione nella
+partitura* e *Sfondo delle selezioni nella partitura*. Un `ThemePair` ora è di 258 byte, oltre il
+limite di clippy per il passaggio per valore, quindi `ThemeState::new`, `ThemeState::set_choice`,
+il `set_theme` della shell e l'`apply_theme` della finestra lo prendono per riferimento.
+
+**Che cosa sente un lettore di schermo** (SL5). La descrizione del nodo della vista aggiunge la
+selezione dopo le pagine, con un messaggio per tipo così ogni lingua costruisce la propria frase:
+`score-view-pages-objects` (*3 pagine, 2 elementi selezionati*) e `score-view-pages-range` (*3
+pagine, 4 battute selezionate su 2 righi*; en-US *3 pages, 4 measures selected on 2 staves*). Nuove
+voci del glossario: `score_selection_colors` e `selected_items`.
+
+**Dopo una modifica e un documento nuovo.** `MainWindow::execute` pota la selezione con l'insieme
+delle modifiche e la mostra di nuovo anche quando non ha tolto nulla (un accordo modificato può
+avere altre note). Un documento sostituito (nuovo, aperto, recuperato) la svuota.
+
+**Screenshot.** Due scene proseguono da `score-window`: `score-window-selection` seleziona gli
+accordi della prima voce della seconda battuta (un clic, poi Primario+clic) e `score-window-range`
+un intervallo di due battute su tutti i righi (un clic su una battuta, poi Maiusc su un'altra).
+Entrambe poi tolgono il fuoco della tastiera: un clic dà il fuoco all'area della partitura, il cui
+anello non è ciò che le immagini vogliono mostrare, e su macOS, dove la barra del titolo è del
+sistema, cadeva sul pixel d'angolo che `screenshots_use_studio_dark` controlla (un errore trovato
+dalla CI). La sezione *Selezionare* delle guide le mostra.
+
+**Misure** (`benches/notation_view.rs`): `click_note` (un clic su una testa del primo sistema: la
+ricerca del punto, la selezione, i sistemi in vista registrati di nuovo, l'impaginazione) e
+`select_range` (i due clic di un intervallo, poi l'impaginazione), sulle partiture di riferimento
+normale e pesante.
+
+**Test** (`tests/notation.rs`): un clic su una testa seleziona la sua nota, la disegna come
+selezionata, dà il fuoco alla vista e cambia la descrizione; Esc toglie la selezione; Primario
+aggiunge e toglie, un clic semplice sostituisce, un clic sul margine della pagina toglie; una
+battuta e poi Maiusc danno un intervallo descritto in inglese e in italiano; cancellare un accordo
+selezionato svuota la selezione; *Nuovo* la svuota.
 
 #### Gli screenshot
 

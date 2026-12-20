@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (owner, 2026-12-16; SCALETTA F2.21c1: choices W1–W5 of the analysis
   approved as recommended, then changed by the owner the same day, a paper chosen apart from the
-  theme and light by default; this ADR, with SP1–SP6, approved as recommended).
+  theme and light by default; this ADR, with SP1–SP6, approved as recommended). Precision of F2.21c2a (four page tokens): accepted with ADR-0063 (2026-12-20), at the end.
 - **Date:** 2026-12-16
 - **Supersedes:** ADR-0014 §4, first sentence ("the score page follows the theme by default …,
   with an independent option to always show the score on white paper"). Its second sentence
@@ -118,3 +118,10 @@ change.
   shows that colour. This is the user's own choice, and the theme editor's readability warnings
   already cover ink on paper.
 - Cost: none per frame (SP5); the settings file grows by one field.
+
+## Precision of F2.21c2a: four page tokens (accepted with ADR-0063 (2026-12-20))
+
+SP1's rule holds for every token of the page, not only `paper` and `ink`: `ThemePair::drawn` now
+copies the four **page tokens** (`PAGE_TOKENS`: `paper`, `ink`, `ink-selected`,
+`selection-fill`) from the half the paper picks, so what is selected is checked against the same
+paper it is drawn on (ADR-0063 SL4). SP5's cost is four token writes instead of two.

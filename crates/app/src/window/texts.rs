@@ -8,7 +8,7 @@ use orchestra_ui::{ActionId, MenuModel, Platform, SystemTexts, WindowButtonNames
 use crate::about::AboutTexts;
 use crate::actions::{self, ActionIds, ActionTexts};
 use crate::files::{FileTexts, ProjectTexts};
-use crate::notation::ZoomRequest;
+use crate::notation::{ScoreClick, ZoomRequest};
 use crate::preferences::{KeyboardMessage, PreferencesMessage, PreferencesTexts, ThemeMessage};
 use crate::project::SaveAnswer;
 use crate::recovery::RecoveryAnswer;
@@ -41,6 +41,9 @@ pub enum WindowMessage {
     Theme(ThemeMessage),
     /// Primary+wheel over the score (F2.21a2, ADR-0061 NV4): zoom the notation view.
     Zoom(ZoomRequest),
+    /// A click on the score, on nothing, or Escape in the view (F2.21c2a, ADR-0063 SL2): change
+    /// the window's selection.
+    ScoreClick(ScoreClick),
 }
 
 /// The texts of the main window, from the catalogues (CLAUDE.md §7).

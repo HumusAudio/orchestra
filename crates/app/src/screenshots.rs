@@ -23,7 +23,9 @@
 //! itself, `winit` and `softbuffer` are not involved, so no display is needed (CLAUDE.md §3).
 
 use std::fmt;
+use std::num::NonZeroU64;
 
+use orchestra_core_model::BarCell;
 use orchestra_i18n::{Locale, Localizer};
 use orchestra_invariant::ok_or_bug;
 use orchestra_text::Faces;
@@ -33,6 +35,7 @@ use orchestra_ui::{
 };
 
 use crate::MainWindow;
+use crate::notation::{ScoreClick, ScoreHit};
 use crate::preferences::ShortcutEditor;
 
 /// Device pixels per logical pixel in every screenshot (ADR-0041 S3).
@@ -194,6 +197,18 @@ pub const SCENES: &[Scene] = &[
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
         record: Record::Themed(record_score_window_dark_paper),
+    },
+    Scene {
+        name: "score-window-selection",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_selection),
+    },
+    Scene {
+        name: "score-window-range",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_range),
     },
     Scene {
         name: "context-menu",
@@ -1023,6 +1038,11 @@ fn record_main_window(bounds: Rect, list: &mut DisplayList, context: &SceneConte
 /// with the anchor at the score area's top left corner, so the view stays at the top of the
 /// first page.
 fn record_score_window(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let _ = score_window(bounds, list, context);
+}
+
+/// The window of `score-window` (see [`record_score_window`]), for the scenes that go on from it.
+fn score_window(bounds: Rect, list: &mut DisplayList, context: &SceneContext) -> MainWindow {
     let mut window = MainWindow::new(
         &context.faces,
         &theme(),
@@ -1043,6 +1063,93 @@ fn record_score_window(bounds: Rect, list: &mut DisplayList, context: &SceneCont
     // Every system placed, as once the idle work is over (F2.21b L6): the picture never depends
     // on how far that work had gone.
     window.finish_view(list);
+    window.layout(bounds, list);
+    window
+}
+
+/// The cells and chords the selection scenes pick in the demonstration score (F2.21c2a): the first
+/// staff's cell of the second bar, the last staff's cell of the third bar, and the chords of the
+/// second bar's first voice (their raw IDs, in order). Empty when the score has fewer bars or
+/// staves (never: it is the engraving scenes' score).
+fn selection_picks(window: &MainWindow) -> Option<(BarCell, BarCell, Vec<NonZeroU64>)> {
+    let document = window.project()?.project().editor().document();
+    let staves: Vec<_> = document
+        .tracks()
+        .iter()
+        .flat_map(|track| {
+            track
+                .instrument()
+                .staves()
+                .iter()
+                .map(orchestra_core_model::Staff::id)
+        })
+        .collect();
+    let bars = document.bars().ids();
+    let first = BarCell {
+        staff: *staves.first()?,
+        bar: *bars.get(1)?,
+    };
+    let last = BarCell {
+        staff: *staves.last()?,
+        bar: *bars.get(2)?,
+    };
+    let voice = document.tracks().first()?.instrument().voices().first()?;
+    let index = document.bars().index_of(first.bar)?;
+    let chords = voice
+        .events_at(index)
+        .iter()
+        .filter(|placed| placed.event().chord().is_some())
+        .filter_map(|placed| NonZeroU64::new(placed.event().id().get()))
+        .collect();
+    Some((first, last, chords))
+}
+
+/// The main window with selected chords (F2.21c2a, ADR-0063): `score-window`, then a click on the
+/// second bar's first chord and Primary+clicks on its other chords, as a user selects them. The
+/// guides' *Selecting* section shows the selected ink.
+fn record_score_window_selection(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let mut window = score_window(bounds, list, context);
+    if let Some((cell, _, chords)) = selection_picks(&window) {
+        for (k, chord) in chords.into_iter().enumerate() {
+            let click = ScoreClick {
+                hit: Some(ScoreHit {
+                    object: Some(chord),
+                    cell,
+                }),
+                toggle: k > 0,
+                extend: false,
+            };
+            window.score_click(click, list);
+        }
+    }
+    // A click gives the keyboard focus to the score area (ADR-0063 SL2), which then shows its focus
+    // ring; a screenshot shows the selection, not the ring, and on macOS (no title bar of ours)
+    // the ring would sit in the corner that `screenshots_use_studio_dark` checks for the window's
+    // background. Taking the focus away is what a user sees after clicking elsewhere.
+    let _ = window.ui_mut().set_focus(None, list);
+    window.layout(bounds, list);
+}
+
+/// The main window with a selected range (F2.21c2a, ADR-0063): `score-window`, then a click on the
+/// empty part of the second bar of the first staff and a Shift+click on the third bar of the last
+/// staff: two bars on every staff, on the range's tint.
+fn record_score_window_range(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let mut window = score_window(bounds, list, context);
+    if let Some((first, last, _)) = selection_picks(&window) {
+        for (cell, extend) in [(first, false), (last, true)] {
+            let click = ScoreClick {
+                hit: Some(ScoreHit { object: None, cell }),
+                toggle: false,
+                extend,
+            };
+            window.score_click(click, list);
+        }
+    }
+    // A click gives the keyboard focus to the score area (ADR-0063 SL2), which then shows its focus
+    // ring; a screenshot shows the selection, not the ring, and on macOS (no title bar of ours)
+    // the ring would sit in the corner that `screenshots_use_studio_dark` checks for the window's
+    // background. Taking the focus away is what a user sees after clicking elsewhere.
+    let _ = window.ui_mut().set_focus(None, list);
     window.layout(bounds, list);
 }
 
