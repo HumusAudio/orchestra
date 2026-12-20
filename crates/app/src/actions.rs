@@ -85,8 +85,14 @@ use orchestra_ui::{
 /// dozens of actions (step input alone). A plain array of specs indexed by an enum would change
 /// every `ids.preferences` of the program and its tests into an index; the macro keeps the named
 /// fields and writes the lists itself, in the same order by construction.
+///
+/// # The view's context
+/// The table starts with `context $name;`: the specs are built for a registry where the
+/// notation view's context (ADR-0048 AM3, F2.21c2b1) is `$name`, a parameter of `specs`, because
+/// a [`Context`] is handed out by the registry ([`Registry::add_context`]) and cannot be written
+/// as a constant here.
 macro_rules! action_table {
-    ($($(#[$doc:meta])* $field:ident => $spec:expr,)+) => {
+    (context $context:ident; $($(#[$doc:meta])* $field:ident => $spec:expr,)+) => {
         /// The program's actions, by their index in the registry.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub struct ActionIds {
@@ -113,17 +119,19 @@ macro_rules! action_table {
             }
         }
 
-        /// Every action with the defaults of AM6, in the order of [`ActionIds::all`].
+        /// Every action with the defaults of AM6, in the order of [`ActionIds::all`], with the
+        /// notation view's actions in the context given.
         ///
         /// # Errors
         /// [`ShortcutError`] when a default shortcut is malformed; the tests prevent it.
-        fn specs() -> Result<[ActionSpec; ACTION_COUNT], ShortcutError> {
+        fn specs($context: Context) -> Result<[ActionSpec; ACTION_COUNT], ShortcutError> {
             Ok([$($spec),+])
         }
     };
 }
 
 action_table! {
+    context notation;
     /// `file.new`.
     new => global("file.new", "menu-file-new", everywhere(ch(PRIMARY, 'n')?), None),
     /// `file.open`.
@@ -251,6 +259,33 @@ action_table! {
     /// `help.about` (F2.12a3b). No shortcut anywhere: no platform gives one to About (ADR-0050
     /// DG10).
     about => global("help.about", "menu-help-about", Defaults::everywhere(&[]), None),
+    /// `notation.previous-bar` (F2.21c2b1, ADR-0064 KS2): the selection to the start of its bar,
+    /// or of the previous bar, Primary+←, as in MuseScore and Dorico. The plain arrows are fixed
+    /// keys (ADR-0048 AM8) that the score's widget takes itself; the combinations with Primary or
+    /// Alt are actions of the notation view's context, so the user can change them.
+    previous_bar => in_score(notation, "notation.previous-bar", "action-notation-previous-bar",
+        arrow(PRIMARY, NamedKey::ArrowLeft)?),
+    /// `notation.next-bar`: the first event of the next bar, Primary+→.
+    next_bar => in_score(notation, "notation.next-bar", "action-notation-next-bar",
+        arrow(PRIMARY, NamedKey::ArrowRight)?),
+    /// `notation.extend-previous-bar`: a range of bars, its focus one bar back, Primary+Shift+←.
+    extend_previous_bar => in_score(notation, "notation.extend-previous-bar",
+        "action-notation-extend-previous-bar", arrow(PRIMARY_SHIFT, NamedKey::ArrowLeft)?),
+    /// `notation.extend-next-bar`: a range of bars, its focus one bar on, Primary+Shift+→.
+    extend_next_bar => in_score(notation, "notation.extend-next-bar",
+        "action-notation-extend-next-bar", arrow(PRIMARY_SHIFT, NamedKey::ArrowRight)?),
+    /// `notation.note-up`: the next note up in the chord, then the staff above, Alt+↑ (⌥↑).
+    note_up => in_score(notation, "notation.note-up", "action-notation-note-up",
+        arrow(ALT, NamedKey::ArrowUp)?),
+    /// `notation.note-down`: the next note down in the chord, then the staff below, Alt+↓.
+    note_down => in_score(notation, "notation.note-down", "action-notation-note-down",
+        arrow(ALT, NamedKey::ArrowDown)?),
+    /// `notation.first`: the first event of the staff, Primary+Home.
+    first_event => in_score(notation, "notation.first", "action-notation-first",
+        arrow(PRIMARY, NamedKey::Home)?),
+    /// `notation.last`: the last event of the staff, Primary+End.
+    last_event => in_score(notation, "notation.last", "action-notation-last",
+        arrow(PRIMARY, NamedKey::End)?),
 }
 /// Why the program's registry could not be built: its own tables are wrong (the tests of this
 /// crate build it for the three platforms, so this never reaches a user).
@@ -305,6 +340,9 @@ const PRIMARY_SHIFT: Modifiers = Modifiers {
     ..PRIMARY
 };
 
+/// *Alt* (⌥ on macOS).
+const ALT: Modifiers = Modifiers { alt: true, ..NONE };
+
 /// *Primary* and *Secondary* (⌃⌘ on macOS).
 const PRIMARY_SECONDARY: Modifiers = Modifiers {
     secondary: true,
@@ -319,6 +357,31 @@ fn ch(modifiers: Modifiers, character: char) -> Result<Shortcut, ShortcutError> 
 /// The shortcut of a function key, without modifiers.
 fn function(number: u8) -> Result<Shortcut, ShortcutError> {
     Shortcut::new(NONE, ShortcutKey::Named(NamedKey::Function(number)))
+}
+
+/// The shortcut of a named key (an arrow, Home, End) with `modifiers`, the same on the three
+/// platforms (F2.21c2b1).
+fn arrow(modifiers: Modifiers, key: NamedKey) -> Result<Shortcut, ShortcutError> {
+    Shortcut::new(modifiers, ShortcutKey::Named(key))
+}
+
+/// An action of the notation view's context (F2.21c2b1, ADR-0064 KS2): it works while the focus
+/// is in the score, and repeats while its key is held (holding Primary+→ walks bar after bar, as
+/// holding → walks event after event). Not in a menu.
+fn in_score(
+    context: Context,
+    identifier: &'static str,
+    name: &'static str,
+    shortcut: Shortcut,
+) -> ActionSpec {
+    ActionSpec {
+        identifier,
+        name,
+        context,
+        defaults: Defaults::everywhere(&[shortcut]),
+        repeatable: true,
+        edit: None,
+    }
 }
 
 /// An action of the global context.
@@ -367,11 +430,21 @@ fn everywhere(shortcut: Shortcut) -> Defaults {
 /// [`ActionsError`] when the tables above are wrong; the tests prevent it.
 pub fn registry(platform: Platform) -> Result<(Registry, ActionIds), ActionsError> {
     let mut registry = Registry::new(platform);
+    // The notation view's context first (F2.21c2b1): its actions name it.
+    let notation = registry.add_context(NOTATION)?;
     // Registered in the order of the table, which is the order of `ActionIds`'s fields.
-    let ids = ActionIds::from_registered(specs()?.map(|spec| registry.register(spec)))?;
+    let ids = ActionIds::from_registered(specs(notation)?.map(|spec| registry.register(spec)))?;
     // What does not exist yet is disabled (choice E). The editing actions are enabled by the
     // focused field itself when it has the focus (AM13); outside it there is nothing to edit.
     let working = [
+        ids.previous_bar,
+        ids.next_bar,
+        ids.extend_previous_bar,
+        ids.extend_next_bar,
+        ids.note_up,
+        ids.note_down,
+        ids.first_event,
+        ids.last_event,
         ids.quit,
         ids.full_screen,
         ids.zoom_in,
@@ -390,6 +463,17 @@ pub fn registry(platform: Platform) -> Result<(Registry, ActionIds), ActionsErro
         }
     }
     Ok((registry, ids))
+}
+
+/// The name of the notation view's context in the registry (ADR-0048 AM3, F2.21c2b1): the score's
+/// widget answers the [`Context`] the registry gave for it ([`notation_context`]).
+pub(crate) const NOTATION: &str = "notation";
+
+/// The notation view's context in `registry` (F2.21c2b1), `None` in a registry built without it
+/// (only [`registry`] builds the program's).
+#[must_use]
+pub(crate) fn notation_context(registry: &Registry) -> Option<Context> {
+    registry.context(NOTATION)
 }
 
 /// The texts of the actions in one language (F2.11d2a): the actions' names by their Fluent key,
@@ -593,7 +677,8 @@ fn key_name(localizer: &Localizer, key: KeyName) -> Result<String, I18nError> {
 pub fn action_texts(localizer: &Localizer) -> Result<ActionTexts, I18nError> {
     // The names come from the same table the registry is built from; if that table were wrong,
     // there would be no registry to name either (`registry` fails the same way).
-    let keys = specs()
+    // The context does not change a name: any value serves to build the table.
+    let keys = specs(Context::GLOBAL)
         .map(|specs| specs.map(|spec| spec.name).to_vec())
         .unwrap_or_default();
     let mut names = Vec::with_capacity(keys.len());
@@ -604,7 +689,14 @@ pub fn action_texts(localizer: &Localizer) -> Result<ActionTexts, I18nError> {
         let name = localizer
             .format(key, None)?
             .replace(['\u{2068}', '\u{2069}'], "");
-        names.push((key, name, mnemonic_of(localizer, key)?));
+        // Only a menu's item has a mnemonic (AM10); the notation view's movements (F2.21c2b1,
+        // `action-…` keys) are in no menu, and their messages have no `.mnemonic`.
+        let mnemonic = if key.starts_with("menu-") {
+            mnemonic_of(localizer, key)?
+        } else {
+            None
+        };
+        names.push((key, name, mnemonic));
     }
     let mut titles = Vec::with_capacity(TITLES.len());
     for key in TITLES {

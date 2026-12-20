@@ -46,8 +46,9 @@ the music laid out in systems that fill the width of the page. The pages are A4 
 choice of paper size and staff size comes later.
 
 - *Scroll* with the mouse wheel or the touchpad (hold Shift to scroll sideways), with the scroll
-  bars, or with the keyboard: click the score, then use the arrow keys, Page Up and Page Down, Home
-  and End.
+  bars, or with the keyboard: click the score (or reach it with Tab), then use the up and down
+  arrow keys, Page Up and Page Down, Home and End. The left and right arrow keys move the
+  selection (see *Selecting*).
 - *Zoom* with *View → Zoom in* and *Zoom out*, or *Ctrl+=* (also Ctrl++) and *Ctrl+-* (⌘ on macOS);
   hold the keys to keep zooming. Holding Ctrl (⌘) while turning the wheel zooms around the pointer:
   the music under it stays where it is. The zoom goes from 25 % to 400 %.
@@ -62,8 +63,7 @@ Every project opens at 100 %, at the top of the first page.
 )
 
 A screen reader announces the score as a document named *Score*, with its number of pages and
-what is selected. Reading the music itself note by note comes later, with moving through the score
-from the keyboard.
+what is selected. Reading each selected note or rest aloud comes in a later version.
 
 #note("Note")[
   Small timing changes made in the DAW view — the kind that make a performance sound human —
@@ -99,8 +99,30 @@ the music, or press *Escape*.
 The selection's colours come from the score's paper, so they read well on a light and on a dark
 page alike. A screen reader says what is selected after the number of pages: for example
 _3 pages, 2 items selected_, or _3 pages, 4 measures selected on 2 staves_. Selecting changes
-nothing in the project: it is not saved and not undone. Moving the selection with the arrow keys
-comes in a later version.
+nothing in the project: it is not saved and not undone.
+
+=== Selecting with the keyboard
+
+Click the score, or press Tab until it is reached: when you arrive with Tab, a ring inside the view
+shows that the keys now go to the score (after a click the blue of the selection is enough, and no
+ring is drawn). Then:
+
+- *←* and *→* select the previous or the next note or rest of the same staff, across bars. With
+  nothing selected, they start from the first one you can see.
+- *Shift+←* and *Shift+→* add the next note or rest to what is selected; going back the other way
+  takes them away again, as when you select text.
+- *Shift+↑* and *Shift+↓* turn the selection into a range and stretch it to the staff above or
+  below.
+- *Ctrl+←* and *Ctrl+→* (⌘ on macOS) go to the first note of the previous or the next bar;
+  *Ctrl+Shift+←* and *Ctrl+Shift+→* stretch a range by one bar.
+- *Alt+↑* and *Alt+↓* (⌥ on macOS) go up and down through the notes of a chord, then on to the
+  staff above or below.
+- *Ctrl+Home* and *Ctrl+End* (⌘) go to the first or the last note of the staff.
+- *Escape* selects nothing.
+
+The view scrolls by itself so that what you selected stays in sight. ↑ and ↓ alone still scroll the
+score. The shortcuts with Ctrl or Alt are commands: you can change them in *Preferences → Keyboard*,
+where they are listed with the others; the plain arrows and Shift+arrows cannot be changed.
 
 == Light and dark appearance
 

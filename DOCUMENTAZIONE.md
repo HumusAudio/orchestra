@@ -3158,6 +3158,61 @@ l'estensione, la potatura di una legatura tolta con una vera transazione dell'ed
 documento non ha mai avuto e di un intervallo su una battuta mancante, e `selectable` che distingue
 una nota, un evento e una legatura.
 
+#### Muovere la selezione dalla tastiera (`navigate`, F2.21c2b1)
+
+**Che cos'è** (ADR-0064 KS3–KS5). Le regole che spostano una `Selection` quando l'utente preme una
+freccia nella partitura: `Selection::navigate(&document, step, in_sight)`, con `step` un `Move` e
+`in_sight` la prima battuta che la vista mostra. Stanno accanto alla selezione, in
+`orchestra-core-model`, perché leggono solo il documento: anche la vista DAW (F3) potrà usarle, e i
+test non hanno bisogno di una finestra.
+
+```rust
+pub enum Move {
+    Event(Direction),        // ← →
+    ExtendEvent(Direction),  // Shift+← →
+    Bar(Direction),          // Primary+← →
+    ExtendBar(Direction),    // Primary+Shift+← →
+    Vertical(Direction),     // Alt+↑ ↓
+    ExtendStaff(Direction),  // Shift+↑ ↓
+    First,                   // Primary+Home
+    Last,                    // Primary+End
+}
+```
+
+`Direction` è `Previous` o `Next`; per un movimento verticale `Previous` significa **su** (i righi
+sono elencati dall'alto in basso). `navigate` risponde se la selezione è cambiata: un movimento
+oltre una delle estremità della voce, o da qualcosa che non può muoversi, la lascia com'è, e allora
+la finestra non fa nulla.
+
+**Il cursore.** Ogni movimento parte da un punto solo: l'ultimo oggetto di una selezione di oggetti
+(quello scelto per ultimo, così una serie di Maiusc+→ prosegue dalla sua fine), il suo accordo se è
+una nota, una cella dell'intervallo per un intervallo. Una legatura o una dinamica non hanno
+cursore: → da lì riparte come dal nulla, Alt+↓ non fa nulla. Dal nulla, ← e → selezionano il primo
+evento della battuta in vista sul primo rigo.
+
+**L'ordine.** I righi nell'ordine della partitura (le tracce, poi i righi di ogni strumento,
+l'ordine dell'incisore); su un rigo, la prima voce dello strumento che ha quel rigo come rigo di
+casa; gli eventi per battuta, poi nell'ordine del blocco della battuta (le acciaccature prima del
+loro evento principale); le battute vuote si saltano. Primario+← va prima all'inizio della battuta
+corrente, poi alla battuta precedente, come Ctrl+← in un testo. Alt+↑ e Alt+↓ percorrono le note
+dell'accordo (dall'accordo intero: la più alta salendo, la più bassa scendendo), poi saltano al
+rigo sopra o sotto che ha un evento nella stessa battuta, quello che suona all'offset del cursore,
+entrando in un accordo dalla nota più vicina.
+
+**Estendere.** Maiusc+→ aggiunge l'evento accanto al cursore e lo rende il nuovo cursore; se
+quell'evento è già selezionato (l'utente è tornato indietro) è invece il cursore a lasciare la
+selezione, come si restringe una selezione di testo. Maiusc+↑/↓ e Primario+Maiusc+←/→ creano un
+intervallo di ADR-0063, che parte dalla cella del cursore. ← o → su un intervallo lo riducono al suo
+primo o ultimo evento sul rigo dell'ancora.
+
+**Costo.** O(righi) per elencare i righi (l'unica allocazione), più le battute saltate e gli eventi
+di una battuta: una volta per pressione di tasto, lontano dal budget di un fotogramma.
+
+**Test** (nel modulo, sul documento dei test dell'editor con un pianoforte e un flauto): le frecce
+attraverso battute e acciaccature e alle estremità, le battute e quelle vuote, Primario+Inizio e
+Fine, le note dell'accordo e poi il rigo sotto, le estensioni per eventi, righi e battute, un
+intervallo che si riduce, un oggetto senza cursore.
+
 ### orchestra-text
 
 Il crate da cui passano tutti gli altri per mettere lettere e simboli musicali sullo schermo
@@ -8581,8 +8636,10 @@ lingua.
 Logic Pro).
 
 **Limite annotato.** AM7 chiede di mostrare una scorciatoia di un contesto che ne copre una
-globale: oggi tutte le azioni sono globali, quindi non c'è niente da mostrare finché le viste non
-avranno contesti (F2.21).
+globale. Da F2.21c2b1 il contesto `notation` ha otto azioni, elencate dopo quelle dei menu, ma
+nessuna delle loro scorciatoie predefinite è anche di un'azione globale, quindi in modo predefinito
+non c'è ancora niente da mostrare; la visualizzazione arriverà quando le scelte dell'utente o le
+scorciatoie predefinite di una vista successiva potranno creare una copertura del genere.
 
 **Test.** `crates/ui/tests/capture.rs` (7): una combinazione con i suoi modificatori, un
 modificatore da solo atteso oltre, il tastierino, i tasti fissi rifiutati, Esc e Tab che annullano,
@@ -10285,7 +10342,8 @@ battute del sistema (una stanghetta sta per la sua battuta). Il widget manda
 clic sul nulla; Esc, che risale dall'area di scorrimento con il fuoco, arriva a `ScoreArea`, che ne
 manda uno anche lei. `MainWindow::score_click` applica la tabella di SL2 con il documento in mano
 (`Document::selectable` distingue una nota da un evento da qualunque altra cosa), mostra il
-risultato e dà il fuoco della tastiera all'area di scorrimento.
+risultato. Da F2.21c2b1 non sposta più il fuoco da sé: la pressione che ha fatto il clic l'ha già
+dato alla colonna delle pagine, senza anello visibile (vedi *La tastiera nella partitura*).
 
 **Che cosa si disegna come selezionato.** `NotationView::show_selection` chiede allo stato di
 ricavare dalla selezione un `Highlight`: gli ID grezzi da disegnare in `ink-selected` (gli oggetti
@@ -10347,9 +10405,9 @@ avere altre note). Un documento sostituito (nuovo, aperto, recuperato) la svuota
 **Screenshot.** Due scene proseguono da `score-window`: `score-window-selection` seleziona gli
 accordi della prima voce della seconda battuta (un clic, poi Primario+clic) e `score-window-range`
 un intervallo di due battute su tutti i righi (un clic su una battuta, poi Maiusc su un'altra).
-Entrambe poi tolgono il fuoco della tastiera: un clic dà il fuoco all'area della partitura, il cui
-anello non è ciò che le immagini vogliono mostrare, e su macOS, dove la barra del titolo è del
-sistema, cadeva sul pixel d'angolo che `screenshots_use_studio_dark` controlla (un errore trovato
+I loro clic sono `ScoreClick` dati alla finestra, senza pressione, quindi nulla prende il fuoco e
+nessun anello si vede (la prima versione dava il fuoco all'area di scorrimento, il cui anello, su
+macOS, cadeva sul pixel d'angolo che `screenshots_use_studio_dark` controlla: un errore trovato
 dalla CI). La sezione *Selezionare* delle guide le mostra.
 
 **Misure** (`benches/notation_view.rs`): `click_note` (un clic su una testa del primo sistema: la
@@ -10362,6 +10420,92 @@ selezionata, dà il fuoco alla vista e cambia la descrizione; Esc toglie la sele
 aggiunge e toglie, un clic semplice sostituisce, un clic sul margine della pagina toglie; una
 battuta e poi Maiusc danno un intervallo descritto in inglese e in italiano; cancellare un accordo
 selezionato svuota la selezione; *Nuovo* la svuota.
+
+#### La tastiera nella partitura (`notation`, `orchestra-ui`, F2.21c2b1)
+
+**Che cosa fa l'utente** (ADR-0064). Tab raggiunge la partitura, e un anello dentro la vista lo
+segnala. ← e → selezionano la nota o la pausa precedente o seguente (senza nulla di selezionato, la
+prima in vista), con Maiusc aggiungono alla selezione, Maiusc+↑/↓ seleziona un intervallo sui righi
+sopra o sotto, Ctrl+←/→ (⌘ su macOS) va per battute, Alt+↑/↓ percorre le note di un accordo e poi i
+righi, Ctrl+Inizio/Fine va alla prima o all'ultima nota. ↑, ↓, Pagina su/giù, Inizio e Fine
+continuano a scorrere. La vista scorre da sola per tenere in vista la selezione.
+
+**Chi prende i tasti.** I tasti vanno al widget con il fuoco e risalgono verso la radice (ADR-0045
+WB7); solo un tasto che nessun widget ha preso si cerca fra le azioni, nei contesti incontrati
+lungo la strada (ADR-0048 AM3–AM4). Per questo i widget della vista hanno cambiato ruolo:
+
+```text
+ScoreArea      opens the shortcuts' context `notation`; takes Escape
+└─ ScrollArea  not focusable any more; scrolls for ↑ ↓ Page Up/Down Home End;
+   │           draws the column's ring when the focus came from the keyboard
+   └─ PageColumn  focusable: takes ← →, Shift+← →, Shift+↑ ↓ (fixed keys)
+```
+
+Le frecce semplici e Maiusc+frecce sono **tasti fissi** (ADR-0048 AM8: mai azioni), quindi la
+colonna li gestisce da sé e manda `WindowMessage::ScoreMove(Move)`; `score_move` (in `widgets.rs`)
+trasforma un tasto e i suoi modificatori in un `Move`, e lascia Maiusc+↑/↓ all'area di scorrimento
+quando nulla è selezionato. Le combinazioni con Primario o Alt sono **azioni** del nuovo contesto
+`notation`, otto in `crate::actions` (`previous_bar`, `next_bar`, `extend_previous_bar`,
+`extend_next_bar`, `note_up`, `note_down`, `first_event`, `last_event`), ripetibili, in nessun
+menu, così l'utente può cambiarle nell'editor delle scorciatoie delle Preferenze. Il registro crea
+il contesto prima delle azioni (`Registry::add_context`), e `action_table!` ora lo riceve come
+parametro di `specs`, perché un `Context` non si può scrivere come costante. L'area della partitura
+lo restituisce da `Widget::context`.
+
+Perché le azioni arrivassero al registro, l'area di scorrimento doveva smettere di mangiarle: ora
+ignora un tasto premuto con Primario, Secondario o Alt (una scorciatoia, non uno scorrimento).
+
+**Dal tasto alla vista.** `MainWindow::score_move` dà a `navigate` la prima battuta in vista
+(`NotationView::first_bar_in_sight`), mostra la nuova selezione (`show_selection`, come fa un clic),
+poi chiama `NotationView::reveal_bar` con la battuta dell'estremità della selezione che si è
+mossa. Quel metodo costruisce il rettangolo della battuta nel suo sistema (tutto il sistema mentre
+aspetta di essere disposto) e chiede all'area di scorrimento di portarlo in vista
+(`scroll_into_view`), con lo scorrimento più piccolo che lo mostra; l'impaginazione che segue
+dispone e registra ciò che è entrato in vista, e `follow` dispone ciò che aspettava.
+
+**L'anello, solo da tastiera.** `orchestra-ui` ora ricorda come è arrivato il fuoco (KS6):
+`Ui::focus_visible` è `false` dopo una pressione del puntatore e `true` dopo Tab, una tecnologia
+assistiva o l'applicazione. `RecordCx` guadagna `focus_visible` e `holds_focus` (il widget o un
+widget al suo interno ha il fuoco). La colonna delle pagine è alta molte schermate e non può
+disegnare il proprio anello, quindi l'area di scorrimento, costruita con
+`ScrollArea::ring_for_content()`, lo disegna dentro la sua finestra quando
+`holds_focus && focus_visible`. Un'area di scorrimento ora ha uno di tre modi di stare con il fuoco:
+
+```rust
+enum AreaFocus {
+    Children, // never focused; what is inside draws its own rings (the default)
+    Itself,   // focusable(): takes the focus, for content with nothing focusable
+    Content,  // ring_for_content(): draws the ring of a focused content
+}
+```
+
+Quando il fuoco si sposta o diventa visibile, l'interfaccia registra di nuovo il widget e solo gli
+antenati che rispondono `Widget::rings_focus_within` (la prima versione segnava tutti gli antenati,
+e un test di `orchestra-ui` ha scoperto che i loro nodi di accessibilità venivano rimandati per
+niente).
+
+**Tab su un widget altissimo.** Quando il fuoco si sposta, l'interfaccia chiede alle aree di
+scorrimento intorno al widget di portarlo in vista; per un bersaglio più lungo della finestra l'area
+andava al suo inizio, quindi Tab sulla colonna saltava alla prima pagina. `reveal_shift` ora lascia
+dov'è un bersaglio che copre già la finestra.
+
+**Testi.** I nomi delle azioni nelle sei lingue (`action-notation-…`), modellati sui cataloghi
+distribuiti con MuseScore Studio (voce del glossario `score_navigation_actions`, `review = true`).
+I loro messaggi non hanno `.mnemonic`: `action_texts` lo chiede solo alle chiavi `menu-…`.
+
+**Misure.** Il benchmark `arrow_step` (`notation_view`): una pressione di → nella partitura con il
+fuoco, sulle partiture normale e pesante.
+
+**Test.** `orchestra-ui` (`tests/scrolling.rs`, tre test:
+`keys_with_primary_or_alt_are_shortcuts_not_scrolls`,
+`a_content_ring_shows_only_for_a_focus_from_the_keyboard`,
+`a_target_that_already_covers_the_viewport_is_left_where_it_is`): i tasti con Primario o Alt non
+scorrono, Maiusc sì; l'anello del contenuto solo dopo Tab, non dopo un clic; un bersaglio che copre
+la finestra resta dov'è. L'app (`tests/notation.rs`): Tab dà il fuoco alla colonna con un fuoco visibile, → percorre
+il primo rigo, ← torna indietro, ↓ continua a scorrere; un clic non mostra l'anello, Primario+Fine
+raggiunge l'ultima battuta e la vista la segue, Primario+Inizio torna in cima, Primario+→ va alla
+battuta 2; Maiusc+→ e Maiusc+↓ estendono e la descrizione per il lettore di schermo segue.
+`tests/actions.rs` e `tests/keyboard.rs` contano le 26 azioni.
 
 #### Gli screenshot
 

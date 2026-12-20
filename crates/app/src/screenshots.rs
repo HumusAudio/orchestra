@@ -1119,14 +1119,9 @@ fn record_score_window_selection(bounds: Rect, list: &mut DisplayList, context: 
                 toggle: k > 0,
                 extend: false,
             };
-            window.score_click(click, list);
+            window.score_click(click);
         }
     }
-    // A click gives the keyboard focus to the score area (ADR-0063 SL2), which then shows its focus
-    // ring; a screenshot shows the selection, not the ring, and on macOS (no title bar of ours)
-    // the ring would sit in the corner that `screenshots_use_studio_dark` checks for the window's
-    // background. Taking the focus away is what a user sees after clicking elsewhere.
-    let _ = window.ui_mut().set_focus(None, list);
     window.layout(bounds, list);
 }
 
@@ -1142,14 +1137,9 @@ fn record_score_window_range(bounds: Rect, list: &mut DisplayList, context: &Sce
                 toggle: false,
                 extend,
             };
-            window.score_click(click, list);
+            window.score_click(click);
         }
     }
-    // A click gives the keyboard focus to the score area (ADR-0063 SL2), which then shows its focus
-    // ring; a screenshot shows the selection, not the ring, and on macOS (no title bar of ours)
-    // the ring would sit in the corner that `screenshots_use_studio_dark` checks for the window's
-    // background. Taking the focus away is what a user sees after clicking elsewhere.
-    let _ = window.ui_mut().set_focus(None, list);
     window.layout(bounds, list);
 }
 

@@ -341,6 +341,15 @@ pub struct RecordCx {
     pub rect: Rect,
     /// `true` when the widget has the keyboard focus (it draws its focus ring, ADR-0045 WA4).
     pub focused: bool,
+    /// `true` when the widget **or a widget inside it** has the keyboard focus (F2.21c2b1,
+    /// ADR-0064 KS6): a scroll area draws the ring of a content too large to show its own
+    /// ([`crate::ScrollArea::ring_for_content`]).
+    pub holds_focus: bool,
+    /// `true` when the focus came from the keyboard, an assistive technology or the application,
+    /// `false` when a press of the pointer gave it (F2.21c2b1): the browsers' `:focus-visible`.
+    /// The same for every widget of a frame; most widgets ignore it and draw their ring on
+    /// [`RecordCx::focused`].
+    pub focus_visible: bool,
     /// The spacing of the theme's density.
     pub spacing: Spacing,
     /// The theme's shape tokens (corner radius, line width, focus width).
@@ -533,6 +542,16 @@ pub trait Widget<M>: AsAny + std::fmt::Debug {
     /// allocating. The text must already be localised (CLAUDE.md §7).
     fn tooltip(&self) -> Option<&str> {
         None
+    }
+
+    /// Whether this widget draws a ring for a focus **inside** it (F2.21c2b1,
+    /// [`RecordCx::holds_focus`]): a scroll area around a content too large to show its own
+    /// ([`crate::ScrollArea::ring_for_content`]). The interface records such a widget again when
+    /// the focus enters or leaves it, or turns visible or not; other ancestors are left alone (their
+    /// segments and accessibility nodes do not change). `false` by default; answer from stored
+    /// state.
+    fn rings_focus_within(&self) -> bool {
+        false
     }
 
     /// The context of shortcuts this widget opens (ADR-0048 AM3): a view's root answers its

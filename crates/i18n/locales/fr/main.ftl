@@ -46,6 +46,16 @@ menu-view-zoom-out = Diminuer le zoom
     .mnemonic = d
 menu-view-actual-size = Taille réelle
     .mnemonic = t
+# The notation view's movements of the selection (F2.21c2b1, ADR-0064 KS2): actions of the
+# notation context, in no menu (no mnemonic); their names show in the shortcut editor.
+action-notation-previous-bar = Aller à la mesure précédente
+action-notation-next-bar = Aller à la mesure suivante
+action-notation-extend-previous-bar = Ajouter à la sélection : mesure précédente
+action-notation-extend-next-bar = Ajouter à la sélection : mesure suivante
+action-notation-note-up = Sélectionner la note ou la portée supérieure
+action-notation-note-down = Sélectionner la note ou la portée inférieure
+action-notation-first = Aller au début de la partition
+action-notation-last = Aller à la fin de la partition
 menu-help = Aide
     .mnemonic = d
 menu-help-contents = Guide de l'utilisateur

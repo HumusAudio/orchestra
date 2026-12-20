@@ -2948,6 +2948,57 @@ ID and stays selected, so a user can change a selected note and go on with it.
 a slur removed through a real transaction of the editor, of IDs the document never had and of a
 range on a missing bar, and `selectable` telling a note, an event and a slur apart.
 
+#### Moving the selection from the keyboard (`navigate`, F2.21c2b1)
+
+**What it is** (ADR-0064 KS3–KS5). The rules that move a `Selection` when the user presses an arrow
+in the score: `Selection::navigate(&document, step, in_sight)`, with `step` a `Move` and
+`in_sight` the first bar the view shows. They live next to the selection, in
+`orchestra-core-model`, because they read only the document: the DAW view (F3) can use them too,
+and the tests need no window.
+
+```rust
+pub enum Move {
+    Event(Direction),        // ← →
+    ExtendEvent(Direction),  // Shift+← →
+    Bar(Direction),          // Primary+← →
+    ExtendBar(Direction),    // Primary+Shift+← →
+    Vertical(Direction),     // Alt+↑ ↓
+    ExtendStaff(Direction),  // Shift+↑ ↓
+    First,                   // Primary+Home
+    Last,                    // Primary+End
+}
+```
+
+`Direction` is `Previous` or `Next`; for a vertical move `Previous` means **up** (staves are listed
+top to bottom). `navigate` answers whether the selection changed: a move past either end of the
+voice, or from something that cannot move, leaves it alone, and the window then does nothing.
+
+**The cursor.** Every move starts from one place: the last object of an object selection (the one
+picked last, so a run of Shift+→ goes on from its end), its chord when it is a note, a range's cell
+for a range. A slur or a dynamic has no cursor: → from it starts again as from nothing, Alt+↓ does
+nothing. From nothing, ← and → select the first event of the bar in sight on the first staff.
+
+**The order.** Staves in score order (tracks, then each instrument's staves, the engraver's
+order); on a staff, the instrument's first voice whose home staff it is; events by bar, then in the
+order of the bar's chunk (grace chords before their main event); empty bars skipped. Primary+← goes
+first to the start of the current bar, then to the previous bar, like Ctrl+← in a text. Alt+↑ and
+Alt+↓ walk the chord's notes (from the whole chord: its highest going up, its lowest going down),
+then jump to the staff above or below with an event in the same bar, the one sounding at the
+cursor's offset, entering a chord by its nearest note.
+
+**Extending.** Shift+→ adds the event beside the cursor and makes it the new cursor; if that event
+is already selected (the user turned back) the cursor leaves the selection instead, as a text
+selection shrinks. Shift+↑/↓ and Primary+Shift+←/→ make a range of ADR-0063, starting at the
+cursor's cell. ← or → on a range collapses it to its first or last event on the anchor's staff.
+
+**Cost.** O(staves) to list the staves (the only allocation), plus the bars skipped and the events
+of one bar: once per key press, far from a frame's budget.
+
+**Tests** (in the module, on the editor tests' document with a piano and a flute): the arrows across
+bars and grace notes and at the ends, bars and empty bars, Primary+Home and End, the chord's notes
+then the staff below, the extensions by events, staves and bars, a range collapsing, an object
+without a cursor.
+
 ### orchestra-text
 
 The crate every other crate goes through to put letters and musical symbols on the screen
@@ -8014,8 +8065,10 @@ so Fluent still decides their order in each language.
 *reassign*, *add*, *remove* and *search* (MuseScore Studio's and GTK 4's catalogues, and Logic
 Pro's guide).
 
-**Limit recorded.** AM7 asks to show a context's shortcut that covers a global one: every action
-is global today, so there is nothing to show until the views have contexts (F2.21).
+**Limit recorded.** AM7 asks to show a context's shortcut that covers a global one. Since
+F2.21c2b1 the `notation` context has eight actions, listed after the menus' ones, but none of their
+default shortcuts is also a global action's, so there is still nothing to show by default; the
+display comes when the user's choices or a later view's defaults can make such a cover.
 
 **Tests.** `crates/ui/tests/capture.rs` (7): a combination with its modifiers, a modifier alone
 waited past, the keypad, fixed keys refused, Escape and Tab cancelling, Ctrl+, captured inside a
@@ -9615,7 +9668,9 @@ bars (a barline stands for its bar). The widget sends `WindowMessage::ScoreClick
 took reaches `PageColumn`, which sends a click on nothing; Escape, which bubbles from the focused
 scroll area, reaches `ScoreArea`, which sends one too. `MainWindow::score_click` applies the table
 of SL2 with the document in hand (`Document::selectable` tells a note from an event from anything
-else), shows the result, and gives the keyboard focus to the scroll area.
+else) and shows the result. Since F2.21c2b1 it no longer moves the focus itself: the press that
+made the click already gave it to the column of pages, without a visible ring (see *The keyboard
+in the score*).
 
 **What is drawn as selected.** `NotationView::show_selection` asks the state to derive a
 `Highlight` from the selection: the raw IDs to draw in `ink-selected` (the selected objects, plus
@@ -9676,10 +9731,10 @@ replaced document (new, opened, recovered) clears it.
 **Screenshots.** Two scenes go on from `score-window`: `score-window-selection` selects the chords
 of the second bar's first voice (a click, then Primary+clicks) and `score-window-range` a range of
 two bars on every staff (a click on a bar, then Shift on another).
-Both then take the keyboard focus away: a click focuses the score area, whose ring is not what the
-pictures are about, and on macOS, where the title bar is the system's, it fell on the corner pixel
-that `screenshots_use_studio_dark` checks (a failure found by the CI). The guides' *Selecting*
-section shows them.
+Their clicks are `ScoreClick`s handed to the window, with no press, so nothing is focused and no
+focus ring shows (the first version focused the scroll area, whose ring fell, on macOS, on the
+corner pixel that `screenshots_use_studio_dark` checks: a failure found by the CI). The guides'
+*Selecting* section shows them.
 
 **Measures** (`benches/notation_view.rs`): `click_note` (a click on a notehead of the first system:
 the hit test, the selection, the systems in sight recorded again, the layout) and `select_range`
@@ -9689,6 +9744,89 @@ the hit test, the selection, the systems in sight recorded again, the layout) an
 focuses the view and changes the description; Escape clears; Primary adds and removes, a plain
 click replaces, a click on the page's margin clears; a bar then Shift gives a range described in
 English and in Italian; deleting a selected chord empties the selection; *New* clears it.
+
+#### The keyboard in the score (`notation`, `orchestra-ui`, F2.21c2b1)
+
+**What the user does** (ADR-0064). Tab reaches the score, and a ring inside the view says so. ← and
+→ select the previous or next note or rest (with nothing selected, the first one in sight), Shift
+with them adds to the selection, Shift+↑/↓ selects a range over the staves above or below,
+Ctrl+←/→ (⌘ on macOS) goes by bars, Alt+↑/↓ goes through the notes of a chord and then to the
+staves, Ctrl+Home/End to the first or last note. ↑, ↓, Page Up/Down, Home and End still scroll.
+The view scrolls by itself to keep the selection in sight.
+
+**Who takes the keys.** Keys go to the focused widget and bubble towards the root (ADR-0045 WB7);
+only a key no widget took is looked up among the actions, in the contexts met on the way (ADR-0048
+AM3–AM4). So the view's widgets changed places:
+
+```text
+ScoreArea      opens the shortcuts' context `notation`; takes Escape
+└─ ScrollArea  not focusable any more; scrolls for ↑ ↓ Page Up/Down Home End;
+   │           draws the column's ring when the focus came from the keyboard
+   └─ PageColumn  focusable: takes ← →, Shift+← →, Shift+↑ ↓ (fixed keys)
+```
+
+The plain arrows and Shift+arrows are **fixed keys** (ADR-0048 AM8: never actions), so the column
+handles them itself and sends `WindowMessage::ScoreMove(Move)`; `score_move` (in `widgets.rs`)
+maps a key and its modifiers to a `Move`, and leaves Shift+↑/↓ to the scroll area when nothing is
+selected. The combinations with Primary or Alt are **actions** of the new `notation` context, eight
+of them in `crate::actions` (`previous_bar`, `next_bar`, `extend_previous_bar`, `extend_next_bar`,
+`note_up`, `note_down`, `first_event`, `last_event`), repeatable, in no menu, so the user can change
+them in the Preferences' shortcut editor. The registry makes the context before the actions
+(`Registry::add_context`), and `action_table!` now takes it as a parameter of `specs`, since a
+`Context` cannot be written as a constant. The score area answers it from `Widget::context`.
+
+For the actions to reach the registry, the scroll area had to stop eating them: it now ignores a
+key held with Primary, Secondary or Alt (a shortcut, not a scroll).
+
+**From the key to the view.** `MainWindow::score_move` gives `navigate` the first bar in sight
+(`NotationView::first_bar_in_sight`), shows the new selection (`show_selection`, as a click does),
+then calls `NotationView::reveal_bar` with the bar of the selection's moved end. That method builds
+the rectangle of the bar in its system (the whole system while it waits to be placed) and asks the
+scroll area to bring it into view (`scroll_into_view`), the smallest scroll that shows it; the
+layout that follows arranges and records what came into sight, and `follow` places what was
+waiting.
+
+**The ring, only from the keyboard.** `orchestra-ui` now remembers how the focus came (KS6):
+`Ui::focus_visible` is `false` after a press of the pointer and `true` after Tab, an assistive
+technology or the application. `RecordCx` gains `focus_visible` and `holds_focus` (the widget or a
+widget inside it has the focus). The column of pages is many screens high and cannot draw its own
+ring, so the scroll area, built with `ScrollArea::ring_for_content()`, draws it inside its viewport
+when `holds_focus && focus_visible`. A scroll area now has one of three ways with the focus:
+
+```rust
+enum AreaFocus {
+    Children, // never focused; what is inside draws its own rings (the default)
+    Itself,   // focusable(): takes the focus, for content with nothing focusable
+    Content,  // ring_for_content(): draws the ring of a focused content
+}
+```
+
+When the focus moves or turns visible, the interface records again the widget and only those
+ancestors that answer `Widget::rings_focus_within` (the first version marked every ancestor, and a
+test of `orchestra-ui` caught their accessibility nodes being sent again for nothing).
+
+**Tab onto a very tall widget.** When the focus moves, the interface asks the scroll areas around
+the widget to bring it into view; for a target longer than the viewport the area went to its start,
+so Tab onto the column jumped to the first page. `reveal_shift` now leaves a target that already
+covers the viewport where it is.
+
+**Texts.** The actions' names in the six languages (`action-notation-…`), modelled on MuseScore
+Studio's shipped catalogues (glossary `score_navigation_actions`, `review = true`). Their messages
+have no `.mnemonic`: `action_texts` asks one only of the `menu-…` keys.
+
+**Measures.** The benchmark `arrow_step` (`notation_view`): one press of → in the focused score on
+the normal and heavy scores.
+
+**Tests.** `orchestra-ui` (`tests/scrolling.rs`, three tests:
+`keys_with_primary_or_alt_are_shortcuts_not_scrolls`,
+`a_content_ring_shows_only_for_a_focus_from_the_keyboard`,
+`a_target_that_already_covers_the_viewport_is_left_where_it_is`): keys with Primary or Alt do not
+scroll, Shift does; the content's ring only after Tab, not after a click; a covering target stays. The app
+(`tests/notation.rs`): Tab focuses the column with a visible focus, → walks the first staff, ←
+comes back, ↓ still scrolls; a click shows no ring, Primary+End reaches the last bar and the view
+follows, Primary+Home comes back to the top, Primary+→ goes to bar 2; Shift+→ and Shift+↓ extend
+and the screen reader's description follows. `tests/actions.rs` and `tests/keyboard.rs` count the
+26 actions.
 
 #### The screenshots
 

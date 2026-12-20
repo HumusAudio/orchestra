@@ -333,6 +333,14 @@ impl Registry {
         Ok(Context(index))
     }
 
+    /// The context named `name`, if [`Registry::add_context`] made it (F2.21c2b1: the score's
+    /// widget asks the notation view's). O(contexts), a handful.
+    #[must_use]
+    pub fn context(&self, name: &str) -> Option<Context> {
+        let index = self.contexts.iter().position(|&known| known == name)?;
+        u8::try_from(index).ok().map(Context)
+    }
+
     /// Registers an action with its defaults for this registry's platform, enabled.
     ///
     /// # Errors

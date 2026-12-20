@@ -45,8 +45,11 @@
 //!   SF3) and reports how many entries were not used, when some were not.
 //!
 //! # Contexts (a recorded limit)
-//! AM7 asks to show when a context's shortcut covers a global one. Every action of the program is
-//! global today, so there is nothing to show; it comes with the views' contexts (F2.21).
+//! AM7 asks to show when a context's shortcut covers a global one. The first view context,
+//! `notation` (F2.21c2b1, ADR-0064 KS2), has eight actions, listed after the menus' ones; none of
+//! their default shortcuts (Primary or Alt with an arrow, Primary+Home/End) is also a global
+//! action's, so there is still nothing to show by default. The display comes when the user's own
+//! choices, or a later view's defaults, can make such a cover.
 //!
 //! # Where the logic is
 //! [`ShortcutEditor`] holds the widgets' IDs and the editor's state (the search, the commands

@@ -46,6 +46,16 @@ menu-view-zoom-out = Reducir zoom
     .mnemonic = r
 menu-view-actual-size = Tamaño real
     .mnemonic = t
+# The notation view's movements of the selection (F2.21c2b1, ADR-0064 KS2): actions of the
+# notation context, in no menu (no mnemonic); their names show in the shortcut editor.
+action-notation-previous-bar = Ir al compás anterior
+action-notation-next-bar = Ir al siguiente compás
+action-notation-extend-previous-bar = Añadir a la selección: compás anterior
+action-notation-extend-next-bar = Añadir a la selección: siguiente compás
+action-notation-note-up = Seleccionar la nota o el pentagrama superior
+action-notation-note-down = Seleccionar la nota o el pentagrama inferior
+action-notation-first = Ir al comienzo de la partitura
+action-notation-last = Ir al final de la partitura
 menu-help = Ayuda
     .mnemonic = u
 menu-help-contents = Guía del usuario

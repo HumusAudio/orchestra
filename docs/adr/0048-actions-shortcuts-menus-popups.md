@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (owner, 2026-11-17; outline AM1–AM15 presented first, with the owner's
   choices on AM5, AM8, AM9 and AM14, then the text). Precisions of F2.11c, F2.11d1, F2.11d2a,
-  F2.11d2b, F2.11e1 and F2.11e2 below.
+  F2.11d2b, F2.11e1 and F2.11e2 below. Precision of F2.21c2b1 (the notation context): accepted with ADR-0064 (owner, 2026-12-20), at the end.
 - **Date:** 2026-11-17
 - **Implements:** ADR-0045 (retained widgets; WA3 leaves the table of window-level shortcuts to
   the menus; WB9 leaves the popups' outside click to them; WH1 overlays), ADR-0040 W5 (our own
@@ -626,3 +626,17 @@ F2.12c1 for its layout). The owner followed every recommendation (choices 1–8)
 
 The owner checked the editor by hand on 2026-11-25 (search, adding, a fixed key, a conflict,
 removing, restoring, the shortcuts kept after a restart): it works.
+
+
+## Precision of F2.21c2b1: the notation view's context (accepted with ADR-0064, 2026-12-20)
+
+- **AM3:** the first view context, `notation`, is made by `crate::actions::registry` before the
+  actions (`Registry::add_context`) and opened by the score area; `Registry::context(name)` finds
+  it again. Its eight actions (`notation.previous-bar`, `next-bar`, `extend-previous-bar`,
+  `extend-next-bar`, `note-up`, `note-down`, `first`, `last`) use Primary or Alt with an arrow,
+  Home or End, are repeatable, and are in no menu (their messages have no `.mnemonic`).
+- **AM8 applied:** the plain arrows and Shift+arrows of the score are the column of pages' own
+  handling, never actions (ADR-0064 KS2). The scroll area no longer turns an arrow held with
+  Primary, Secondary or Alt into a scroll: it bubbles on to the actions.
+- No shortcut of the context covers a global one yet, so the shortcut editor's display of AM7's
+  covering stays to be written.

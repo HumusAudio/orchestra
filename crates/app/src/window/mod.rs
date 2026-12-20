@@ -29,12 +29,15 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use orchestra_core_model::{Command, CommandError, Selection};
+use orchestra_core_model::{Command, CommandError, Document, Move, Selected, Selection};
+use orchestra_core_time::BarIndex;
 use orchestra_i18n::{I18nError, Locale, Localizer};
 use orchestra_invariant::ok_or_bug;
 use orchestra_text::Faces;
+use orchestra_ui::{
+    ActionId, DisplayList, DropDown, Flex, Space, Theme, Ui, WidgetId, WindowRequest,
+};
 use orchestra_ui::{Decorations, FixedLanguages, LanguageSource};
-use orchestra_ui::{DisplayList, DropDown, Flex, Space, Theme, Ui, WidgetId, WindowRequest};
 
 use crate::about::{AboutTexts, about_dialog};
 use crate::actions::{self, ActionIds};
@@ -393,8 +396,10 @@ impl MainWindow {
         &self.selection
     }
 
-    /// Changes the selection by `click` (F2.21c2a, ADR-0063 SL2) and shows it; the view takes the
-    /// keyboard focus, so Escape (and the arrows of F2.21c2b) go to it. The rules:
+    /// Changes the selection by `click` (F2.21c2a, ADR-0063 SL2) and shows it. The press that made
+    /// the click gave the keyboard focus to the view's column of pages (the interface focuses the
+    /// first focusable widget above a press, F2.21c2b1), so Escape and the arrows go to it; the
+    /// focus so given is not visible (ADR-0064 KS6: no ring after a click). The rules:
     ///
     /// | Click | on an object | on a bar's empty part (or its barline) | on nothing, or Escape |
     /// |---|---|---|---|
@@ -403,7 +408,7 @@ impl MainWindow {
     /// | Shift | extends a range to its bar; without a range, the object alone | extends the range to that bar | nothing |
     ///
     /// Nothing without a project. O(selected objects) besides the view's recording.
-    pub fn score_click(&mut self, click: ScoreClick, list: &mut DisplayList) {
+    pub fn score_click(&mut self, click: ScoreClick) {
         let Some(flow) = self.flow.as_ref() else {
             return;
         };
@@ -441,12 +446,40 @@ impl MainWindow {
                 &self.selection,
                 self.localizer.as_deref(),
             );
-            // A click on the music focuses the view (Escape then reaches it); a click on nothing
-            // too, since it is in the view. Fails only for a widget that is gone: nothing to focus.
-            let scroll = notation.scroll_area();
-            if self.ui.focused() != Some(scroll) {
-                let _ = self.ui.set_focus(Some(scroll), list);
-            }
+        }
+    }
+
+    /// Moves the selection from the keyboard by `step` (F2.21c2b1, ADR-0064 KS2–KS5;
+    /// [`Selection::navigate`]), shows it, and scrolls the view, as little as possible, so the
+    /// moved end of the selection is in sight (the cursor's bar: the last object's, or a range's
+    /// focus). With nothing selected, ← and → start from the first bar in sight. Nothing without a
+    /// project or a view.
+    ///
+    /// # Cost
+    /// The move (O(staves + bars skipped + events of a bar)), the view's
+    /// [`NotationView::show_selection`] (the systems in sight recorded again) and, when the view
+    /// scrolls, a scroll step's arrangement at the next layout. Measured by the benchmark
+    /// `arrow_step` (`notation_view`).
+    pub fn score_move(&mut self, step: Move) {
+        let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let in_sight = notation
+            .first_bar_in_sight(&self.ui)
+            .and_then(|bar| u32::try_from(bar).ok())
+            .map(BarIndex::new);
+        if !self.selection.navigate(document, step, in_sight) {
+            return;
+        }
+        let _ = notation.show_selection(
+            &mut self.ui,
+            document,
+            &self.selection,
+            self.localizer.as_deref(),
+        );
+        if let Some(bar) = cursor_bar(document, &self.selection) {
+            let _ = notation.reveal_bar(&mut self.ui, bar);
         }
     }
 
@@ -737,6 +770,9 @@ impl MainWindow {
         let mut zooms: Vec<Option<ZoomRequest>> = Vec::new();
         // The clicks on the score (F2.21c2a), likewise, in the order they came.
         let mut clicks: Vec<ScoreClick> = Vec::new();
+        // The moves of the selection from the keyboard (F2.21c2b1), likewise: the fixed keys'
+        // messages and the notation view's actions, in the order they came.
+        let mut moves: Vec<Move> = Vec::new();
         for message in self.ui.take_messages() {
             match message {
                 WindowMessage::Preferences(message) => changes.push(message),
@@ -749,6 +785,7 @@ impl MainWindow {
                 // only changes the view (the interface lays it out at the next frame).
                 WindowMessage::Zoom(request) => zooms.push(Some(request)),
                 WindowMessage::ScoreClick(click) => clicks.push(click),
+                WindowMessage::ScoreMove(step) => moves.push(step),
                 // Full screen asks the window (F2.11d1), About opens its dialog (F2.12a3b), the
                 // file actions and Quit go through the open project (F2.12a5b: Quit asks about
                 // unsaved changes first); the other actions are disabled until they exist, so
@@ -780,6 +817,8 @@ impl MainWindow {
                             steps.push(ProjectInput::Save);
                         } else if id == ids.save_as {
                             steps.push(ProjectInput::SaveAs);
+                        } else if let Some(step) = notation_move(&ids, id) {
+                            moves.push(step);
                         }
                     }
                 }
@@ -805,7 +844,10 @@ impl MainWindow {
             }
         }
         for click in clicks {
-            self.score_click(click, list);
+            self.score_click(click);
+        }
+        for step in moves {
+            self.score_move(step);
         }
         // A dialog blocks the menus and the shortcuts while it is open (ADR-0050 DG1), so About
         // cannot be asked twice; `open_dialog` fails only if the interface's own tree is
@@ -827,6 +869,47 @@ impl MainWindow {
             self.project_step(|flow| input.run(flow), list);
         }
     }
+}
+
+/// The move of the selection the notation view's action `id` asks for (F2.21c2b1, ADR-0064 KS2),
+/// if it is one of them. O(1).
+fn notation_move(ids: &ActionIds, id: ActionId) -> Option<Move> {
+    use orchestra_core_model::Direction::{Next, Previous};
+    Some(if id == ids.previous_bar {
+        Move::Bar(Previous)
+    } else if id == ids.next_bar {
+        Move::Bar(Next)
+    } else if id == ids.extend_previous_bar {
+        Move::ExtendBar(Previous)
+    } else if id == ids.extend_next_bar {
+        Move::ExtendBar(Next)
+    } else if id == ids.note_up {
+        Move::Vertical(Previous)
+    } else if id == ids.note_down {
+        Move::Vertical(Next)
+    } else if id == ids.first_event {
+        Move::First
+    } else if id == ids.last_event {
+        Move::Last
+    } else {
+        return None;
+    })
+}
+
+/// The index of the bar the selection's moved end is in (F2.21c2b1): the last object's bar for a
+/// note or an event, a range's focus; `None` for nothing or another kind of object (the view then
+/// does not scroll). O(1) average plus the scan of a chunk.
+fn cursor_bar(document: &Document, selection: &Selection) -> Option<usize> {
+    let bar = if let Some(range) = selection.range() {
+        range.focus.bar
+    } else {
+        match selection.objects().last()? {
+            Selected::Event(event) => document.event(*event)?.bar(),
+            Selected::Note(note) => document.note(*note)?.0.bar(),
+            Selected::Object(_) => return None,
+        }
+    };
+    usize::try_from(document.bars().index_of(bar)?.get()).ok()
 }
 
 /// Who asked for the open file chooser (F2.12c2, ADR-0051 SF6).

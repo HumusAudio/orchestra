@@ -12,6 +12,7 @@ use crate::notation::{ScoreClick, ZoomRequest};
 use crate::preferences::{KeyboardMessage, PreferencesMessage, PreferencesTexts, ThemeMessage};
 use crate::project::SaveAnswer;
 use crate::recovery::RecoveryAnswer;
+use orchestra_core_model::Move;
 
 /// The messages of the main window's widgets (ADR-0045 WA7).
 #[derive(Debug, Clone, PartialEq)]
@@ -44,6 +45,9 @@ pub enum WindowMessage {
     /// A click on the score, on nothing, or Escape in the view (F2.21c2a, ADR-0063 SL2): change
     /// the window's selection.
     ScoreClick(ScoreClick),
+    /// A fixed key of the score (an arrow, Shift+arrow) moved the selection (F2.21c2b1, ADR-0064
+    /// KS2); the actions with Primary or Alt come as [`WindowMessage::Action`].
+    ScoreMove(Move),
 }
 
 /// The texts of the main window, from the catalogues (CLAUDE.md §7).

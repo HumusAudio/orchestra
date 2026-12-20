@@ -192,6 +192,17 @@ pub struct Ui<M> {
     captured: Option<usize>,
     /// The widget with the keyboard focus.
     focused: Option<usize>,
+    /// Whether the focus should be **seen** (F2.21c2b1, ADR-0064 KS6): `true` when it came from
+    /// the keyboard (Tab), from an assistive technology or from the application, `false` when a
+    /// press of the pointer gave it. The rule of the browsers' `:focus-visible`: a user who
+    /// clicks sees what they clicked, a keyboard user needs the ring to know where they are.
+    /// Widgets that draw their ring on [`RecordCx::focused`] keep doing so; a widget that wants
+    /// the browsers' rule reads [`RecordCx::focus_visible`].
+    focus_visible: bool,
+    /// The ancestors of the focused widget, innermost first, gathered at the start of each
+    /// recording walk (F2.21c2b1), so [`RecordCx::holds_focus`] is a scan of a few entries.
+    /// Reused, never shrunk.
+    focus_path: Vec<usize>,
     /// Open modal layers, innermost last: (the layer's root, the focus before it opened).
     modals: Vec<(usize, Option<usize>)>,
     /// Where the pointer is.
@@ -434,6 +445,8 @@ impl<M: 'static> Ui<M> {
             hovered: None,
             captured: None,
             focused: None,
+            focus_visible: true,
+            focus_path: Vec::new(),
             modals: Vec::new(),
             pointer: Point::default(),
             modifiers: Modifiers::default(),
@@ -640,6 +653,13 @@ impl<M: 'static> Ui<M> {
     #[must_use]
     pub fn focused(&self) -> Option<WidgetId> {
         self.focused.and_then(|slot| self.id_of(slot))
+    }
+
+    /// Whether the focus is seen (F2.21c2b1): `true` when it came from the keyboard, an assistive
+    /// technology or the application, `false` when a press of the pointer gave it.
+    #[must_use]
+    pub const fn focus_visible(&self) -> bool {
+        self.focus_visible
     }
 
     /// The widget under the pointer.
@@ -978,6 +998,16 @@ impl<M: 'static> Ui<M> {
         let spacing = self.tree.spacing;
         let shape = self.tree.shape;
         let focused = self.focused;
+        let focus_visible = self.focus_visible;
+        // The focused widget and its ancestors (F2.21c2b1): a container that draws a ring for
+        // the focus inside it (a scroll area around a focusable content) asks it. A dozen entries
+        // at most, scanned once per widget recorded (not per widget walked).
+        self.focus_path.clear();
+        let mut current = focused;
+        while let Some(index) = current {
+            self.focus_path.push(index);
+            current = self.tree.slot(index).and_then(|slot| slot.parent);
+        }
         self.walk.clear();
         self.walk.push((root, None));
         while let Some((index, clip)) = self.walk.pop() {
@@ -1037,6 +1067,8 @@ impl<M: 'static> Ui<M> {
             let cx = RecordCx {
                 rect: slot.rect,
                 focused: focused == Some(index),
+                holds_focus: self.focus_path.contains(&index),
+                focus_visible,
                 spacing,
                 shape,
                 images,
@@ -1756,7 +1788,8 @@ impl<M: 'static> Ui<M> {
     }
 
     /// A press focuses the first focusable widget from `target` up (WA4); a press on nothing
-    /// focusable leaves the focus where it is.
+    /// focusable leaves the focus where it is. A focus given by the pointer is not **visible**
+    /// (F2.21c2b1, [`Ui::focus_visible`]).
     fn focus_on_press(&mut self, target: usize) {
         let mut current = Some(target);
         while let Some(index) = current {
@@ -1765,6 +1798,7 @@ impl<M: 'static> Ui<M> {
             };
             if slot.widget.as_deref().is_some_and(Widget::focusable) {
                 self.set_focus_slot(Some(index));
+                self.set_focus_visible(false);
                 return;
             }
             current = slot.parent;
@@ -1793,23 +1827,59 @@ impl<M: 'static> Ui<M> {
         Ok(())
     }
 
-    /// Moves the focus, telling both widgets and marking them for recording (the ring).
+    /// Moves the focus, telling both widgets and marking them for recording (the ring). The
+    /// focus is then **visible** ([`Ui::focus_visible`]): every path but a press of the pointer
+    /// comes here as it is (Tab, an assistive technology, the application, a modal layer);
+    /// [`Ui::focus_on_press`] hides it afterwards.
     fn set_focus_slot(&mut self, target: Option<usize>) {
+        self.set_focus_visible(true);
         if target == self.focused {
             return;
         }
         if let Some(old) = self.focused {
-            if let Some(slot) = self.tree.slot_mut(old) {
-                slot.needs_record = true;
-            }
+            self.mark_focus_path(old);
             self.call(old, &WidgetEvent::FocusLost);
         }
         self.focused = target;
         if let Some(new) = target {
-            if let Some(slot) = self.tree.slot_mut(new) {
+            self.mark_focus_path(new);
+            self.call(new, &WidgetEvent::FocusGained);
+        }
+    }
+
+    /// Whether the focus is seen (F2.21c2b1): when it changes, the focused widget and its
+    /// ancestors are recorded again, as they may draw a ring for it.
+    fn set_focus_visible(&mut self, visible: bool) {
+        if self.focus_visible == visible {
+            return;
+        }
+        self.focus_visible = visible;
+        if let Some(focused) = self.focused {
+            self.mark_focus_path(focused);
+        }
+    }
+
+    /// Marks `index` for recording (its ring), and those of its ancestors that draw a ring for a
+    /// focus inside them ([`Widget::rings_focus_within`], F2.21c2b1). Each records its own
+    /// segment only, not its children's; the other ancestors are left alone, so their
+    /// accessibility nodes are not sent again. O(depth of the tree), a dozen at most.
+    fn mark_focus_path(&mut self, index: usize) {
+        if let Some(slot) = self.tree.slot_mut(index) {
+            slot.needs_record = true;
+        }
+        let mut current = self.tree.slot(index).and_then(|slot| slot.parent);
+        while let Some(at) = current {
+            let Some(slot) = self.tree.slot_mut(at) else {
+                return;
+            };
+            if slot
+                .widget
+                .as_deref()
+                .is_some_and(Widget::rings_focus_within)
+            {
                 slot.needs_record = true;
             }
-            self.call(new, &WidgetEvent::FocusGained);
+            current = slot.parent;
         }
     }
 
