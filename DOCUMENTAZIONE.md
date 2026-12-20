@@ -10315,6 +10315,12 @@ si scarta tutta intera attraverso l'elemento delle sue estremità. Non si costru
 degli elementi selezionati, quindi la registrazione continua a non allocare nulla oltre alle arene
 della lista di disegno; `record_items` stesso è il filtro che tiene tutto.
 
+Il filtro è una chiusura **generica** (`keep: &impl Fn(&Item) -> bool`), non un `&dyn Fn`: la
+prima versione prendeva un `&dyn Fn`, e i benchmark della CI hanno trovato `scroll_step` e
+`zoom_step` più cari del 6–12 % anche senza nulla di selezionato, una chiamata indiretta per
+elemento e passata. Generico, ogni chiamante ha la sua copia con il filtro incorporato, e il
+`|_| true` di `record_items` sparisce: i due benchmark sono tornati ai valori di `main` (±0,1 %).
+
 **Due token della pagina** (`crates/ui/src/theme/token.rs`, ADR-0063 SL4). `ink-selected` e
 `selection-fill` si aggiungono a `paper` e `ink` (28 token di colore). Come loro vengono dalla metà
 che sceglie la carta della partitura: `ThemePair::drawn` ora copia i quattro `PAGE_TOKENS`, così la
@@ -10340,8 +10346,11 @@ avere altre note). Un documento sostituito (nuovo, aperto, recuperato) la svuota
 
 **Screenshot.** Due scene proseguono da `score-window`: `score-window-selection` seleziona gli
 accordi della prima voce della seconda battuta (un clic, poi Primario+clic) e `score-window-range`
-un intervallo di due battute su tutti i righi (un clic su una battuta, poi Maiusc su un'altra). La
-sezione *Selezionare* delle guide le mostra.
+un intervallo di due battute su tutti i righi (un clic su una battuta, poi Maiusc su un'altra).
+Entrambe poi tolgono il fuoco della tastiera: un clic dà il fuoco all'area della partitura, il cui
+anello non è ciò che le immagini vogliono mostrare, e su macOS, dove la barra del titolo è del
+sistema, cadeva sul pixel d'angolo che `screenshots_use_studio_dark` controlla (un errore trovato
+dalla CI). La sezione *Selezionare* delle guide le mostra.
 
 **Misure** (`benches/notation_view.rs`): `click_note` (un clic su una testa del primo sistema: la
 ricerca del punto, la selezione, i sistemi in vista registrati di nuovo, l'impaginazione) e

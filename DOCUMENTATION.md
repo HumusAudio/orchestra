@@ -9644,6 +9644,12 @@ whole through its ends' item. No list of selected items is ever built, so record
 allocates nothing beyond the display list's arenas; `record_items` itself is the filter that keeps
 everything.
 
+The filter is a **generic** closure (`keep: &impl Fn(&Item) -> bool`), not a `&dyn Fn`: the first
+version took a `&dyn Fn`, and the CI's benchmarks found `scroll_step` and `zoom_step` 6–12 % more
+expensive even with nothing selected, an indirect call per item and pass. Generic, every caller
+gets its own copy with the filter inlined, and `record_items`' `|_| true` disappears: the two
+benchmarks came back to `main`'s counts (±0.1 %).
+
 **Two page tokens** (`crates/ui/src/theme/token.rs`, ADR-0063 SL4). `ink-selected` and
 `selection-fill` join `paper` and `ink` (28 colour tokens). Like them they come from the half the
 score paper picks: `ThemePair::drawn` now copies the four `PAGE_TOKENS`, so the selection is always
@@ -9669,8 +9675,11 @@ replaced document (new, opened, recovered) clears it.
 
 **Screenshots.** Two scenes go on from `score-window`: `score-window-selection` selects the chords
 of the second bar's first voice (a click, then Primary+clicks) and `score-window-range` a range of
-two bars on every staff (a click on a bar, then Shift on another). The guides' *Selecting* section
-shows them.
+two bars on every staff (a click on a bar, then Shift on another).
+Both then take the keyboard focus away: a click focuses the score area, whose ring is not what the
+pictures are about, and on macOS, where the title bar is the system's, it fell on the corner pixel
+that `screenshots_use_studio_dark` checks (a failure found by the CI). The guides' *Selecting*
+section shows them.
 
 **Measures** (`benches/notation_view.rs`): `click_note` (a click on a notehead of the first system:
 the hit test, the selection, the systems in sight recorded again, the layout) and `select_range`
