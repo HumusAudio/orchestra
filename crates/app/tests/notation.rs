@@ -5,8 +5,11 @@
 //! view built again for a new document at 100 % and at the top (NV7), and an edit followed
 //! incrementally (NV1, ADR-0056 EG7). The lazy systems (F2.21b, ADR-0056 EG6): only the systems
 //! in sight are placed when the view opens or after an edit, the window wakes itself up until the
-//! others are placed, and placing them keeps what is in sight still (L2–L4). Headless, as every
-//! test (CLAUDE.md §3).
+//! others are placed, and placing them keeps what is in sight still (L2–L4). The selection
+//! (F2.21c2a, ADR-0063): a click on a notehead selects its note, Primary adds and removes, Shift
+//! extends a range of bars, a click on nothing and Escape clear, the screen reader is told what is
+//! selected, an edit drops what it removed, a new document starts with nothing selected. Headless,
+//! as every test (CLAUDE.md §3).
 
 #![expect(
     clippy::unwrap_used,
@@ -14,17 +17,23 @@
 )]
 
 use accesskit::Role;
-use orchestra_app::{ACTUAL_SIZE, MainWindow, PIXELS_PER_MM, SceneContext, ZOOM_STEPS};
-use orchestra_core_model::{Command, Document};
+use std::num::NonZeroU64;
+
+use orchestra_app::{
+    ACTUAL_SIZE, MainWindow, PIXELS_PER_MM, SceneContext, ScoreClick, ScoreHit, ZOOM_STEPS,
+};
+use orchestra_core_model::{BarCell, BarRange, Command, Document, Selected};
 use orchestra_core_time::BarIndex;
 use orchestra_i18n::Locale;
+use orchestra_notation_layout::item::Shape;
 use orchestra_test_scores::{Instruments, Size, plain};
 use orchestra_ui::{
-    DisplayList, InputEvent, Modifiers, Point, Rect, ScrollArea, WheelDelta, WindowApp,
+    ButtonState, DisplayList, InputEvent, Key, Modifiers, NamedKey, Point, PointerButton, Rect,
+    ScrollArea, WheelDelta, WindowApp,
 };
 
 mod common;
-use common::PRIMARY;
+use common::{PRIMARY, press};
 
 /// The window's size in these tests, logical pixels: large enough to show a page's width at 100 %
 /// (an A4 page is about 794 pixels wide there).
@@ -475,4 +484,291 @@ fn an_edit_that_changes_the_pages_makes_their_widgets_again() {
     assert_eq!(view.pages().len(), state.view().pages().len());
     assert!(view.pages().len() > pages, "60 bars more fill more pages");
     assert_eq!(view.systems().len(), state.view().systems().len());
+}
+
+// -------------------------------------------------------------------------------------------------
+// The selection (F2.21c2a, ADR-0063)
+// -------------------------------------------------------------------------------------------------
+
+/// The window point of the centre of the `nth` notehead of system 0 (in the order of its items),
+/// and the notehead's note ID. Every system is placed first.
+fn notehead(window: &MainWindow, nth: usize) -> (Point, NonZeroU64) {
+    let view = window.notation().unwrap();
+    let state = view.state().unwrap();
+    let system = &state.view().systems()[0];
+    let row = system.row.as_ref().unwrap();
+    let rect = window.ui().rect(view.systems()[0]).unwrap();
+    let space = state.pixels_per_space();
+    let left = rect.x0 + state.view().geometry().margins.left * state.pixels_per_mm();
+    let line = rect.y0 - system.ink.0 * space;
+    let heads = row.bars.iter().flat_map(|bar| {
+        bar.staves
+            .iter()
+            .zip(&row.staff_tops)
+            .flat_map(move |(items, top)| items.iter().map(move |item| (bar.x, *top, *item)))
+    });
+    let (bar_x, top, item) = heads
+        .filter(|(_, _, item)| {
+            matches!(item.shape(), Shape::Glyph(g) if format!("{g:?}").starts_with("NoteheadBlack"))
+        })
+        .nth(nth)
+        .unwrap();
+    let (l, t, r, b) = item.bounds();
+    let at = Point::new(
+        left + (bar_x + f32::midpoint(l, r)) * space,
+        line + (top + f32::midpoint(t, b)) * space,
+    );
+    (at, item.target().unwrap())
+}
+
+/// A press and release of the primary button at `at`, with `modifiers` held.
+fn click_at(window: &mut MainWindow, list: &mut DisplayList, at: Point, modifiers: Modifiers) {
+    window.input(&InputEvent::ModifiersChanged { modifiers }, list);
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        window.input(
+            &InputEvent::PointerButton {
+                button: PointerButton::Left,
+                state,
+                position: at,
+                clicks: 1,
+            },
+            list,
+        );
+    }
+    window.input(
+        &InputEvent::ModifiersChanged {
+            modifiers: Modifiers::default(),
+        },
+        list,
+    );
+    window.layout(WINDOW, list);
+}
+
+/// The description of the score's accessibility node.
+fn description(window: &mut MainWindow) -> String {
+    let update = window.access_update(true).unwrap();
+    update
+        .tree_update()
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::Document)
+        .and_then(|(_, node)| node.description().map(str::to_owned))
+        .unwrap()
+}
+
+/// The window with every system placed, laid out.
+fn placed_window() -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = window(true);
+    window.finish_view(&mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+#[test]
+fn a_click_on_a_notehead_selects_its_note_and_escape_clears() {
+    let (mut window, mut list) = placed_window();
+    let pages = window.notation().unwrap().pages().len();
+    let (at, note) = notehead(&window, 0);
+    click_at(&mut window, &mut list, at, Modifiers::default());
+    let selected = window.selection().objects().to_vec();
+    assert_eq!(selected.len(), 1);
+    assert_eq!(selected[0].raw(), note);
+    assert!(matches!(selected[0], Selected::Note(_)));
+    assert!(
+        window
+            .notation()
+            .unwrap()
+            .state()
+            .unwrap()
+            .is_highlighted(note)
+    );
+    // The view has the focus, so Escape reaches it (SL2), and the screen reader is told (SL5).
+    assert_eq!(
+        window.ui().focused(),
+        Some(window.notation().unwrap().scroll_area())
+    );
+    assert_eq!(
+        description(&mut window),
+        format!("{pages} pages, 1 item selected")
+    );
+    press(
+        &mut window,
+        &mut list,
+        &Key::Named(NamedKey::Escape),
+        Modifiers::default(),
+    );
+    window.layout(WINDOW, &mut list);
+    assert!(window.selection().is_empty());
+    assert!(
+        !window
+            .notation()
+            .unwrap()
+            .state()
+            .unwrap()
+            .is_highlighted(note)
+    );
+    assert_eq!(description(&mut window), format!("{pages} pages"));
+}
+
+#[test]
+fn primary_adds_and_removes_and_a_plain_click_replaces() {
+    let (mut window, mut list) = placed_window();
+    let (first, a) = notehead(&window, 0);
+    let (second, b) = notehead(&window, 3);
+    assert_ne!(a, b);
+    click_at(&mut window, &mut list, first, Modifiers::default());
+    click_at(&mut window, &mut list, second, PRIMARY);
+    let raw: Vec<_> = window
+        .selection()
+        .objects()
+        .iter()
+        .map(|o| o.raw())
+        .collect();
+    assert_eq!(raw, [a, b]);
+    // Primary again on the first: removed.
+    click_at(&mut window, &mut list, first, PRIMARY);
+    let raw: Vec<_> = window
+        .selection()
+        .objects()
+        .iter()
+        .map(|o| o.raw())
+        .collect();
+    assert_eq!(raw, [b]);
+    // A plain click replaces everything.
+    click_at(&mut window, &mut list, first, Modifiers::default());
+    let raw: Vec<_> = window
+        .selection()
+        .objects()
+        .iter()
+        .map(|o| o.raw())
+        .collect();
+    assert_eq!(raw, [a]);
+    // A click on the paper's margin, away from every system, clears.
+    let page = page_rect(&window, 0);
+    click_at(
+        &mut window,
+        &mut list,
+        Point::new(page.x0 + 5.0, page.y0 + 5.0),
+        Modifiers::default(),
+    );
+    assert!(window.selection().is_empty());
+}
+
+#[test]
+fn a_bar_then_shift_selects_a_range_described_for_screen_readers() {
+    let (mut window, mut list) = placed_window();
+    let pages = window.notation().unwrap().pages().len();
+    let document = window.project().unwrap().project().editor().document();
+    let staves: Vec<_> = document
+        .tracks()
+        .iter()
+        .flat_map(|t| {
+            t.instrument()
+                .staves()
+                .iter()
+                .map(orchestra_core_model::Staff::id)
+        })
+        .collect();
+    let bars = document.bars().ids().to_vec();
+    let cell = |staff: usize, bar: usize| BarCell {
+        staff: staves[staff],
+        bar: bars[bar],
+    };
+    let click = |hit: BarCell, extend: bool| ScoreClick {
+        hit: Some(ScoreHit {
+            object: None,
+            cell: hit,
+        }),
+        toggle: false,
+        extend,
+    };
+    window.score_click(click(cell(0, 1), false), &mut list);
+    assert_eq!(
+        window.selection().range(),
+        Some(BarRange::single(cell(0, 1)))
+    );
+    // Shift extends from the first bar to bar 3 of the second staff: 3 bars on 2 staves.
+    window.score_click(click(cell(1, 3), true), &mut list);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(
+        window.selection().range(),
+        Some(BarRange {
+            anchor: cell(0, 1),
+            focus: cell(1, 3)
+        })
+    );
+    assert_eq!(
+        description(&mut window),
+        format!("{pages} pages, 3 measures selected on 2 staves")
+    );
+    // In Italian, with the agreement of the participle.
+    assert!(window.set_language(Locale::It, &mut list).unwrap());
+    window.layout(WINDOW, &mut list);
+    assert_eq!(
+        description(&mut window),
+        format!("{pages} pagine, 3 battute selezionate su 2 righi")
+    );
+}
+
+#[test]
+fn an_edit_drops_what_it_removed_from_the_selection() {
+    let (mut window, mut list) = placed_window();
+    // The event `delete_in_bar` deletes: the first of the first voice in bar 0.
+    let event = {
+        let document = window.project().unwrap().project().editor().document();
+        let voice = &document.tracks()[0].instrument().voices()[0];
+        voice.events_at(BarIndex::new(0))[0].event().id()
+    };
+    let command = Command::DeleteEvent(event);
+    assert_eq!(command, delete_in_bar(&window, 0));
+    let raw = NonZeroU64::new(event.get()).unwrap();
+    let cell = {
+        let document = window.project().unwrap().project().editor().document();
+        BarCell {
+            staff: document.tracks()[0].instrument().staves()[0].id(),
+            bar: document.bars().ids()[0],
+        }
+    };
+    window.score_click(
+        ScoreClick {
+            hit: Some(ScoreHit {
+                object: Some(raw),
+                cell,
+            }),
+            toggle: false,
+            extend: false,
+        },
+        &mut list,
+    );
+    assert_eq!(window.selection().objects(), &[Selected::Event(event)]);
+    assert!(
+        window
+            .notation()
+            .unwrap()
+            .state()
+            .unwrap()
+            .is_highlighted(raw)
+    );
+    window.execute(&command, &mut list).unwrap();
+    assert!(window.selection().is_empty());
+    assert!(
+        !window
+            .notation()
+            .unwrap()
+            .state()
+            .unwrap()
+            .is_highlighted(raw)
+    );
+}
+
+#[test]
+fn a_new_document_clears_the_selection() {
+    let (mut window, mut list) = placed_window();
+    let (at, _) = notehead(&window, 0);
+    click_at(&mut window, &mut list, at, Modifiers::default());
+    assert!(!window.selection().is_empty());
+    let ids = window.actions().unwrap();
+    window.run_action(ids.new, &mut list);
+    window.layout(WINDOW, &mut list);
+    assert!(window.selection().is_empty());
 }

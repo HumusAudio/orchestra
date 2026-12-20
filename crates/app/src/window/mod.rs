@@ -29,7 +29,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use orchestra_core_model::{Command, CommandError};
+use orchestra_core_model::{Command, CommandError, Selection};
 use orchestra_i18n::{I18nError, Locale, Localizer};
 use orchestra_invariant::ok_or_bug;
 use orchestra_text::Faces;
@@ -40,7 +40,7 @@ use crate::about::{AboutTexts, about_dialog};
 use crate::actions::{self, ActionIds};
 use crate::autosave_dialogs::AutosavePlace;
 use crate::files::{FileTexts, ProjectTexts};
-use crate::notation::{ACTUAL_SIZE, NotationView, ZoomRequest};
+use crate::notation::{ACTUAL_SIZE, NotationView, ScoreClick, ZoomRequest};
 use crate::preferences::{
     self, PreferencesTexts, PreferencesView, SavingWidgets, Section, ShortcutEditor, ThemeEditor,
 };
@@ -76,6 +76,10 @@ pub struct MainWindow {
     /// pages. `None` only without a project (its new document could not be made, never in
     /// practice) or if the score area could not take it (an inconsistent tree, never).
     notation: Option<NotationView>,
+    /// What the window has selected (F2.21c2a, ADR-0063 SL3): one selection per window, shared by
+    /// its views (the notation view today, the DAW view later), by IDs, never saved and never in
+    /// the undo history. Pruned after every edit, cleared when the document is replaced.
+    selection: Selection,
     /// The language the interface is shown in now (F2.13).
     locale: Locale,
     /// The catalogues of [`MainWindow::locale`], loaded once and again at each change of language, for
@@ -224,6 +228,7 @@ impl MainWindow {
             ui,
             score_area,
             notation: None,
+            selection: Selection::default(),
             locale: texts.locale,
             localizer: Localizer::new(texts.locale).ok().map(Rc::new),
             languages: Box::new(FixedLanguages::default()),
@@ -307,13 +312,22 @@ impl MainWindow {
         let change = flow.project_mut().editor_mut().execute(command)?;
         // The systems in sight are placed again at once (F2.21b, EG6), the others wait.
         let mut placed = 0;
+        let document = flow.project().editor().document();
+        // What the edit took away leaves the selection (F2.21c2a, ADR-0063 SL3).
+        let _ = self.selection.prune(document, &change);
         if let Some(notation) = self.notation.as_mut() {
-            let document = flow.project().editor().document();
             placed = notation.apply(
                 &mut self.ui,
                 list,
                 document,
                 &change,
+                self.localizer.as_deref(),
+            );
+            // Shown again even when nothing was pruned: an edited chord may have other notes.
+            let _ = notation.show_selection(
+                &mut self.ui,
+                document,
+                &self.selection,
                 self.localizer.as_deref(),
             );
         }
@@ -370,6 +384,69 @@ impl MainWindow {
                 flow.project().editor().document(),
                 self.localizer.as_deref(),
             );
+        }
+    }
+
+    /// What the window has selected (F2.21c2a, ADR-0063 SL3).
+    #[must_use]
+    pub const fn selection(&self) -> &Selection {
+        &self.selection
+    }
+
+    /// Changes the selection by `click` (F2.21c2a, ADR-0063 SL2) and shows it; the view takes the
+    /// keyboard focus, so Escape (and the arrows of F2.21c2b) go to it. The rules:
+    ///
+    /// | Click | on an object | on a bar's empty part (or its barline) | on nothing, or Escape |
+    /// |---|---|---|---|
+    /// | plain | the object alone | that bar on that staff | clears |
+    /// | Primary (Ctrl, ⌘) | adds or removes the object | nothing | nothing |
+    /// | Shift | extends a range to its bar; without a range, the object alone | extends the range to that bar | nothing |
+    ///
+    /// Nothing without a project. O(selected objects) besides the view's recording.
+    pub fn score_click(&mut self, click: ScoreClick, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let extending = click.extend && self.selection.range().is_some();
+        match click.hit {
+            None => {
+                if !click.toggle && !click.extend {
+                    self.selection.clear();
+                }
+            }
+            Some(hit) => match hit.object {
+                // An object, unless Shift extends a range (then its bar counts).
+                Some(raw) if !extending => {
+                    let object = document.selectable(raw);
+                    if click.toggle {
+                        self.selection.toggle(object);
+                    } else {
+                        self.selection.select_only(object);
+                    }
+                }
+                _ => {
+                    if click.extend {
+                        self.selection.extend_to(hit.cell);
+                    } else if !click.toggle {
+                        self.selection.select_bar(hit.cell);
+                    }
+                }
+            },
+        }
+        if let Some(notation) = self.notation.as_mut() {
+            let _ = notation.show_selection(
+                &mut self.ui,
+                document,
+                &self.selection,
+                self.localizer.as_deref(),
+            );
+            // A click on the music focuses the view (Escape then reaches it); a click on nothing
+            // too, since it is in the view. Fails only for a widget that is gone: nothing to focus.
+            let scroll = notation.scroll_area();
+            if self.ui.focused() != Some(scroll) {
+                let _ = self.ui.set_focus(Some(scroll), list);
+            }
         }
     }
 
@@ -658,6 +735,8 @@ impl MainWindow {
         let mut recovery = Vec::new();
         // The notation view's zooms (F2.21a2), likewise: `None` is *Actual size*.
         let mut zooms: Vec<Option<ZoomRequest>> = Vec::new();
+        // The clicks on the score (F2.21c2a), likewise, in the order they came.
+        let mut clicks: Vec<ScoreClick> = Vec::new();
         for message in self.ui.take_messages() {
             match message {
                 WindowMessage::Preferences(message) => changes.push(message),
@@ -669,6 +748,7 @@ impl MainWindow {
                 // Primary+wheel over the score (F2.21a2): applied once the queue is drained, it
                 // only changes the view (the interface lays it out at the next frame).
                 WindowMessage::Zoom(request) => zooms.push(Some(request)),
+                WindowMessage::ScoreClick(click) => clicks.push(click),
                 // Full screen asks the window (F2.11d1), About opens its dialog (F2.12a3b), the
                 // file actions and Quit go through the open project (F2.12a5b: Quit asks about
                 // unsaved changes first); the other actions are disabled until they exist, so
@@ -723,6 +803,9 @@ impl MainWindow {
                 Some(request) => self.zoom(request),
                 None => self.actual_size(),
             }
+        }
+        for click in clicks {
+            self.score_click(click, list);
         }
         // A dialog blocks the menus and the shortcuts while it is open (ADR-0050 DG1), so About
         // cannot be asked twice; `open_dialog` fails only if the interface's own tree is

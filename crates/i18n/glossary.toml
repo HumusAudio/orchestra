@@ -1012,7 +1012,7 @@ fr = "Arrière-plan des fenêtres, Texte standard, Arrière-plan des boutons, Ar
 de = "Fenster-Hintergrund, Normaler Text, Knopf-Hintergrund, Auswahl-Hintergrund, Fokus-Dekoration…"
 es = "Fondo de las ventanas, Texto normal, Fondo de los botones, Fondo de las selecciones, Decoración del foco…"
 sources = ["kde-colors"]
-note = "The names of the 26 colour tokens in the theme editor (theme-color-*, F2.12b1; paper and ink since F2.21a1, see score_paper_ink). Our tokens have no standard names; they follow the pattern of KDE Plasma's colour scheme editor, whose roles are the closest ('View Background', 'Window Background', 'Button Background', 'Selection Background', 'Normal Text', 'Inactive Text', 'Focus Decoration', 'Negative/Neutral/Positive Text'), in its shipped catalogues (it, fr, de, es, en_GB). Ours that KDE lacks are built the same way ('… under the pointer', '… when pressed', 'Text on the accent colour'). de: KDE's compounds with a hyphen ('Fenster-Hintergrund', 'Knopf-Hintergrund'). Research 2026-11-25."
+note = "The names of the 28 colour tokens in the theme editor (theme-color-*, F2.12b1; paper and ink since F2.21a1, see score_paper_ink; the selection in the score since F2.21c2a, see score_selection_colors). Our tokens have no standard names; they follow the pattern of KDE Plasma's colour scheme editor, whose roles are the closest ('View Background', 'Window Background', 'Button Background', 'Selection Background', 'Normal Text', 'Inactive Text', 'Focus Decoration', 'Negative/Neutral/Positive Text'), in its shipped catalogues (it, fr, de, es, en_GB). Ours that KDE lacks are built the same way ('… under the pointer', '… when pressed', 'Text on the accent colour'). de: KDE's compounds with a hyphen ('Fenster-Hintergrund', 'Knopf-Hintergrund'). Research 2026-11-25."
 review = true
 
 [[term]]
@@ -1026,6 +1026,33 @@ de = "Partiturpapier, Partiturtinte"
 es = "Papel de la partitura, Tinta de la partitura"
 sources = ["musescore-ui"]
 note = "The names of the colour tokens 'paper' and 'ink' in the theme editor (theme-color-paper, theme-color-ink; F2.21a1): the page the score is engraved on and everything engraved on it. No program we checked names the ink: MuseScore Studio only offers 'Invert score colors' ('Inverti i colori della partitura', 'Inverser les couleurs de la partition', 'Partiturfarben invertieren', 'Invertir los colores de la partitura', en_GB 'Invert score colours') and 'Choose notepaper' ('Notenpapier wählen', 'Choisir le papier musique'). We keep its 'score' in each language (partitura, partition, Partitur, partitura) and the plain metaphor of a printed page, paper and ink, which reads the same in the six languages: carta/inchiostro, papier/encre, Papier/Tinte, papel/tinta. de: compounds without a hyphen, as MuseScore's 'Partiturfarben' and 'Notenpapier'. Research 2026-12-11 on MuseScore's shipped catalogues (main branch)."
+review = true
+
+[[term]]
+id = "score_selection_colors"
+category = "general"
+en-US = "Score selection, Score selection background"
+en-GB = "Score selection, Score selection background"
+it = "Selezione nella partitura, Sfondo delle selezioni nella partitura"
+fr = "Sélection dans la partition, Arrière-plan de sélection dans la partition"
+de = "Partiturauswahl, Partiturauswahl-Hintergrund"
+es = "Selección en la partitura, Fondo de las selecciones en la partitura"
+sources = ["kde-colors", "musescore-ui"]
+note = "The names of the colour tokens 'ink-selected' and 'selection-fill' in the theme editor (theme-color-ink-selected, theme-color-selection-fill; F2.21c2a, ADR-0063 SL4): what a selected object is drawn in, and the tint under a selected range of bars. Built from two entries already researched, so they read as a family with their neighbours in the editor: theme_color_names' 'Selection background' (KDE Plasma's 'Selection Background' in its shipped catalogues: 'Sfondo delle selezioni', 'Arrière-plan de sélection', 'Auswahl-Hintergrund', 'Fondo de las selecciones') and score_paper_ink's 'score' (MuseScore Studio's partitura, partition, Partitur, partitura). The first token is the selection itself (its colour), so it is named 'Score selection' rather than 'Selected ink', which no program uses. de: compounds as score_paper_ink's 'Partiturpapier', with KDE's hyphen before 'Hintergrund'. Built 2026-12-20 from the two entries' research."
+review = true
+
+[[term]]
+id = "selected_items"
+category = "general"
+en-US = "1 item selected, 3 items selected"
+en-GB = "1 item selected, 3 items selected"
+it = "1 elemento selezionato, 3 elementi selezionati"
+fr = "1 élément sélectionné, 3 éléments sélectionnés"
+de = "1 Element ausgewählt, 3 Elemente ausgewählt"
+es = "1 elemento seleccionado, 3 elementos seleccionados"
+plural = { en-US = "items", en-GB = "items", it = "elementi", fr = "éléments", de = "Elemente", es = "elementos" }
+sources = ["musescore-ui"]
+note = "What the score's accessibility description says is selected (score-view-pages-objects, F2.21c2a, ADR-0063 SL5): any object of the score (a note, a chord, a slur, a dynamic…), counted. The notation programs call them 'elements' (MuseScore Studio: 'Select all similar elements', it 'elementi', fr 'éléments', de 'Elemente', es 'elementos') or 'items' (Dorico). en: Dorico's 'items', the plainer word for a screen reader; the other languages keep MuseScore's word, which is also their everyday word (elemento, élément, Element). The participle agrees with the noun: it selezionato/selezionati, fr sélectionné/sélectionnés, es seleccionado/seleccionados; de puts 'ausgewählt' last, invariable. A range reads 'N bars selected on M staves' with the glossary's measure and staff (en-US 'measures… staves', en-GB 'bars… staves', it 'battute selezionate su righi', fr 'mesures sélectionnées sur portées', de 'Takte auf Notenzeilen ausgewählt', es 'compases seleccionados en pentagramas'). To be checked against MuseScore's shipped catalogues at the next glossary review."
 review = true
 
 [[term]]

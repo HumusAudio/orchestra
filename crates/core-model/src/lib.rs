@@ -76,11 +76,18 @@
 //! - `breaks` (SCALETTA F2.20a3b, ADR-0059): the forced system and page breaks
 //!   ([`SystemBreak`]), the first engraving choice of the document (ADR-0056 EG11), one list of
 //!   the document set and removed by [`Command::SetBreak`].
+//! - `selection` (SCALETTA F2.21c2a, ADR-0063): the [`Selection`] a window keeps, named by the
+//!   document's IDs: objects ([`Selected`]) or a rectangle of bars across staves ([`BarRange`]).
+//!   A value **next to** the document, never inside it: not saved, not in the undo history
+//!   (ADR-0026 §3), shared by every view of the window; [`Selection::prune`] drops what an edit
+//!   took away.
 //!
 //! ## What this crate must NOT do
 //! - Lay out notation, render anything, play audio or touch files: those are separate crates that
 //!   depend on this one, never the other way around.
 //! - Contain view-specific state (scroll position, zoom, selection colours…): that belongs to `ui`.
+//!   The selection itself is the one exception, as a value the views share and the document never
+//!   holds (`selection`, ADR-0063 SL3).
 //! - Duplicate data for the convenience of one view: derive it, cache it outside, or add it here
 //!   once for everybody.
 //!
@@ -136,6 +143,7 @@ mod parts_tests;
 mod pass_offsets;
 mod pitch;
 mod rewrite;
+mod selection;
 mod slur;
 mod spacing;
 #[cfg(test)]
@@ -192,6 +200,7 @@ pub use pass_offsets::{PassOffset, PassOffsets};
 pub use pitch::{
     Alteration, Interval, Key, MidiNote, Mode, Pitch, PitchError, Quality, Step, TraditionalKey,
 };
+pub use selection::{BarCell, BarRange, Selected, Selection};
 pub use slur::{Slur, SlurPlacement};
 pub use spacing::{
     MAX_CONTRAST, MAX_FACTOR, MAX_PADDING, MIN_CONTRAST, MIN_FACTOR, MIN_PADDING, Spacing,

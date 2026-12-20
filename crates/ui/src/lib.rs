@@ -79,7 +79,7 @@ pub use theme::contrast::{
 pub use theme::custom::{CustomTheme, Override};
 pub use theme::density::{Density, Spacing};
 pub use theme::mode::{Appearance, ScorePaper, ThemeMode};
-pub use theme::pair::ThemePair;
+pub use theme::pair::{PAGE_TOKENS, ThemePair};
 pub use theme::text::{
     Family, FamilyToken, MAX_TEXT_SIZE, MIN_TEXT_SIZE, SizeToken, Typography, Weight,
 };
@@ -95,7 +95,7 @@ pub use draw::paint::{FillRule, LineCap, LineJoin, Paint, StrokeStyle};
 pub use draw::skia::CpuRenderer;
 
 // Engraved items into the display list (F2.17b, ADR-0056 EG7).
-pub use score::record_items;
+pub use score::{record_items, record_items_where};
 
 // Who draws the window's frame (ADR-0049 TB1, TB2, F2.11b2): the system or our title bar.
 pub use platform::decorations::{Decorations, button_layout, decorations};

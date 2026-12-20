@@ -63,6 +63,29 @@ pub fn record_items(
     staff_space: f32,
     paint: impl Into<Paint> + Copy,
 ) {
+    record_items_where(recorder, faces, items, origin, staff_space, paint, &|_| {
+        true
+    });
+}
+
+/// [`record_items`] for the items `keep` accepts only (F2.21c2a, ADR-0063 SL4): the notation view
+/// records a system's unselected items in `ink` and then its selected ones in `ink-selected`, two
+/// calls over the same list, so no list of the selected items is ever built (no allocation while
+/// recording). A slur is kept or dropped as a whole: `keep` is asked about its ends' item, and its
+/// peak (the next item) only gives its height.
+///
+/// # Cost
+/// As [`record_items`], plus one call of `keep` per item and pass (a few passes, one per kind of
+/// shape).
+pub fn record_items_where(
+    recorder: &mut Recorder<'_>,
+    faces: &Faces,
+    items: &[Item],
+    origin: Point,
+    staff_space: f32,
+    paint: impl Into<Paint> + Copy,
+    keep: &dyn Fn(&Item) -> bool,
+) {
     if !staff_space.is_finite() || staff_space <= 0.0 {
         return;
     }
@@ -75,7 +98,7 @@ pub fn record_items(
     // continuous view, F2.18b1). A horizontal or vertical line is snapped by rounding its width
     // **once** and centring it (ADR-0039 D7): every stem, staff line and barline of a kind gets
     // the same thickness on screen.
-    for item in items {
+    for item in items.iter().filter(|i| keep(i)) {
         if let Shape::Line { kind, length } = item.shape() {
             let (x, y) = (item.x(), item.y());
             let (from, to) = if kind.is_horizontal() {
@@ -92,7 +115,7 @@ pub fn record_items(
     // centre line, half the kind's thickness above and below
     // (vertical sides, as engravers draw them). A path, not snapped to pixels: a sloped edge is
     // smooth only with anti-aliasing (ADR-0039 D7).
-    for item in items {
+    for item in items.iter().filter(|i| keep(i)) {
         if let Shape::Beam { length, rise } = item.shape() {
             // Each beam's own thickness: a grace note's is smaller (F2.19a3).
             let half = item.kind().thickness() / 2.0;
@@ -118,10 +141,10 @@ pub fn record_items(
 
     // Ties (F2.19b1): each a filled crescent between two cubic curves, Bravura's tie thickness
     // at its ends and its middle (ADR-0039: paths are anti-aliased).
-    record_curves(recorder, items, &at, paint);
+    record_curves(recorder, items, &at, paint, keep);
 
     // Glyphs turned upwards: each one a filled path of its outline, turned.
-    for item in items {
+    for item in items.iter().filter(|i| keep(i)) {
         if let Shape::GlyphUpwards(glyph) = item.shape() {
             let Some(id) = faces.glyph_for_char(FaceId::Bravura, glyph.code_point()) else {
                 continue;
@@ -137,7 +160,7 @@ pub fn record_items(
     }
 
     // Braces (F2.20a2a2): the glyph's outline at the brace's scale, its top at the item's point.
-    for item in items {
+    for item in items.iter().filter(|i| keep(i)) {
         if let Shape::Brace { scale, .. } = item.shape() {
             let Some(id) = faces.glyph_for_char(FaceId::Bravura, Glyph::Brace.code_point()) else {
                 continue;
@@ -156,25 +179,35 @@ pub fn record_items(
     // Then the glyphs in two runs: full size, and small (grace notes, F2.19a3) at their scale.
     // Each run's box is the union of the SMuFL boxes of its glyphs, relative to each origin
     // (SMuFL's y is upwards, the text box's downwards).
-    record_glyphs(recorder, faces, items, &at, staff_space, 1.0, paint);
-    record_glyphs(recorder, faces, items, &at, staff_space, SMALL_SCALE, paint);
-    record_text(recorder, items, &at, staff_space, paint);
+    record_glyphs(recorder, faces, items, &at, (staff_space, 1.0), paint, keep);
+    record_glyphs(
+        recorder,
+        faces,
+        items,
+        &at,
+        (staff_space, SMALL_SCALE),
+        paint,
+        keep,
+    );
+    record_text(recorder, items, &at, staff_space, paint, keep);
 }
 
 /// Records the text glyphs of `items` (the score's words, F2.19d1) as one glyph run of the score's
 /// text face at [`TEXT_EM`] staff spaces per em. The run's box is the union of the glyphs' boxes
 /// relative to each origin: their advance across, the face's ascent and descent up and down (what
-/// the engraver uses for collisions too). Nothing is recorded for items without text. O(items).
+/// the engraver uses for collisions too). Nothing is recorded for items without text, or whose
+/// text `keep` refuses. O(items).
 fn record_text(
     recorder: &mut Recorder<'_>,
     items: &[Item],
     at: &dyn Fn(f32, f32) -> Point,
     staff_space: f32,
     paint: impl Into<Paint> + Copy,
+    keep: &dyn Fn(&Item) -> bool,
 ) {
     let size = TEXT_EM * staff_space;
     let mut right: Option<f32> = None;
-    for item in items {
+    for item in items.iter().filter(|i| keep(i)) {
         if let Shape::TextGlyph { advance, .. } = item.shape() {
             right = Some(right.map_or(advance, |r| r.max(advance)));
         }
@@ -188,19 +221,24 @@ fn record_text(
         right: widest * staff_space,
         bottom: TEXT_DESCENT * size,
     };
-    let glyphs = items.iter().filter_map(|item| match item.shape() {
-        Shape::TextGlyph { id, .. } => Some((GlyphId(u32::from(id)), at(item.x(), item.y()))),
-        _ => None,
-    });
+    let glyphs = items
+        .iter()
+        .filter(|i| keep(i))
+        .filter_map(|item| match item.shape() {
+            Shape::TextGlyph { id, .. } => Some((GlyphId(u32::from(id)), at(item.x(), item.y()))),
+            _ => None,
+        });
     recorder.glyphs(FaceId::SourceSerifItalic, size, face_box, glyphs, paint);
 }
 
-/// Records the ties (F2.19b1) and slurs (F2.19b2) of `items`, each a filled crescent.
+/// Records the ties (F2.19b1) and slurs (F2.19b2) of `items` that `keep` accepts, each a filled
+/// crescent.
 fn record_curves(
     recorder: &mut Recorder<'_>,
     items: &[Item],
     at: &dyn Fn(f32, f32) -> Point,
     paint: impl Into<Paint> + Copy,
+    keep: &dyn Fn(&Item) -> bool,
 ) {
     let tie_thickness = (
         ENGRAVING_DEFAULTS.tie_endpoint_thickness,
@@ -210,7 +248,8 @@ fn record_curves(
         ENGRAVING_DEFAULTS.slur_endpoint_thickness,
         ENGRAVING_DEFAULTS.slur_midpoint_thickness,
     );
-    for (k, item) in items.iter().enumerate() {
+    // Enumerated over the whole list (not a filtered one): a slur's peak is found by its index.
+    for (k, item) in items.iter().enumerate().filter(|(_, i)| keep(i)) {
         match item.shape() {
             Shape::Tie {
                 above,
@@ -322,23 +361,25 @@ fn record_curve(
     });
 }
 
-/// Records the glyphs of `items` drawn at `scale` (1 or [`SMALL_SCALE`]) as one glyph run; nothing
-/// if there are none. One em of a SMuFL font is four staff spaces, times the scale.
+/// Records the glyphs of `items` that `keep` accepts, drawn at `scale` (1 or [`SMALL_SCALE`]), as
+/// one glyph run; nothing if there are none. `sizes` is (`staff_space`, `scale`). One em of a SMuFL
+/// font is four staff spaces, times the scale.
 fn record_glyphs(
     recorder: &mut Recorder<'_>,
     faces: &Faces,
     items: &[Item],
     at: &dyn Fn(f32, f32) -> Point,
-    staff_space: f32,
-    scale: f32,
+    sizes: (f32, f32),
     paint: impl Into<Paint> + Copy,
+    keep: &dyn Fn(&Item) -> bool,
 ) {
+    let (staff_space, scale) = sizes;
     // Exact comparison: an item's scale is one of two constants, never computed.
     #[expect(
         clippy::float_cmp,
         reason = "the scale is one of two literal constants"
     )]
-    let of_scale = |item: &Item| item.scale() == scale;
+    let of_scale = |item: &Item| item.scale() == scale && keep(item);
     let size = staff_space * scale;
     let mut extent: Option<GlyphBox> = None;
     for item in items.iter().filter(|i| of_scale(i)) {

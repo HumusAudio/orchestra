@@ -2901,6 +2901,53 @@ let offsets = with_pass(first_note.offsets(), passes.get(first_note.id(), first.
 bar repeat told from its source, a tie chain) and DAW moves of every pass and of one pass among the
 random commands of `tests/update_props.rs`. Four injected bugs were caught.
 
+#### The selection (`selection`, F2.21c2a)
+
+**What it is** (ADR-0063 SL3). What the user has picked in a window: nothing, some **objects**, or
+a **range** of bars across staves. It is a plain value, `Selection`, that lives **next to** the
+document and never inside it: it is not saved, selecting is not an edit, and the undo history never
+sees it (ADR-0003 §2, ADR-0026 §3). It sits in `orchestra-core-model` only because every view and
+every command already depends on this crate: the notation view selects today, the DAW view will
+select the same notes in F3, and the commands of F2.22 will act on it. Each window keeps exactly
+one.
+
+**Its shape.** Objects and ranges never mix, so the type is an enum:
+
+```rust
+pub enum Selection {
+    #[default]
+    None,
+    Objects(Vec<Selected>),
+    Range(BarRange),
+}
+```
+
+`Selected` tells notes and events apart from everything else (`Note(NoteId)`, `Event(EventId)`,
+`Object(NonZeroU64)`): an event is drawn through its noteheads too, which carry their notes' IDs,
+and the document can tell at once whether a note or an event still exists. Any other object (a
+slur, a dynamic, a clef change…) is held by its raw ID: the engraving hands the view raw IDs only,
+and since one counter gives every ID of the document (ADR-0022 §1), the raw value is enough to
+name it. `Document::selectable(raw)` turns the raw ID of a clicked item into a `Selected` with two
+hash lookups, building the typed IDs with `from_counter` (inside the crate; `from_raw` stays for
+loading files). A `BarRange` is an `anchor` and a `focus`, each a `BarCell` (a staff and a bar):
+the rectangle between them, whichever comes first.
+
+**The operations** follow the clicks of ADR-0063 SL2: `select_only` (a plain click on an object),
+`toggle` (Primary+click: adds or removes; removing the last one leaves `None`; a range is
+replaced), `select_bar` (a plain click on a bar), `extend_to` (Shift+click: moves the focus and
+keeps the anchor; without a range it selects the cell), `clear`. Toggling is a linear scan of a
+small vector, which also keeps the order in which the objects were picked.
+
+**After an edit** the window calls `prune(&document, &change)`: a note or an event the document no
+longer has goes, another object goes if the change set lists it among the removed (its raw IDs are
+gathered and sorted once, then each selected object is a binary search), a range goes if its
+anchor or focus names a bar or a staff that is gone. An object that was only **replaced** keeps its
+ID and stays selected, so a user can change a selected note and go on with it.
+
+**Tests** (in the module): toggling, the two kinds replacing each other, extending, the pruning of
+a slur removed through a real transaction of the editor, of IDs the document never had and of a
+range on a missing bar, and `selectable` telling a note, an event and a slur apart.
+
 ### orchestra-text
 
 The crate every other crate goes through to put letters and musical symbols on the screen
@@ -4643,6 +4690,48 @@ million for `pages`, which places every system (the estimates cost about 144 mil
 the breaking 73). Reserving the boxes' vectors at once and reading each staff's extremes from its
 boxes took the estimate from 175 to 144 million.
 
+#### What a point of a system touches (`hit`, F2.21c2a)
+
+**What it is** (ADR-0063 SL1). The notation view turns a click into a point of a placed row, in
+staff spaces from the row's start and from its first staff's top line, and asks
+`hit::hit(row, x, y, tolerance)` what is there. The answer, `RowHit`, has three parts:
+
+- **the bar**: the first bar whose right edge is right of the point, found with `partition_point`
+  (bars are sorted by x); left of the row it is the first, right of it the last;
+- **the staff**: the nearest one. The boundary after a staff is half way between its bottom line
+  (`top + 4`) and the next staff's top line, so every point of the system belongs to exactly one
+  staff, the space above the first and below the last included;
+- **the object** (`target`): the model ID of the item nearest to the point, within `tolerance`.
+
+**Choosing the object.** Every item that carries an ID is measured with its ink box
+(`Item::bounds`, moved into the row by its bar's x and its staff's top). The distance is the
+Chebyshev distance from the point to the box, zero inside, so the box grown by the tolerance is
+exactly what counts as hit. Several items are often at the same distance (a notehead inside the box
+of the slur over it), so the comparison goes on with two more keys:
+
+```rust
+let better = best.is_none_or(|(d, k, a, _)| (distance, rank, area) <= (d, k, a));
+```
+
+The **rank** is 0 for a symbol (a glyph, upright or turned, or a glyph of the score's words) and 1
+for a line or a curve: the user aims at the symbol, while stems, ledger lines, beams, slurs and
+hairpins run through and around symbols. The rule came from a failing test: a ledger line is
+thinner than its notehead, so with the area alone it won at the notehead's centre. Then the
+smaller **area** wins (the more specific object), then, through `<=`, the item drawn last. A slur
+is two items, its ends and its peak: its box is stretched to the peak's height, so the whole arc
+can be clicked. Items without an ID (staff lines, the clef at a system's start, a brace) are
+skipped: a click there selects the bar.
+
+**Cost.** Two binary searches for the bar and the staff, then a scan of the row's items, one box
+each: a click is not a hot path, and scanning the whole row finds a slur or a hairpin drawn in an
+earlier bar's list where it actually lies.
+
+**Tests** (`tests/hit.rs`, on the plain reference score): a point at the centre of every notehead
+of the first systems finds that note (or the identical notehead of another voice in a unison, which
+is drawn twice at the same place); a point at the centre of every other item with an ID finds
+something; points between two staves go to the nearer one, points beyond the row to its first or
+last bar and staff; an empty row hits nothing.
+
 #### Engraved items into the display list (`record_items`)
 
 `crates/ui/src/score.rs` is the one bridge between engraving and drawing (F2.17b, ADR-0056 EG7):
@@ -4662,6 +4751,10 @@ list.record(SegmentId(1), |rec| {
     record_items(rec, &context.faces, &items, origin, STAFF_SPACE, ColorToken::Text);
 });
 ```
+
+Since F2.21c2a `record_items` is a thin wrapper: it calls `record_items_where` with a filter that
+keeps every item (`&|_| true`), so the two can never drift apart; the filtered form, used to draw
+the selection on top of the rest, is explained in *The selection in the notation view*.
 
 **The engraving specimen.** The scene `engraving-specimen` (`crates/app/src/specimen.rs`) draws
 every primitive on one sheet: all the clefs, the key signatures from −7 to +7 on treble, bass,
@@ -9495,6 +9588,98 @@ property test of the round trip with the paper; in the app, the Preferences' uni
 written and applied, an index outside the group ignored) and the keyboard round of
 `tests/actions.rs` (Tab to the group, End chooses *Follow theme*, a `SetTheme` request with that
 paper).
+
+#### The selection in the notation view (`notation`, `orchestra-ui`, F2.21c2a)
+
+**What the user sees** (ADR-0063 SL2). A click on a notehead selects that note, a click on a stem,
+a rest or an articulation selects the chord or the rest, a click on a slur, a dynamic, a hairpin
+or a clef change selects that object; Ctrl (⌘ on macOS) adds or removes an object; a click on the
+empty part of a bar selects that bar on that staff, and Shift+click extends it into a rectangle of
+bars across staves; a click on the paper away from the music, or Escape, clears. What is selected
+is drawn in blue; a range is a pale blue tint under the music.
+
+**From the press to the selection.** The widgets have no document, so they only say what was hit.
+`SystemWidget::event` turns a press of the primary button into a point of its row, with the same
+arithmetic `record` uses to place the row (the left margin, the first staff's top line), and asks
+the shared state:
+
+```rust
+let at = Point::new((position.x - left) / space, (position.y - line) / space);
+state.click(self.index, at, CLICK_TOLERANCE / space)
+```
+
+`ScoreState::click` calls `hit::hit` and names what it found: the bar on the staff as a `BarCell`
+(the engraver's staves give the `StaffId`), and the object, unless its ID is one of the system's
+bars (a barline stands for its bar). The widget sends `WindowMessage::ScoreClick` with that
+`ScoreHit` and the modifiers held (`toggle` for Primary, `extend` for Shift). A press that no system
+took reaches `PageColumn`, which sends a click on nothing; Escape, which bubbles from the focused
+scroll area, reaches `ScoreArea`, which sends one too. `MainWindow::score_click` applies the table
+of SL2 with the document in hand (`Document::selectable` tells a note from an event from anything
+else), shows the result, and gives the keyboard focus to the scroll area.
+
+**What is drawn as selected.** `NotationView::show_selection` asks the state to derive a
+`Highlight` from the selection: the raw IDs to draw in `ink-selected` (the selected objects, plus
+the notes of every selected chord, since its noteheads carry their notes' IDs), the range as staff
+and bar indices, and the number of objects for the screen reader. Only when it changed are the
+systems **in sight** recorded again, and the accessibility texts set again: a system out of sight
+records an empty segment and is recorded again when it comes into sight, so it will show the
+selection of that moment (ADR-0063 SL6, a simpler rule than the index of F2.20a4 the analysis had
+proposed, and one that also covers clef and key changes).
+
+**Recording a system.** A selected range first: one `selection-fill` rectangle per bar of the range
+in the system, from a staff space above its first staff to one below its last. Then the items: with
+no object selected, exactly as before; otherwise each list is recorded twice through the new
+`ui::record_items_where`, the unselected items in `ink`, then the selected ones in `ink-selected`
+on top:
+
+```rust
+let selected = |item: &orchestra_notation_layout::item::Item| {
+    highlight.contains(item.target())
+};
+```
+
+`record_items_where` is `record_items` with a filter asked at every pass over the list (lines,
+beams, curves, turned glyphs, braces, the two glyph runs, the words); a slur is kept or dropped as a
+whole through its ends' item. No list of selected items is ever built, so recording still
+allocates nothing beyond the display list's arenas; `record_items` itself is the filter that keeps
+everything.
+
+**Two page tokens** (`crates/ui/src/theme/token.rs`, ADR-0063 SL4). `ink-selected` and
+`selection-fill` join `paper` and `ink` (28 colour tokens). Like them they come from the half the
+score paper picks: `ThemePair::drawn` now copies the four `PAGE_TOKENS`, so the selection is always
+checked against the paper it is drawn on. The contrast table gains two pairs (34): `ink-selected`
+on `paper` at 4.5:1, `ink` on `selection-fill` at 7:1; a test of `tests/theme.rs` also wants a
+colour difference ΔE\*ab of at least 40 between `ink-selected` and `ink` in every built-in
+instance, so a selected note never passes for an unselected one where both are dark. Every pair
+uses the same blue: `#1a5fd0` on a tint `#dce8fc` in the light halves, `#6fa6ff` on `#1f3554` in
+the dark ones. The theme editor names them *Score selection* and *Score selection background*. A
+`ThemePair` is now 258 bytes, past clippy's limit for passing by value, so `ThemeState::new`,
+`ThemeState::set_choice`, the shell's `set_theme` and the window's `apply_theme` take it by
+reference.
+
+**What a screen reader hears** (SL5). The description of the view's node adds the selection after
+the pages, with one message per kind so every language builds its own sentence:
+`score-view-pages-objects` (*3 pages, 2 items selected*) and `score-view-pages-range` (*3 pages, 4
+measures selected on 2 staves*; it *3 pagine, 4 battute selezionate su 2 righi*). New glossary
+entries: `score_selection_colors` and `selected_items`.
+
+**After an edit and a new document.** `MainWindow::execute` prunes the selection with the change
+set and shows it again even when nothing was pruned (an edited chord may have other notes). A
+replaced document (new, opened, recovered) clears it.
+
+**Screenshots.** Two scenes go on from `score-window`: `score-window-selection` selects the chords
+of the second bar's first voice (a click, then Primary+clicks) and `score-window-range` a range of
+two bars on every staff (a click on a bar, then Shift on another). The guides' *Selecting* section
+shows them.
+
+**Measures** (`benches/notation_view.rs`): `click_note` (a click on a notehead of the first system:
+the hit test, the selection, the systems in sight recorded again, the layout) and `select_range`
+(the two clicks of a range, then the layout), on the normal and heavy reference scores.
+
+**Tests** (`tests/notation.rs`): a click on a notehead selects its note, draws it as selected,
+focuses the view and changes the description; Escape clears; Primary adds and removes, a plain
+click replaces, a click on the page's margin clears; a bar then Shift gives a range described in
+English and in Italian; deleting a selected chord empties the selection; *New* clears it.
 
 #### The screenshots
 

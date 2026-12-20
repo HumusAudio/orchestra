@@ -24,6 +24,8 @@
 //!   defaults) for the glyphs the engraver uses, compiled in as a generated table.
 //!
 //! - [`breaking`] and [`page`] (step F2.20a3a): the line breaking (S3) and the page view.
+//! - [`hit`] (step F2.21c2a, ADR-0063 SL1): what a point of a placed system touches (its bar, its
+//!   staff, the object under it), for the selection.
 //!
 //! The architecture everything else follows is ADR-0056 (four cached stages: cells, columns,
 //! breaking, systems).
@@ -46,6 +48,7 @@ pub mod column;
 pub mod drawn;
 pub mod dynamics;
 pub mod engraver;
+pub mod hit;
 pub mod item;
 pub mod line;
 mod numeric;

@@ -61,14 +61,46 @@ Every project opens at 100 %, at the top of the first page.
   [A score at 75 %: the first page, with its systems for violin, cello and piano.],
 )
 
-A screen reader announces the score as a document named *Score*, with its number of pages.
-Reading the music itself note by note comes with selection and note input.
+A screen reader announces the score as a document named *Score*, with its number of pages and
+what is selected. Reading the music itself note by note comes later, with moving through the score
+from the keyboard.
 
 #note("Note")[
   Small timing changes made in the DAW view — the kind that make a performance sound human —
   do not alter the score. Only a move larger than a configurable tolerance changes where the note
   is written. You decide how strict that tolerance is.
 ]
+
+== Selecting
+
+Click a note to select it: it turns blue. What a click selects is what is under the pointer:
+
+- a *notehead* selects that note; a *stem*, a *rest*, a *flag* or a mark such as a staccato dot
+  selects the whole chord or the rest;
+- a *slur*, a *dynamic*, a *hairpin*, an *octave line* or a *clef change* selects that object;
+- the *empty part of a bar* (or its barline) selects that bar on that staff.
+
+Hold *Ctrl* (⌘ on macOS) and click to add an object to what is selected, or to take it away. Hold
+*Shift* and click another bar to select every bar from the first to that one, on every staff in
+between: a range, shown on a pale blue background. To select nothing, click the paper away from
+the music, or press *Escape*.
+
+#screenshot(
+  "/dist/screenshots/score-window-selection.png",
+  [The chords of a bar selected with a click on the first and Ctrl+clicks on the others: their
+    notes, stems, beams and marks turn blue.],
+)
+
+#screenshot(
+  "/dist/screenshots/score-window-range.png",
+  [A range: two bars on every staff, selected with a click on a bar and a Shift+click on another.],
+)
+
+The selection's colours come from the score's paper, so they read well on a light and on a dark
+page alike. A screen reader says what is selected after the number of pages: for example
+_3 pages, 2 items selected_, or _3 pages, 4 measures selected on 2 staves_. Selecting changes
+nothing in the project: it is not saved and not undone. Moving the selection with the arrow keys
+comes in a later version.
 
 == Light and dark appearance
 

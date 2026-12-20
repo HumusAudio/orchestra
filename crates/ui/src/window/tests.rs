@@ -292,7 +292,7 @@ fn winit_themes_are_our_appearances() {
 #[test]
 fn the_system_mode_follows_every_answer_and_says_when_to_redraw() {
     let pair = *BuiltInTheme::Studio.pair();
-    let mut state = ThemeState::new(pair, ThemeMode::System, ScorePaper::FollowTheme);
+    let mut state = ThemeState::new(&pair, ThemeMode::System, ScorePaper::FollowTheme);
     // Before any answer: dark (ADR-0037 T9).
     assert_eq!(state.appearance(), Appearance::Dark);
     assert_eq!(state.theme(), &pair.dark);
@@ -315,7 +315,7 @@ fn a_forced_mode_ignores_the_system() {
         (ThemeMode::Light, Appearance::Light),
         (ThemeMode::Dark, Appearance::Dark),
     ] {
-        let mut state = ThemeState::new(pair, mode, ScorePaper::FollowTheme);
+        let mut state = ThemeState::new(&pair, mode, ScorePaper::FollowTheme);
         assert_eq!(state.appearance(), half);
         for system in [Some(Appearance::Light), Some(Appearance::Dark), None] {
             assert!(
@@ -333,22 +333,22 @@ fn a_forced_mode_ignores_the_system() {
 fn a_new_choice_redraws_only_when_the_drawing_changes() {
     let studio = *BuiltInTheme::Studio.pair();
     let forest = *BuiltInTheme::Forest.pair();
-    let mut state = ThemeState::new(studio, ThemeMode::System, ScorePaper::FollowTheme);
+    let mut state = ThemeState::new(&studio, ThemeMode::System, ScorePaper::FollowTheme);
     assert!(state.set_system(Some(Appearance::Light)));
     // The same choice: nothing.
-    assert!(!state.set_choice(studio, ThemeMode::System, ScorePaper::FollowTheme));
+    assert!(!state.set_choice(&studio, ThemeMode::System, ScorePaper::FollowTheme));
     // Light by hand while the system is light: the same half, nothing to redraw.
-    assert!(!state.set_choice(studio, ThemeMode::Light, ScorePaper::FollowTheme));
+    assert!(!state.set_choice(&studio, ThemeMode::Light, ScorePaper::FollowTheme));
     assert_eq!(state.mode(), ThemeMode::Light);
     // Dark by hand: another half.
-    assert!(state.set_choice(studio, ThemeMode::Dark, ScorePaper::FollowTheme));
+    assert!(state.set_choice(&studio, ThemeMode::Dark, ScorePaper::FollowTheme));
     assert_eq!(state.theme(), &studio.dark);
     // The system turns dark while forced: no redraw, but it is remembered…
     assert!(!state.set_system(Some(Appearance::Dark)));
     // …so back to System the half is already the system's (dark): nothing to redraw.
-    assert!(!state.set_choice(studio, ThemeMode::System, ScorePaper::FollowTheme));
+    assert!(!state.set_choice(&studio, ThemeMode::System, ScorePaper::FollowTheme));
     // Another pair: always a redraw.
-    assert!(state.set_choice(forest, ThemeMode::System, ScorePaper::FollowTheme));
+    assert!(state.set_choice(&forest, ThemeMode::System, ScorePaper::FollowTheme));
     assert_eq!(state.theme(), &forest.dark);
 }
 
@@ -359,7 +359,7 @@ fn a_new_choice_redraws_only_when_the_drawing_changes() {
 fn the_paper_changes_only_the_page() {
     let studio = *BuiltInTheme::Studio.pair();
     // The default: a light page in a dark interface.
-    let mut state = ThemeState::new(studio, ThemeMode::Dark, ScorePaper::Light);
+    let mut state = ThemeState::new(&studio, ThemeMode::Dark, ScorePaper::Light);
     let paper = |state: &ThemeState| state.theme().color(ColorToken::Paper);
     assert_eq!(paper(&state), studio.light.color(ColorToken::Paper));
     assert_eq!(
@@ -371,20 +371,20 @@ fn the_paper_changes_only_the_page() {
         studio.dark.color(ColorToken::Surface)
     );
     // The same choice: nothing to redraw.
-    assert!(!state.set_choice(studio, ThemeMode::Dark, ScorePaper::Light));
+    assert!(!state.set_choice(&studio, ThemeMode::Dark, ScorePaper::Light));
     // A dark page in the dark interface: a redraw, and the dark half itself.
-    assert!(state.set_choice(studio, ThemeMode::Dark, ScorePaper::Dark));
+    assert!(state.set_choice(&studio, ThemeMode::Dark, ScorePaper::Dark));
     assert_eq!(state.theme(), &studio.dark);
     // Following the theme in the dark interface draws the same: nothing to redraw.
-    assert!(!state.set_choice(studio, ThemeMode::Dark, ScorePaper::FollowTheme));
+    assert!(!state.set_choice(&studio, ThemeMode::Dark, ScorePaper::FollowTheme));
     // A light page again, then the system: in *System* the interface turns light, the page stays.
-    assert!(state.set_choice(studio, ThemeMode::System, ScorePaper::Light));
+    assert!(state.set_choice(&studio, ThemeMode::System, ScorePaper::Light));
     assert!(state.set_system(Some(Appearance::Light)));
     assert_eq!(state.theme(), &studio.light);
     assert!(state.set_system(Some(Appearance::Dark)));
     assert_eq!(paper(&state), studio.light.color(ColorToken::Paper));
     // A dark page in a light interface.
-    assert!(state.set_choice(studio, ThemeMode::Light, ScorePaper::Dark));
+    assert!(state.set_choice(&studio, ThemeMode::Light, ScorePaper::Dark));
     assert_eq!(paper(&state), studio.dark.color(ColorToken::Paper));
     assert_eq!(
         state.theme().color(ColorToken::Surface),

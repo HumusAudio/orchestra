@@ -100,6 +100,9 @@ impl MainWindow {
         if self.flow.as_mut().is_some_and(ProjectFlow::take_replaced)
             && let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut())
         {
+            // The old document's selection names nothing in the new one (F2.21c2a, ADR-0063 SL3);
+            // the view's state starts again with nothing drawn as selected.
+            self.selection.clear();
             notation.replace(
                 &mut self.ui,
                 list,
@@ -120,6 +123,7 @@ impl MainWindow {
     /// Whatever the window held is dropped without a question.
     pub fn open_document(&mut self, document: Document, list: &mut DisplayList) {
         self.flow = Some(ProjectFlow::new(OpenProject::with_document(document, None)));
+        self.selection.clear();
         if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
             notation.replace(
                 &mut self.ui,

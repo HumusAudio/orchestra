@@ -63,7 +63,7 @@ impl MainWindow {
         match effect {
             Effect::None => {}
             Effect::Theme(pair, mode, paper) => {
-                self.apply_theme(pair, mode, paper, list);
+                self.apply_theme(&pair, mode, paper, list);
                 // Another theme chosen in the drop-down: the theme editor shows it (F2.12b1).
                 if chose_theme && let Some(editor) = self.theme_editor.as_mut() {
                     editor.chosen_changed(
@@ -137,13 +137,16 @@ impl MainWindow {
     /// every built-in pair, see `main.rs`; a custom theme changes colours only, F2.12b1).
     pub(super) fn apply_theme(
         &mut self,
-        pair: orchestra_ui::ThemePair,
+        pair: &orchestra_ui::ThemePair,
         mode: orchestra_ui::ThemeMode,
         paper: orchestra_ui::ScorePaper,
         list: &mut DisplayList,
     ) {
-        self.requests
-            .push_back(WindowRequest::SetTheme { pair, mode, paper });
+        self.requests.push_back(WindowRequest::SetTheme {
+            pair: *pair,
+            mode,
+            paper,
+        });
         self.ui
             .set_theme(pair.instance(orchestra_ui::Appearance::Light));
         self.ui.frame(list);
@@ -182,7 +185,7 @@ impl MainWindow {
                 &demo.settings.settings().theme,
                 &mut Vec::new(),
             );
-            demo.apply_theme(pair, mode, paper, list);
+            demo.apply_theme(&pair, mode, paper, list);
         };
         match outcome {
             ThemeOutcome::None => {}

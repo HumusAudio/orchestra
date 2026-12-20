@@ -70,7 +70,8 @@ const fn graphic(foreground: ColorToken, background: ColorToken) -> ContrastPair
     }
 }
 
-/// The 32 pairs of ADR-0037 T4 (31, plus the score's ink on its paper since F2.21a1), the only
+/// The 34 pairs of ADR-0037 T4 (31, plus the score's ink on its paper since F2.21a1, plus the
+/// selected ink on the paper and the ink on a selected range since F2.21c2a), the only
 /// place where they are listed.
 ///
 /// # How the list was chosen
@@ -126,6 +127,16 @@ pub const CONTRAST_PAIRS: &[ContrastPair] = {
         ContrastPair {
             foreground: T::Ink,
             background: T::Paper,
+            kind: ContrastKind::Notation,
+        },
+        // A selected object's ink on the paper (F2.21c2a, ADR-0063 SL4): the text threshold, as
+        // for the accent used as text, since the selection is a state shown by a colour.
+        text(T::InkSelected, T::Paper),
+        // The ink on a selected range's tint (F2.21c2a): the music must stay as readable as on
+        // the paper itself.
+        ContrastPair {
+            foreground: T::Ink,
+            background: T::SelectionFill,
             kind: ContrastKind::Notation,
         },
     ]
@@ -194,7 +205,7 @@ impl Theme {
     ///
     /// Lazy and allocation-free: the theme editor (F2.12b) can show the failures as the user
     /// edits, and the tests collect them all to print every failure at once. O(p) in the number
-    /// of pairs (32).
+    /// of pairs (34).
     pub fn contrast_failures(&self) -> impl Iterator<Item = ContrastFailure> + '_ {
         CONTRAST_PAIRS.iter().filter_map(move |&pair| {
             let ratio = contrast_ratio(self.color(pair.foreground), self.color(pair.background));

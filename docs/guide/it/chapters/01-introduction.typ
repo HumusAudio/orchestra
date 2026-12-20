@@ -66,14 +66,49 @@ Ogni progetto si apre al 100 %, all'inizio della prima pagina.
 )
 
 Un lettore di schermo annuncia la partitura come un documento chiamato *Partitura*, con il numero
-delle sue pagine. La lettura della musica nota per nota arriverà con la selezione e l'inserimento
-delle note.
+delle sue pagine e ciò che è selezionato. La lettura della musica nota per nota arriverà più avanti,
+con lo spostamento nella partitura dalla tastiera.
 
 #note("Nota")[
   I piccoli spostamenti di tempo fatti nella vista DAW, quelli che rendono umana un'esecuzione,
   non modificano la partitura. Solo uno spostamento più grande di una tolleranza configurabile
   cambia il punto in cui la nota è scritta. Sei tu a decidere quanto è severa questa tolleranza.
 ]
+
+== Selezionare
+
+Fai clic su una nota per selezionarla: diventa blu. Un clic seleziona ciò che sta sotto il
+puntatore:
+
+- una *testa* seleziona quella nota; un *gambo*, una *pausa*, una *coda* o un segno come il punto
+  di staccato seleziona tutto l'accordo o la pausa;
+- una *legatura*, una *dinamica*, una *forcella*, una *linea d'ottava* o un *cambio di chiave*
+  seleziona quell'oggetto;
+- la *parte vuota di una battuta* (o la sua stanghetta) seleziona quella battuta su quel rigo.
+
+Tieni premuto *Ctrl* (⌘ su macOS) e fai clic per aggiungere un oggetto a ciò che è selezionato, o
+per toglierlo. Tieni premuto *Maiusc* e fai clic su un'altra battuta per selezionare tutte le
+battute dalla prima a quella, su tutti i righi in mezzo: un intervallo, mostrato su uno sfondo
+azzurro tenue. Per non selezionare nulla, fai clic sulla carta lontano dalla musica, oppure premi
+*Esc*.
+
+#screenshot(
+  "/dist/screenshots/score-window-selection.png",
+  [Gli accordi di una battuta selezionati con un clic sul primo e Ctrl+clic sugli altri: le note,
+    i gambi, le travature e i segni diventano blu.],
+)
+
+#screenshot(
+  "/dist/screenshots/score-window-range.png",
+  [Un intervallo: due battute su tutti i righi, selezionate con un clic su una battuta e un
+    Maiusc+clic su un'altra.],
+)
+
+I colori della selezione vengono dalla carta della partitura, quindi si leggono bene sia su una
+pagina chiara sia su una scura. Un lettore di schermo dice che cosa è selezionato dopo il numero
+delle pagine: per esempio _3 pagine, 2 elementi selezionati_, oppure _3 pagine, 4 battute
+selezionate su 2 righi_. Selezionare non cambia nulla nel progetto: non si salva e non si annulla.
+Lo spostamento della selezione con le frecce arriverà in una versione successiva.
 
 == Aspetto chiaro e scuro
 

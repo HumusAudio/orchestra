@@ -114,7 +114,7 @@ impl<A: WindowApp> Shell<A> {
         let title = options.title.clone();
         Self {
             app,
-            theme: ThemeState::new(options.pair, options.mode, options.paper),
+            theme: ThemeState::new(&options.pair, options.mode, options.paper),
             options,
             proxy,
             appearance: None,
@@ -498,7 +498,7 @@ impl<A: WindowApp> Shell<A> {
                     }
                 }
                 WindowRequest::SetTheme { pair, mode, paper } => {
-                    self.set_theme(pair, mode, paper);
+                    self.set_theme(&pair, mode, paper);
                 }
                 // Only where one is installed (macOS): dropping the old host after the new one is
                 // in place keeps the bar from being empty in between (`init_for_nsapp` replaces
@@ -534,7 +534,7 @@ impl<A: WindowApp> Shell<A> {
     /// and the portal never stopped reporting, so there is nothing to feed.
     fn set_theme(
         &mut self,
-        pair: crate::ThemePair,
+        pair: &crate::ThemePair,
         mode: crate::ThemeMode,
         paper: crate::ScorePaper,
     ) {
