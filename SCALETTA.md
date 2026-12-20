@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.55, approvata dal proprietario il 2026-12-20.**
+> **Stato di questo documento: v1.56, approvata dal proprietario il 2026-12-20.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1317,7 +1317,8 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.21b | **Incisione solo quando serve** (ADR-0056 EG6): subito i sistemi visibili, gli altri dopo (L1–L7, ADR-0056 R66–R69, ADR-0061 NV10–NV12) | ✅ PR #168 | 1 |
 | F2.21c1 | **Carta della partitura** scelta a parte dal tema: chiara (predefinita), scura o come il tema; file delle impostazioni v3 (ADR-0062, sostituisce ADR-0014 §4) | ✅ PR #169 | 0,5 |
 | F2.21c2a | **Selezione col clic** (ricerca dell'elemento sotto il puntatore, selezione per ID fuori dal documento: oggetti o intervallo di battute, Primario e Maiusc, due token della pagina leggibili su carta chiara e scura, descrizione per il lettore di schermo; ADR-0063) | ✅ PR #170 | 1 |
-| F2.21c2b | **Selezione dalla tastiera e lettura nota per nota** (frecce, estensione con Maiusc, il lettore di schermo legge ogni nota nelle 6 lingue) | ⬜ | 1 |
+| F2.21c2b1 | **Selezione dalla tastiera** (frecce e Maiusc come tasti fissi della partitura; 8 azioni configurabili del contesto `notation` con Primario/Alt; la vista segue la selezione; anello di fuoco solo da tastiera; ADR-0064) | ✅ PR #171 | 1 |
+| F2.21c2b2 | **Lettura di ogni elemento** (il lettore di schermo legge ogni nota, pausa e oggetto selezionato nelle 6 lingue) | ⬜ | 0,5–1 |
 | F2.22 | **Inserimento note da tastiera** (step input) e modifica → comandi, undo/redo | ⬜ | 3 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi | ⬜ | 1–2 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU | ⬜ | 1 |
@@ -1675,10 +1676,12 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   righe) concentra tutta l'applicazione in un solo oggetto, `Demo`. Con le viste vere va diviso
   per vista (notazione, DAW, Preferenze, file e recupero), ognuna con il suo stato e i suoi
   messaggi; `Demo` resta solo il collegamento fra di esse.
-- **F2.21c2b** Da F2.21c2a (ADR-0063): la selezione esiste per ID (`Selection` in `core-model`), una
-  per finestra; i colori della pagina sono risolti (SL4). Dopo un clic il fuoco della tastiera va
-  all'area della partitura, che mostra il suo anello: decidere se l'anello resta visibile mentre ci
-  si muove con le frecce.
+- **F2.21c2b2** Da F2.21c2a (ADR-0063): la selezione esiste per ID (`Selection` in `core-model`),
+  una per finestra; i colori della pagina sono risolti (SL4). L'anello dopo un clic è deciso da
+  F2.21c2b1 (ADR-0064 KS6: solo per un fuoco arrivato da tastiera). Da F2.21c2b1 (R10, indicazione
+  del proprietario): l'ottava si legge con la grafia scientifica; le grafie diverse saranno
+  configurabili più avanti dall'utente. Il cursore e l'ordine dei righi sono quelli di ADR-0064
+  KS3.
 - **F2.22** Da F2.21c2a (ADR-0063 SL3): gli oggetti tornati con un annulla non vengono
   riselezionati; decidere con i comandi se farlo.
 - **F2.22** Da F2.20a3b (ADR-0059): i comandi da tastiera e da menu per mettere, cambiare e togliere
@@ -2054,3 +2057,4 @@ raccomandato.
 | 2026-12-13 | 1.53 | F2.21b fatto (PR #168; L1–L7 come raccomandate: stima dell'altezza dalle celle, vista ferma sul primo sistema in vista, margine di una finestra, lavoro a blocchi nei momenti liberi; precisazioni di ADR-0056 R66–R69 e ADR-0061 NV10–NV12); nota in F2.23 (celle e colonne pigre, nuovo ADR); prossimo passo F2.21c | proprietario |
 | 2026-12-16 | 1.54 | F2.21c diviso in F2.21c1 e F2.21c2; F2.21c1 fatto (PR #169; W1–W5 come raccomandate, poi la carta scelta a parte dal tema e chiara in modo predefinito: ADR-0062, che sostituisce la prima frase di ADR-0014 §4; file delle impostazioni versione 3); nota in F2.21c2 (colori leggibili su carta chiara e scura); prossimo passo F2.21c2 | proprietario |
 | 2026-12-20 | 1.55 | F2.21c2 diviso in F2.21c2a e F2.21c2b; F2.21c2a fatto (PR #170; Q1–Q8 come raccomandate, ADR-0063 con lo scostamento da Q6: si ridisegnano i sistemi in vista; precisazioni di ADR-0037, ADR-0061, ADR-0062); note in F2.21c2b e F2.22; prossimo passo F2.21c2b | proprietario |
+| 2026-12-20 | 1.56 | F2.21c2b diviso in F2.21c2b1 e F2.21c2b2; F2.21c2b1 fatto (PR #171; R1–R11 approvate, R5 rivista per ADR-0048 AM8; ADR-0064 con le due scelte: Maiusc+↑/↓ scorre senza selezione, ←/→ su un intervallo lo riducono sul rigo dell'ancora; precisazioni di ADR-0045, ADR-0048, ADR-0061); nota R10 in F2.21c2b2; prossimo passo F2.21c2b2 | proprietario |
