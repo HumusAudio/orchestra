@@ -339,3 +339,112 @@ fn error_display_and_source() {
     );
     assert!(DocumentError::NoStaves.source().is_none());
 }
+
+/// `Document::object` names the kind of object a raw ID belongs to (F2.21c2b2b, ADR-0065 RD9):
+/// every kind the screen reader reads, a key change told from an instrument's own key, and
+/// nothing for an ID no object has or for a notehead (not an `ObjectRef`).
+#[test]
+fn a_raw_id_names_its_object() {
+    use orchestra_core_model::{
+        BaseValue, DynamicLevel, DynamicMark, DynamicPlacement, GroupKind, HairpinShape,
+        KeyOverride, KeySignature, NoteValue, ObjectRef, OttavaKind, Placement, ScorePoint,
+        SlurPlacement,
+    };
+    use std::num::NonZeroU64;
+
+    let mut b = builder(false);
+    let bars = [b.add_bar().unwrap(), b.add_bar().unwrap()];
+    let piano = b
+        .add_instrument_track("Piano", unison(), &[Clef::TREBLE, Clef::BASS])
+        .unwrap();
+    let (instrument, voice, staff) = {
+        let i = b.document().track(piano).unwrap().instrument();
+        (i.id(), i.voices()[0].id(), i.staves()[0].id())
+    };
+    // A quarter-note middle C at the start of each bar: what the slur joins.
+    let [first, second] = bars.map(|bar| {
+        b.add_chord(
+            Placement::new(voice, bar, Duration::ZERO),
+            NoteValue::plain(BaseValue::Quarter),
+            &[Pitch::new(Step::C, Alteration::NATURAL, 4)],
+        )
+        .unwrap()
+    });
+    let point = ScorePoint::start_of;
+    let placement = DynamicPlacement::instrument(staff);
+    let clef = b
+        .add_clef_change(staff, bars[1], Duration::ZERO, Clef::ALTO)
+        .unwrap();
+    let key = b
+        .add_key_change(
+            bars[1],
+            Duration::ZERO,
+            Key::traditional(1, Mode::Major).unwrap(),
+        )
+        .unwrap();
+    let own_key = b
+        .add_key_override(
+            instrument,
+            bars[1],
+            Duration::ZERO,
+            KeyOverride::Signature(KeySignature::NoSignature),
+        )
+        .unwrap();
+    let dynamic = b
+        .add_dynamic(
+            instrument,
+            point(bars[0]),
+            placement,
+            DynamicMark::Level(DynamicLevel::P),
+        )
+        .unwrap();
+    let hairpin = b
+        .add_hairpin(
+            instrument,
+            point(bars[0]),
+            point(bars[1]),
+            placement,
+            HairpinShape::CRESCENDO,
+        )
+        .unwrap();
+    let slur = b
+        .add_slur(first.event, second.event, SlurPlacement::Auto)
+        .unwrap();
+    let ottava = b
+        .add_ottava(
+            staff,
+            point(bars[0]),
+            point(bars[1]),
+            OttavaKind::OttavaAlta,
+        )
+        .unwrap();
+    // A sub-bracket must sit inside a bracket: a bracket over the one track is enough.
+    let group = b
+        .add_group(
+            GroupKind::Bracket {
+                barlines_joined: true,
+            },
+            piano,
+            piano,
+        )
+        .unwrap();
+    let doc = b.build().unwrap();
+    let raw = |value: u64| NonZeroU64::new(value).unwrap();
+    for (value, expected) in [
+        (bars[0].get(), ObjectRef::Bar(bars[0])),
+        (first.event.get(), ObjectRef::Event(first.event)),
+        (clef.get(), ObjectRef::ClefChange(clef)),
+        (key.get(), ObjectRef::KeyChange(key)),
+        (own_key.get(), ObjectRef::KeyOverride(own_key)),
+        (dynamic.get(), ObjectRef::Dynamic(dynamic)),
+        (hairpin.get(), ObjectRef::Hairpin(hairpin)),
+        (slur.get(), ObjectRef::Slur(slur)),
+        (ottava.get(), ObjectRef::Ottava(ottava)),
+        (group.get(), ObjectRef::Group(group)),
+    ] {
+        assert_eq!(doc.object(raw(value)), Some(expected));
+    }
+    // A notehead is selected as a note, never asked here; an unknown ID names nothing.
+    assert_eq!(doc.object(raw(first.notes[0].get())), None);
+    assert_eq!(doc.object(raw(u64::MAX)), None);
+}

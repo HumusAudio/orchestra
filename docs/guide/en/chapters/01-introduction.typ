@@ -146,6 +146,20 @@ Viola_). Pressing Tab to come back to the score says the selection again. The wo
 the language you chose for Orchestra: in British English _crotchet_ and _bar_, in German _Fis_
 and _Takt_.
 
+The other things you can click in the score are read the same way: what they are, where they are
+and what they belong to.
+
+- _alto clef, measure 2, beat 3, Piano, staff 2_
+- _key signature, D major, 2 sharps, measure 17, beat 1_
+- _dynamic mezzo forte, measure 4, beat 1, Flute_: dynamics are said as words, not as letters.
+- _crescendo hairpin, from measure 4, beat 1, to measure 6, beat 3, Flute_; a slur or an ottava
+  line likewise, from where it starts to where it ends.
+- _bracket, from Violin I to Cello_ for the bracket of a group of instruments.
+- _double barline, end of measure 8_ for a barline.
+
+A key change of the whole score is read at concert pitch, as it is stored. Tempo marks, voltas,
+repeat signs and jumps cannot be clicked yet; when they can, they will be read too.
+
 == Light and dark appearance
 
 Orchestra has a light and a dark appearance. By default it follows the setting of your operating

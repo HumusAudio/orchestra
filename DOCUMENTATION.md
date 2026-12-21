@@ -9943,6 +9943,64 @@ no name, then the sentence after the wake-up. `orchestra-ui`'s `tests/controls.r
 role and that a changed text is sent again. `core-time` tests `beat_length` (uniform, additive and
 free bars), `core-model` the clarinet's written C4.
 
+#### The other objects, read aloud (`notation`, `core-model`, F2.21c2b2b)
+
+**What the user hears** (ADR-0065 RD9). A click on a clef change, a key change, a dynamic, a
+hairpin, a slur, an ottava line, a group's bracket or a barline now says what it is, where it is
+and whose it is: *alto clef, measure 2, beat 3, Piano, staff 2*; *crescendo hairpin dal niente,
+measure 1, from beat 1, to beat 4, Piano*; *double barline, end of measure 2*. Before this step
+the screen reader said only "1 item selected". Objects the engraver does not draw as targets yet
+(tempo marks, voltas, repeat signs, jumps) still say that.
+
+**From a raw ID to an object.** A click keeps only the raw ID of the item it hit
+(`Selected::Object(NonZeroU64)`): the view does not know the kind. `core-model` gains
+`Document::object`, which asks each kind in turn. Every ID comes from the document's one counter,
+so at most one kind can hold a value:
+
+```rust
+pub fn object(&self, raw: NonZeroU64) -> Option<ObjectRef> {
+    let candidates = [
+        ObjectRef::Bar(BarId::from_counter(raw)),
+        ObjectRef::Event(EventId::from_counter(raw)),
+        ObjectRef::ClefChange(ClefId::from_counter(raw)),
+        // ... one per kind
+    ];
+    if let Some(found) = candidates.into_iter().find(|name| self.contains(*name)) {
+        return Some(found);
+    }
+    // ...
+}
+```
+
+It reuses `contains`, the check the commands already make. The lists of dynamics, hairpins and
+clef changes are sorted by their place in the score, not by ID, so each check is a scan:
+O(objects of the document), about 15 600 instructions per click on a score with 4 000 dynamics
+and hairpins (benchmark `object_lookup` in `benches/dynamic.rs`). Key changes and an instrument's
+own keys share their kind of ID, so they are told apart by asking their lists directly.
+
+**The sentences** (`notation/reading/objects.rs`, new). `Reader::other` matches the kind and calls
+one method per kind (`clef_change`, `key_change`, `key_override`, `dynamic_object`, `hairpin`,
+`slur`, `ottava`, `group`, `barline`). `place` (bar and beat, split out of `position`) says where
+a point is; `span` says from where to where, and says the bar once when both ends are in it. A
+barline's kind comes from the engraver's own `line::barline_after`, now public, so the drawing
+and the reading cannot disagree. Dynamics are spoken as words (*mezzo forte*, *sforzando*): the
+letters would be spelled.
+
+**Agreement.** Italian, French and Spanish choose the preposition's article by the word that
+follows (*dalla battuta*, *dal movimento*; *de la mesure*, *du temps*), so `score-reading-from`
+and `score-reading-to` receive `$what` (`bar` or `beat`) besides the place. German keys write a
+minor tonic in lower case (*h-Moll*), so `score-key` lists the German names twice.
+
+**Texts.** 17 messages in six languages (`score-reading-barline`, `-clef`, `-key-…`,
+`score-key`, `-dynamic`, `-hairpin`, `-slur`, `-ottava`, `-group`, `-from`, `-to`…), with glossary
+entries `clef_names`, `key_names`, `barline_kinds`, `dynamic_words`, `ottava_lines`,
+`group_brackets`, researched in MuseScore Studio's catalogues, all marked for review.
+
+**Tests.** `objects.rs` has four tests on a document with one object of each kind: every sentence
+in en-US and Italian, the other languages' names, German minor keys, and a tempo mark still read
+as "1 item selected". `core-model`'s `a_raw_id_names_its_object` checks each kind, a notehead and
+an unknown ID.
+
 #### The screenshots
 
 Step F2.05 (ADR-0041) renders the guides' screenshots with the program's own views and renderer,

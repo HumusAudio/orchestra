@@ -1134,8 +1134,16 @@ fn key_or_meter_changes_at(doc: &Document, bar: BarIndex) -> bool {
     meter || key
 }
 
-/// The barline at the end of `bar` (T4).
-fn barline_after(doc: &Document, bar: BarIndex) -> Barline {
+/// The barline at the end of `bar` (T4): an end repeat, a start repeat of the next bar, both, the
+/// final barline after the last bar, a double barline before a change of key or meter, otherwise
+/// single.
+///
+/// Public since F2.21c2b2b (ADR-0065 RD9): the screen reader names the barline a click selected
+/// with the same answer the engraver draws, rather than a second copy of these rules in the
+/// application. O(repeats at the bar + key changes), as `repeat_ends_at` and
+/// `key_or_meter_changes_at` scan their lists.
+#[must_use]
+pub fn barline_after(doc: &Document, bar: BarIndex) -> Barline {
     let Some(id) = doc.bars().id_at(bar) else {
         return Barline::Single;
     };

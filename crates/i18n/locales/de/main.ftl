@@ -780,3 +780,655 @@ score-reading-range =
         [one] { $first }
        *[other] von { $first } bis { $last }
     }
+# F2.21c2b2b (ADR-0065 RD9): what the screen reader says about the other objects. Same shape as
+# a note's: what it is, then where ($place is an already read "measure 4, beat 1" or "beat 1";
+# $what says which it starts with, bar or beat, for the languages whose preposition agrees with
+# it), then whose. $clef, $kind, $mode, $mark select a name; $text is a dynamic's own text;
+# $first and $last are instruments' names. Glossary: clef_names, key_names, barline_kinds,
+# dynamic_words, hairpin, ottava_lines, group_brackets, slur.
+score-reading-barline =
+    { $kind ->
+       *[single] Taktstrich
+        [double] doppelter Taktstrich
+        [final] Schlussstrich
+        [repeat-start] Wiederholungszeichen Anfang
+        [repeat-end] Wiederholungszeichen Ende
+        [repeat-both] Wiederholungszeichen Ende und Anfang
+    }
+score-reading-bar-end = Ende von { $bar }
+score-reading-clef =
+    { $clef ->
+       *[treble] Violinschlüssel
+        [treble-8vb] Violinschlüssel ottava bassa
+        [treble-8va] Violinschlüssel ottava alta
+        [treble-15mb] Violinschlüssel quindicesima bassa
+        [treble-15ma] Violinschlüssel quindicesima alta
+        [french-violin] französischer Violinschlüssel
+        [bass] Bassschlüssel
+        [bass-8vb] Bassschlüssel ottava bassa
+        [bass-8va] Bassschlüssel ottava alta
+        [baritone-f] Baritonschlüssel (F-Schlüssel)
+        [sub-bass] Subbassschlüssel
+        [soprano] Sopranschlüssel
+        [mezzo-soprano] Mezzosopranschlüssel
+        [alto] Altschlüssel
+        [tenor] Tenorschlüssel
+        [baritone-c] Baritonschlüssel (C-Schlüssel)
+        [percussion] Schlagzeugschlüssel
+    }
+score-reading-clef-other = { $sign ->
+        [g] G
+        [f] F
+       *[c] C
+    }-Schlüssel, Linie { $line }
+score-reading-key-signature = Tonart
+score-key =
+    { $mode ->
+        [minor] { $step ->
+           *[c] { $alter ->
+               *[natural] c
+                [sharp] cis
+                [flat] ces
+                [double-sharp] cisis
+                [double-flat] ceses
+                [triple-sharp] cisisis
+                [triple-flat] ceseses
+            }
+            [d] { $alter ->
+               *[natural] d
+                [sharp] dis
+                [flat] des
+                [double-sharp] disis
+                [double-flat] deses
+                [triple-sharp] disisis
+                [triple-flat] deseses
+            }
+            [e] { $alter ->
+               *[natural] e
+                [sharp] eis
+                [flat] es
+                [double-sharp] eisis
+                [double-flat] eses
+                [triple-sharp] eisisis
+                [triple-flat] eseses
+            }
+            [f] { $alter ->
+               *[natural] f
+                [sharp] fis
+                [flat] fes
+                [double-sharp] fisis
+                [double-flat] feses
+                [triple-sharp] fisisis
+                [triple-flat] feseses
+            }
+            [g] { $alter ->
+               *[natural] g
+                [sharp] gis
+                [flat] ges
+                [double-sharp] gisis
+                [double-flat] geses
+                [triple-sharp] gisisis
+                [triple-flat] geseses
+            }
+            [a] { $alter ->
+               *[natural] a
+                [sharp] ais
+                [flat] as
+                [double-sharp] aisis
+                [double-flat] ases
+                [triple-sharp] aisisis
+                [triple-flat] aseses
+            }
+            [b] { $alter ->
+               *[natural] h
+                [sharp] his
+                [flat] b
+                [double-sharp] hisis
+                [double-flat] heses
+                [triple-sharp] hisisis
+                [triple-flat] heseses
+            }
+        }-Moll
+        [dorian] { $step ->
+           *[c] { $alter ->
+               *[natural] C
+                [sharp] Cis
+                [flat] Ces
+                [double-sharp] Cisis
+                [double-flat] Ceses
+                [triple-sharp] Cisisis
+                [triple-flat] Ceseses
+            }
+            [d] { $alter ->
+               *[natural] D
+                [sharp] Dis
+                [flat] Des
+                [double-sharp] Disis
+                [double-flat] Deses
+                [triple-sharp] Disisis
+                [triple-flat] Deseses
+            }
+            [e] { $alter ->
+               *[natural] E
+                [sharp] Eis
+                [flat] Es
+                [double-sharp] Eisis
+                [double-flat] Eses
+                [triple-sharp] Eisisis
+                [triple-flat] Eseses
+            }
+            [f] { $alter ->
+               *[natural] F
+                [sharp] Fis
+                [flat] Fes
+                [double-sharp] Fisis
+                [double-flat] Feses
+                [triple-sharp] Fisisis
+                [triple-flat] Feseses
+            }
+            [g] { $alter ->
+               *[natural] G
+                [sharp] Gis
+                [flat] Ges
+                [double-sharp] Gisis
+                [double-flat] Geses
+                [triple-sharp] Gisisis
+                [triple-flat] Geseses
+            }
+            [a] { $alter ->
+               *[natural] A
+                [sharp] Ais
+                [flat] As
+                [double-sharp] Aisis
+                [double-flat] Ases
+                [triple-sharp] Aisisis
+                [triple-flat] Aseses
+            }
+            [b] { $alter ->
+               *[natural] H
+                [sharp] His
+                [flat] B
+                [double-sharp] Hisis
+                [double-flat] Heses
+                [triple-sharp] Hisisis
+                [triple-flat] Heseses
+            }
+        }-Dorisch
+        [phrygian] { $step ->
+           *[c] { $alter ->
+               *[natural] C
+                [sharp] Cis
+                [flat] Ces
+                [double-sharp] Cisis
+                [double-flat] Ceses
+                [triple-sharp] Cisisis
+                [triple-flat] Ceseses
+            }
+            [d] { $alter ->
+               *[natural] D
+                [sharp] Dis
+                [flat] Des
+                [double-sharp] Disis
+                [double-flat] Deses
+                [triple-sharp] Disisis
+                [triple-flat] Deseses
+            }
+            [e] { $alter ->
+               *[natural] E
+                [sharp] Eis
+                [flat] Es
+                [double-sharp] Eisis
+                [double-flat] Eses
+                [triple-sharp] Eisisis
+                [triple-flat] Eseses
+            }
+            [f] { $alter ->
+               *[natural] F
+                [sharp] Fis
+                [flat] Fes
+                [double-sharp] Fisis
+                [double-flat] Feses
+                [triple-sharp] Fisisis
+                [triple-flat] Feseses
+            }
+            [g] { $alter ->
+               *[natural] G
+                [sharp] Gis
+                [flat] Ges
+                [double-sharp] Gisis
+                [double-flat] Geses
+                [triple-sharp] Gisisis
+                [triple-flat] Geseses
+            }
+            [a] { $alter ->
+               *[natural] A
+                [sharp] Ais
+                [flat] As
+                [double-sharp] Aisis
+                [double-flat] Ases
+                [triple-sharp] Aisisis
+                [triple-flat] Aseses
+            }
+            [b] { $alter ->
+               *[natural] H
+                [sharp] His
+                [flat] B
+                [double-sharp] Hisis
+                [double-flat] Heses
+                [triple-sharp] Hisisis
+                [triple-flat] Heseses
+            }
+        }-Phrygisch
+        [lydian] { $step ->
+           *[c] { $alter ->
+               *[natural] C
+                [sharp] Cis
+                [flat] Ces
+                [double-sharp] Cisis
+                [double-flat] Ceses
+                [triple-sharp] Cisisis
+                [triple-flat] Ceseses
+            }
+            [d] { $alter ->
+               *[natural] D
+                [sharp] Dis
+                [flat] Des
+                [double-sharp] Disis
+                [double-flat] Deses
+                [triple-sharp] Disisis
+                [triple-flat] Deseses
+            }
+            [e] { $alter ->
+               *[natural] E
+                [sharp] Eis
+                [flat] Es
+                [double-sharp] Eisis
+                [double-flat] Eses
+                [triple-sharp] Eisisis
+                [triple-flat] Eseses
+            }
+            [f] { $alter ->
+               *[natural] F
+                [sharp] Fis
+                [flat] Fes
+                [double-sharp] Fisis
+                [double-flat] Feses
+                [triple-sharp] Fisisis
+                [triple-flat] Feseses
+            }
+            [g] { $alter ->
+               *[natural] G
+                [sharp] Gis
+                [flat] Ges
+                [double-sharp] Gisis
+                [double-flat] Geses
+                [triple-sharp] Gisisis
+                [triple-flat] Geseses
+            }
+            [a] { $alter ->
+               *[natural] A
+                [sharp] Ais
+                [flat] As
+                [double-sharp] Aisis
+                [double-flat] Ases
+                [triple-sharp] Aisisis
+                [triple-flat] Aseses
+            }
+            [b] { $alter ->
+               *[natural] H
+                [sharp] His
+                [flat] B
+                [double-sharp] Hisis
+                [double-flat] Heses
+                [triple-sharp] Hisisis
+                [triple-flat] Heseses
+            }
+        }-Lydisch
+        [mixolydian] { $step ->
+           *[c] { $alter ->
+               *[natural] C
+                [sharp] Cis
+                [flat] Ces
+                [double-sharp] Cisis
+                [double-flat] Ceses
+                [triple-sharp] Cisisis
+                [triple-flat] Ceseses
+            }
+            [d] { $alter ->
+               *[natural] D
+                [sharp] Dis
+                [flat] Des
+                [double-sharp] Disis
+                [double-flat] Deses
+                [triple-sharp] Disisis
+                [triple-flat] Deseses
+            }
+            [e] { $alter ->
+               *[natural] E
+                [sharp] Eis
+                [flat] Es
+                [double-sharp] Eisis
+                [double-flat] Eses
+                [triple-sharp] Eisisis
+                [triple-flat] Eseses
+            }
+            [f] { $alter ->
+               *[natural] F
+                [sharp] Fis
+                [flat] Fes
+                [double-sharp] Fisis
+                [double-flat] Feses
+                [triple-sharp] Fisisis
+                [triple-flat] Feseses
+            }
+            [g] { $alter ->
+               *[natural] G
+                [sharp] Gis
+                [flat] Ges
+                [double-sharp] Gisis
+                [double-flat] Geses
+                [triple-sharp] Gisisis
+                [triple-flat] Geseses
+            }
+            [a] { $alter ->
+               *[natural] A
+                [sharp] Ais
+                [flat] As
+                [double-sharp] Aisis
+                [double-flat] Ases
+                [triple-sharp] Aisisis
+                [triple-flat] Aseses
+            }
+            [b] { $alter ->
+               *[natural] H
+                [sharp] His
+                [flat] B
+                [double-sharp] Hisis
+                [double-flat] Heses
+                [triple-sharp] Hisisis
+                [triple-flat] Heseses
+            }
+        }-Mixolydisch
+        [locrian] { $step ->
+           *[c] { $alter ->
+               *[natural] C
+                [sharp] Cis
+                [flat] Ces
+                [double-sharp] Cisis
+                [double-flat] Ceses
+                [triple-sharp] Cisisis
+                [triple-flat] Ceseses
+            }
+            [d] { $alter ->
+               *[natural] D
+                [sharp] Dis
+                [flat] Des
+                [double-sharp] Disis
+                [double-flat] Deses
+                [triple-sharp] Disisis
+                [triple-flat] Deseses
+            }
+            [e] { $alter ->
+               *[natural] E
+                [sharp] Eis
+                [flat] Es
+                [double-sharp] Eisis
+                [double-flat] Eses
+                [triple-sharp] Eisisis
+                [triple-flat] Eseses
+            }
+            [f] { $alter ->
+               *[natural] F
+                [sharp] Fis
+                [flat] Fes
+                [double-sharp] Fisis
+                [double-flat] Feses
+                [triple-sharp] Fisisis
+                [triple-flat] Feseses
+            }
+            [g] { $alter ->
+               *[natural] G
+                [sharp] Gis
+                [flat] Ges
+                [double-sharp] Gisis
+                [double-flat] Geses
+                [triple-sharp] Gisisis
+                [triple-flat] Geseses
+            }
+            [a] { $alter ->
+               *[natural] A
+                [sharp] Ais
+                [flat] As
+                [double-sharp] Aisis
+                [double-flat] Ases
+                [triple-sharp] Aisisis
+                [triple-flat] Aseses
+            }
+            [b] { $alter ->
+               *[natural] H
+                [sharp] His
+                [flat] B
+                [double-sharp] Hisis
+                [double-flat] Heses
+                [triple-sharp] Hisisis
+                [triple-flat] Heseses
+            }
+        }-Lokrisch
+        [none] { $step ->
+           *[c] { $alter ->
+               *[natural] C
+                [sharp] Cis
+                [flat] Ces
+                [double-sharp] Cisis
+                [double-flat] Ceses
+                [triple-sharp] Cisisis
+                [triple-flat] Ceseses
+            }
+            [d] { $alter ->
+               *[natural] D
+                [sharp] Dis
+                [flat] Des
+                [double-sharp] Disis
+                [double-flat] Deses
+                [triple-sharp] Disisis
+                [triple-flat] Deseses
+            }
+            [e] { $alter ->
+               *[natural] E
+                [sharp] Eis
+                [flat] Es
+                [double-sharp] Eisis
+                [double-flat] Eses
+                [triple-sharp] Eisisis
+                [triple-flat] Eseses
+            }
+            [f] { $alter ->
+               *[natural] F
+                [sharp] Fis
+                [flat] Fes
+                [double-sharp] Fisis
+                [double-flat] Feses
+                [triple-sharp] Fisisis
+                [triple-flat] Feseses
+            }
+            [g] { $alter ->
+               *[natural] G
+                [sharp] Gis
+                [flat] Ges
+                [double-sharp] Gisis
+                [double-flat] Geses
+                [triple-sharp] Gisisis
+                [triple-flat] Geseses
+            }
+            [a] { $alter ->
+               *[natural] A
+                [sharp] Ais
+                [flat] As
+                [double-sharp] Aisis
+                [double-flat] Ases
+                [triple-sharp] Aisisis
+                [triple-flat] Aseses
+            }
+            [b] { $alter ->
+               *[natural] H
+                [sharp] His
+                [flat] B
+                [double-sharp] Hisis
+                [double-flat] Heses
+                [triple-sharp] Hisisis
+                [triple-flat] Heseses
+            }
+        }
+       *[major] { $step ->
+           *[c] { $alter ->
+               *[natural] C
+                [sharp] Cis
+                [flat] Ces
+                [double-sharp] Cisis
+                [double-flat] Ceses
+                [triple-sharp] Cisisis
+                [triple-flat] Ceseses
+            }
+            [d] { $alter ->
+               *[natural] D
+                [sharp] Dis
+                [flat] Des
+                [double-sharp] Disis
+                [double-flat] Deses
+                [triple-sharp] Disisis
+                [triple-flat] Deseses
+            }
+            [e] { $alter ->
+               *[natural] E
+                [sharp] Eis
+                [flat] Es
+                [double-sharp] Eisis
+                [double-flat] Eses
+                [triple-sharp] Eisisis
+                [triple-flat] Eseses
+            }
+            [f] { $alter ->
+               *[natural] F
+                [sharp] Fis
+                [flat] Fes
+                [double-sharp] Fisis
+                [double-flat] Feses
+                [triple-sharp] Fisisis
+                [triple-flat] Feseses
+            }
+            [g] { $alter ->
+               *[natural] G
+                [sharp] Gis
+                [flat] Ges
+                [double-sharp] Gisis
+                [double-flat] Geses
+                [triple-sharp] Gisisis
+                [triple-flat] Geseses
+            }
+            [a] { $alter ->
+               *[natural] A
+                [sharp] Ais
+                [flat] As
+                [double-sharp] Aisis
+                [double-flat] Ases
+                [triple-sharp] Aisisis
+                [triple-flat] Aseses
+            }
+            [b] { $alter ->
+               *[natural] H
+                [sharp] His
+                [flat] B
+                [double-sharp] Hisis
+                [double-flat] Heses
+                [triple-sharp] Hisisis
+                [triple-flat] Heseses
+            }
+        }-Dur
+    }
+score-reading-key-accidentals =
+    { $kind ->
+        [sharps] { $count ->
+            [one] { $count } Kreuz
+           *[other] { $count } Kreuze
+        }
+        [flats] { $count } Be
+       *[none] keine Vorzeichen
+    }
+score-reading-key-none = ohne Vorzeichen
+score-reading-key-follow = Tonart der Partitur
+score-reading-dynamic =
+    Dynamik { $mark ->
+        [pppppp] p p p p p p
+        [ppppp] p p p p p
+        [pppp] p p p p
+        [ppp] pianississimo
+        [pp] pianissimo
+        [p] piano
+        [mp] mezzo piano
+        [mf] mezzo forte
+        [f] forte
+        [ff] fortissimo
+        [fff] fortississimo
+        [ffff] f f f f
+        [fffff] f f f f f
+        [ffffff] f f f f f f
+        [sf] sforzando
+        [sfz] sforzato
+        [sffz] sforzatissimo
+        [fz] forzando
+        [rf] rinforzando
+        [rfz] rinforzato
+        [fp] forte piano
+        [sfp] sforzando piano
+        [sfpp] sforzando pianissimo
+        [pf] poco forte
+        [niente] niente
+       *[other] { $text }
+    }
+score-reading-hairpin =
+    { $style ->
+        [text] { $kind ->
+            [diminuendo] Diminuendo (Text)
+           *[crescendo] Crescendo (Text)
+        }
+       *[wedge] { $kind ->
+            [diminuendo] Diminuendo-Gabel
+           *[crescendo] Crescendo-Gabel
+        }
+    }{ $niente ->
+        [yes] { $kind ->
+            [diminuendo] {" "}al niente
+           *[crescendo] {" "}dal niente
+        }
+       *[no] {""}
+    }
+score-reading-slur = Bindebogen
+score-reading-ottava =
+    { $kind ->
+       *[ottava-alta] ottava alta
+        [ottava-bassa] ottava bassa
+        [quindicesima-alta] quindicesima alta
+        [quindicesima-bassa] quindicesima bassa
+        [ventiduesima-alta] ventiduesima alta
+        [ventiduesima-bassa] ventiduesima bassa
+    }
+score-reading-group =
+    { $kind ->
+       *[bracket] Klammer
+        [sub-bracket] Unterklammer
+    }
+score-reading-group-span =
+    { $same ->
+        [yes] { $first }
+       *[no] von { $first } bis { $last }
+    }
+score-reading-from =
+    { $what ->
+        [beat] von { $place }
+       *[bar] von { $place }
+    }
+score-reading-to =
+    { $what ->
+        [beat] bis { $place }
+       *[bar] bis { $place }
+    }

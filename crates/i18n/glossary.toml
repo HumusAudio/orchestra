@@ -2538,3 +2538,81 @@ es = "acorde de 3 notas, do4, mi4, sol4, negra, compás 1, tiempo 1, Piano"
 sources = ["musescore-ui"]
 note = """The shape of what the screen reader says about the selection (F2.21c2b2a, ADR-0065): segments joined by a comma, the changing facts first (the pitch or the rest, the value), then the optional facts (tied, grace, voice when the staff has several, triplet), then where (bar, beat, staff). MuseScore's accessibility reading follows the same order ('Note; Pitch: C4; Duration: Quarter; Beat 1; Measure 1; Staff 1') with labels this program leaves out, since the facts identify themselves and a shorter sentence is heard faster. Other phrases: 'note 2 of 3' (it 'nota 2 di 3', fr 'note 2 sur 3', de 'Note 2 von 3', es 'nota 2 de 3'); 'let ring' (it 'lasciar vibrare', fr 'laisser vibrer', de 'klingen lassen', es 'dejar vibrar', MuseScore's 'Let ring'). Research 2026-12-21."""
 review = true
+
+[[term]]
+id = "clef_names"
+category = "notation"
+en-US = "treble clef, bass clef, alto clef, tenor clef, soprano clef, mezzo-soprano clef, baritone clef, French violin clef, subbass clef, percussion clef"
+en-GB = "treble clef, bass clef, alto clef, tenor clef, soprano clef, mezzo-soprano clef, baritone clef, French violin clef, subbass clef, percussion clef"
+it = "chiave di violino, di basso, di contralto, di tenore, di soprano, di mezzosoprano, di baritono, di violino francese, di basso profondo, di percussioni"
+fr = "clé de sol, clé de fa, clé d’ut 3e ligne (alto), 4e ligne (ténor), 1re ligne (soprano), 2e ligne (mezzo), clé de fa 3e ligne, clé de sol 1re ligne, clé de fa 5e ligne, clé de percussion"
+de = "Violinschlüssel, Bassschlüssel, Altschlüssel, Tenorschlüssel, Sopranschlüssel, Mezzosopranschlüssel, Baritonschlüssel, französischer Violinschlüssel, Subbassschlüssel, Schlagzeugschlüssel"
+es = "clave de sol, clave de fa, clave de do en tercera/cuarta/primera/segunda/quinta línea, clave de fa en tercera/quinta línea, clave de sol en primera línea, clave de percusión"
+sources = ["musescore-ui"]
+note = """The clefs the screen reader names (score-reading-clef, F2.21c2b2b, ADR-0065 RD9), after MuseScore Studio's palette names ('Treble clef', 'Alto clef', 'Baritone clef (C clef)'…; it 'Chiave di violino', 'Chiave di contralto', 'Chiave di basso profondo'; fr 'Clef de Sol', "Clef d'Ut 3ème ligne - Alto"; de 'Violinschlüssel', 'Bratschenschlüssel (Altschlüssel)', 'Subbassschlüssel'; es 'Clave de sol', 'Clave de do en 3ª'). Adapted for speech: fr keeps the glossary's 'clé' and says the line ('clé d’ut 3e ligne') rather than the voice name; es spells the line out ('en tercera línea') instead of '3ª'; de 'Altschlüssel' (the bracketed name of MuseScore) and 'Schlagzeugschlüssel' for the percussion clef. Clefs with an octave mark are said with the Italian words every musician uses ('treble clef ottava bassa'; MuseScore writes '8va bassa', which a screen reader would spell out). Any other clef is read by sign and line ('G clef, line 1'). Research 2026-12-21."""
+review = true
+
+[[term]]
+id = "key_names"
+category = "notation"
+en-US = "D major, B minor, D Dorian; 2 sharps, 3 flats, no sharps or flats"
+en-GB = "D major, B minor, D Dorian; 2 sharps, 3 flats, no sharps or flats"
+it = "Re maggiore, Si minore, Re dorico; 2 diesis, 3 bemolli, nessuna alterazione"
+fr = "ré majeur, si mineur, ré dorien; 2 dièses, 3 bémols, aucune altération"
+de = "D-Dur, h-Moll, D-Dorisch; 2 Kreuze, 3 Be, keine Vorzeichen"
+es = "re mayor, si menor, re dorio; 2 sostenidos, 3 bemoles, sin alteraciones"
+sources = ["musescore-ui", "wikipedia"]
+note = """A key signature read by the screen reader (score-key, score-reading-key-accidentals, F2.21c2b2b, ADR-0065 RD9): the key's name, then how many accidentals. MuseScore: 'C major' / 'A minor' are it 'Do maggiore' / 'La minore', fr 'Do majeur' / 'La mineur', de 'C-Dur' / 'a-moll', es 'Do mayor' / 'La menor'; the modes 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Locrian' are it 'Dorico'… 'Locrio', fr 'Dorien'… 'Locrien', de 'Dorisch'… 'Lokrisch', es 'Dorio', 'Frigio', 'Lidio', 'Mixolidio', 'Locriano'. German writes a major key's tonic in capitals and a minor key's in lower case (Wikipedia 'Tonart': 'h-Moll', 'es-Moll'), with the one-word names of pitch_names ('Fis-Dur', 'B-Dur' for B♭); a modal key is 'D-Dorisch'. German flats: 'Be' (plural unchanged), the spoken name of the sign. A whole score's key change is read at concert pitch as stored. Research 2026-12-21."""
+review = true
+
+[[term]]
+id = "barline_kinds"
+category = "notation"
+en-US = "barline, double barline, final barline, start repeat barline, end repeat barline"
+en-GB = "barline, double barline, final barline, start repeat barline, end repeat barline"
+it = "stanghetta, doppia stanghetta, stanghetta finale, stanghetta di inizio ritornello, stanghetta di fine ritornello"
+fr = "barre de mesure, double barre de mesure, barre de mesure finale, barre de début de reprise, barre de fin de reprise"
+de = "Taktstrich, doppelter Taktstrich, Schlussstrich, Wiederholungszeichen Anfang, Wiederholungszeichen Ende"
+es = "barra de compás, doble barra, doble barra final, barra de inicio de repetición, barra de fin de repetición"
+sources = ["musescore-ui", "wikipedia"]
+note = """The barline the screen reader names (score-reading-barline, F2.21c2b2b, ADR-0065 RD9), with 'end of measure 8' after it. MuseScore: 'Single barline', 'Double barline', 'Final barline', 'Left (start) repeat sign', 'Right (end) repeat sign'; it 'Doppia stanghetta', 'Stanghetta finale', 'Stanghetta (inizio) ritornello'; fr 'Barre de mesure double', 'Barre de mesure finale', 'Début de répétition'; de 'Doppelter Taktstrich', 'Endtaktstrich', 'Taktstrich Anfang Wiederholung'; es 'Doble barra', 'Doble barra final', 'Símbolo de repetición izquierdo (comienzo)'. Adapted for speech: fr 'reprise' (Wikipedia 'Reprise (musique)'), de 'Schlussstrich' (Wikipedia 'Taktstrich') and 'Wiederholungszeichen', es 'barra de inicio/fin de repetición'. Research 2026-12-21."""
+review = true
+
+[[term]]
+id = "dynamic_words"
+category = "notation"
+en-US = "dynamic: piano, pianissimo, mezzo forte, forte, fortissimo, sforzando, forte piano, niente"
+en-GB = "dynamic: piano, pianissimo, mezzo forte, forte, fortissimo, sforzando, forte piano, niente"
+it = "dinamica: piano, pianissimo, mezzo forte, forte, fortissimo, sforzando, forte piano, niente"
+fr = "nuance : piano, pianissimo, mezzo forte, forte, fortissimo, sforzando, forte piano, niente"
+de = "Dynamik: piano, pianissimo, mezzo forte, forte, fortissimo, sforzando, forte piano, niente"
+es = "dinámica: piano, pianissimo, mezzo forte, forte, fortissimo, sforzando, forte piano, niente"
+sources = ["wikipedia"]
+note = """A dynamic read by the screen reader (score-reading-dynamic, F2.21c2b2b, ADR-0065 RD9, G4): the Italian words the letters stand for, the same in every language (Wikipedia 'Dynamics (music)' and its links), since 'mf' would be spelled out letter by letter. Levels beyond ppp and fff have no word in use and are spelled ('p p p p'). sf sforzando, sfz sforzato, sffz sforzatissimo, fz forzando, rf rinforzando, rfz rinforzato, fp forte piano, sfp sforzando piano, sfpp sforzando pianissimo, pf poco forte (also read 'più forte' by some editions), niente. The word before it is the glossary's 'dynamics' in the singular (fr 'nuance'). A dynamic of the user's own text is read as written. Research 2026-12-21."""
+review = true
+
+[[term]]
+id = "ottava_lines"
+category = "notation"
+en-US = "ottava alta, ottava bassa, quindicesima alta, quindicesima bassa, ventiduesima alta, ventiduesima bassa"
+en-GB = "ottava alta, ottava bassa, quindicesima alta, quindicesima bassa, ventiduesima alta, ventiduesima bassa"
+it = "ottava alta, ottava bassa, quindicesima alta, quindicesima bassa, ventiduesima alta, ventiduesima bassa"
+fr = "ottava alta, ottava bassa, quindicesima alta, quindicesima bassa, ventiduesima alta, ventiduesima bassa"
+de = "ottava alta, ottava bassa, quindicesima alta, quindicesima bassa, ventiduesima alta, ventiduesima bassa"
+es = "ottava alta, ottava bassa, quindicesima alta, quindicesima bassa, ventiduesima alta, ventiduesima bassa"
+sources = ["musescore-ui", "wikipedia"]
+note = """An ottava line read by the screen reader (score-reading-ottava, F2.21c2b2b, ADR-0065 RD9). MuseScore keeps the Italian names in every language ('8va alta', '8va bassa', '15ma alta', '15ma bassa'; es writes '8va baja' and adds '(1 octava alta)'); spoken in full, since '8va' would be read as 'eight v a'. Wikipedia 'Octave mark'. Research 2026-12-21."""
+review = true
+
+[[term]]
+id = "group_brackets"
+category = "notation"
+en-US = "bracket, sub-bracket"
+en-GB = "bracket, sub-bracket"
+it = "parentesi quadra, parentesi secondaria"
+fr = "crochet, crochet secondaire"
+de = "Klammer, Unterklammer"
+es = "corchete, corchete secundario"
+sources = ["musescore-ui"]
+note = """A group's bracket read by the screen reader (score-reading-group, F2.21c2b2b, ADR-0065 RD9, groups of ADR-0058), with the instruments it spans ('from Violin I to Cello'). MuseScore's 'Bracket' is it 'Parentesi' / 'Parentesi quadra', fr 'Crochet', de 'Klammer (eckig)', es 'Corchete'; 'Brace' (not used for groups here) is 'Parentesi graffa', 'Accolade', 'Geschweifte Klammer', 'Llave'. The sub-bracket has no settled name in the catalogues: 'parentesi secondaria', 'crochet secondaire', 'Unterklammer', 'corchete secundario' are descriptive. Research 2026-12-21."""
+review = true

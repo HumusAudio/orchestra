@@ -156,6 +156,22 @@ dalla battuta 3 alla battuta 6, da Violino I a Viola_). Premere Tab per tornare 
 ripete la selezione. Le parole sono quelle della lingua che hai scelto per Orchestra: in inglese
 britannico _crotchet_ e _bar_, in tedesco _Fis_ e _Takt_.
 
+Le altre cose che si possono cliccare nella partitura si leggono allo stesso modo: che cosa sono,
+dove si trovano e a che cosa appartengono.
+
+- _chiave di contralto, battuta 2, movimento 3, Pianoforte, rigo 2_
+- _armatura di chiave, Re maggiore, 2 diesis, battuta 17, movimento 1_
+- _dinamica mezzo forte, battuta 4, movimento 1, Flauto_: le dinamiche si dicono a parole, non a
+  lettere.
+- _forcella crescendo, dalla battuta 4, movimento 1, alla battuta 6, movimento 3, Flauto_; una
+  legatura di portamento o una linea d'ottava allo stesso modo, da dove inizia a dove finisce.
+- _parentesi quadra, da Violino I a Violoncello_ per la parentesi di un gruppo di strumenti.
+- _doppia stanghetta, fine della battuta 8_ per una stanghetta.
+
+Un cambio di armatura di tutta la partitura si legge in suoni reali, come è memorizzato. Le
+indicazioni di tempo, le volte, i segni di ripetizione e i salti non si possono ancora cliccare;
+quando si potrà, verranno letti anche loro.
+
 == Aspetto chiaro e scuro
 
 Orchestra ha un aspetto chiaro e uno scuro. In modo predefinito segue l'impostazione del tuo
