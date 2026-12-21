@@ -48,6 +48,9 @@ pub enum WindowMessage {
     /// A fixed key of the score (an arrow, Shift+arrow) moved the selection (F2.21c2b1, ADR-0064
     /// KS2); the actions with Primary or Alt come as [`WindowMessage::Action`].
     ScoreMove(Move),
+    /// The score's column of pages took the keyboard focus (F2.21c2b2a, ADR-0065 RD2): when it
+    /// came from the keyboard, the reader says the selection again.
+    ScoreFocused,
 }
 
 /// The texts of the main window, from the catalogues (CLAUDE.md §7).

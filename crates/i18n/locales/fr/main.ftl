@@ -590,3 +590,224 @@ score-view-pages-range =
         [one] { $staves } portée
        *[other] { $staves } portées
     }
+# F2.21c2b2a (ADR-0065): what the screen reader says about the selection. Each message is one
+# segment of the sentence; the program joins the segments with score-reading-separator. What
+# changes comes first: the pitch ($step c–b; $alter natural, sharp, flat, double-…, triple-…;
+# $octave scientific, 4 = middle C) or the rest, and the value ($value maxima, longa, breve,
+# whole, half, quarter, eighth, sixteenth, thirty-second, sixty-fourth, hundred-twenty-eighth,
+# two-hundred-fifty-sixth, five-hundred-twelfth, thousand-twenty-fourth; $dots 0–4); then the
+# facts that hold; then the bar ($number as printed, "8a" in a lettered volta), the beat ($beat
+# from 1; $num/$den the fraction of the beat when the event does not start on one) and the staff
+# ($instrument is the user's name for it). Glossary: pitch_names, note_value_names, rest_names,
+# dotted_note, beat, chord, triplet, whole_bar_rest, score_reading.
+score-reading-separator = {", "}
+score-reading-objects =
+    { $count ->
+        [one] { $count } élément sélectionné
+       *[other] { $count } éléments sélectionnés
+    }
+score-pitch =
+    { $step ->
+        [c] do
+        [d] ré
+        [e] mi
+        [f] fa
+        [g] sol
+        [a] la
+       *[b] si
+    }{ $alter ->
+       *[natural] {""}
+        [sharp] {" "}dièse{" "}
+        [flat] {" "}bémol{" "}
+        [double-sharp] {" "}double dièse{" "}
+        [double-flat] {" "}double bémol{" "}
+        [triple-sharp] {" "}triple dièse{" "}
+        [triple-flat] {" "}triple bémol{" "}
+    }{ $octave }
+score-pitch-microtonal =
+    { $step ->
+        [c] do
+        [d] ré
+        [e] mi
+        [f] fa
+        [g] sol
+        [a] la
+       *[b] si
+    }{ $octave } { $direction ->
+        [down] moins
+       *[up] plus
+    } { $num }/{ $den } de ton
+score-duration =
+    { $value ->
+        [maxima] maxime
+        [longa] longue
+        [breve] carrée
+        [whole] ronde
+        [half] blanche
+       *[quarter] noire
+        [eighth] croche
+        [sixteenth] double croche
+        [thirty-second] triple croche
+        [sixty-fourth] quadruple croche
+        [hundred-twenty-eighth] quintuple croche
+        [two-hundred-fifty-sixth] sextuple croche
+        [five-hundred-twelfth] septuple croche
+        [thousand-twenty-fourth] octuple croche
+    }{ $dots ->
+        [1] {" "}pointée
+        [2] {" "}double pointée
+        [3] {" "}triple pointée
+        [4] {" "}quadruple pointée
+       *[0] {""}
+    }
+score-rest =
+    { $value ->
+        [maxima] silence de maxime{ $dots ->
+            [1] {" "}pointé
+            [2] {" "}double pointé
+            [3] {" "}triple pointé
+            [4] {" "}quadruple pointé
+           *[0] {""}
+        }
+        [longa] bâton de quatre pauses{ $dots ->
+            [1] {" "}pointé
+            [2] {" "}double pointé
+            [3] {" "}triple pointé
+            [4] {" "}quadruple pointé
+           *[0] {""}
+        }
+        [breve] bâton de pause{ $dots ->
+            [1] {" "}pointé
+            [2] {" "}double pointé
+            [3] {" "}triple pointé
+            [4] {" "}quadruple pointé
+           *[0] {""}
+        }
+        [whole] pause{ $dots ->
+            [1] {" "}pointée
+            [2] {" "}double pointée
+            [3] {" "}triple pointée
+            [4] {" "}quadruple pointée
+           *[0] {""}
+        }
+        [half] demi-pause{ $dots ->
+            [1] {" "}pointée
+            [2] {" "}double pointée
+            [3] {" "}triple pointée
+            [4] {" "}quadruple pointée
+           *[0] {""}
+        }
+       *[quarter] soupir{ $dots ->
+            [1] {" "}pointé
+            [2] {" "}double pointé
+            [3] {" "}triple pointé
+            [4] {" "}quadruple pointé
+           *[0] {""}
+        }
+        [eighth] demi-soupir{ $dots ->
+            [1] {" "}pointé
+            [2] {" "}double pointé
+            [3] {" "}triple pointé
+            [4] {" "}quadruple pointé
+           *[0] {""}
+        }
+        [sixteenth] quart de soupir{ $dots ->
+            [1] {" "}pointé
+            [2] {" "}double pointé
+            [3] {" "}triple pointé
+            [4] {" "}quadruple pointé
+           *[0] {""}
+        }
+        [thirty-second] huitième de soupir{ $dots ->
+            [1] {" "}pointé
+            [2] {" "}double pointé
+            [3] {" "}triple pointé
+            [4] {" "}quadruple pointé
+           *[0] {""}
+        }
+        [sixty-fourth] seizième de soupir{ $dots ->
+            [1] {" "}pointé
+            [2] {" "}double pointé
+            [3] {" "}triple pointé
+            [4] {" "}quadruple pointé
+           *[0] {""}
+        }
+        [hundred-twenty-eighth] trente-deuxième de soupir{ $dots ->
+            [1] {" "}pointé
+            [2] {" "}double pointé
+            [3] {" "}triple pointé
+            [4] {" "}quadruple pointé
+           *[0] {""}
+        }
+        [two-hundred-fifty-sixth] soixante-quatrième de soupir{ $dots ->
+            [1] {" "}pointé
+            [2] {" "}double pointé
+            [3] {" "}triple pointé
+            [4] {" "}quadruple pointé
+           *[0] {""}
+        }
+        [five-hundred-twelfth] silence de septuple croche{ $dots ->
+            [1] {" "}pointé
+            [2] {" "}double pointé
+            [3] {" "}triple pointé
+            [4] {" "}quadruple pointé
+           *[0] {""}
+        }
+        [thousand-twenty-fourth] silence d’octuple croche{ $dots ->
+            [1] {" "}pointé
+            [2] {" "}double pointé
+            [3] {" "}triple pointé
+            [4] {" "}quadruple pointé
+           *[0] {""}
+        }
+    }
+score-rest-whole-bar =
+    pause de mesure entière
+score-reading-chord =
+    accord de { $count } notes
+score-reading-note-of =
+    note { $index } sur { $count }
+score-reading-tied =
+    liée
+score-reading-let-ring =
+    laisser vibrer
+score-reading-grace =
+    { $kind ->
+        [acciaccatura] acciaccatura
+       *[appoggiatura] appoggiature
+    }
+score-reading-voice =
+    voix { $number }
+score-reading-tuplet =
+    { $kind ->
+        [triplet] triolet
+       *[other] division irrégulière { $actual }:{ $normal }
+    }
+score-reading-bar =
+    mesure { $number }
+score-reading-bar-unnumbered =
+    mesure sans numéro
+score-reading-unnumbered =
+    sans numéro
+score-reading-beat =
+    temps { $beat }
+score-reading-beat-between =
+    temps { $beat } et { $num }/{ $den }
+score-reading-staff =
+    { $instrument }
+score-reading-staff-of =
+    { $instrument }, portée { $staff }
+score-reading-range =
+    { $bars ->
+        [one] { $bars } mesure sélectionnée
+       *[other] { $bars } mesures sélectionnées
+    } sur { $staves ->
+        [one] { $staves } portée
+       *[other] { $staves } portées
+    }, { $bars ->
+        [one] mesure { $from }
+       *[other] de la mesure { $from } à la mesure { $to }
+    }, { $staves ->
+        [one] { $first }
+       *[other] de { $first } à { $last }
+    }

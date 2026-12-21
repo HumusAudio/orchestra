@@ -6,6 +6,7 @@
 //! PageColumn      the pages, stacked and centred; the Document node; Primary+wheel zooms
 //! └─ PageWidget   one sheet of paper: `paper` with a `border` outline; places its systems
 //!    └─ SystemWidget   one placed system: one display-list segment (ADR-0056 EG7)
+//! ScoreReader     beside the scroll area: the live node a screen reader hears (F2.21c2b2a)
 //! ```
 //!
 //! Each widget holds an `Rc` of the shared [`Score`] and the index of what it shows; none holds a
@@ -168,6 +169,12 @@ impl Widget<WindowMessage> for PageColumn {
     }
 
     fn event(&mut self, cx: &mut EventCx<'_, WindowMessage>, event: &WidgetEvent<'_>) -> Handled {
+        // The focus arrived (F2.21c2b2a, ADR-0065 RD2): the window says the selection again when
+        // it came from the keyboard (Tab), not from a click, which says its own new selection.
+        if matches!(event, WidgetEvent::FocusGained) {
+            cx.emit(WindowMessage::ScoreFocused);
+            return Handled::No;
+        }
         // The score's fixed keys (F2.21c2b1, ADR-0064 KS2), held keys repeating as the system
         // repeats them; any other key bubbles (see the module documentation).
         if let WidgetEvent::Key {
@@ -437,5 +444,47 @@ impl Widget<WindowMessage> for SystemWidget {
         let click = click(cx, hit);
         cx.emit(WindowMessage::ScoreClick(click));
         Handled::Yes
+    }
+}
+
+/// The view's **reader** (F2.21c2b2a, ADR-0065 RD1): a `Status` node, a polite live region,
+/// whose name is what the screen reader is told about the selection. It draws nothing, takes no
+/// input and no space: the score area places it in an empty rectangle beside the scroll area.
+///
+/// # Why a node of its own
+/// The column's description says the selection's summary, but a screen reader reads a description
+/// only when the focus arrives, not each time it changes; a live node's new name is announced on
+/// Linux, Windows and macOS alike (AccessKit's adapters). The column stays the one node the user
+/// moves to (ADR-0061 NV6); this one is only heard.
+#[derive(Debug)]
+pub(super) struct ScoreReader {
+    /// The shared state: the text is in [`Score::reading_now`].
+    score: Rc<Score>,
+}
+
+impl ScoreReader {
+    /// The reader of `score`.
+    #[must_use]
+    pub(super) const fn new(score: Rc<Score>) -> Self {
+        Self { score }
+    }
+}
+
+impl Widget<WindowMessage> for ScoreReader {
+    fn measure(&mut self, _cx: &mut LayoutCx<'_, WindowMessage>, constraints: Constraints) -> Size {
+        // No space: it is only heard.
+        constraints.constrain(Size::ZERO)
+    }
+
+    fn record(&self, _cx: &RecordCx, _recorder: &mut Recorder<'_>) {
+        // Nothing to draw; recorded again only to send its node with a new name (ADR-0045 WC3).
+    }
+
+    fn access_role(&self) -> AccessRole {
+        AccessRole::Status
+    }
+
+    fn access_info(&self, info: &mut AccessInfo) {
+        info.label = self.score.reading_now();
     }
 }

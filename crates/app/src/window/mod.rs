@@ -356,17 +356,21 @@ impl MainWindow {
     /// Whether the notation view has systems waiting to be placed (F2.21b L4): the window then
     /// wakes itself up at once to place some ([`Self::view_work`]).
     pub(super) fn view_waiting(&self) -> bool {
+        // A sentence of the screen reader waiting for its update (F2.21c2b2a) wakes it too.
         self.flow.is_some()
             && self
                 .notation
                 .as_ref()
-                .is_some_and(|notation| notation.waiting() > 0)
+                .is_some_and(|notation| notation.waiting() > 0 || notation.reading_waiting())
     }
 
     /// One call of the notation view's idle work (F2.21b L4, [`NotationView::work`]): a few
     /// waiting systems placed, the nearest to the view first.
     pub(super) fn view_work(&mut self, list: &mut DisplayList) {
         if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
+            // The screen reader's sentence first (F2.21c2b2a): the update without a name went
+            // with the last frame, this one carries the sentence.
+            notation.say_waiting(&mut self.ui, list);
             let _ = notation.work(
                 &mut self.ui,
                 list,
@@ -750,6 +754,34 @@ impl MainWindow {
         &self.settings
     }
 
+    /// Applies the batch's clicks on the score and moves of the selection, in the order they came,
+    /// then says the selection again when the score took the focus from the keyboard (F2.21c2b2a,
+    /// ADR-0065 RD2). Each click and move says its own new selection
+    /// ([`NotationView::show_selection`]).
+    ///
+    /// # Why the repeat is skipped after a click or a move
+    /// A click gives the focus without showing it, and says its new selection itself. A move in
+    /// the same batch (the focus arrived, then an arrow, before the window drained its queue) has
+    /// just said the new sentence too: saying it "again" on top would send it through the "same
+    /// text twice" path (an update without a name, then the sentence), one frame late for
+    /// nothing.
+    fn select_and_say(&mut self, clicks: Vec<ScoreClick>, moves: Vec<Move>, score_focused: bool) {
+        let selected_anew = !clicks.is_empty() || !moves.is_empty();
+        for click in clicks {
+            self.score_click(click);
+        }
+        for step in moves {
+            self.score_move(step);
+        }
+        if score_focused
+            && !selected_anew
+            && self.ui.focus_visible()
+            && let Some(notation) = self.notation.as_mut()
+        {
+            notation.announce_again(&mut self.ui);
+        }
+    }
+
     /// Acts on the widgets' messages (ADR-0045 WA7): the actions, the dialogs' answers, the
     /// Preferences' changes, each handed to the part it concerns once the queue is drained.
     fn handle_messages(&mut self, list: &mut DisplayList) {
@@ -773,6 +805,8 @@ impl MainWindow {
         // The moves of the selection from the keyboard (F2.21c2b1), likewise: the fixed keys'
         // messages and the notation view's actions, in the order they came.
         let mut moves: Vec<Move> = Vec::new();
+        // The score took the keyboard focus in this batch (F2.21c2b2a, ADR-0065 RD2).
+        let mut score_focused = false;
         for message in self.ui.take_messages() {
             match message {
                 WindowMessage::Preferences(message) => changes.push(message),
@@ -786,6 +820,7 @@ impl MainWindow {
                 WindowMessage::Zoom(request) => zooms.push(Some(request)),
                 WindowMessage::ScoreClick(click) => clicks.push(click),
                 WindowMessage::ScoreMove(step) => moves.push(step),
+                WindowMessage::ScoreFocused => score_focused = true,
                 // Full screen asks the window (F2.11d1), About opens its dialog (F2.12a3b), the
                 // file actions and Quit go through the open project (F2.12a5b: Quit asks about
                 // unsaved changes first); the other actions are disabled until they exist, so
@@ -843,12 +878,7 @@ impl MainWindow {
                 None => self.actual_size(),
             }
         }
-        for click in clicks {
-            self.score_click(click);
-        }
-        for step in moves {
-            self.score_move(step);
-        }
+        self.select_and_say(clicks, moves, score_focused);
         // A dialog blocks the menus and the shortcuts while it is open (ADR-0050 DG1), so About
         // cannot be asked twice; `open_dialog` fails only if the interface's own tree is
         // inconsistent, and then the dialog is simply not shown.

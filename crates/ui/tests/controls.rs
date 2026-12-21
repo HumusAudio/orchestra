@@ -259,6 +259,65 @@ fn the_first_access_update_is_the_whole_tree() {
     assert_eq!(tree.focus, NodeId(0), "nothing focused: the window");
 }
 
+/// A status line for the test below: a `Status` node whose name is its text.
+#[derive(Debug)]
+struct StatusLine(String);
+
+impl orchestra_ui::Widget<Msg> for StatusLine {
+    fn measure(
+        &mut self,
+        _cx: &mut orchestra_ui::LayoutCx<'_, Msg>,
+        constraints: orchestra_ui::Constraints,
+    ) -> orchestra_ui::Size {
+        constraints.constrain(orchestra_ui::Size::ZERO)
+    }
+
+    fn record(&self, _cx: &orchestra_ui::RecordCx, _recorder: &mut orchestra_ui::Recorder<'_>) {}
+
+    fn access_role(&self) -> orchestra_ui::AccessRole {
+        orchestra_ui::AccessRole::Status
+    }
+
+    fn access_info(&self, info: &mut orchestra_ui::AccessInfo) {
+        info.label = Some(self.0.clone());
+    }
+}
+
+#[test]
+fn a_status_is_a_polite_live_region_sent_again_when_its_text_changes() {
+    // F2.21c2b2a (ADR-0065): the score's reader is a `Status` node; screen readers announce its
+    // name each time an update carries a new one.
+    let (mut ui, _, _, mut list) = panel(Button::new("OK", Msg::Ok));
+    let root = ui.root();
+    let status = ui
+        .add(
+            root,
+            StatusLine("C4, quarter note".to_owned()),
+            LayoutProps::default(),
+        )
+        .unwrap();
+    ui.layout(BOUNDS, &mut list);
+    let update = ui.take_access_update();
+    let node = |update: &orchestra_ui::AccessUpdate| {
+        update
+            .tree_update()
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == NodeId(status.get()))
+            .map(|(_, node)| node.clone())
+    };
+    let first = node(&update).unwrap();
+    assert_eq!(first.role(), Role::Status);
+    assert_eq!(first.live(), Some(accesskit::Live::Polite));
+    assert_eq!(first.label(), Some("C4, quarter note"));
+    // A new text, recorded again: the node is sent with it.
+    ui.widget_mut::<StatusLine>(status).unwrap().0 = "D4, quarter note".to_owned();
+    ui.request_record(status);
+    ui.frame(&mut list);
+    let update = ui.take_access_update();
+    assert_eq!(node(&update).unwrap().label(), Some("D4, quarter note"));
+}
+
 #[test]
 fn later_updates_carry_only_what_changed() {
     let (mut ui, _, button, mut list) = panel(Button::new("OK", Msg::Ok));

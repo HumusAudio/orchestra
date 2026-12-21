@@ -202,3 +202,11 @@ ADR-0056 EG6 as written out in its R66–R69 (owner's choices L1–L7 of F2.21b)
   focus came from the keyboard (KS6).
 - **NV5:** ↑, ↓, Page Up, Page Down, Home and End still scroll; ← and → move the selection
   (KS2), and the view scrolls to keep the selection's moved end in sight (KS4).
+
+
+## Precision of F2.21c2b2a: the screen reader hears the selection (proposed with ADR-0065, 2026-12-21)
+
+- **NV6:** the view has a **second node**, a live region (role `Status`, polite) beside the
+  `Document` node, child of the score area: its name is the sentence of the selection (ADR-0065
+  RD1–RD7), announced at each change and when Tab brings the focus back to the score. The
+  `Document` node keeps its name and its description (SL5).

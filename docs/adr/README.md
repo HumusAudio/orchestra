@@ -72,3 +72,4 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0062](0062-score-paper.md) | The score's paper, chosen apart from the theme: light by default, settings version 3 (supersedes ADR-0014 §4's first sentence) | Accepted |
 | [0063](0063-selection.md) | The selection: objects or a range of bars, by IDs, one per window | Accepted |
 | [0064](0064-keyboard-selection.md) | The selection from the keyboard: fixed keys in the score, actions with modifiers, a focus seen only from the keyboard | Accepted |
+| [0065](0065-reading-the-selection.md) | What the screen reader says about the selection: a live node, one sentence per change | Proposed |

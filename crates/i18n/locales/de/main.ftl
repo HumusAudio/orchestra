@@ -589,3 +589,194 @@ score-view-pages-range =
         [one] { $staves } Notenzeile
        *[other] { $staves } Notenzeilen
     } ausgewählt
+# F2.21c2b2a (ADR-0065): what the screen reader says about the selection. Each message is one
+# segment of the sentence; the program joins the segments with score-reading-separator. What
+# changes comes first: the pitch ($step c–b; $alter natural, sharp, flat, double-…, triple-…;
+# $octave scientific, 4 = middle C) or the rest, and the value ($value maxima, longa, breve,
+# whole, half, quarter, eighth, sixteenth, thirty-second, sixty-fourth, hundred-twenty-eighth,
+# two-hundred-fifty-sixth, five-hundred-twelfth, thousand-twenty-fourth; $dots 0–4); then the
+# facts that hold; then the bar ($number as printed, "8a" in a lettered volta), the beat ($beat
+# from 1; $num/$den the fraction of the beat when the event does not start on one) and the staff
+# ($instrument is the user's name for it). Glossary: pitch_names, note_value_names, rest_names,
+# dotted_note, beat, chord, triplet, whole_bar_rest, score_reading.
+score-reading-separator = {", "}
+score-reading-objects =
+    { $count ->
+        [one] { $count } Element ausgewählt
+       *[other] { $count } Elemente ausgewählt
+    }
+score-pitch =
+    { $step ->
+        [c] { $alter ->
+           *[natural] C
+            [sharp] Cis
+            [flat] Ces
+            [double-sharp] Cisis
+            [double-flat] Ceses
+            [triple-sharp] Cisisis
+            [triple-flat] Ceseses
+        }
+        [d] { $alter ->
+           *[natural] D
+            [sharp] Dis
+            [flat] Des
+            [double-sharp] Disis
+            [double-flat] Deses
+            [triple-sharp] Disisis
+            [triple-flat] Deseses
+        }
+        [e] { $alter ->
+           *[natural] E
+            [sharp] Eis
+            [flat] Es
+            [double-sharp] Eisis
+            [double-flat] Eses
+            [triple-sharp] Eisisis
+            [triple-flat] Eseses
+        }
+        [f] { $alter ->
+           *[natural] F
+            [sharp] Fis
+            [flat] Fes
+            [double-sharp] Fisis
+            [double-flat] Feses
+            [triple-sharp] Fisisis
+            [triple-flat] Feseses
+        }
+        [g] { $alter ->
+           *[natural] G
+            [sharp] Gis
+            [flat] Ges
+            [double-sharp] Gisis
+            [double-flat] Geses
+            [triple-sharp] Gisisis
+            [triple-flat] Geseses
+        }
+        [a] { $alter ->
+           *[natural] A
+            [sharp] Ais
+            [flat] As
+            [double-sharp] Aisis
+            [double-flat] Ases
+            [triple-sharp] Aisisis
+            [triple-flat] Aseses
+        }
+       *[b] { $alter ->
+           *[natural] H
+            [sharp] His
+            [flat] B
+            [double-sharp] Hisis
+            [double-flat] Heses
+            [triple-sharp] Hisisis
+            [triple-flat] Heseses
+        }
+    }{ $octave }
+score-pitch-microtonal =
+    { $step ->
+        [c] C
+        [d] D
+        [e] E
+        [f] F
+        [g] G
+        [a] A
+       *[b] H
+    }{ $octave } { $direction ->
+        [down] minus
+       *[up] plus
+    } { $num }/{ $den } Ton
+score-duration =
+    { $dots ->
+        [1] punktierte{" "}
+        [2] doppelt punktierte{" "}
+        [3] dreifach punktierte{" "}
+        [4] vierfach punktierte{" "}
+       *[0] {""}
+    }{ $value ->
+        [maxima] Maxima
+        [longa] Longa
+        [breve] Brevis
+        [whole] ganze Note
+        [half] halbe Note
+       *[quarter] Viertelnote
+        [eighth] Achtelnote
+        [sixteenth] Sechzehntelnote
+        [thirty-second] Zweiunddreißigstelnote
+        [sixty-fourth] Vierundsechzigstelnote
+        [hundred-twenty-eighth] Hundertachtundzwanzigstelnote
+        [two-hundred-fifty-sixth] Zweihundertsechsundfünfzigstelnote
+        [five-hundred-twelfth] Fünfhundertzwölftelnote
+        [thousand-twenty-fourth] Tausendvierundzwanzigstelnote
+    }
+score-rest =
+    { $dots ->
+        [1] punktierte{" "}
+        [2] doppelt punktierte{" "}
+        [3] dreifach punktierte{" "}
+        [4] vierfach punktierte{" "}
+       *[0] {""}
+    }{ $value ->
+        [maxima] Maximapause
+        [longa] Longapause
+        [breve] Brevispause
+        [whole] ganze Pause
+        [half] halbe Pause
+       *[quarter] Viertelpause
+        [eighth] Achtelpause
+        [sixteenth] Sechzehntelpause
+        [thirty-second] Zweiunddreißigstelpause
+        [sixty-fourth] Vierundsechzigstelpause
+        [hundred-twenty-eighth] Hundertachtundzwanzigstelpause
+        [two-hundred-fifty-sixth] Zweihundertsechsundfünfzigstelpause
+        [five-hundred-twelfth] Fünfhundertzwölftelpause
+        [thousand-twenty-fourth] Tausendvierundzwanzigstelpause
+    }
+score-rest-whole-bar =
+    Ganztaktpause
+score-reading-chord =
+    Akkord aus { $count } Noten
+score-reading-note-of =
+    Note { $index } von { $count }
+score-reading-tied =
+    übergebunden
+score-reading-let-ring =
+    klingen lassen
+score-reading-grace =
+    { $kind ->
+        [acciaccatura] Acciaccatura
+       *[appoggiatura] Appoggiatura
+    }
+score-reading-voice =
+    Stimme { $number }
+score-reading-tuplet =
+    { $kind ->
+        [triplet] Triole
+       *[other] N-tole { $actual }:{ $normal }
+    }
+score-reading-bar =
+    Takt { $number }
+score-reading-bar-unnumbered =
+    Takt ohne Nummer
+score-reading-unnumbered =
+    ohne Nummer
+score-reading-beat =
+    Schlag { $beat }
+score-reading-beat-between =
+    Schlag { $beat } und { $num }/{ $den }
+score-reading-staff =
+    { $instrument }
+score-reading-staff-of =
+    { $instrument }, Notenzeile { $staff }
+score-reading-range =
+    { $bars ->
+        [one] { $bars } Takt
+       *[other] { $bars } Takte
+    } auf { $staves ->
+        [one] { $staves } Notenzeile
+       *[other] { $staves } Notenzeilen
+    } ausgewählt, { $bars ->
+        [one] Takt { $from }
+       *[other] von Takt { $from } bis Takt { $to }
+    }, { $staves ->
+        [one] { $first }
+       *[other] von { $first } bis { $last }
+    }

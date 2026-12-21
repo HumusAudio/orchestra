@@ -11,8 +11,9 @@
 )]
 
 use orchestra_core_model::{
-    BarId, Clef, DocumentBuilder, DocumentError, Interval, Key, MAX_STAVES_PER_INSTRUMENT,
-    MAX_VOICES_PER_INSTRUMENT, Metronome, Mode, Quality, TempoMark,
+    Alteration, BarId, Clef, DocumentBuilder, DocumentError, Interval, Key,
+    MAX_STAVES_PER_INSTRUMENT, MAX_VOICES_PER_INSTRUMENT, Metronome, Mode, Pitch, Quality, Step,
+    TempoMark,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, Duration, IrregularBar, Meter, MeterChange, MeterMap, Position, Rational,
@@ -169,6 +170,10 @@ fn transposition_is_kept() {
     let instrument = document.track(clarinet).unwrap().instrument();
     assert_eq!(instrument.transposition(), major_second_down);
     assert_eq!(instrument.name(), "Clarinet in B♭");
+    // The written pitch (F2.21c2b2a): a concert B♭3 is written C4, spelled as a C, not a B♯.
+    let b_flat = Pitch::new(Step::B, Alteration::chromatic(-1).unwrap(), 3);
+    let c = Pitch::new(Step::C, Alteration::chromatic(0).unwrap(), 4);
+    assert_eq!(instrument.written_pitch(b_flat), c);
 }
 
 /// The bar list maps IDs to indices and back; bar starts come from the meter map (here with a

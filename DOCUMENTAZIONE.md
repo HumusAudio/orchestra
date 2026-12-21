@@ -756,7 +756,8 @@ starts:    0      1/4        9/4
 
 Così ogni ricerca è una ricerca binaria (`partition_point`) seguita da una o due divisioni
 esatte: `locate` (posizione → battuta e scostamento), `bar_start`, `position_of`, `beat_of` (punto
-→ movimento, oppure `None` in una battuta libera), `beat_position` (l'inversa), `beat_range` (i
+→ movimento, oppure `None` in una battuta libera), `beat_length` (la durata di un movimento di una
+battuta, F2.21c2b2a), `beat_position` (l'inversa), `beat_range` (i
 movimenti che iniziano dentro una battuta, per il metronomo), `display_number`, `beat_counting`
 (un valore opaco e confrontabile di dove cadono i movimenti di una battuta: metro scritto,
 conteggio dei movimenti, lo spostamento di un'anacrusi allineata alla fine; il motore d'incisione
@@ -10536,6 +10537,97 @@ il primo rigo, ← torna indietro, ↓ continua a scorrere; un clic non mostra l
 raggiunge l'ultima battuta e la vista la segue, Primario+Inizio torna in cima, Primario+→ va alla
 battuta 2; Maiusc+→ e Maiusc+↓ estendono e la descrizione per il lettore di schermo segue.
 `tests/actions.rs` e `tests/keyboard.rs` contano le 26 azioni.
+
+#### Che cosa sente il lettore di schermo (`notation`, `orchestra-ui`, F2.21c2b2a)
+
+**Che cosa sente l'utente** (ADR-0065). Ogni volta che la selezione cambia, col mouse o con la
+tastiera, il lettore di schermo dice che cosa è selezionato, nella lingua dell'interfaccia, dopo
+quello che sta dicendo: *Fa diesis 4, croma col punto, legata, voce 1, battuta 1, movimento 2,
+Piano, rigo 1*. Tornare nella partitura con Tab ripete la selezione. Prima di questo passo si
+sentiva solo "1 elemento selezionato".
+
+**Un nodo "live".** Un lettore di schermo legge la descrizione di un nodo quando ci arriva il
+focus, non quando cambia, quindi il nodo `Document` della colonna non poteva parlare a ogni
+freccia. Le **live region** di AccessKit sì: un nodo marcato `Live::Polite` il cui nome cambia
+viene annunciato sulle tre piattaforme. `orchestra-ui` ottiene il ruolo `AccessRole::Status` (lo
+`Status` di AccessKit), sempre "polite", e la vista un nuovo figlio, il **lettore**:
+
+```text
+ScoreArea          context `notation`; Escape
+├─ ScrollArea      scrolls; draws the column's ring from the keyboard
+│  └─ PageColumn   focusable: the score's fixed keys; FocusGained → ScoreFocused
+└─ ScoreReader     zero size, draws nothing; role Status; name = the sentence
+```
+
+Il lettore non conserva niente: il suo nome viene dallo `Score` della vista, che tiene la frase
+inviata (`now`) e una in attesa (`next`). È derivata dalla selezione, come l'evidenziazione, e mai
+salvata nel documento.
+
+**La stessa frase due volte.** Un nodo live viene annunciato quando il suo testo *cambia*: tornare
+con Tab sulla stessa nota non direbbe niente. Così `NotationView::announce` svuota il nodo per un
+aggiornamento e tiene la frase in attesa; la finestra chiede di essere risvegliata subito
+(`reading_waiting` in `view_waiting`, come per i sistemi pigri) e `say_waiting` la invia al
+fotogramma successivo:
+
+```rust
+pub fn announce(&mut self, ui: &mut Ui<WindowMessage>, text: Option<String>) {
+    let Some(mut reading) = self.score.reading() else {
+        return;
+    };
+    if text.is_some() && text == reading.now {
+        reading.now = None;
+        reading.next = text;
+    } else {
+        reading.now = text;
+        reading.next = None;
+    }
+    drop(reading);
+    ui.request_record(self.reader);
+}
+```
+
+**Quando.** `show_selection` (chiamata da un clic, da un tasto, da una modifica) annuncia la nuova
+frase quando l'evidenziazione è cambiata. La colonna emette `WindowMessage::ScoreFocused` quando
+riceve il focus; il `select_and_say` della finestra chiama allora `announce_again`, ma solo se il
+focus è visibile (Tab, non un clic) e nello stesso giro non sono arrivati clic o spostamenti:
+quelli hanno appena detto la loro frase, e dirla "di nuovo" sopra la farebbe passare per
+l'aggiornamento vuoto senza motivo. Un test ha trovato questo caso: un focus dato dal programma,
+poi una freccia, elaborati insieme.
+
+**La frase** (`notation/reading.rs`, nuovo). `describe(doc, selection, concert_pitch, localizer)`
+costruisce una lista di **segmenti**, ognuno un messaggio Fluent intero, uniti da
+`score-reading-separator`: prima che cosa è e il suo valore, poi i fatti che valgono (legatura,
+abbellimento, voce quando il rigo ne ha più d'una, gruppo irregolare), per ultimo dove si trova
+(battuta, movimento, rigo). Un accordo dice *accordo di 3 note* e le altezze dalla più grave; una
+testa di un accordo aggiunge *nota 2 di 3*; più oggetti dicono quanti sono, poi l'ultimo scelto (il
+cursore dell'ADR-0064); un intervallo dice le sue battute e i suoi righi. Ogni lingua scrive
+segmenti interi, perché le loro parole si accordano tra loro: in francese la pausa di semiminima è
+un *soupir* e vuole *pointé*, quella di minima è una *demi-pause* e vuole *pointée*; il tedesco dice
+*punktierte Achtelnote* e nomina un'altezza con una parola sola (*Fis*, *Es*, *B*, *H*).
+
+**Altezza e movimento.** L'altezza letta è quella **scritta**, ciò che mostra la pagina. La
+trasposizione dell'incisore è passata in `core-model` come `Instrument::written_pitch`, così disegno
+e lettura la condividono; in suoni reali non si traspone. Il movimento è quello del metro, da 1;
+quando l'evento non inizia su un movimento segue la frazione del movimento (*movimento 2 e 3/4*),
+calcolata con `MeterMap::beat_length` (nuova in `core-time`: la durata di un movimento di una
+battuta, `None` in una battuta libera). La battuta è il numero stampato sopra, *8a* in una volta
+con lettera.
+
+**Testi.** Una ventina di messaggi (`score-reading-…`, `score-pitch`, `score-pitch-microtonal`,
+`score-duration`, `score-rest`, `score-rest-whole-bar`) nelle sei lingue, con nuove voci del
+glossario (`pitch_names`, `note_value_names`, `dotted_note`, `rest_names`, `whole_bar_rest`, `beat`,
+`chord`, `triplet`, `score_reading`) ricercate nei cataloghi distribuiti di MuseScore Studio e su
+Wikipedia; diverse sono marcate da rivedere da un musicista madrelingua (l'italiano *movimento* per
+il beat, i nomi dei valori più brevi).
+
+**Test.** `reading.rs` ha cinque test unitari su un piccolo documento di contenuto noto (un
+accordo, un Fa♯ col punto legato a una semicroma, una pausa di semiminima, una terzina, una pausa
+di battuta intera, una seconda voce, un clarinetto in Si♭): le frasi in en-US, en-GB, it, fr, de,
+es, più oggetti, un intervallo. `tests/notation.rs` controlla il nome del nodo live dopo ogni →, e
+Tab che torna nella partitura: prima nessun nome, poi la frase dopo il risveglio.
+`tests/controls.rs` di `orchestra-ui` controlla il ruolo e che un testo cambiato venga rinviato.
+`core-time` prova `beat_length` (battute uniformi, additive e libere), `core-model` il Do4 scritto
+del clarinetto.
 
 #### Gli screenshot
 

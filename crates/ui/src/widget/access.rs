@@ -25,8 +25,8 @@
 //! turned into characters of the whole text here, so a widget never sees a run.
 
 use accesskit::{
-    Action, HasPopup, Node, NodeId, Orientation, Role, ScrollUnit, TextDirection, TextPosition,
-    TextSelection, Toggled, TreeId, TreeInfo, TreeUpdate,
+    Action, HasPopup, Live, Node, NodeId, Orientation, Role, ScrollUnit, TextDirection,
+    TextPosition, TextSelection, Toggled, TreeId, TreeInfo, TreeUpdate,
 };
 
 use crate::draw::geometry::Rect;
@@ -96,6 +96,21 @@ pub enum AccessRole {
     /// A document the user reads and works on (the notation view's score, F2.21a2, ADR-0061 NV6):
     /// screen readers announce it as a document and offer their reading commands in it.
     Document,
+    /// A message the program speaks without moving the focus (F2.21c2b2a, ADR-0065): a **polite
+    /// live region**. Screen readers read its name, [`AccessInfo::label`], every time it changes,
+    /// after what they are saying (polite: they never interrupt). The score's reader uses it to say
+    /// what the selection moved to.
+    ///
+    /// # Why a role, not a separate flag
+    /// The web's `role="status"` is a polite live region by definition, and AccessKit's adapters
+    /// announce a live node's new name on all three platforms (AT-SPI announcements on Linux,
+    /// UIA's live region event on Windows, `NSAccessibility` announcements on macOS). One role keeps
+    /// the two facts together: a status that would not be announced has no use.
+    ///
+    /// # The same text twice
+    /// The adapters announce a **change** of the name: setting the text it already has says
+    /// nothing. A widget that must repeat a message clears its name for one update first.
+    Status,
 }
 
 /// What a widget tells assistive technologies besides its role (WC2): all optional.
@@ -350,6 +365,11 @@ pub(crate) fn push_widget_nodes(
     if info.modal {
         node.set_modal();
     }
+    if role == AccessRole::Status {
+        // A status is a polite live region (see `AccessRole::Status`): its new name is announced
+        // after what the screen reader is saying.
+        node.set_live(Live::Polite);
+    }
     set_values(&mut node, info);
     if let Some(scroll) = info.scroll {
         // The children outside the viewport are not visible: assistive technologies must not
@@ -475,6 +495,7 @@ const fn role_of(role: AccessRole) -> Role {
         AccessRole::RadioGroup => Role::RadioGroup,
         AccessRole::ListBox => Role::ListBox,
         AccessRole::Document => Role::Document,
+        AccessRole::Status => Role::Status,
     }
 }
 

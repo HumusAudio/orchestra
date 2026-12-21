@@ -2419,3 +2419,122 @@ plural = { en-US = "pages", en-GB = "pages", it = "pagine", fr = "pages", de = "
 sources = ["musescore-ui"]
 note = """A page of the score's page view (F2.21a2): the notation view's description for assistive technologies counts them ('3 pages', a Fluent plural, ADR-0061 NV6). MuseScore's 'Page' (it 'Pagina', fr 'Page', de 'Seite', es 'Página') and 'Page view' ('Vista pagina', 'Affichage par page', 'Seitenansicht', 'Vista de página'). Research 2026-12-12."""
 review = false
+
+[[term]]
+id = "pitch_names"
+category = "notation"
+en-US = "C, D, E, F, G, A, B; sharp, flat, double sharp, double flat"
+en-GB = "C, D, E, F, G, A, B; sharp, flat, double sharp, double flat"
+it = "Do, Re, Mi, Fa, Sol, La, Si; diesis, bemolle, doppio diesis, doppio bemolle"
+fr = "do, ré, mi, fa, sol, la, si; dièse, bémol, double dièse, double bémol"
+de = "C, D, E, F, G, A, H; Cis, Ces, Cisis, Ceses; Es, As, B, Heses"
+es = "do, re, mi, fa, sol, la, si; sostenido, bemol, doble sostenido, doble bemol"
+sources = ["musescore-ui", "wikipedia"]
+note = """The names the screen reader says for a written pitch (score-pitch, F2.21c2b2a, ADR-0065 RD6), with the scientific octave (4 = middle C) after the name, as MuseScore's own accessibility reading does ('C4', it 'Do4'). English and the Romance languages use the step name plus the accidental word (MuseScore: 'Sharp', 'Flat', 'Double sharp', 'Double flat'; it 'Diesis', 'Bemolle', 'Doppio diesis', 'Doppio bemolle'; fr 'Dièse', 'Bémol', 'Double dièse', 'Double bémol'; es 'Sostenido', 'Bemol', 'Doble sostenido', 'Doble bemol'); fr and es write the syllables in lower case (Wikipedia 'Note de musique', 'Nota musical'), it capitalises them. German names each altered pitch with one word (Wikipedia 'Tonname'): -is for a sharp, -es for a flat, with the exceptions Es, As and B (the B♭; H is the B♮, and B𝄫 is Heses); a German speaker would not say 'C Kreuz'. Triple accidentals ('triplo diesis', 'Cisisis') follow the same patterns; they are rare and not in the sources. A microtonal alteration is read as the natural step plus 'plus/minus N/M of a tone' (it 'più 1/4 di tono', fr 'plus 1/4 de ton', de 'plus 1/4 Ton', es 'más 1/4 de tono'): no software catalogue names quarter tones consistently. Research 2026-12-21."""
+review = true
+
+[[term]]
+id = "note_value_names"
+category = "notation"
+en-US = "maxima, longa, double whole note, whole note … sixty-fourth note, hundred twenty-eighth note"
+en-GB = "maxima, longa, breve, semibreve … hemidemisemiquaver, semihemidemisemiquaver"
+it = "massima, lunga, breve, semibreve … semibiscroma, fusa, semifusa"
+fr = "maxime, longue, carrée, ronde … quadruple croche, quintuple croche"
+de = "Maxima, Longa, Brevis, ganze Note … Vierundsechzigstelnote, Hundertachtundzwanzigstelnote"
+es = "máxima, longa, cuadrada, redonda … semifusa, garrapatea"
+sources = ["musescore-ui", "wikipedia", "wikipedia-note-value"]
+note = """The values the screen reader says (score-duration, F2.21c2b2a, ADR-0065 RD3), beyond the whole to sixteenth notes already in this glossary. MuseScore's names: en-US 'Breve' is shown as 'Double whole note' in its US palette; it 'Breve', 'Biscroma', 'Semibiscroma', 'Fusa' (128th), 'Semifusa' (256th); fr 'Carrée', 'Triple croche', 'Quadruple croche', 'Quintuple croche'; de 'Brevis', 'Zweiunddreißigstelnote', 'Vierundsechzigstelnote', 'Hundertachtundzwanzigstelnote'; es 'Cuadrada', 'Fusa', 'Semifusa', 'Garrapatea'. Maxima and longa: Wikipedia 'Note value' and its links (massima, lunga; maxime, longue; Maxima, Longa; máxima, longa). The 256th and shorter values have no settled names: en-GB 'demisemihemidemisemiquaver' (Wikipedia) for the 256th; fr 'sextuple/septuple/octuple croche' and de 'Zweihundertsechsundfünfzigstelnote' … by the same pattern; it 'semifusa' for the 256th, then 'nota da 1/512', 'nota da 1/1024'; es 'semigarrapatea', then 'nota de 1/512'; en '512th' and '1024th' spelled out. Research 2026-12-21."""
+review = true
+
+[[term]]
+id = "dotted_note"
+category = "notation"
+en-US = "dotted, double-dotted"
+en-GB = "dotted, double-dotted"
+it = "col punto, col doppio punto"
+fr = "pointée, double pointée"
+de = "punktierte, doppelt punktierte"
+es = "con puntillo, con doble puntillo"
+sources = ["musescore-ui", "wikipedia"]
+note = """How the screen reader says a dotted value (score-duration and score-rest, F2.21c2b2a, ADR-0065 RD3). MuseScore: 'Augmentation dot' / 'Double augmentation dot' are it 'Punto di valore', fr 'Point d'augmentation', de 'Verlängerungspunkt', es 'Puntillo'; the dotted value itself is it 'semiminima col punto' (Wikipedia 'Punto di valore'), fr 'noire pointée', de 'punktierte Viertelnote', es 'negra con puntillo'. French agrees in gender: 'pointée' for the feminine values (ronde, blanche, noire, croche…) and the rests 'pause', 'demi-pause'; 'pointé' for the masculine rests ('soupir pointé'). German declines the adjective before the noun ('punktierte Achtelnote', 'punktierte Viertelpause'). Triple and quadruple dots follow the same patterns. Research 2026-12-21."""
+review = true
+
+[[term]]
+id = "rest_names"
+category = "notation"
+en-US = "quarter rest, eighth rest …"
+en-GB = "crotchet rest, quaver rest …"
+it = "pausa di semiminima, pausa di croma …"
+fr = "pause, demi-pause, soupir, demi-soupir, quart de soupir …"
+de = "ganze Pause, halbe Pause, Viertelpause, Achtelpause …"
+es = "silencio de negra, silencio de corchea …"
+sources = ["musescore-ui", "wikipedia"]
+note = """The rests the screen reader says (score-rest, F2.21c2b2a, ADR-0065 RD3). Most languages say 'rest of' the value. French has its own nouns (Wikipedia 'Silence (musique)', MuseScore's French rests): pause (whole), demi-pause (half), soupir (quarter), demi-soupir, quart de soupir, huitième de soupir, seizième de soupir, then 'trente-deuxième/soixante-quatrième de soupir' by the same pattern; the breve rest is the 'bâton de pause' and the longa's the 'bâton de quatre pauses'. German compounds the value with 'Pause' (Viertelpause), with the adjective forms for the whole and the half ('ganze Pause', 'halbe Pause'). Research 2026-12-21."""
+review = true
+
+[[term]]
+id = "whole_bar_rest"
+category = "notation"
+en-US = "full-measure rest"
+en-GB = "full-bar rest"
+it = "pausa di una battuta intera"
+fr = "pause de mesure entière"
+de = "Ganztaktpause"
+es = "silencio de compás completo"
+sources = ["musescore-ui"]
+note = """The rest that fills its bar whatever the meter (RestValue::WholeBar), said by the screen reader (score-rest-whole-bar, F2.21c2b2a). MuseScore's 'Full measure rest' / en-GB 'Full bar rest': it 'Pausa di una battuta intera', fr 'Pause de mesure entière', de 'Ganztaktpause', es 'Silencio de compás completo'; hyphenated in English as a compound adjective. Research 2026-12-21."""
+review = false
+
+[[term]]
+id = "beat"
+category = "notation"
+en-US = "beat"
+en-GB = "beat"
+it = "movimento"
+fr = "temps"
+de = "Schlag"
+es = "tiempo"
+sources = ["musescore-ui", "wikipedia"]
+note = """The beat of the bar the screen reader says ('beat 2', score-reading-beat, F2.21c2b2a, ADR-0065 RD7): the meter's beats, so 6/8 has two. MuseScore's status bar 'Beat %1' is fr 'Temps %1', de 'Schlag %1', es 'Tiempo %1', it 'Movimento %1'. Italian also says 'tempo' (in 'battere il tempo'), which is ambiguous with the tempo of the piece; 'movimento' is MuseScore's choice and a musician's (Wikipedia 'Movimento (musica)' names the beat too), but a native musician should confirm. Research 2026-12-21."""
+review = true
+
+[[term]]
+id = "chord"
+category = "notation"
+en-US = "chord"
+en-GB = "chord"
+it = "accordo"
+fr = "accord"
+de = "Akkord"
+es = "acorde"
+plural = { en-US = "chords", en-GB = "chords", it = "accordi", fr = "accords", de = "Akkorde", es = "acordes" }
+sources = ["musescore-ui", "wikipedia"]
+note = """Several noteheads on one stem, said by the screen reader as 'chord of 3 notes' (score-reading-chord, F2.21c2b2a, ADR-0065 RD3). Consistent in every source. Research 2026-12-21."""
+review = false
+
+[[term]]
+id = "triplet"
+category = "notation"
+en-US = "triplet"
+en-GB = "triplet"
+it = "terzina"
+fr = "triolet"
+de = "Triole"
+es = "tresillo"
+plural = { en-US = "triplets", en-GB = "triplets", it = "terzine", fr = "triolets", de = "Triolen", es = "tresillos" }
+sources = ["musescore-ui", "wikipedia"]
+note = """Three in the time of two, the commonest tuplet, named on its own by the screen reader (score-reading-tuplet, F2.21c2b2a); other ratios are 'tuplet 5:4' with the tuplet's term. Consistent in every source. Research 2026-12-21."""
+review = false
+
+[[term]]
+id = "score_reading"
+category = "general"
+en-US = "chord of 3 notes, C4, E4, G4, quarter note, measure 1, beat 1, Piano"
+en-GB = "chord of 3 notes, C4, E4, G4, crotchet, bar 1, beat 1, Piano"
+it = "accordo di 3 note, Do4, Mi4, Sol4, semiminima, battuta 1, movimento 1, Pianoforte"
+fr = "accord de 3 notes, do4, mi4, sol4, noire, mesure 1, temps 1, Piano"
+de = "Akkord aus 3 Noten, C4, E4, G4, Viertelnote, Takt 1, Schlag 1, Klavier"
+es = "acorde de 3 notas, do4, mi4, sol4, negra, compás 1, tiempo 1, Piano"
+sources = ["musescore-ui"]
+note = """The shape of what the screen reader says about the selection (F2.21c2b2a, ADR-0065): segments joined by a comma, the changing facts first (the pitch or the rest, the value), then the optional facts (tied, grace, voice when the staff has several, triplet), then where (bar, beat, staff). MuseScore's accessibility reading follows the same order ('Note; Pitch: C4; Duration: Quarter; Beat 1; Measure 1; Staff 1') with labels this program leaves out, since the facts identify themselves and a shorter sentence is heard faster. Other phrases: 'note 2 of 3' (it 'nota 2 di 3', fr 'note 2 sur 3', de 'Note 2 von 3', es 'nota 2 de 3'); 'let ring' (it 'lasciar vibrare', fr 'laisser vibrer', de 'klingen lassen', es 'dejar vibrar', MuseScore's 'Let ring'). Research 2026-12-21."""
+review = true

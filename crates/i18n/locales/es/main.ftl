@@ -589,3 +589,146 @@ score-view-pages-range =
         [one] { $staves } pentagrama
        *[other] { $staves } pentagramas
     }
+# F2.21c2b2a (ADR-0065): what the screen reader says about the selection. Each message is one
+# segment of the sentence; the program joins the segments with score-reading-separator. What
+# changes comes first: the pitch ($step c–b; $alter natural, sharp, flat, double-…, triple-…;
+# $octave scientific, 4 = middle C) or the rest, and the value ($value maxima, longa, breve,
+# whole, half, quarter, eighth, sixteenth, thirty-second, sixty-fourth, hundred-twenty-eighth,
+# two-hundred-fifty-sixth, five-hundred-twelfth, thousand-twenty-fourth; $dots 0–4); then the
+# facts that hold; then the bar ($number as printed, "8a" in a lettered volta), the beat ($beat
+# from 1; $num/$den the fraction of the beat when the event does not start on one) and the staff
+# ($instrument is the user's name for it). Glossary: pitch_names, note_value_names, rest_names,
+# dotted_note, beat, chord, triplet, whole_bar_rest, score_reading.
+score-reading-separator = {", "}
+score-reading-objects =
+    { $count ->
+        [one] { $count } elemento seleccionado
+       *[other] { $count } elementos seleccionados
+    }
+score-pitch =
+    { $step ->
+        [c] do
+        [d] re
+        [e] mi
+        [f] fa
+        [g] sol
+        [a] la
+       *[b] si
+    }{ $alter ->
+       *[natural] {""}
+        [sharp] {" "}sostenido{" "}
+        [flat] {" "}bemol{" "}
+        [double-sharp] {" "}doble sostenido{" "}
+        [double-flat] {" "}doble bemol{" "}
+        [triple-sharp] {" "}triple sostenido{" "}
+        [triple-flat] {" "}triple bemol{" "}
+    }{ $octave }
+score-pitch-microtonal =
+    { $step ->
+        [c] do
+        [d] re
+        [e] mi
+        [f] fa
+        [g] sol
+        [a] la
+       *[b] si
+    }{ $octave } { $direction ->
+        [down] menos
+       *[up] más
+    } { $num }/{ $den } de tono
+score-duration =
+    { $value ->
+        [maxima] máxima
+        [longa] longa
+        [breve] cuadrada
+        [whole] redonda
+        [half] blanca
+       *[quarter] negra
+        [eighth] corchea
+        [sixteenth] semicorchea
+        [thirty-second] fusa
+        [sixty-fourth] semifusa
+        [hundred-twenty-eighth] garrapatea
+        [two-hundred-fifty-sixth] semigarrapatea
+        [five-hundred-twelfth] nota de 1/512
+        [thousand-twenty-fourth] nota de 1/1024
+    }{ $dots ->
+        [1] {" "}con puntillo
+        [2] {" "}con doble puntillo
+        [3] {" "}con triple puntillo
+        [4] {" "}con cuádruple puntillo
+       *[0] {""}
+    }
+score-rest =
+    { $value ->
+        [maxima] silencio de máxima
+        [longa] silencio de longa
+        [breve] silencio de cuadrada
+        [whole] silencio de redonda
+        [half] silencio de blanca
+       *[quarter] silencio de negra
+        [eighth] silencio de corchea
+        [sixteenth] silencio de semicorchea
+        [thirty-second] silencio de fusa
+        [sixty-fourth] silencio de semifusa
+        [hundred-twenty-eighth] silencio de garrapatea
+        [two-hundred-fifty-sixth] silencio de semigarrapatea
+        [five-hundred-twelfth] silencio de 1/512
+        [thousand-twenty-fourth] silencio de 1/1024
+    }{ $dots ->
+        [1] {" "}con puntillo
+        [2] {" "}con doble puntillo
+        [3] {" "}con triple puntillo
+        [4] {" "}con cuádruple puntillo
+       *[0] {""}
+    }
+score-rest-whole-bar =
+    silencio de compás completo
+score-reading-chord =
+    acorde de { $count } notas
+score-reading-note-of =
+    nota { $index } de { $count }
+score-reading-tied =
+    ligada
+score-reading-let-ring =
+    dejar vibrar
+score-reading-grace =
+    { $kind ->
+        [acciaccatura] acciaccatura
+       *[appoggiatura] appoggiatura
+    }
+score-reading-voice =
+    voz { $number }
+score-reading-tuplet =
+    { $kind ->
+        [triplet] tresillo
+       *[other] grupillo { $actual }:{ $normal }
+    }
+score-reading-bar =
+    compás { $number }
+score-reading-bar-unnumbered =
+    compás sin número
+score-reading-unnumbered =
+    sin número
+score-reading-beat =
+    tiempo { $beat }
+score-reading-beat-between =
+    tiempo { $beat } y { $num }/{ $den }
+score-reading-staff =
+    { $instrument }
+score-reading-staff-of =
+    { $instrument }, pentagrama { $staff }
+score-reading-range =
+    { $bars ->
+        [one] { $bars } compás seleccionado
+       *[other] { $bars } compases seleccionados
+    } en { $staves ->
+        [one] { $staves } pentagrama
+       *[other] { $staves } pentagramas
+    }, { $bars ->
+        [one] compás { $from }
+       *[other] del compás { $from } al compás { $to }
+    }, { $staves ->
+        [one] { $first }
+       *[other] de { $first } a { $last }
+    }

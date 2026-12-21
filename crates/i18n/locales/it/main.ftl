@@ -589,3 +589,149 @@ score-view-pages-range =
         [one] { $staves } rigo
        *[other] { $staves } righi
     }
+# F2.21c2b2a (ADR-0065): what the screen reader says about the selection. Each message is one
+# segment of the sentence; the program joins the segments with score-reading-separator. What
+# changes comes first: the pitch ($step c–b; $alter natural, sharp, flat, double-…, triple-…;
+# $octave scientific, 4 = middle C) or the rest, and the value ($value maxima, longa, breve,
+# whole, half, quarter, eighth, sixteenth, thirty-second, sixty-fourth, hundred-twenty-eighth,
+# two-hundred-fifty-sixth, five-hundred-twelfth, thousand-twenty-fourth; $dots 0–4); then the
+# facts that hold; then the bar ($number as printed, "8a" in a lettered volta), the beat ($beat
+# from 1; $num/$den the fraction of the beat when the event does not start on one) and the staff
+# ($instrument is the user's name for it). Glossary: pitch_names, note_value_names, rest_names,
+# dotted_note, beat, chord, triplet, whole_bar_rest, score_reading.
+score-reading-separator = {", "}
+score-reading-objects =
+    { $count ->
+        [one] { $count } elemento selezionato
+       *[other] { $count } elementi selezionati
+    }
+score-pitch =
+    { $step ->
+        [c] Do
+        [d] Re
+        [e] Mi
+        [f] Fa
+        [g] Sol
+        [a] La
+       *[b] Si
+    }{ $alter ->
+       *[natural] {""}
+        [sharp] {" "}diesis{" "}
+        [flat] {" "}bemolle{" "}
+        [double-sharp] {" "}doppio diesis{" "}
+        [double-flat] {" "}doppio bemolle{" "}
+        [triple-sharp] {" "}triplo diesis{" "}
+        [triple-flat] {" "}triplo bemolle{" "}
+    }{ $octave }
+score-pitch-microtonal =
+    { $step ->
+        [c] Do
+        [d] Re
+        [e] Mi
+        [f] Fa
+        [g] Sol
+        [a] La
+       *[b] Si
+    }{ $octave } { $direction ->
+        [down] meno
+       *[up] più
+    } { $num }/{ $den } di tono
+score-duration =
+    { $value ->
+        [maxima] massima
+        [longa] lunga
+        [breve] breve
+        [whole] semibreve
+        [half] minima
+       *[quarter] semiminima
+        [eighth] croma
+        [sixteenth] semicroma
+        [thirty-second] biscroma
+        [sixty-fourth] semibiscroma
+        [hundred-twenty-eighth] fusa
+        [two-hundred-fifty-sixth] semifusa
+        [five-hundred-twelfth] nota da 1/512
+        [thousand-twenty-fourth] nota da 1/1024
+    }{ $dots ->
+        [1] {" "}col punto
+        [2] {" "}col doppio punto
+        [3] {" "}col triplo punto
+        [4] {" "}col quadruplo punto
+       *[0] {""}
+    }
+score-rest =
+    { $value ->
+        [maxima] pausa di massima
+        [longa] pausa di lunga
+        [breve] pausa di breve
+        [whole] pausa di semibreve
+        [half] pausa di minima
+       *[quarter] pausa di semiminima
+        [eighth] pausa di croma
+        [sixteenth] pausa di semicroma
+        [thirty-second] pausa di biscroma
+        [sixty-fourth] pausa di semibiscroma
+        [hundred-twenty-eighth] pausa di fusa
+        [two-hundred-fifty-sixth] pausa di semifusa
+        [five-hundred-twelfth] pausa da 1/512
+        [thousand-twenty-fourth] pausa da 1/1024
+    }{ $dots ->
+        [1] {" "}col punto
+        [2] {" "}col doppio punto
+        [3] {" "}col triplo punto
+        [4] {" "}col quadruplo punto
+       *[0] {""}
+    }
+score-rest-whole-bar =
+    pausa di una battuta intera
+score-reading-chord =
+    { $count ->
+        [one] accordo di { $count } nota
+       *[other] accordo di { $count } note
+    }
+score-reading-note-of =
+    nota { $index } di { $count }
+score-reading-tied =
+    legata
+score-reading-let-ring =
+    lasciar vibrare
+score-reading-grace =
+    { $kind ->
+        [acciaccatura] acciaccatura
+       *[appoggiatura] appoggiatura
+    }
+score-reading-voice =
+    voce { $number }
+score-reading-tuplet =
+    { $kind ->
+        [triplet] terzina
+       *[other] gruppo irregolare { $actual }:{ $normal }
+    }
+score-reading-bar =
+    battuta { $number }
+score-reading-bar-unnumbered =
+    battuta senza numero
+score-reading-unnumbered =
+    senza numero
+score-reading-beat =
+    movimento { $beat }
+score-reading-beat-between =
+    movimento { $beat } e { $num }/{ $den }
+score-reading-staff =
+    { $instrument }
+score-reading-staff-of =
+    { $instrument }, rigo { $staff }
+score-reading-range =
+    { $bars ->
+        [one] { $bars } battuta selezionata
+       *[other] { $bars } battute selezionate
+    } su { $staves ->
+        [one] { $staves } rigo
+       *[other] { $staves } righi
+    }, { $bars ->
+        [one] battuta { $from }
+       *[other] dalla battuta { $from } alla battuta { $to }
+    }, { $staves ->
+        [one] { $first }
+       *[other] da { $first } a { $last }
+    }

@@ -1479,6 +1479,40 @@ impl MeterMap {
         Ok(self.bar_start(bar)?.checked_add(offset)?)
     }
 
+    /// The length of beat `beat` (0-based, as [`beat_of`](Self::beat_of) numbers it) in `bar`;
+    /// `None` in a free bar, which has no beats (SCALETTA F2.21c2b2a).
+    ///
+    /// # Why
+    /// A screen reader tells where an event stands as a beat and a fraction of it ("beat 2 and
+    /// 1/2", ADR-0065): [`beat_of`](Self::beat_of) gives the offset inside the beat, and this is
+    /// what the offset is a fraction of. The beats of an additive meter differ (3+2+2/8: a dotted
+    /// quarter, then two quarters), so the length depends on the beat, not only on the meter.
+    ///
+    /// The beat is counted like [`beat_of`](Self::beat_of)'s: past the last beat of the pattern (a
+    /// bar longer than its meter) the pattern starts again, so any `beat` has a length; whether
+    /// it falls inside the bar is not checked (the caller asks about a beat it got from
+    /// `beat_of`).
+    ///
+    /// # Errors
+    /// Arithmetic overflow only, for a beat number far beyond any bar.
+    ///
+    /// # Complexity
+    /// O(log n) for the segment, then O(1) for a uniform pattern and O(g) for a grouped one
+    /// (g ≤ 16 groups).
+    pub fn beat_length(&self, bar: BarIndex, beat: u32) -> Result<Option<Duration>, MeterMapError> {
+        let segment = self.segment_for_bar(bar)?;
+        let Some(pattern) = &segment.beats else {
+            return Ok(None);
+        };
+        // The distance between this beat's start and the next one's: exact for both kinds of
+        // pattern, and the grouped one restarts its groups after each pass as `locate` does.
+        let next = beat.checked_add(1).ok_or(MeterMapError::IndexOutOfRange)?;
+        let length = pattern
+            .beat_start(next)?
+            .checked_sub(pattern.beat_start(beat)?)?;
+        Ok(Some(length))
+    }
+
     /// The beats that **start** inside `bar`, as a range of 0-based beat numbers; `None` for a
     /// free bar. For the metronome (F3) and the counters of the interface.
     ///
