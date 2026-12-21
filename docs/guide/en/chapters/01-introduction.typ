@@ -124,6 +124,28 @@ The view scrolls by itself so that what you selected stays in sight. ↑ and ↓
 score. The shortcuts with Ctrl or Alt are commands: you can change them in *Preferences → Keyboard*,
 where they are listed with the others; the plain arrows and Shift+arrows cannot be changed.
 
+=== Hearing the selection
+
+With a screen reader running, Orchestra says what you have just selected each time the selection
+changes, with a click or with the keys above, without moving you anywhere: it waits for the screen
+reader to finish what it is saying. For a note you hear its name, its value, what applies to it,
+then where it is:
+
+- _F sharp 4, dotted eighth note, tied, voice 1, measure 1, beat 2, Piano, staff 1_
+- _chord of 3 notes, C4, E4, G4, quarter note, measure 5, beat 1, Violin I_
+- _quarter rest, measure 2, beat 3 and 1/2, Flute_
+
+The pitch is the one written on the page: a clarinet in B♭ is read in its own key, as you see it,
+unless the score is shown at concert pitch. The octave is counted from middle C, which is C4. The
+voice is said only on a staff with more than one voice; the beat counts the beats of the time
+signature (two in 6/8), with the part of a beat when the note starts between two. Going through
+the notes of a chord with Alt+↑ and Alt+↓ adds where the note is in the chord (_note 2 of 3_).
+With several things selected you hear how many, then the last one you added; with a range, its
+bars and its staves (_4 measures selected on 2 staves, from measure 3 to 6, from Violin I to
+Viola_). Pressing Tab to come back to the score says the selection again. The words are those of
+the language you chose for Orchestra: in British English _crotchet_ and _bar_, in German _Fis_
+and _Takt_.
+
 == Light and dark appearance
 
 Orchestra has a light and a dark appearance. By default it follows the setting of your operating
@@ -196,7 +218,9 @@ Everything Orchestra can do today can be done without a mouse:
 Orchestra tells screen readers what is on screen: every control has a name, a role and a state
 (on or off, its value, disabled), and a dialog is announced when it opens. On Linux this has been
 checked with Orca. On Windows (Narrator, NVDA) and on macOS (VoiceOver) the same information is
-offered through the system's accessibility interface, but has not been checked by hand yet.
+offered through the system's accessibility interface, but has not been checked by hand yet. What
+is said about the selection (_Hearing the selection_, above) has not been checked by hand with any
+screen reader yet.
 
 == The menu bar
 

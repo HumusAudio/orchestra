@@ -912,3 +912,58 @@ fn shift_extends_by_events_and_by_staves_described_for_screen_readers() {
         format!("{pages} pages, 1 measure selected on 2 staves")
     );
 }
+
+/// The name of the reader's live node in the next accessibility update (F2.21c2b2a), `None`
+/// when the node has no name. The update must carry the node (the test fails otherwise): every
+/// change of the reading records it again.
+fn reader_label(window: &mut MainWindow) -> Option<String> {
+    let update = window.access_update(false).unwrap();
+    update
+        .tree_update()
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::Status)
+        .map(|(_, node)| node.label().map(str::to_owned))
+        .unwrap()
+}
+
+#[test]
+fn the_reader_says_each_new_selection_and_again_on_tab() {
+    // F2.21c2b2a (ADR-0065 RD1, RD2): each move of the selection gives the live node a new name;
+    // Tab back into the score says the same sentence again, through an update without a name
+    // first and the window waking itself up to send the sentence.
+    let (mut window, mut list) = placed_window();
+    let column = window.notation().unwrap().column();
+    window.ui_mut().set_focus(Some(column), &mut list).unwrap();
+    let _ = window.access_update(true);
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    let first = window.notation().unwrap().reading().unwrap();
+    assert!(first.contains("measure 1, beat 1"), "{first}");
+    assert_eq!(reader_label(&mut window), Some(first.clone()));
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    let second = window.notation().unwrap().reading().unwrap();
+    assert_ne!(second, first);
+    assert_eq!(reader_label(&mut window), Some(second.clone()));
+    // The focus leaves the score (in this window the score is the only stop of the Tab ring, so
+    // Tab alone would leave the focus where it is), then Tab brings it back: the same sentence,
+    // said again.
+    window.ui_mut().set_focus(None, &mut list).unwrap();
+    key(&mut window, &mut list, NamedKey::Tab, Modifiers::default());
+    assert_eq!(window.ui().focused(), Some(column));
+    assert_eq!(reader_label(&mut window), None, "first without a name");
+    assert!(window.notation().unwrap().reading_waiting());
+    let wakeup = window.next_wakeup().unwrap();
+    window.advance(wakeup, &mut list);
+    assert_eq!(reader_label(&mut window), Some(second), "then the sentence");
+    assert!(!window.notation().unwrap().reading_waiting());
+}

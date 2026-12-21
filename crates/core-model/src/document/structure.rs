@@ -4,7 +4,7 @@
 //! [`BarList`] (ADR-0022 §2–3). A sub-module of `document` only to keep that file readable;
 //! everything here is re-exported by it.
 
-use orchestra_core_time::{BarIndex, Duration};
+use orchestra_core_time::{BarIndex, Duration, Rational};
 
 use crate::bar_repeat::{BarRepeat, PassRule};
 use crate::content::{Chunk, VoiceContent, metric_duration};
@@ -16,7 +16,7 @@ use crate::id::{
 use crate::marks::{Clef, KeyOverride, MarkList};
 use crate::ottava::Ottava;
 use crate::pass_offsets::PassOffsets;
-use crate::pitch::Interval;
+use crate::pitch::{Interval, Pitch};
 use crate::slur::Slur;
 
 use super::DocumentError;
@@ -172,6 +172,30 @@ impl Instrument {
     /// The interval from written to sounding pitch (ADR-0023 §7). O(1).
     pub const fn transposition(&self) -> Interval {
         self.transposition
+    }
+
+    /// The pitch written on this instrument's part for a note sounding `concert` (ADR-0023 §7):
+    /// `concert` moved by the inverse of [`Instrument::transposition`] (a B♭ clarinet's concert
+    /// B♭3 is written C4), with its spelling kept by the interval arithmetic.
+    ///
+    /// # Why here
+    /// Two readers need the same answer: the engraver, which draws the written note, and the
+    /// screen reader's text, which says what is drawn (SCALETTA F2.21c2b2a, ADR-0065). One function
+    /// keeps them from disagreeing.
+    ///
+    /// A microtonal transposition cannot always be written exactly: then the concert pitch is
+    /// answered rather than nothing, as the engraver showed it before this function existed. An
+    /// instrument that sounds as written answers `concert` itself without computing anything.
+    ///
+    /// # Complexity
+    /// O(1).
+    #[must_use]
+    pub fn written_pitch(&self, concert: Pitch) -> Pitch {
+        let to_written = self.transposition.reversed();
+        if to_written == Interval::new(0, Rational::ZERO) {
+            return concert;
+        }
+        concert.transposed(to_written).unwrap_or(concert)
     }
 
     /// The staves, top to bottom (never empty). O(1).

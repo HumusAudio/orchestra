@@ -590,3 +590,149 @@ score-view-pages-range =
         [one] { $staves } stave
        *[other] { $staves } staves
     }
+# F2.21c2b2a (ADR-0065): what the screen reader says about the selection. Each message is one
+# segment of the sentence; the program joins the segments with score-reading-separator. What
+# changes comes first: the pitch ($step c–b; $alter natural, sharp, flat, double-…, triple-…;
+# $octave scientific, 4 = middle C) or the rest, and the value ($value maxima, longa, breve,
+# whole, half, quarter, eighth, sixteenth, thirty-second, sixty-fourth, hundred-twenty-eighth,
+# two-hundred-fifty-sixth, five-hundred-twelfth, thousand-twenty-fourth; $dots 0–4); then the
+# facts that hold; then the bar ($number as printed, "8a" in a lettered volta), the beat ($beat
+# from 1; $num/$den the fraction of the beat when the event does not start on one) and the staff
+# ($instrument is the user's name for it). Glossary: pitch_names, note_value_names, rest_names,
+# dotted_note, beat, chord, triplet, whole_bar_rest, score_reading.
+score-reading-separator = {", "}
+score-reading-objects =
+    { $count ->
+        [one] { $count } item selected
+       *[other] { $count } items selected
+    }
+score-pitch =
+    { $step ->
+        [c] C
+        [d] D
+        [e] E
+        [f] F
+        [g] G
+        [a] A
+       *[b] B
+    }{ $alter ->
+       *[natural] {""}
+        [sharp] {" "}sharp{" "}
+        [flat] {" "}flat{" "}
+        [double-sharp] {" "}double sharp{" "}
+        [double-flat] {" "}double flat{" "}
+        [triple-sharp] {" "}triple sharp{" "}
+        [triple-flat] {" "}triple flat{" "}
+    }{ $octave }
+score-pitch-microtonal =
+    { $step ->
+        [c] C
+        [d] D
+        [e] E
+        [f] F
+        [g] G
+        [a] A
+       *[b] B
+    }{ $octave } { $direction ->
+        [down] minus
+       *[up] plus
+    } { $num }/{ $den } tone
+score-duration =
+    { $dots ->
+        [1] dotted{" "}
+        [2] double-dotted{" "}
+        [3] triple-dotted{" "}
+        [4] quadruple-dotted{" "}
+       *[0] {""}
+    }{ $value ->
+        [maxima] maxima
+        [longa] longa
+        [breve] breve
+        [whole] semibreve
+        [half] minim
+       *[quarter] crotchet
+        [eighth] quaver
+        [sixteenth] semiquaver
+        [thirty-second] demisemiquaver
+        [sixty-fourth] hemidemisemiquaver
+        [hundred-twenty-eighth] semihemidemisemiquaver
+        [two-hundred-fifty-sixth] demisemihemidemisemiquaver
+        [five-hundred-twelfth] five hundred twelfth note
+        [thousand-twenty-fourth] thousand twenty-fourth note
+    }
+score-rest =
+    { $dots ->
+        [1] dotted{" "}
+        [2] double-dotted{" "}
+        [3] triple-dotted{" "}
+        [4] quadruple-dotted{" "}
+       *[0] {""}
+    }{ $value ->
+        [maxima] maxima rest
+        [longa] longa rest
+        [breve] breve rest
+        [whole] semibreve rest
+        [half] minim rest
+       *[quarter] crotchet rest
+        [eighth] quaver rest
+        [sixteenth] semiquaver rest
+        [thirty-second] demisemiquaver rest
+        [sixty-fourth] hemidemisemiquaver rest
+        [hundred-twenty-eighth] semihemidemisemiquaver rest
+        [two-hundred-fifty-sixth] demisemihemidemisemiquaver rest
+        [five-hundred-twelfth] five hundred twelfth rest
+        [thousand-twenty-fourth] thousand twenty-fourth rest
+    }
+score-rest-whole-bar =
+    full-bar rest
+score-reading-chord =
+    { $count ->
+        [one] chord of { $count } note
+       *[other] chord of { $count } notes
+    }
+score-reading-note-of =
+    note { $index } of { $count }
+score-reading-tied =
+    tied
+score-reading-let-ring =
+    let ring
+score-reading-grace =
+    { $kind ->
+        [acciaccatura] acciaccatura
+       *[appoggiatura] appoggiatura
+    }
+score-reading-voice =
+    voice { $number }
+score-reading-tuplet =
+    { $kind ->
+        [triplet] triplet
+       *[other] tuplet { $actual }:{ $normal }
+    }
+score-reading-bar =
+    bar { $number }
+score-reading-bar-unnumbered =
+    unnumbered bar
+score-reading-unnumbered =
+    unnumbered
+score-reading-beat =
+    beat { $beat }
+score-reading-beat-between =
+    beat { $beat } and { $num }/{ $den }
+score-reading-staff =
+    { $instrument }
+score-reading-staff-of =
+    { $instrument }, stave { $staff }
+score-reading-range =
+    { $bars ->
+        [one] { $bars } bar
+       *[other] { $bars } bars
+    } selected on { $staves ->
+        [one] { $staves } stave
+       *[other] { $staves } staves
+    }, { $bars ->
+        [one] bar { $from }
+       *[other] from bar { $from } to { $to }
+    }, { $staves ->
+        [one] { $first }
+       *[other] from { $first } to { $last }
+    }

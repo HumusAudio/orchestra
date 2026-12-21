@@ -310,6 +310,26 @@ fn additive_meter() {
         .unwrap(),
         p(7, 8).checked_add(d(5, 8)).unwrap()
     );
+    // F2.21c2b2a: each beat's own length (a dotted quarter, then two quarters), and past the
+    // pattern the groups start again (beat 3 is the next pass's first group).
+    assert_eq!(map.beat_length(bar(0), 0).unwrap(), Some(d(3, 8)));
+    assert_eq!(map.beat_length(bar(0), 1).unwrap(), Some(d(2, 8)));
+    assert_eq!(map.beat_length(bar(1), 2).unwrap(), Some(d(2, 8)));
+    assert_eq!(map.beat_length(bar(0), 3).unwrap(), Some(d(3, 8)));
+}
+
+/// The length of a beat of a simple and of a compound meter (F2.21c2b2a, ADR-0065): a quarter
+/// in 4/4, a dotted quarter in 6/8.
+#[test]
+fn beat_lengths_of_uniform_meters() {
+    assert_eq!(
+        map_of(&[4], 4).beat_length(bar(0), 2).unwrap(),
+        Some(d(1, 4))
+    );
+    assert_eq!(
+        map_of(&[6], 8).beat_length(bar(3), 1).unwrap(),
+        Some(d(3, 8))
+    );
 }
 
 /// A denominator that is not a power of two (D04): 4/3, four triplet half notes.
@@ -356,6 +376,8 @@ fn free_cadenza() {
     assert_eq!(map.bar_start(bar(3)).unwrap(), p(11, 2));
     assert_eq!(beat_at(&map, 2, d(3, 1)), None);
     assert_eq!(map.beat_range(bar(2)).unwrap(), None);
+    // A free bar has no beats, so no beat length either (F2.21c2b2a).
+    assert_eq!(map.beat_length(bar(2), 0).unwrap(), None);
     assert_eq!(
         map.beat_position(
             bar(2),

@@ -716,7 +716,7 @@ starts:    0      1/4        9/4
 
 So every lookup is a binary search (`partition_point`) followed by one or two exact divisions:
 `locate` (position → bar and offset), `bar_start`, `position_of`, `beat_of` (point → beat, or
-`None` in a free bar), `beat_position` (the inverse), `beat_range` (the beats that start inside a
+`None` in a free bar), `beat_length` (the length of one beat of a bar, F2.21c2b2a), `beat_position` (the inverse), `beat_range` (the beats that start inside a
 bar, for the metronome), `display_number`, `beat_counting` (an opaque, comparable value of where
 a bar's beats fall: written meter, beat counting, the shift of an end-aligned pickup; the
 engraving engine keeps one per bar and compares them after a meter edit, F2.18b2b), and on the
@@ -9857,6 +9857,91 @@ comes back, ↓ still scrolls; a click shows no ring, Primary+End reaches the la
 follows, Primary+Home comes back to the top, Primary+→ goes to bar 2; Shift+→ and Shift+↓ extend
 and the screen reader's description follows. `tests/actions.rs` and `tests/keyboard.rs` count the
 26 actions.
+
+#### What the screen reader hears (`notation`, `orchestra-ui`, F2.21c2b2a)
+
+**What the user hears** (ADR-0065). Each time the selection changes, with the mouse or the
+keyboard, the screen reader says what is now selected, in the interface's language, after what it
+is saying: *F sharp 4, dotted eighth note, tied, voice 1, measure 1, beat 2, Piano, staff 1*. Tab
+back into the score says the selection again. Before this step it heard only "1 item selected".
+
+**A live node.** A screen reader reads a node's description when the focus arrives, not when it
+changes, so the `Document` node of the column could not speak at each arrow. AccessKit's **live
+regions** can: a node marked `Live::Polite` whose name changes is announced on the three platforms.
+`orchestra-ui` gains the role `AccessRole::Status` (AccessKit's `Status`), always polite, and the
+view a new child, the **reader**:
+
+```text
+ScoreArea          context `notation`; Escape
+├─ ScrollArea      scrolls; draws the column's ring from the keyboard
+│  └─ PageColumn   focusable: the score's fixed keys; FocusGained → ScoreFocused
+└─ ScoreReader     zero size, draws nothing; role Status; name = the sentence
+```
+
+The reader keeps nothing: its name comes from the view's `Score`, which holds the sentence sent
+(`now`) and one waiting (`next`). It is derived from the selection, like the highlight, never
+stored in the document.
+
+**The same sentence twice.** A live node is announced when its text *changes*: Tab back onto the
+same note would say nothing. So `NotationView::announce` empties the node for one update and keeps
+the sentence waiting; the window asks to be woken up at once (`reading_waiting` in `view_waiting`,
+as for the lazy systems) and `say_waiting` sends it in the next frame:
+
+```rust
+pub fn announce(&mut self, ui: &mut Ui<WindowMessage>, text: Option<String>) {
+    let Some(mut reading) = self.score.reading() else {
+        return;
+    };
+    if text.is_some() && text == reading.now {
+        reading.now = None;
+        reading.next = text;
+    } else {
+        reading.now = text;
+        reading.next = None;
+    }
+    drop(reading);
+    ui.request_record(self.reader);
+}
+```
+
+**When.** `show_selection` (called by a click, a key, an edit) announces the new sentence when the
+highlight changed. The column emits `WindowMessage::ScoreFocused` when it gains the focus; the
+window's `select_and_say` then calls `announce_again`, but only if the focus is seen (Tab, not a
+click) and no click or move came in the same batch: those have just said their own sentence, and
+saying it "again" on top would send it through the empty update for nothing. A test found that
+case: a focus set by the program, then an arrow, both drained together.
+
+**The sentence** (`notation/reading.rs`, new). `describe(doc, selection, concert_pitch, localizer)`
+builds a list of **segments**, each a whole Fluent message, joined by `score-reading-separator`:
+what it is and its value first, the facts that hold next (tie, grace, voice when the staff has
+several, tuplet), where it is last (bar, beat, staff). A chord says *chord of 3 notes* and its
+pitches lowest first; a notehead of a chord adds *note 2 of 3*; several objects say how many, then
+the last one picked (the cursor of ADR-0064); a range says its bars and its staves. Each language
+writes whole segments, because their words agree with each other: a French quarter rest is a
+*soupir* and takes *pointé*, a half rest is a *demi-pause* and takes *pointée*; German says
+*punktierte Achtelnote* and names a pitch in one word (*Fis*, *Es*, *B*, *H*).
+
+**Pitch and beat.** The pitch read is the **written** one, what the page shows. The engraver's
+transposition moved to `core-model` as `Instrument::written_pitch`, so the drawing and the reading
+share it; at concert pitch no transposition is applied. The beat is the meter's, from 1; when the
+event does not start on a beat, the fraction of the beat follows (*beat 2 and 3/4*), computed with
+`MeterMap::beat_length` (new in `core-time`: the length of one beat of a bar, `None` in a free
+bar). The bar is the number printed above it, *8a* in a lettered volta.
+
+**Texts.** About 20 messages (`score-reading-…`, `score-pitch`, `score-pitch-microtonal`,
+`score-duration`, `score-rest`, `score-rest-whole-bar`) in the six languages, with new glossary
+entries (`pitch_names`, `note_value_names`, `dotted_note`, `rest_names`, `whole_bar_rest`, `beat`,
+`chord`, `triplet`, `score_reading`) researched in MuseScore Studio's shipped catalogues and
+Wikipedia; several are marked for review by a native musician (Italian *movimento* for the beat,
+the names of the shortest values).
+
+**Tests.** `reading.rs` has five unit tests on a small document of known content (a chord, a
+dotted F♯ tied to a sixteenth, a quarter rest, a triplet, a whole-bar rest, a second voice, a
+clarinet in B♭): the sentences in en-US, en-GB, it, fr, de, es, several objects, a range.
+`tests/notation.rs` checks the live node's name after each →, and Tab back into the score: first
+no name, then the sentence after the wake-up. `orchestra-ui`'s `tests/controls.rs` checks the
+role and that a changed text is sent again. `core-time` tests `beat_length` (uniform, additive and
+free bars), `core-model` the clarinet's written C4.
 
 #### The screenshots
 

@@ -797,11 +797,10 @@ fn gather(
     };
     // The ottava lines of the staff reaching this bar (F2.19c2b): none in the usual bar.
     let stretches = ottava_stretches(doc, instrument, staff, bar);
-    let to_written = instrument.transposition().reversed();
     // Most instruments sound as written: skip the transposition of every note for them (measured
     // in F2.20a1: `Pitch::transposed` was about 13 % of the cells' instructions on the benchmark
     // scores, almost all of it a transposition by a unison).
-    let transposes = to_written != Interval::new(0, Rational::ZERO);
+    let transposes = instrument.transposition() != Interval::new(0, Rational::ZERO);
     let mut out = Vec::new();
     let mut graces = Vec::new();
     for (voice_index, voice) in instrument.voices().iter().enumerate() {
@@ -823,9 +822,10 @@ fn gather(
                             let shown = if options.concert_pitch || !transposes {
                                 n.pitch()
                             } else {
-                                // A microtonal transposition cannot be written exactly: show the
-                                // concert pitch rather than nothing (ADR-0023 §7).
-                                n.pitch().transposed(to_written).unwrap_or(n.pitch())
+                                // The written pitch, as the screen reader's text says it too
+                                // (one function, F2.21c2b2a): a microtonal transposition that
+                                // cannot be written shows the concert pitch (ADR-0023 §7).
+                                instrument.written_pitch(n.pitch())
                             };
                             (n.id().get(), octaves_down(shown, octaves), n.tie())
                         })

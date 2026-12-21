@@ -444,6 +444,14 @@ impl ScoreState {
         changed
     }
 
+    /// Whether the view shows the score at concert pitch (the engraver's option): the screen
+    /// reader then reads the pitches untransposed, as they are drawn (F2.21c2b2a, ADR-0065 RD6).
+    /// O(1).
+    #[must_use]
+    pub(super) const fn concert_pitch(&self) -> bool {
+        self.engraver.options().concert_pitch
+    }
+
     /// What the point `at` of system `index` touches (F2.21c2a, ADR-0063 SL1): `at` in staff
     /// spaces from the system's start (the left margin) and its first staff's top line,
     /// `tolerance` in staff spaces. `None` for a waiting system (never clicked: it is out of
@@ -526,6 +534,24 @@ pub(super) struct Score {
     faces: Faces,
     /// The state, replaced whole when the window's document is replaced.
     state: RefCell<ScoreState>,
+    /// What the screen reader is told about the selection (F2.21c2b2a, ADR-0065): the name of
+    /// the [`super::widgets::ScoreReader`]'s live node, `None` when it says nothing.
+    reading: RefCell<Reading>,
+}
+
+/// The reader's text and the one waiting for the next update (F2.21c2b2a, ADR-0065 RD1).
+///
+/// # Why a text can wait
+/// Screen readers announce a live node when its name **changes**. To say the same sentence again
+/// (Tab back into the score, a selection that comes back to the same note) the node is first sent
+/// with no name, and the sentence follows in the next update: the window wakes itself up at once
+/// to send it ([`super::NotationView::reading_waiting`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Reading {
+    /// The node's name now.
+    pub(super) now: Option<String>,
+    /// The name it takes at the next update, after an update without one.
+    pub(super) next: Option<String>,
 }
 
 impl Score {
@@ -536,7 +562,23 @@ impl Score {
         Self {
             faces,
             state: RefCell::new(state),
+            reading: RefCell::new(Reading::default()),
         }
+    }
+
+    /// The reader's text and the one waiting, borrowed to read or change (F2.21c2b2a); `None`
+    /// only while it is borrowed, which the single-threaded interface never does twice.
+    pub(super) fn reading(&self) -> Option<std::cell::RefMut<'_, Reading>> {
+        self.reading.try_borrow_mut().ok()
+    }
+
+    /// The reader's text now, cloned for its accessibility node (F2.21c2b2a).
+    #[must_use]
+    pub(super) fn reading_now(&self) -> Option<String> {
+        self.reading
+            .try_borrow()
+            .ok()
+            .and_then(|reading| reading.now.clone())
     }
 
     /// The faces the music is drawn with.

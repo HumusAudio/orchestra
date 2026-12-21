@@ -134,6 +134,28 @@ scorrere la partitura. Le scorciatoie con Ctrl o Alt sono comandi: puoi cambiarl
 Tastiera*, dove sono elencate con le altre; le frecce semplici e Maiusc+frecce non si possono
 cambiare.
 
+=== Ascoltare la selezione
+
+Con un lettore di schermo attivo, Orchestra dice che cosa hai appena selezionato ogni volta che la
+selezione cambia, con un clic o con i tasti qui sopra, senza spostarti: aspetta che il lettore di
+schermo finisca quello che sta dicendo. Di una nota senti il nome, il valore, ciò che la riguarda,
+poi dove si trova:
+
+- _Fa diesis 4, croma col punto, legata, voce 1, battuta 1, movimento 2, Pianoforte, rigo 1_
+- _accordo di 3 note, Do4, Mi4, Sol4, semiminima, battuta 5, movimento 1, Violino I_
+- _pausa di semiminima, battuta 2, movimento 3 e 1/2, Flauto_
+
+L'altezza è quella scritta sulla pagina: un clarinetto in Si♭ viene letto nella sua tonalità, come
+lo vedi, a meno che la partitura non sia mostrata in suoni reali. L'ottava si conta dal Do
+centrale, che è Do4. La voce viene detta solo su un rigo con più di una voce; il movimento conta i
+movimenti dell'indicazione di tempo (due in 6/8), con la parte di movimento quando la nota inizia
+tra due. Scorrendo le note di un accordo con Alt+↑ e Alt+↓ si aggiunge il posto della nota
+nell'accordo (_nota 2 di 3_). Con più cose selezionate senti quante sono, poi l'ultima che hai
+aggiunto; con un intervallo, le sue battute e i suoi righi (_4 battute selezionate su 2 righi,
+dalla battuta 3 alla battuta 6, da Violino I a Viola_). Premere Tab per tornare nella partitura
+ripete la selezione. Le parole sono quelle della lingua che hai scelto per Orchestra: in inglese
+britannico _crotchet_ e _bar_, in tedesco _Fis_ e _Takt_.
+
 == Aspetto chiaro e scuro
 
 Orchestra ha un aspetto chiaro e uno scuro. In modo predefinito segue l'impostazione del tuo
@@ -212,7 +234,9 @@ Orchestra dice ai lettori di schermo che cosa c'è sullo schermo: ogni controllo
 ruolo e uno stato (acceso o spento, il suo valore, disattivato), e una finestra di dialogo viene
 annunciata quando si apre. Su Linux è stato verificato con Orca. Su Windows (Assistente vocale,
 NVDA) e su macOS (VoiceOver) le stesse informazioni passano dall'interfaccia di accessibilità del
-sistema, ma non sono ancora state verificate a mano.
+sistema, ma non sono ancora state verificate a mano. Ciò che viene detto della selezione
+(_Ascoltare la selezione_, più sopra) non è ancora stato verificato a mano con nessun lettore di
+schermo.
 
 == La barra dei menu
 

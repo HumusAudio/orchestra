@@ -8,14 +8,22 @@
 //! ```text
 //! ScoreArea                       the area under the menu bar (F2.21a1): `surface-sunken`; the
 //! │                               notation view's context of shortcuts (F2.21c2b1)
-//! └─ ScrollArea (both)            scrolling (NV5); draws the column's focus ring (F2.21c2b1)
-//!    └─ PageColumn                the pages, stacked and centred; the Document node (NV6); takes
-//!       │                         the focus and the score's fixed keys (F2.21c2b1, ADR-0064)
-//!       ├─ PageWidget             one sheet of paper (NV2)
-//!       │  ├─ SystemWidget        one placed system: one display-list segment (ADR-0056 EG7)
-//!       │  └─ …
-//!       └─ …
+//! ├─ ScrollArea (both)            scrolling (NV5); draws the column's focus ring (F2.21c2b1)
+//! │  └─ PageColumn                the pages, stacked and centred; the Document node (NV6); takes
+//! │     │                         the focus and the score's fixed keys (F2.21c2b1, ADR-0064)
+//! │     ├─ PageWidget             one sheet of paper (NV2)
+//! │     │  ├─ SystemWidget        one placed system: one display-list segment (ADR-0056 EG7)
+//! │     │  └─ …
+//! │     └─ …
+//! └─ ScoreReader                  no size; the live node the screen reader hears (F2.21c2b2a)
 //! ```
+//!
+//! # What the screen reader hears (F2.21c2b2a, ADR-0065)
+//! Each time the selection changes, [`NotationView::show_selection`] builds the sentence of
+//! [`reading`] ("C♯4, quarter note, measure 3, beat 2, Violin I") and gives it to the
+//! [`widgets::ScoreReader`], a polite live node: screen readers say it after what they are saying.
+//! When the sentence is the one the node already has (said again on Tab), the node is first sent
+//! without a name and the sentence follows in the next update ([`NotationView::reading_waiting`]).
 //!
 //! [`NotationView`] owns the shared state ([`score::Score`]) and the widgets' IDs, and is what the
 //! main window calls: it **builds** the view from a document (a new, opened or recovered project:
@@ -59,6 +67,7 @@
 //! step: every page and system arranged again, and the systems in view recorded again (those out
 //! of view record an empty segment, ADR-0045 WF1); measured by the benchmark `notation_view`.
 
+mod reading;
 mod score;
 mod widgets;
 
@@ -77,7 +86,7 @@ use orchestra_ui::{
 
 pub use score::{ACTUAL_SIZE, PIXELS_PER_MM, ScoreHit, ScoreState, ZOOM_STEPS, zoom_factor};
 use score::{Score, zoom_step_by};
-use widgets::{PageColumn, PageWidget, SystemWidget};
+use widgets::{PageColumn, PageWidget, ScoreReader, SystemWidget};
 
 use crate::WindowMessage;
 
@@ -148,28 +157,36 @@ impl Widget<WindowMessage> for ScoreArea {
     }
 
     fn measure(&mut self, cx: &mut LayoutCx<'_, WindowMessage>, constraints: Constraints) -> Size {
-        // The child fills the area: it gets every pixel the area gets. The area itself asks for
-        // nothing (its layout props fill both directions, so the window's column gives it every
-        // pixel under the bar anyway; asking for an infinite size would break a parent that
-        // measures without a bound).
+        // The first child, the scroll area, fills the area: it gets every pixel the area gets.
+        // The area itself asks for nothing (its layout props fill both directions, so the
+        // window's column gives it every pixel under the bar anyway; asking for an infinite size
+        // would break a parent that measures without a bound).
         // Without a bound in a direction (a parent measuring the natural size) the child is
-        // measured in `arrange` only, at the area's real size.
+        // measured in `arrange` only, at the area's real size. The others (the screen reader's
+        // live node, F2.21c2b2a) take no space.
         if constraints.max.width.is_finite() && constraints.max.height.is_finite() {
-            for index in 0..cx.child_count() {
-                let _ = cx.measure_child(index, Constraints::tight(constraints.max));
-            }
+            let _ = cx.measure_child(0, Constraints::tight(constraints.max));
+        }
+        for index in 1..cx.child_count() {
+            let _ = cx.measure_child(index, Constraints::tight(Size::ZERO));
         }
         constraints.constrain(Size::new(0.0, 0.0))
     }
 
     fn arrange(&mut self, cx: &mut LayoutCx<'_, WindowMessage>, rect: Rect) {
-        // The child measured for the largest size; when the area is smaller than that (the
+        // The scroll area measured for the largest size; when the area is smaller than that (the
         // window's column measures without a bound in some passes) it is measured again here at
         // the area's real size, then placed over the whole area.
         let size = Size::new(rect.width().max(0.0), rect.height().max(0.0));
-        for index in 0..cx.child_count() {
-            let _ = cx.measure_child(index, Constraints::tight(size));
-            cx.place_child(index, rect);
+        if cx.child_count() > 0 {
+            let _ = cx.measure_child(0, Constraints::tight(size));
+            cx.place_child(0, rect);
+        }
+        // The other children (the reader) in an empty rectangle at the area's corner: nothing to
+        // draw, nothing to hit, and no bounds in their accessibility node.
+        let corner = Rect::new(rect.x0, rect.y0, rect.x0, rect.y0);
+        for index in 1..cx.child_count() {
+            cx.place_child(index, corner);
         }
     }
 
@@ -215,6 +232,8 @@ pub struct NotationView {
     scroll: WidgetId,
     /// The column of pages, the scroll area's child.
     column: WidgetId,
+    /// The screen reader's live node, the score area's second child (F2.21c2b2a, ADR-0065).
+    reader: WidgetId,
     /// The page widgets, in order.
     pages: Vec<WidgetId>,
     /// The system widgets, in the page view's order.
@@ -249,11 +268,20 @@ impl NotationView {
         let column = ui
             .add(scroll, PageColumn::new(Rc::clone(&score)), fill)
             .ok()?;
+        // After the scroll area, so it is the area's second child: the area gives it no space.
+        let reader = ui
+            .add(
+                area,
+                ScoreReader::new(Rc::clone(&score)),
+                LayoutProps::default(),
+            )
+            .ok()?;
         let mut view = Self {
             score,
             geometry,
             scroll,
             column,
+            reader,
             pages: Vec::new(),
             systems: Vec::new(),
             runs: Vec::new(),
@@ -272,6 +300,18 @@ impl NotationView {
     #[must_use]
     pub const fn column(&self) -> WidgetId {
         self.column
+    }
+
+    /// The screen reader's live node (tests).
+    #[must_use]
+    pub const fn reader(&self) -> WidgetId {
+        self.reader
+    }
+
+    /// What the reader says now (tests): the name of its live node, `None` when it says nothing.
+    #[must_use]
+    pub fn reading(&self) -> Option<String> {
+        self.score.reading_now()
     }
 
     /// The page widgets, in order (tests).
@@ -685,8 +725,67 @@ impl NotationView {
                 }
             }
             self.set_texts(ui, localizer);
+            // What the screen reader hears (F2.21c2b2a, ADR-0065 RD2): the new selection.
+            let concert = self.score.read().is_some_and(|state| state.concert_pitch());
+            let text = localizer.and_then(|l| reading::describe(doc, selection, concert, l));
+            self.announce(ui, text);
         }
         changed
+    }
+
+    /// Gives the reader `text` to say (F2.21c2b2a, ADR-0065 RD1): its node is recorded again, so
+    /// the next update carries the new name and the screen reader says it. `None` says nothing
+    /// (an empty selection): the node loses its name. The same text as now is said again through
+    /// an update without a name first ([`Self::reading_waiting`]). O(length of the text).
+    pub fn announce(&mut self, ui: &mut Ui<WindowMessage>, text: Option<String>) {
+        let Some(mut reading) = self.score.reading() else {
+            return;
+        };
+        if text.is_some() && text == reading.now {
+            reading.now = None;
+            reading.next = text;
+        } else {
+            reading.now = text;
+            reading.next = None;
+        }
+        drop(reading);
+        ui.request_record(self.reader);
+    }
+
+    /// Says the reader's text again, if it has one (F2.21c2b2a, ADR-0065 RD2): the window calls it
+    /// when the keyboard brings the focus back to the score.
+    pub fn announce_again(&mut self, ui: &mut Ui<WindowMessage>) {
+        let text = self
+            .score
+            .reading()
+            .and_then(|reading| reading.now.clone().or_else(|| reading.next.clone()));
+        if text.is_some() {
+            self.announce(ui, text);
+        }
+    }
+
+    /// Whether a text waits to be said after an update without a name (F2.21c2b2a): the window
+    /// then wakes itself up at once to send it ([`Self::say_waiting`]).
+    #[must_use]
+    pub fn reading_waiting(&self) -> bool {
+        self.score
+            .reading()
+            .is_some_and(|reading| reading.next.is_some())
+    }
+
+    /// Sends the text that waited (F2.21c2b2a): the reader takes it as its name and is recorded
+    /// again, and a frame sends its node. Nothing when none waits.
+    pub fn say_waiting(&mut self, ui: &mut Ui<WindowMessage>, list: &mut DisplayList) {
+        let Some(mut reading) = self.score.reading() else {
+            return;
+        };
+        let Some(text) = reading.next.take() else {
+            return;
+        };
+        reading.now = Some(text);
+        drop(reading);
+        ui.request_record(self.reader);
+        ui.frame(list);
     }
 
     /// The first bar of the first system in sight (F2.21c2b1, ADR-0064 KS3): where ← and → start
