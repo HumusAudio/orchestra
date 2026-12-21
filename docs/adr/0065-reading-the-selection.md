@@ -4,7 +4,9 @@
   F2.21c2b2 approved first, with the step split into b2a, the mechanism, notes, chords, rests and
   ranges, and b2b, the other objects; the text accepted with its three deviations: a `Status` role
   instead of a `live` field, the last object picked read instead of the first, an ottava line not
-  changing the pitch read; precisions of ADR-0061 and ADR-0045 accepted with it).
+  changing the pitch read; precisions of ADR-0061 and ADR-0045 accepted with it). Precision RD9
+  (F2.21c2b2b, the other objects; choices G1–G9) accepted by the owner on 2026-12-21 with its
+  deviations.
 - **Date:** 2026-12-21
 - **Refines:** ADR-0061 NV6 (the view's accessibility), ADR-0063 SL5 (the description of the
   selection), ADR-0064 KS3 (the cursor), ADR-0045 WA5 (AccessKit nodes).
@@ -129,7 +131,7 @@ selection) is inside the benchmark `arrow_step`.
 - The program speaks when the selection changes even without a screen reader running: the cost of
   one sentence per change (RD8), nothing on the audio thread.
 
-## Precision of F2.21c2b2b: the other objects (RD9; G1–G9 approved by the owner on 2026-12-21, the text to be accepted)
+## Precision of F2.21c2b2b: the other objects (RD9; G1–G9 approved by the owner on 2026-12-21, accepted by the owner on 2026-12-21 with its deviations)
 
 ### RD9 — The other objects say what, where and whose
 
