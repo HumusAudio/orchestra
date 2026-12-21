@@ -1,8 +1,10 @@
 # ADR-0065 — What the screen reader says about the selection: a live node, one sentence per change
 
-- **Status:** Proposed (SCALETTA F2.21c2b2a; choices E1–E10 of the analysis of F2.21c2b2 approved
-  by the owner on 2026-12-21, with the step split into b2a, the mechanism, notes, chords, rests and
-  ranges, and b2b, the other objects; the text waits for the owner's acceptance).
+- **Status:** Accepted (owner, 2026-12-21; SCALETTA F2.21c2b2a; choices E1–E10 of the analysis of
+  F2.21c2b2 approved first, with the step split into b2a, the mechanism, notes, chords, rests and
+  ranges, and b2b, the other objects; the text accepted with its three deviations: a `Status` role
+  instead of a `live` field, the last object picked read instead of the first, an ottava line not
+  changing the pitch read; precisions of ADR-0061 and ADR-0045 accepted with it).
 - **Date:** 2026-12-21
 - **Refines:** ADR-0061 NV6 (the view's accessibility), ADR-0063 SL5 (the description of the
   selection), ADR-0064 KS3 (the cursor), ADR-0045 WA5 (AccessKit nodes).

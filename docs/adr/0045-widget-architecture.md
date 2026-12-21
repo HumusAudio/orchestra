@@ -443,7 +443,7 @@ neighbours anywhere else.
   Secondary or Alt no longer scrolls; it bubbles. Bringing a target into view leaves it where it
   is when it is longer than the viewport and already covers it.
 
-## Precision of F2.21c2b2a: a status announced when it changes (proposed with ADR-0065, 2026-12-21)
+## Precision of F2.21c2b2a: a status announced when it changes (accepted with ADR-0065, 2026-12-21)
 
 - **WA5:** a new role, `AccessRole::Status` (AccessKit's `Status`), always a **polite live region**:
   the adapters announce its name when it changes, without moving the focus. To be heard again, the
