@@ -4,7 +4,9 @@
   F2.21c2b2 approved first, with the step split into b2a, the mechanism, notes, chords, rests and
   ranges, and b2b, the other objects; the text accepted with its three deviations: a `Status` role
   instead of a `live` field, the last object picked read instead of the first, an ottava line not
-  changing the pitch read; precisions of ADR-0061 and ADR-0045 accepted with it).
+  changing the pitch read; precisions of ADR-0061 and ADR-0045 accepted with it). Precision RD9
+  (F2.21c2b2b, the other objects; choices G1–G9) accepted by the owner on 2026-12-21 with its
+  deviations.
 - **Date:** 2026-12-21
 - **Refines:** ADR-0061 NV6 (the view's accessibility), ADR-0063 SL5 (the description of the
   selection), ADR-0064 KS3 (the cursor), ADR-0045 WA5 (AccessKit nodes).
@@ -128,3 +130,45 @@ selection) is inside the benchmark `arrow_step`.
 - F2.21c2b2b adds the other objects' readings to the same mechanism.
 - The program speaks when the selection changes even without a screen reader running: the cost of
   one sentence per change (RD8), nothing on the audio thread.
+
+## Precision of F2.21c2b2b: the other objects (RD9; G1–G9 approved by the owner on 2026-12-21, accepted by the owner on 2026-12-21 with its deviations)
+
+### RD9 — The other objects say what, where and whose
+
+A selected object that is not a note, a chord or a rest is read with the same shape as a note
+(RD3): what it is and its value, where it is, then the staff or the instrument it belongs to.
+
+| Object | Sentence (en-US) |
+|---|---|
+| a clef change | *alto clef, measure 2, beat 3, Piano, staff 2* |
+| a key change of the score | *key signature, D major, 2 sharps, measure 3, beat 1* |
+| an instrument's own key | *no key signature, measure 2, beat 1, Clarinet* (or the key; or *key signature of the score* when it follows the score again) |
+| a dynamic | *dynamic mezzo forte, measure 1, beat 1, Piano* |
+| a hairpin | *crescendo hairpin dal niente, measure 1, from beat 1, to beat 4, Piano* |
+| a slur | *slur, from measure 1, beat 1, to measure 2, beat 1, Piano, staff 1* |
+| an ottava line | *ottava alta, from measure 1, beat 1, to measure 2, Piano, staff 1* |
+| a group's bracket | *bracket, from Piano to Clarinet* |
+| a barline | *double barline, end of measure 2* |
+
+- **Which objects (G1):** those the engraver draws with an ID today, so a click can select them.
+  Tempo marks, voltas, repeat signs, segno and coda, jumps and bar repeats are not drawn as
+  targets yet: they still say *1 item selected*, and get their reading when they are drawn.
+- **Finding the object (G2):** `Document::object(raw) -> Option<ObjectRef>` in `core-model` says
+  which kind holds a raw ID (one counter, so at most one kind). It checks each kind with the
+  model's existing scans; the lists are sorted by score position, **not by ID**, so it is
+  O(objects of the document) rather than the O(instruments × log n) the analysis expected (a
+  deviation: about 15 600 instructions per click on a score with 4 000 dynamics and hairpins,
+  benchmark `object_lookup`). No index is added: it would duplicate the lists.
+- **Barlines:** a click on a barline selects its bar; its kind comes from the engraver's own rule,
+  `orchestra_notation_layout::line::barline_after`, made public, never a second copy of it.
+- **Dynamics (G4):** spoken as the Italian words the letters stand for (*mezzo forte*,
+  *sforzando*), the same in every language; levels beyond *ppp* and *fff* are spelled; a dynamic
+  of the user's own text is read as written.
+- **Spans (G5):** from the start to the end; in the same bar the bar is said once. An end exactly
+  at a bar's end is in no beat, so only its bar is said.
+- **Keys:** a key change of the whole score is read at **concert pitch**, as stored: it has no
+  staff, and the click does not say which staff's drawing it came from.
+- **Words:** the prepositions agree with what follows in Italian, French and Spanish (*dalla
+  battuta*, *dal movimento*), so the messages receive whether the place starts with a bar or a
+  beat. The terms are in the glossary (`clef_names`, `key_names`, `barline_kinds`,
+  `dynamic_words`, `ottava_lines`, `group_brackets`), all marked for review.

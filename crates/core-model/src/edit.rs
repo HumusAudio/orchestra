@@ -50,6 +50,7 @@
 
 use orchestra_invariant::SomeOr;
 use std::mem::size_of;
+use std::num::NonZeroU64;
 
 use orchestra_core_time::{
     BarIndex, BarSpan, BeatGrouping, Duration, IrregularBar, MeterChange, MeterMap,
@@ -722,6 +723,73 @@ impl Document {
             .iter()
             .enumerate()
             .find_map(|(t, track)| find(&track.instrument).map(|i| (t, i)))
+    }
+
+    /// The object that holds the raw ID `raw`, by its kind, or `None` if no object of the document
+    /// has it (F2.21c2b2b, ADR-0065 RD9): what a click on a drawn clef change, dynamic, barline…
+    /// selected, as [`Selected::Object`](crate::Selected::Object) keeps it.
+    ///
+    /// # Why one function that tries every kind
+    /// Every ID comes from the document's one counter, so a raw value names **at most one**
+    /// object, whatever its kind: the first kind that holds it is the answer. The view keeps only
+    /// the raw value of an item it drew (an `Item`'s target), so it cannot say which kind to ask.
+    ///
+    /// Events and notes are answered by [`Document::selectable`](crate::Document::selectable)
+    /// before this is ever asked; they are still recognised here (`Event`), so the answer is
+    /// complete. A notehead is not an [`ObjectRef`]: its raw value answers `None`.
+    ///
+    /// # Complexity
+    /// O(objects of the document that have an ID): each kind is checked with
+    /// [`contains`](Self::contains), whose lists are sorted by score position, not by ID, so a
+    /// scan; O(1) average for bars, events and the first answers. Asked once per change of the
+    /// selection (the screen reader's sentence), never while drawing. A derived index from raw
+    /// ID to kind was rejected: it would duplicate what the lists already say, for a cost of
+    /// microseconds once per click (the benchmark `object_lookup` measures it).
+    #[must_use]
+    pub fn object(&self, raw: NonZeroU64) -> Option<ObjectRef> {
+        // Every typed ID is made from the raw value inside the crate; each candidate below names
+        // the same raw value as a different kind, and `contains` says which kind really holds it.
+        let candidates = [
+            ObjectRef::Bar(BarId::from_counter(raw)),
+            ObjectRef::Event(EventId::from_counter(raw)),
+            ObjectRef::ClefChange(ClefId::from_counter(raw)),
+            ObjectRef::Slur(SlurId::from_counter(raw)),
+            ObjectRef::Dynamic(DynamicId::from_counter(raw)),
+            ObjectRef::Hairpin(HairpinId::from_counter(raw)),
+            ObjectRef::Ottava(OttavaId::from_counter(raw)),
+            ObjectRef::Group(GroupId::from_counter(raw)),
+            ObjectRef::TempoMark(TempoMarkId::from_counter(raw)),
+            ObjectRef::Tuplet(TupletId::from_counter(raw)),
+            ObjectRef::Volta(VoltaId::from_counter(raw)),
+            ObjectRef::Marker(MarkerId::from_counter(raw)),
+            ObjectRef::Jump(JumpId::from_counter(raw)),
+            ObjectRef::BarRepeat(BarRepeatId::from_counter(raw)),
+            ObjectRef::PassRule(PassRuleId::from_counter(raw)),
+            ObjectRef::Break(BreakId::from_counter(raw)),
+        ];
+        if let Some(found) = candidates.into_iter().find(|name| self.contains(*name)) {
+            return Some(found);
+        }
+        // Two kinds of ID name two kinds of object each: `contains` answers for both, so the
+        // lists are asked directly to tell them apart.
+        let key = KeyChangeId::from_counter(raw);
+        if self.key_changes.as_slice().iter().any(|m| m.id() == key) {
+            return Some(ObjectRef::KeyChange(key));
+        }
+        if self
+            .instruments()
+            .any(|i| i.key_overrides.as_slice().iter().any(|m| m.id() == key))
+        {
+            return Some(ObjectRef::KeyOverride(key));
+        }
+        let repeat = RepeatId::from_counter(raw);
+        if self.form.repeat_starts.iter().any(|r| r.id() == repeat) {
+            return Some(ObjectRef::RepeatStart(repeat));
+        }
+        if self.form.repeat_ends.iter().any(|r| r.id() == repeat) {
+            return Some(ObjectRef::RepeatEnd(repeat));
+        }
+        None
     }
 
     /// Whether an object with this name exists. Used to refuse a duplicate ID. O(objects of that

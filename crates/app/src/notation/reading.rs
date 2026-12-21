@@ -22,7 +22,9 @@
 //! - **Several objects**: how many, then the reading of the last one picked, the cursor of
 //!   ADR-0064 KS3 (Shift+→ reads what it just added).
 //! - A **range**: how many bars on how many staves, from which bar to which, on which staves.
-//! - Any other object (a slur, a dynamic…): only "1 item selected" until F2.21c2b2b names it.
+//! - Any other object (F2.21c2b2b, RD9, module [`objects`]): a clef change, a key change, a
+//!   dynamic, a hairpin, a slur, an ottava line, a group's bracket, a barline, each with what it
+//!   is, where it is and whose it is; an object with no reading yet only "1 item selected".
 //!
 //! # Why each segment is a whole message
 //! The words of a segment agree with each other (a *croma col punto*, a *soupir pointé* but a
@@ -43,11 +45,13 @@
 //! map, O(1) average in the document's indices): a few microseconds, once per change of the
 //! selection; measured inside the benchmark `arrow_step`.
 
+mod objects;
+
 use orchestra_core_model::{
     BarId, BaseValue, Document, EventRef, GraceKind, Note, Pitch, RestValue, Selected, Selection,
     Staff, StaffId, Step, Tie,
 };
-use orchestra_core_time::BarPosition;
+use orchestra_core_time::{BarPosition, Duration};
 use orchestra_i18n::{FluentArgs, Localizer};
 
 /// The reading of `selection` in `localizer`'s language (see the module documentation); `None`
@@ -82,6 +86,20 @@ pub(crate) fn describe(
     }
     let separator = reader.format("score-reading-separator", &FluentArgs::new())?;
     Some(segments.join(&separator))
+}
+
+/// The word Fluent selects on for a step (`$step`: c, d, e, f, g, a, b), shared by a pitch and a
+/// key's tonic.
+const fn step_word(step: Step) -> &'static str {
+    match step {
+        Step::C => "c",
+        Step::D => "d",
+        Step::E => "e",
+        Step::F => "f",
+        Step::G => "g",
+        Step::A => "a",
+        Step::B => "b",
+    }
 }
 
 /// A number for Fluent: `usize` as `u64`, saturating (never reached: counts of objects and staves).
@@ -119,8 +137,8 @@ impl Reader<'_> {
     }
 
     /// The segments of one selected object (a note, an event, or another object). `alone` says
-    /// the selection holds only this object: another kind of object then says "1 item selected"
-    /// (F2.21c2b2b names it); with several objects that count is already there.
+    /// the selection holds only this object: an object with no reading of its own ([`objects`])
+    /// then says "1 item selected"; with several objects that count is already there.
     fn object(&self, object: Selected, alone: bool, out: &mut Vec<String>) -> Option<()> {
         match object {
             Selected::Note(id) => {
@@ -131,8 +149,13 @@ impl Reader<'_> {
                 let event = self.doc.event(id)?;
                 self.note(&event, None, out)
             }
-            Selected::Object(_) => {
-                if alone {
+            Selected::Object(raw) => {
+                // A kind with a reading (RD9) says itself; any other says only that one item is
+                // selected (with several objects that count is already there).
+                let mut own = Vec::new();
+                if self.other(raw, &mut own).is_some() {
+                    out.append(&mut own);
+                } else if alone {
                     let mut args = FluentArgs::new();
                     args.set("count", 1_u64);
                     out.push(self.format("score-reading-objects", &args)?);
@@ -225,17 +248,8 @@ impl Reader<'_> {
         } else {
             instrument.written_pitch(concert)
         };
-        let step = match pitch.step() {
-            Step::C => "c",
-            Step::D => "d",
-            Step::E => "e",
-            Step::F => "f",
-            Step::G => "g",
-            Step::A => "a",
-            Step::B => "b",
-        };
         let mut args = FluentArgs::new();
-        args.set("step", step);
+        args.set("step", step_word(pitch.step()));
         args.set("octave", i64::from(pitch.octave()));
         let semitones = pitch.alteration().semitones();
         let alter = if semitones.is_integer() {
@@ -346,28 +360,38 @@ impl Reader<'_> {
     /// The bar and the beat of an event (RD7): "measure 3", then "beat 2" or "beat 2 and 1/2"
     /// (nothing more in a free bar, which has no beats).
     fn position(&self, event: &EventRef<'_>, out: &mut Vec<String>) -> Option<()> {
-        out.push(self.bar(event.bar())?);
-        let bar = self.doc.bars().index_of(event.bar())?;
+        self.place(event.bar(), event.offset(), out)
+    }
+
+    /// The bar and the beat of the point `offset` into `bar` (RD7), as [`Self::position`] reads
+    /// an event's; also the start and the end of the other objects (RD9).
+    fn place(&self, bar_id: BarId, offset: Duration, out: &mut Vec<String>) -> Option<()> {
+        out.push(self.bar(bar_id)?);
+        if let Some(beat) = self.beat(bar_id, offset) {
+            out.push(beat);
+        }
+        Some(())
+    }
+
+    /// "beat 2" or "beat 2 and 1/2" for the point `offset` into `bar_id`; `None` in a free bar,
+    /// which has no beats. The caller has already read the bar ([`Self::bar`]), so the bar exists
+    /// and nothing else can fail here but a missing message, which is never in a released program
+    /// (the catalogues' parity test).
+    fn beat(&self, bar_id: BarId, offset: Duration) -> Option<String> {
+        let bar = self.doc.bars().index_of(bar_id)?;
         let map = self.doc.meter_map();
-        let at = BarPosition {
-            bar,
-            offset: event.offset(),
-        };
-        let Some(beat) = map.beat_of(at).ok()? else {
-            return Some(());
-        };
+        let at = BarPosition { bar, offset };
+        let beat = map.beat_of(at).ok()??;
         let mut args = FluentArgs::new();
         args.set("beat", u64::from(beat.beat) + 1);
         if beat.offset.is_zero() {
-            out.push(self.format("score-reading-beat", &args)?);
-        } else {
-            let length = map.beat_length(bar, beat.beat).ok()??;
-            let fraction = beat.offset.checked_ratio(length).ok()?;
-            args.set("num", fraction.numerator());
-            args.set("den", fraction.denominator());
-            out.push(self.format("score-reading-beat-between", &args)?);
+            return self.format("score-reading-beat", &args);
         }
-        Some(())
+        let length = map.beat_length(bar, beat.beat).ok()??;
+        let fraction = beat.offset.checked_ratio(length).ok()?;
+        args.set("num", fraction.numerator());
+        args.set("den", fraction.denominator());
+        self.format("score-reading-beat-between", &args)
     }
 
     /// "measure 8a" with the number printed above the bar, or "unnumbered measure" for a bar the

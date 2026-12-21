@@ -742,3 +742,162 @@ score-reading-range =
         [one] { $first }
        *[other] from { $first } to { $last }
     }
+# F2.21c2b2b (ADR-0065 RD9): what the screen reader says about the other objects. Same shape as
+# a note's: what it is, then where ($place is an already read "measure 4, beat 1" or "beat 1";
+# $what says which it starts with, bar or beat, for the languages whose preposition agrees with
+# it), then whose. $clef, $kind, $mode, $mark select a name; $text is a dynamic's own text;
+# $first and $last are instruments' names. Glossary: clef_names, key_names, barline_kinds,
+# dynamic_words, hairpin, ottava_lines, group_brackets, slur.
+score-reading-barline =
+    { $kind ->
+       *[single] barline
+        [double] double barline
+        [final] final barline
+        [repeat-start] start repeat barline
+        [repeat-end] end repeat barline
+        [repeat-both] end and start repeat barline
+    }
+score-reading-bar-end = end of { $bar }
+score-reading-clef =
+    { $clef ->
+       *[treble] treble clef
+        [treble-8vb] treble clef ottava bassa
+        [treble-8va] treble clef ottava alta
+        [treble-15mb] treble clef quindicesima bassa
+        [treble-15ma] treble clef quindicesima alta
+        [french-violin] French violin clef
+        [bass] bass clef
+        [bass-8vb] bass clef ottava bassa
+        [bass-8va] bass clef ottava alta
+        [baritone-f] baritone clef (F clef)
+        [sub-bass] subbass clef
+        [soprano] soprano clef
+        [mezzo-soprano] mezzo-soprano clef
+        [alto] alto clef
+        [tenor] tenor clef
+        [baritone-c] baritone clef (C clef)
+        [percussion] percussion clef
+    }
+score-reading-clef-other = { $sign ->
+        [g] G
+        [f] F
+       *[c] C
+    } clef, line { $line }
+score-reading-key-signature = key signature
+score-key =
+    { $step ->
+       *[c] C
+        [d] D
+        [e] E
+        [f] F
+        [g] G
+        [a] A
+        [b] B
+    }{ $alter ->
+       *[natural] {""}
+        [sharp] {" "}sharp
+        [flat] {" "}flat
+        [double-sharp] {" "}double sharp
+        [double-flat] {" "}double flat
+        [triple-sharp] {" "}triple sharp
+        [triple-flat] {" "}triple flat
+    } { $mode ->
+       *[major] major
+        [minor] minor
+        [dorian] Dorian
+        [phrygian] Phrygian
+        [lydian] Lydian
+        [mixolydian] Mixolydian
+        [locrian] Locrian
+        [none] {""}
+    }
+score-reading-key-accidentals =
+    { $kind ->
+        [sharps] { $count ->
+            [one] { $count } sharp
+           *[other] { $count } sharps
+        }
+        [flats] { $count ->
+            [one] { $count } flat
+           *[other] { $count } flats
+        }
+       *[none] no sharps or flats
+    }
+score-reading-key-none = no key signature
+score-reading-key-follow = key signature of the score
+score-reading-dynamic =
+    dynamic { $mark ->
+        [pppppp] p p p p p p
+        [ppppp] p p p p p
+        [pppp] p p p p
+        [ppp] pianississimo
+        [pp] pianissimo
+        [p] piano
+        [mp] mezzo piano
+        [mf] mezzo forte
+        [f] forte
+        [ff] fortissimo
+        [fff] fortississimo
+        [ffff] f f f f
+        [fffff] f f f f f
+        [ffffff] f f f f f f
+        [sf] sforzando
+        [sfz] sforzato
+        [sffz] sforzatissimo
+        [fz] forzando
+        [rf] rinforzando
+        [rfz] rinforzato
+        [fp] forte piano
+        [sfp] sforzando piano
+        [sfpp] sforzando pianissimo
+        [pf] poco forte
+        [niente] niente
+       *[other] { $text }
+    }
+score-reading-hairpin =
+    { $style ->
+        [text] { $kind ->
+            [diminuendo] diminuendo (text)
+           *[crescendo] crescendo (text)
+        }
+       *[wedge] { $kind ->
+            [diminuendo] diminuendo hairpin
+           *[crescendo] crescendo hairpin
+        }
+    }{ $niente ->
+        [yes] { $kind ->
+            [diminuendo] {" "}al niente
+           *[crescendo] {" "}dal niente
+        }
+       *[no] {""}
+    }
+score-reading-slur = slur
+score-reading-ottava =
+    { $kind ->
+       *[ottava-alta] ottava alta
+        [ottava-bassa] ottava bassa
+        [quindicesima-alta] quindicesima alta
+        [quindicesima-bassa] quindicesima bassa
+        [ventiduesima-alta] ventiduesima alta
+        [ventiduesima-bassa] ventiduesima bassa
+    }
+score-reading-group =
+    { $kind ->
+       *[bracket] bracket
+        [sub-bracket] sub-bracket
+    }
+score-reading-group-span =
+    { $same ->
+        [yes] { $first }
+       *[no] from { $first } to { $last }
+    }
+score-reading-from =
+    { $what ->
+        [beat] from { $place }
+       *[bar] from { $place }
+    }
+score-reading-to =
+    { $what ->
+        [beat] to { $place }
+       *[bar] to { $place }
+    }

@@ -10629,6 +10629,68 @@ Tab che torna nella partitura: prima nessun nome, poi la frase dopo il risveglio
 `core-time` prova `beat_length` (battute uniformi, additive e libere), `core-model` il Do4 scritto
 del clarinetto.
 
+#### Gli altri oggetti, letti ad alta voce (`notation`, `core-model`, F2.21c2b2b)
+
+**Che cosa sente l'utente** (ADR-0065 RD9). Un clic su un cambio di chiave, un cambio di
+armatura, una dinamica, una forcella, una legatura di portamento, una linea d'ottava, la
+parentesi di un gruppo o una stanghetta ora dice che cos'è, dove si trova e di chi è: *chiave di
+contralto, battuta 2, movimento 3, Piano, rigo 2*; *forcella crescendo dal niente, battuta 1, dal
+movimento 1, al movimento 4, Piano*; *doppia stanghetta, fine della battuta 2*. Prima di questo
+passo il lettore di schermo diceva solo "1 elemento selezionato". Gli oggetti che l'incisore non
+disegna ancora come bersagli (indicazioni di tempo, volte, segni di ripetizione, salti) dicono
+ancora così.
+
+**Da un ID grezzo a un oggetto.** Un clic conserva solo l'ID grezzo dell'elemento colpito
+(`Selected::Object(NonZeroU64)`): la vista non ne conosce il tipo. `core-model` ottiene
+`Document::object`, che interroga un tipo dopo l'altro. Ogni ID viene dall'unico contatore del
+documento, quindi al massimo un tipo può contenere un valore:
+
+```rust
+pub fn object(&self, raw: NonZeroU64) -> Option<ObjectRef> {
+    let candidates = [
+        ObjectRef::Bar(BarId::from_counter(raw)),
+        ObjectRef::Event(EventId::from_counter(raw)),
+        ObjectRef::ClefChange(ClefId::from_counter(raw)),
+        // ... one per kind
+    ];
+    if let Some(found) = candidates.into_iter().find(|name| self.contains(*name)) {
+        return Some(found);
+    }
+    // ...
+}
+```
+
+Riusa `contains`, il controllo che i comandi fanno già. Le liste di dinamiche, forcelle e cambi
+di chiave sono ordinate per posizione nella partitura, non per ID, quindi ogni controllo è una
+scansione: O(oggetti del documento), circa 15 600 istruzioni per clic su una partitura con 4 000
+dinamiche e forcelle (benchmark `object_lookup` in `benches/dynamic.rs`). I cambi di armatura e le
+armature proprie di uno strumento condividono il tipo di ID, quindi si distinguono interrogando
+direttamente le loro liste.
+
+**Le frasi** (`notation/reading/objects.rs`, nuovo). `Reader::other` riconosce il tipo e chiama
+un metodo per tipo (`clef_change`, `key_change`, `key_override`, `dynamic_object`, `hairpin`,
+`slur`, `ottava`, `group`, `barline`). `place` (battuta e movimento, separato da `position`) dice
+dove sta un punto; `span` dice da dove a dove, e dice la battuta una volta sola quando entrambi
+gli estremi ci cadono dentro. Il tipo di una stanghetta viene da `line::barline_after`
+dell'incisore, ora pubblica, così disegno e lettura non possono discordare. Le dinamiche si dicono
+a parole (*mezzo forte*, *sforzando*): le lettere verrebbero compitate.
+
+**Concordanza.** Italiano, francese e spagnolo scelgono l'articolo della preposizione in base alla
+parola che segue (*dalla battuta*, *dal movimento*; *de la mesure*, *du temps*), quindi
+`score-reading-from` e `score-reading-to` ricevono `$what` (`bar` o `beat`) oltre al luogo. Il
+tedesco scrive la tonica di una tonalità minore in minuscolo (*h-Moll*), quindi `score-key` elenca
+due volte i nomi tedeschi.
+
+**Testi.** 17 messaggi nelle sei lingue (`score-reading-barline`, `-clef`, `-key-…`,
+`score-key`, `-dynamic`, `-hairpin`, `-slur`, `-ottava`, `-group`, `-from`, `-to`…), con le voci
+del glossario `clef_names`, `key_names`, `barline_kinds`, `dynamic_words`, `ottava_lines`,
+`group_brackets`, ricercate nei cataloghi di MuseScore Studio, tutte da rivedere.
+
+**Test.** `objects.rs` ha quattro test su un documento con un oggetto di ogni tipo: ogni frase in
+en-US e in italiano, i nomi delle altre lingue, le tonalità minori in tedesco, e un'indicazione di
+tempo ancora letta come "1 elemento selezionato". `a_raw_id_names_its_object` di `core-model`
+controlla ogni tipo, una testa di nota e un ID sconosciuto.
+
 #### Gli screenshot
 
 Il passo F2.05 (ADR-0041) disegna gli screenshot delle guide con le viste e il renderer del

@@ -16,6 +16,11 @@
 //!   every instrument, so that rules 6 (hairpins) and 7 (tempo marks) are measured on top of the
 //!   event rules. A name of its own (ADR-0017 §4): it measures a different score than the
 //!   `validate` benchmarks of `benches/voice.rs` and `benches/marking.rs`.
+//! - `object_lookup` (F2.21c2b2b, ADR-0065 RD9): `Document::object`, which says which kind of
+//!   object holds a raw ID, on the hairpins of the same score. A hairpin is the worst case the
+//!   screen reader meets: its kind is checked after bars, events, clef changes, slurs and every
+//!   dynamic, each a scan of its list (lists are sorted by score position, not by ID). The
+//!   screen reader asks it once per change of the selection, so a batch of 64 is 64 clicks.
 //!
 //! # Batches and setup
 //! As in the other benchmark files: the lookup runs a batch of 64 (ADR-0017 §4); the builder or
@@ -36,6 +41,7 @@
 )]
 
 use std::hint::black_box;
+use std::num::NonZeroU64;
 
 use gungraun::prelude::*;
 use orchestra_core_model::{
@@ -189,6 +195,30 @@ fn tempo_mark_in_force(
     input
 }
 
+// 64 hairpins spread over the score (every 31st of the 2 000, wrapping), so that the scans are
+// measured from the start of their lists to the end.
+fn hairpins() -> (Document, [NonZeroU64; BATCH]) {
+    let document = score();
+    let all: Vec<NonZeroU64> = document
+        .tracks()
+        .iter()
+        .flat_map(|t| t.instrument().hairpins().iter())
+        .map(|h| NonZeroU64::new(h.id().get()).unwrap())
+        .collect();
+    let ids = std::array::from_fn(|i| all[(i * 31) % all.len()]);
+    (document, ids)
+}
+
+#[library_benchmark]
+#[bench::batch(hairpins())]
+fn object_lookup(input: (Document, [NonZeroU64; BATCH])) -> (Document, [NonZeroU64; BATCH]) {
+    let (document, ids) = &input;
+    for raw in black_box(ids) {
+        let _ = black_box(document.object(*raw));
+    }
+    input
+}
+
 #[library_benchmark]
 #[bench::whole_score(score())]
 fn validate_with_dynamics(input: Document) -> Document {
@@ -198,7 +228,12 @@ fn validate_with_dynamics(input: Document) -> Document {
 
 library_benchmark_group!(
     name = dynamic,
-    benchmarks = [add_tempo_mark, tempo_mark_in_force, validate_with_dynamics]
+    benchmarks = [
+        add_tempo_mark,
+        tempo_mark_in_force,
+        object_lookup,
+        validate_with_dynamics
+    ]
 );
 
 main!(library_benchmark_groups = dynamic);

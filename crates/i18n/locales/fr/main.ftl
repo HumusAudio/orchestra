@@ -811,3 +811,162 @@ score-reading-range =
         [one] { $first }
        *[other] de { $first } à { $last }
     }
+# F2.21c2b2b (ADR-0065 RD9): what the screen reader says about the other objects. Same shape as
+# a note's: what it is, then where ($place is an already read "measure 4, beat 1" or "beat 1";
+# $what says which it starts with, bar or beat, for the languages whose preposition agrees with
+# it), then whose. $clef, $kind, $mode, $mark select a name; $text is a dynamic's own text;
+# $first and $last are instruments' names. Glossary: clef_names, key_names, barline_kinds,
+# dynamic_words, hairpin, ottava_lines, group_brackets, slur.
+score-reading-barline =
+    { $kind ->
+       *[single] barre de mesure
+        [double] double barre de mesure
+        [final] barre de mesure finale
+        [repeat-start] barre de début de reprise
+        [repeat-end] barre de fin de reprise
+        [repeat-both] barre de fin et de début de reprise
+    }
+score-reading-bar-end = fin de la { $bar }
+score-reading-clef =
+    { $clef ->
+       *[treble] clé de sol
+        [treble-8vb] clé de sol ottava bassa
+        [treble-8va] clé de sol ottava alta
+        [treble-15mb] clé de sol quindicesima bassa
+        [treble-15ma] clé de sol quindicesima alta
+        [french-violin] clé de sol 1re ligne
+        [bass] clé de fa
+        [bass-8vb] clé de fa ottava bassa
+        [bass-8va] clé de fa ottava alta
+        [baritone-f] clé de fa 3e ligne
+        [sub-bass] clé de fa 5e ligne
+        [soprano] clé d’ut 1re ligne
+        [mezzo-soprano] clé d’ut 2e ligne
+        [alto] clé d’ut 3e ligne
+        [tenor] clé d’ut 4e ligne
+        [baritone-c] clé d’ut 5e ligne
+        [percussion] clé de percussion
+    }
+score-reading-clef-other = clé { $sign ->
+        [g] de sol
+        [f] de fa
+       *[c] d’ut
+    }, ligne { $line }
+score-reading-key-signature = armure
+score-key =
+    { $step ->
+       *[c] do
+        [d] ré
+        [e] mi
+        [f] fa
+        [g] sol
+        [a] la
+        [b] si
+    }{ $alter ->
+       *[natural] {""}
+        [sharp] {" "}dièse
+        [flat] {" "}bémol
+        [double-sharp] {" "}double dièse
+        [double-flat] {" "}double bémol
+        [triple-sharp] {" "}triple dièse
+        [triple-flat] {" "}triple bémol
+    } { $mode ->
+       *[major] majeur
+        [minor] mineur
+        [dorian] dorien
+        [phrygian] phrygien
+        [lydian] lydien
+        [mixolydian] mixolydien
+        [locrian] locrien
+        [none] {""}
+    }
+score-reading-key-accidentals =
+    { $kind ->
+        [sharps] { $count ->
+            [one] { $count } dièse
+           *[other] { $count } dièses
+        }
+        [flats] { $count ->
+            [one] { $count } bémol
+           *[other] { $count } bémols
+        }
+       *[none] aucune altération
+    }
+score-reading-key-none = aucune armure
+score-reading-key-follow = armure de la partition
+score-reading-dynamic =
+    nuance { $mark ->
+        [pppppp] p p p p p p
+        [ppppp] p p p p p
+        [pppp] p p p p
+        [ppp] pianississimo
+        [pp] pianissimo
+        [p] piano
+        [mp] mezzo piano
+        [mf] mezzo forte
+        [f] forte
+        [ff] fortissimo
+        [fff] fortississimo
+        [ffff] f f f f
+        [fffff] f f f f f
+        [ffffff] f f f f f f
+        [sf] sforzando
+        [sfz] sforzato
+        [sffz] sforzatissimo
+        [fz] forzando
+        [rf] rinforzando
+        [rfz] rinforzato
+        [fp] forte piano
+        [sfp] sforzando piano
+        [sfpp] sforzando pianissimo
+        [pf] poco forte
+        [niente] niente
+       *[other] { $text }
+    }
+score-reading-hairpin =
+    { $style ->
+        [text] { $kind ->
+            [diminuendo] diminuendo (texte)
+           *[crescendo] crescendo (texte)
+        }
+       *[wedge] { $kind ->
+            [diminuendo] soufflet de diminuendo
+           *[crescendo] soufflet de crescendo
+        }
+    }{ $niente ->
+        [yes] { $kind ->
+            [diminuendo] {" "}al niente
+           *[crescendo] {" "}dal niente
+        }
+       *[no] {""}
+    }
+score-reading-slur = liaison d’expression
+score-reading-ottava =
+    { $kind ->
+       *[ottava-alta] ottava alta
+        [ottava-bassa] ottava bassa
+        [quindicesima-alta] quindicesima alta
+        [quindicesima-bassa] quindicesima bassa
+        [ventiduesima-alta] ventiduesima alta
+        [ventiduesima-bassa] ventiduesima bassa
+    }
+score-reading-group =
+    { $kind ->
+       *[bracket] crochet
+        [sub-bracket] crochet secondaire
+    }
+score-reading-group-span =
+    { $same ->
+        [yes] { $first }
+       *[no] de { $first } à { $last }
+    }
+score-reading-from =
+    { $what ->
+        [beat] du { $place }
+       *[bar] de la { $place }
+    }
+score-reading-to =
+    { $what ->
+        [beat] au { $place }
+       *[bar] à la { $place }
+    }

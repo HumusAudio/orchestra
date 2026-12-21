@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.57, approvata dal proprietario il 2026-12-21.**
+> **Stato di questo documento: v1.58, approvata dal proprietario il 2026-12-21.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1319,7 +1319,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.21c2a | **Selezione col clic** (ricerca dell'elemento sotto il puntatore, selezione per ID fuori dal documento: oggetti o intervallo di battute, Primario e Maiusc, due token della pagina leggibili su carta chiara e scura, descrizione per il lettore di schermo; ADR-0063) | ✅ PR #170 | 1 |
 | F2.21c2b1 | **Selezione dalla tastiera** (frecce e Maiusc come tasti fissi della partitura; 8 azioni configurabili del contesto `notation` con Primario/Alt; la vista segue la selezione; anello di fuoco solo da tastiera; ADR-0064) | ✅ PR #171 | 1 |
 | F2.21c2b2a | **Lettura della selezione: note, accordi, pause, intervalli** (nodo live accanto alla vista, una frase per cambio di selezione e a Tab, altezza scritta, battuta e movimento, nelle 6 lingue; ADR-0065) | ✅ PR #172 | 1–1,5 |
-| F2.21c2b2b | **Lettura degli altri oggetti** (chiavi, armature, metri, dinamiche, forcelle, legature di portamento, linee d'ottava, testi… con lo stesso meccanismo di ADR-0065) | ⬜ | 0,5–1 |
+| F2.21c2b2b | **Lettura degli altri oggetti** (cambi di chiave e di armatura, armature proprie, dinamiche, forcelle, legature di portamento, linee d'ottava, parentesi dei gruppi, stanghette: cosa, dove, di chi; `Document::object`; ADR-0065 RD9) | ✅ PR #173 | 0,5–1 |
 | F2.22 | **Inserimento note da tastiera** (step input) e modifica → comandi, undo/redo | ⬜ | 3 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi | ⬜ | 1–2 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU | ⬜ | 1 |
@@ -1689,6 +1689,14 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   (`Reader::object`, `Selected::Object`). Ruolo `Status` invece di un campo `live`; con più
   oggetti si legge l'ultimo scelto (il cursore); una linea d'ottava non cambia l'altezza letta.
   Da verificare a mano con Orca e NVDA.
+- **F2.22** Da F2.21c2b2b (ADR-0065 RD9, G1–G9 approvate, scostamenti confermati dal proprietario
+  il 2026-12-21): si leggono solo gli oggetti che l'incisore disegna oggi con un ID. Indicazioni di
+  tempo, volte, segni di ripetizione, segno e coda, salti e ripetizioni di battuta dicono ancora
+  "1 elemento selezionato": quando un passo li renderà cliccabili, aggiunge la loro frase in
+  `notation/reading/objects.rs` (un metodo per tipo) con i testi nelle 6 lingue. `Document::object`
+  è una scansione O(oggetti del documento), ≈ 15 600 istruzioni per clic (`object_lookup`);
+  l'armatura di tutta la partitura si legge in suoni reali; una fine esattamente a fine battuta si
+  legge con la sola battuta. Da verificare a mano con Orca e NVDA.
 - **F2.22** Da F2.21c2a (ADR-0063 SL3): gli oggetti tornati con un annulla non vengono
   riselezionati; decidere con i comandi se farlo.
 - **F2.22** Da F2.20a3b (ADR-0059): i comandi da tastiera e da menu per mettere, cambiare e togliere
@@ -2066,3 +2074,4 @@ raccomandato.
 | 2026-12-20 | 1.55 | F2.21c2 diviso in F2.21c2a e F2.21c2b; F2.21c2a fatto (PR #170; Q1–Q8 come raccomandate, ADR-0063 con lo scostamento da Q6: si ridisegnano i sistemi in vista; precisazioni di ADR-0037, ADR-0061, ADR-0062); note in F2.21c2b e F2.22; prossimo passo F2.21c2b | proprietario |
 | 2026-12-20 | 1.56 | F2.21c2b diviso in F2.21c2b1 e F2.21c2b2; F2.21c2b1 fatto (PR #171; R1–R11 approvate, R5 rivista per ADR-0048 AM8; ADR-0064 con le due scelte: Maiusc+↑/↓ scorre senza selezione, ←/→ su un intervallo lo riducono sul rigo dell'ancora; precisazioni di ADR-0045, ADR-0048, ADR-0061); nota R10 in F2.21c2b2; prossimo passo F2.21c2b2 | proprietario |
 | 2026-12-21 | 1.57 | F2.21c2b2 diviso in F2.21c2b2a e F2.21c2b2b; F2.21c2b2a fatto (PR #172; E1–E10 approvate; ADR-0065 accettato con le precisazioni di ADR-0061 NV6 e ADR-0045 WA5; scostamenti confermati: ruolo `Status`, l'ultimo oggetto scelto, l'ottava non cambia l'altezza letta; regressione di `select_range` +9 % accettata); nota in F2.21c2b2b; prossimo passo F2.21c2b2b | proprietario |
+| 2026-12-21 | 1.58 | F2.21c2b2b fatto (PR #173; G1–G9 come raccomandate; precisazione RD9 di ADR-0065 accettata; scostamenti confermati: `Document::object` è una scansione e non una ricerca binaria, l'armatura della partitura in suoni reali, la fine a fine battuta letta con la sola battuta); nota in F2.22 (gli oggetti non ancora cliccabili); prossimo passo F2.22 | proprietario |
