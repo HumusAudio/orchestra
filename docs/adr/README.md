@@ -71,3 +71,4 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0061](0061-notation-view.md) | The notation view: pages and systems as widgets, zoom, scrolling | Accepted (precision F2.21b: lazy systems) |
 | [0062](0062-score-paper.md) | The score's paper, chosen apart from the theme: light by default, settings version 3 (supersedes ADR-0014 §4's first sentence) | Accepted |
 | [0063](0063-selection.md) | The selection: objects or a range of bars, by IDs, one per window | Accepted |
+| [0064](0064-keyboard-selection.md) | The selection from the keyboard: fixed keys in the score, actions with modifiers, a focus seen only from the keyboard | Accepted |

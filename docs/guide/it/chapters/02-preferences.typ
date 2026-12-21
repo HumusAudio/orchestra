@@ -220,7 +220,9 @@ piano. Normalmente è Ctrl (⌘ su macOS); puoi scegliere Maiusc o Alt (⌥ su m
 
 Sotto c'è l'elenco di tutti i comandi con le loro scorciatoie da tastiera, nell'ordine dei menu.
 Puoi cambiarle come preferisci: i menu mostrano subito le scorciatoie nuove, e Orchestra se le
-ricorda al prossimo avvio.
+ricorda al prossimo avvio. Dopo i comandi dei menu vengono quelli della partitura, come *Vai alla
+battuta seguente*: non stanno in nessun menu e funzionano quando i tasti vanno alla partitura (vedi
+*Selezionare con la tastiera* nell'Introduzione).
 
 #screenshot(
   "/dist/screenshots/preferences-keyboard.png",

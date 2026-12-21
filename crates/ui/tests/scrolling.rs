@@ -657,6 +657,83 @@ fn a_focusable_area_takes_the_focus_and_draws_its_ring_inside() {
 }
 
 #[test]
+fn keys_with_primary_or_alt_are_shortcuts_not_scrolls() {
+    // F2.21c2b1 (ADR-0064 KS2): Primary+↓ or Alt+↓ inside the area bubble on to the actions;
+    // Shift+↓ still scrolls as ↓ does.
+    let (mut ui, scroll, pads, mut list) = area(ScrollArea::vertical(), 10, 100.0);
+    ui.set_focus(Some(pads[0]), &mut list).unwrap();
+    key(&mut ui, &mut list, NamedKey::ArrowDown, primary());
+    assert_eq!(offset(&ui, scroll), Point::default());
+    let alt = Modifiers {
+        alt: true,
+        ..Modifiers::default()
+    };
+    key(&mut ui, &mut list, NamedKey::ArrowDown, alt);
+    assert_eq!(offset(&ui, scroll), Point::default());
+    key(&mut ui, &mut list, NamedKey::ArrowDown, shift());
+    assert_eq!(offset(&ui, scroll), Point::new(0.0, LINE));
+}
+
+#[test]
+fn a_content_ring_shows_only_for_a_focus_from_the_keyboard() {
+    // F2.21c2b1 (ADR-0064 KS6): an area made with `ring_for_content` draws the ring of the
+    // focused widget inside it, inside its own viewport, when the focus came from Tab; a click
+    // gives the focus without the ring.
+    let (mut ui, _, pads, mut list) = area(ScrollArea::vertical().ring_for_content(), 10, 100.0);
+    key(&mut ui, &mut list, NamedKey::Tab, Modifiers::default());
+    assert_eq!(
+        ui.focused(),
+        Some(pads[0]),
+        "the area itself takes no focus"
+    );
+    assert!(ui.focus_visible());
+    let width = f32::from(theme().shape().focus_width.max(1));
+    let centre = 300.0 - BAR - 1.0 - width / 2.0;
+    let at = ((centre - 0.5) as u32, 100);
+    assert_eq!(pixel(&list, at.0, at.1), rgba(ColorToken::Focus));
+    click(&mut ui, &mut list, Point::new(50.0, 20.0));
+    assert_eq!(ui.focused(), Some(pads[0]));
+    assert!(!ui.focus_visible());
+    assert_ne!(pixel(&list, at.0, at.1), rgba(ColorToken::Focus));
+    // Tab again: the focus is seen again.
+    key(&mut ui, &mut list, NamedKey::Tab, Modifiers::default());
+    assert!(ui.focus_visible());
+}
+
+#[test]
+fn a_target_that_already_covers_the_viewport_is_left_where_it_is() {
+    // F2.21c2b1: focusing a widget taller than the viewport that already fills it does not jump
+    // to its top (Tab onto the score's column of pages, many screens high).
+    let mut ui: Ui<Msg> = Ui::new(
+        Flex::column(Space::None, Space::None),
+        &theme(),
+        Faces::bundled().unwrap(),
+    );
+    let root = ui.root();
+    let fill = LayoutProps::default()
+        .width(Length::Fill(1.0))
+        .height(Length::Fill(1.0));
+    let scroll = ui.add(root, ScrollArea::vertical(), fill).unwrap();
+    let column = ui
+        .add(
+            scroll,
+            Flex::column(Space::None, Space::None),
+            LayoutProps::default(),
+        )
+        .unwrap();
+    let tall = ui
+        .add(column, Pad::new(100.0, 1000.0), LayoutProps::default())
+        .unwrap();
+    let mut list = DisplayList::new();
+    ui.layout(BOUNDS, &mut list);
+    wheel(&mut ui, &mut list, WheelDelta::Lines { x: 0.0, y: -5.0 });
+    let before = offset(&ui, scroll);
+    assert!(before.y > 0.0);
+    ui.set_focus(Some(tall), &mut list).unwrap();
+    assert_eq!(offset(&ui, scroll), before);
+}
+
+#[test]
 fn tab_to_a_hidden_widget_brings_it_into_view() {
     let (mut ui, scroll, pads, mut list) = area(ScrollArea::vertical(), 10, 100.0);
     // Pads 0–4 are in view (0–200); Tab six times reaches pad 5 (200–240).

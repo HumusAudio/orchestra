@@ -48,8 +48,9 @@ margini, la musica disposta in sistemi che riempiono la larghezza della pagina. 
 sono A4; la scelta del formato della carta e della grandezza dei righi arriverà più avanti.
 
 - *Scorri* con la rotella del mouse o il touchpad (tieni premuto Maiusc per scorrere di lato), con
-  le barre di scorrimento, oppure con la tastiera: fai clic sulla partitura, poi usa le frecce,
-  Pagina su e Pagina giù, Inizio e Fine.
+  le barre di scorrimento, oppure con la tastiera: fai clic sulla partitura (o raggiungila con
+  Tab), poi usa le frecce su e giù, Pagina su e Pagina giù, Inizio e Fine. Le frecce sinistra e
+  destra spostano la selezione (vedi *Selezionare*).
 - *Ingrandisci e riduci* con *Vista → Zoom avanti* e *Zoom indietro*, oppure *Ctrl+=* (anche
   Ctrl++) e *Ctrl+-* (⌘ su macOS); tieni premuti i tasti per continuare. Tenendo premuto Ctrl (⌘)
   mentre giri la rotella lo zoom avviene intorno al puntatore: la musica sotto di esso resta dov'è.
@@ -66,8 +67,8 @@ Ogni progetto si apre al 100 %, all'inizio della prima pagina.
 )
 
 Un lettore di schermo annuncia la partitura come un documento chiamato *Partitura*, con il numero
-delle sue pagine e ciò che è selezionato. La lettura della musica nota per nota arriverà più avanti,
-con lo spostamento nella partitura dalla tastiera.
+delle sue pagine e ciò che è selezionato. La lettura ad alta voce di ogni nota o pausa selezionata
+arriverà in una versione successiva.
 
 #note("Nota")[
   I piccoli spostamenti di tempo fatti nella vista DAW, quelli che rendono umana un'esecuzione,
@@ -108,7 +109,30 @@ I colori della selezione vengono dalla carta della partitura, quindi si leggono 
 pagina chiara sia su una scura. Un lettore di schermo dice che cosa è selezionato dopo il numero
 delle pagine: per esempio _3 pagine, 2 elementi selezionati_, oppure _3 pagine, 4 battute
 selezionate su 2 righi_. Selezionare non cambia nulla nel progetto: non si salva e non si annulla.
-Lo spostamento della selezione con le frecce arriverà in una versione successiva.
+
+=== Selezionare con la tastiera
+
+Fai clic sulla partitura, o premi Tab finché non la raggiungi: quando ci arrivi con Tab, un anello
+dentro la vista mostra che ora i tasti vanno alla partitura (dopo un clic basta il blu della
+selezione, e nessun anello viene disegnato). Poi:
+
+- *←* e *→* selezionano la nota o la pausa precedente o seguente dello stesso rigo, attraverso le
+  battute. Se nulla è selezionato, partono dalla prima che vedi.
+- *Maiusc+←* e *Maiusc+→* aggiungono la nota o la pausa seguente a ciò che è selezionato; tornando
+  indietro dall'altra parte le tolgono di nuovo, come quando selezioni un testo.
+- *Maiusc+↑* e *Maiusc+↓* trasformano la selezione in un intervallo e lo allungano al rigo sopra o
+  sotto.
+- *Ctrl+←* e *Ctrl+→* (⌘ su macOS) vanno alla prima nota della battuta precedente o seguente;
+  *Ctrl+Maiusc+←* e *Ctrl+Maiusc+→* allungano un intervallo di una battuta.
+- *Alt+↑* e *Alt+↓* (⌥ su macOS) salgono e scendono fra le note di un accordo, poi passano al rigo
+  sopra o sotto.
+- *Ctrl+Inizio* e *Ctrl+Fine* (⌘) vanno alla prima o all'ultima nota del rigo.
+- *Esc* non seleziona nulla.
+
+La vista scorre da sola perché ciò che hai selezionato resti in vista. ↑ e ↓ da sole continuano a
+scorrere la partitura. Le scorciatoie con Ctrl o Alt sono comandi: puoi cambiarle in *Preferenze →
+Tastiera*, dove sono elencate con le altre; le frecce semplici e Maiusc+frecce non si possono
+cambiare.
 
 == Aspetto chiaro e scuro
 

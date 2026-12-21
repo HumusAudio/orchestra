@@ -1,7 +1,7 @@
 # ADR-0045 — Widget architecture: a retained tree, our own layout, routed events, AccessKit per widget
 
 - **Status:** Accepted (owner, 2026-11-12; outline WA1–WA8 approved first, then the text). Closes
-  decision D12 of SCALETTA (its clipboard part moves to F2.10).
+  decision D12 of SCALETTA (its clipboard part moves to F2.10). Precision of F2.21c2b1 (focus seen from the keyboard, scroll keys): accepted with ADR-0064 (owner, 2026-12-20), at the end.
 - **Date:** 2026-11-12
 - **Implements:** ADR-0012 (our own interface, no toolkit), ADR-0039 (the segmented display
   list: a widget is a segment), ADR-0040 W5 and W7 (our input events; the AccessKit adapter at
@@ -424,3 +424,21 @@ neighbours anywhere else.
   parts (the square, the hue strip, the transparency strip when asked); Tab and Shift+Tab move
   between its parts before leaving it, and assistive technologies hear the part with the focus as
   a slider (name, value, range) with the colour's code as its description.
+
+
+## Precision of F2.21c2b1: the focus seen from the keyboard (accepted with ADR-0064, 2026-12-20)
+
+- **WA4:** the interface remembers whether the focus came from a press of the pointer (not
+  visible) or from anything else, Tab, an assistive technology, the application (visible):
+  `Ui::focus_visible`, `RecordCx::focus_visible`. Widgets keep drawing their ring on
+  `RecordCx::focused`; one that wants the browsers' `:focus-visible` rule reads the new flag and
+  answers `Widget::reads_focus_visible`, the only focused widget recorded again when the focus
+  turns visible or not without moving. The cue is set once with the focus, never shown and then
+  hidden by the same press.
+- **RecordCx::holds_focus** says that the focus is on the widget or inside it. A widget that draws
+  a ring for a focus inside it answers `Widget::rings_focus_within`, and is recorded again when
+  the focus enters or leaves it or turns visible or not; other ancestors are not.
+- **WF5:** a scroll area made with `ring_for_content` draws the ring of its focused content inside
+  its viewport when the focus is visible (the score's column of pages). A key held with Primary,
+  Secondary or Alt no longer scrolls; it bubbles. Bringing a target into view leaves it where it
+  is when it is longer than the viewport and already covers it.

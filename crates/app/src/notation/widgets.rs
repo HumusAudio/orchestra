@@ -17,13 +17,24 @@
 //! (it has the document; the widgets do not). A press anywhere else in the column (the paper
 //! around the systems, the backdrop) sends a click on nothing, which clears the selection. Sizes and positions are computed from the state at every measure and
 //! arrange, so a zoom only asks the widgets to be laid out again ([`super::NotationView`]).
+//!
+//! # The keyboard (F2.21c2b1, ADR-0064 KS1–KS2)
+//! The column is the view's **focusable** widget: Tab reaches it, a click on the music gives it
+//! the focus (the interface focuses the first focusable widget above the press). It takes the
+//! score's **fixed keys** (ADR-0048 AM8: the arrows and Shift+arrows are never actions) and sends
+//! the window a [`WindowMessage::ScoreMove`]: ← and → move the selection by an event, Shift+← and
+//! Shift+→ extend it by one, Shift+↑ and Shift+↓ extend a range to the staff above or below.
+//! Every other key bubbles: ↑, ↓, Page Up, Page Down, Home and End reach the scroll area, which
+//! scrolls; Escape reaches the score area; the combinations with Primary or Alt reach the
+//! actions of the notation view's context.
 
 use std::rc::Rc;
 
+use orchestra_core_model::{Direction, Move};
 use orchestra_ui::{
-    AccessInfo, AccessRole, ButtonState, ColorToken, Constraints, EventCx, Handled, LayoutCx,
-    Point, PointerButton, RecordCx, Recorder, Rect, Size, StrokeStyle, WheelDelta, Widget,
-    WidgetEvent, record_items, record_items_where,
+    AccessInfo, AccessRole, ButtonState, ColorToken, Constraints, EventCx, Handled, Key, LayoutCx,
+    Modifiers, NamedKey, Point, PointerButton, RecordCx, Recorder, Rect, Size, StrokeStyle,
+    WheelDelta, Widget, WidgetEvent, record_items, record_items_where,
 };
 
 use super::score::{Score, ScoreState};
@@ -51,6 +62,27 @@ const fn press(event: &WidgetEvent<'_>) -> Option<Point> {
         } => Some(position),
         _ => None,
     }
+}
+
+/// The move of the selection a fixed key of the score asks for (F2.21c2b1, ADR-0064 KS2), if
+/// `key` with `modifiers` is one: ← and → alone or with Shift, ↑ and ↓ with Shift. `selected` says
+/// whether something is selected: without it Shift+↑ and Shift+↓ have nothing to extend, and
+/// bubble to the scroll area, which scrolls as for the plain arrows.
+fn score_move(key: NamedKey, modifiers: Modifiers, selected: bool) -> Option<Move> {
+    // Only Shift, or nothing: with Primary, Secondary or Alt the key is an action's (AM8).
+    if modifiers.primary || modifiers.secondary || modifiers.alt {
+        return None;
+    }
+    let shift = modifiers.shift;
+    Some(match key {
+        NamedKey::ArrowLeft if shift => Move::ExtendEvent(Direction::Previous),
+        NamedKey::ArrowRight if shift => Move::ExtendEvent(Direction::Next),
+        NamedKey::ArrowLeft => Move::Event(Direction::Previous),
+        NamedKey::ArrowRight => Move::Event(Direction::Next),
+        NamedKey::ArrowUp if shift && selected => Move::ExtendStaff(Direction::Previous),
+        NamedKey::ArrowDown if shift && selected => Move::ExtendStaff(Direction::Next),
+        _ => return None,
+    })
 }
 
 /// The click with `hit` and the modifiers held now (ADR-0063 SL2): Primary toggles, Shift
@@ -130,7 +162,33 @@ impl Widget<WindowMessage> for PageColumn {
         // Nothing of its own: the backdrop is the score area's, the pages draw themselves.
     }
 
+    fn focusable(&self) -> bool {
+        // The view's one focusable widget (F2.21c2b1): the score's keys reach it first.
+        true
+    }
+
     fn event(&mut self, cx: &mut EventCx<'_, WindowMessage>, event: &WidgetEvent<'_>) -> Handled {
+        // The score's fixed keys (F2.21c2b1, ADR-0064 KS2), held keys repeating as the system
+        // repeats them; any other key bubbles (see the module documentation).
+        if let WidgetEvent::Key {
+            key: Key::Named(key),
+            state: ButtonState::Pressed,
+            modifiers,
+            ..
+        } = *event
+        {
+            let selected = self
+                .score
+                .read()
+                .is_some_and(|state| !state.highlight().is_empty());
+            return match score_move(*key, modifiers, selected) {
+                Some(step) => {
+                    cx.emit(WindowMessage::ScoreMove(step));
+                    Handled::Yes
+                }
+                None => Handled::No,
+            };
+        }
         // A press that no system took: on the paper around the music or on the backdrop. A click
         // on nothing (F2.21c2a): the window clears its selection, unless a modifier is held.
         if press(event).is_some() {

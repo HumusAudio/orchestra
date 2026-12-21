@@ -75,11 +75,19 @@ fn the_registry_builds_on_every_platform_with_its_defaults() {
             Some(ids.actual_size)
         );
         // Choice E: only Quit, Full screen, the zoom (F2.21a2), About (F2.12a3b), Preferences
-        // (F2.12a4a), Open and Save as (F2.12a5a), New and Save (F2.12a5b) are enabled outside a
-        // field.
+        // (F2.12a4a), Open and Save as (F2.12a5a), New and Save (F2.12a5b) and the notation
+        // view's movements (F2.21c2b1) are enabled outside a field.
         for id in ids.all() {
             let enabled = registry.state(id).unwrap().enabled;
             let expected = [
+                ids.previous_bar,
+                ids.next_bar,
+                ids.extend_previous_bar,
+                ids.extend_next_bar,
+                ids.note_up,
+                ids.note_down,
+                ids.first_event,
+                ids.last_event,
                 ids.quit,
                 ids.full_screen,
                 ids.zoom_in,

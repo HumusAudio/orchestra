@@ -217,7 +217,9 @@ default (⌘ on macOS); you can choose Shift or Alt (⌥ on macOS) if that suits
 
 Under it is the list of every command with its keyboard shortcuts, in the order of the menus. You
 can change them as you like: the menus show the new shortcuts at once, and Orchestra remembers
-them the next time it starts.
+them the next time it starts. After the menus' commands come those of the score, such as *Go to
+next measure*: they are in no menu and work while the score has the keys (see *Selecting with the
+keyboard* in the Introduction).
 
 #screenshot(
   "/dist/screenshots/preferences-keyboard.png",

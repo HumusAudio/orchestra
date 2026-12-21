@@ -44,7 +44,12 @@
 //!   line stays in sight), Home and End (the top and the bottom, or the left and right edges for
 //!   an area that only scrolls horizontally). They work when the area has the focus (only if made
 //!   [`focusable`](ScrollArea::focusable)) and when a key pressed on a widget inside it is not
-//!   handled there and bubbles up (WB7). A key that would not move the area bubbles further.
+//!   handled there and bubbles up (WB7). A key that would not move the area bubbles further, and
+//!   so does a key held with Primary, Secondary or Alt (F2.21c2b1): a shortcut, not a scroll.
+//! - **A content's ring** (F2.21c2b1): an area made with
+//!   [`ring_for_content`](ScrollArea::ring_for_content) draws the ring of a focused content (the
+//!   score's pages, too large to show their own) inside its viewport, when the focus came from the
+//!   keyboard.
 //! - **Focus** (WF5): when the keyboard focus moves to a widget hidden in the area, the interface
 //!   asks the area to bring it into view ([`Widget::scroll_into_view`]).
 //! - **Assistive technologies** (WF7): a `ScrollView` node with the offsets and their limits, and
@@ -99,6 +104,19 @@ struct ThumbDrag {
     offset: f32,
 }
 
+/// How a scroll area takes part in the keyboard focus (F2.09d; the third case F2.21c2b1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AreaFocus {
+    /// Never focused; the widgets inside take the focus and draw their own rings (the default).
+    Children,
+    /// Takes the focus itself, for content with nothing focusable in it
+    /// ([`ScrollArea::focusable`]).
+    Itself,
+    /// Never focused; draws the ring of a focused content too large to show its own
+    /// ([`ScrollArea::ring_for_content`]).
+    Content,
+}
+
 /// A viewport on one child larger than itself (F2.09d). Add the content as its only child (more
 /// children are ignored).
 #[derive(Debug)]
@@ -107,8 +125,8 @@ pub struct ScrollArea {
     scroll_x: bool,
     /// Scrolls vertically.
     scroll_y: bool,
-    /// Takes the keyboard focus itself (for content with nothing focusable in it).
-    focusable: bool,
+    /// Who has the focus the area shows a ring for: nobody, the area itself, or its content.
+    focus: AreaFocus,
     /// How far the content is scrolled: from its top left corner to the viewport's, logical
     /// pixels, between zero and [`ScrollArea::max_offset`]. Kept exact; the content is placed on
     /// whole logical pixels (text stays crisp).
@@ -155,7 +173,7 @@ impl ScrollArea {
         Self {
             scroll_x,
             scroll_y,
-            focusable: false,
+            focus: AreaFocus::Children,
             offset: Point::new(0.0, 0.0),
             content: Size::ZERO,
             viewport: Rect::EMPTY,
@@ -172,7 +190,18 @@ impl ScrollArea {
     /// (a long text), which could otherwise not be scrolled from the keyboard.
     #[must_use]
     pub const fn focusable(mut self) -> Self {
-        self.focusable = true;
+        self.focus = AreaFocus::Itself;
+        self
+    }
+
+    /// The same area, drawing the focus ring of a content that takes the focus itself and is too
+    /// large to show its own (F2.21c2b1, ADR-0064 KS6: the score's column of pages, many screens
+    /// high): the ring goes inside the viewport, as for a focused area, while the focus is in the
+    /// content **and** visible ([`RecordCx::focus_visible`]: it came from the keyboard, not from a
+    /// click).
+    #[must_use]
+    pub const fn ring_for_content(mut self) -> Self {
+        self.focus = AreaFocus::Content;
         self
     }
 
@@ -541,9 +570,14 @@ fn rule(length: Length, viewport: f32, scrolls: bool) -> (f32, f32) {
 
 /// How far `target` must move along one direction to fit between `start` and `end` (a span of
 /// the viewport), positive towards the end: nothing if it already fits; its start edge when it
-/// is longer than the viewport (the beginning of a widget matters more than its end).
+/// is longer than the viewport (the beginning of a widget matters more than its end), **unless it
+/// already fills the whole span** (F2.21c2b1): a target longer than the viewport that covers it
+/// is in view as much as it can be, and moving to its start would throw the user away from where
+/// they are (Tab onto the score's column of pages, many screens high, jumped to the first page).
 fn reveal_shift(target_start: f32, target_end: f32, start: f32, end: f32) -> f32 {
-    if target_start < start || target_end - target_start > end - start {
+    if target_start <= start && target_end >= end {
+        0.0
+    } else if target_start < start || target_end - target_start > end - start {
         start - target_start
     } else if target_end > end {
         end - target_end
@@ -655,7 +689,8 @@ impl<M: 'static> Widget<M> for ScrollArea {
             let radius = thumb.width().min(thumb.height()) / 2.0;
             recorder.fill_rounded_rect(RoundedRect::new(thumb, radius), token);
         }
-        if cx.focused {
+        let content_focus = self.focus == AreaFocus::Content && cx.holds_focus && cx.focus_visible;
+        if cx.focused || content_focus {
             // Inside the viewport (the area usually fills its parent, so outside would be cut).
             let width = f32::from(cx.shape.focus_width.max(1));
             super::look::focus_ring(recorder, self.viewport.inflate(-2.0 - width), 0.0, cx.shape);
@@ -706,18 +741,27 @@ impl<M: 'static> Widget<M> for ScrollArea {
                 self.set_hover(cx, None);
                 Handled::Yes
             }
+            // A key with Primary, Secondary or Alt is a shortcut, never a scroll (F2.21c2b1,
+            // ADR-0064 KS2): it bubbles on to the actions (Primary+arrow moves by a bar in the
+            // score). Shift is kept: Shift+arrow scrolls as the arrow does where nothing inside
+            // takes it.
             WidgetEvent::Key {
                 key: Key::Named(key),
                 state: ButtonState::Pressed,
+                modifiers,
                 ..
-            } => self.key(cx, *key),
+            } if !modifiers.primary && !modifiers.secondary && !modifiers.alt => self.key(cx, *key),
             WidgetEvent::Scroll { direction, page } => self.scroll_request(cx, direction, page),
             _ => Handled::No,
         }
     }
 
     fn focusable(&self) -> bool {
-        self.focusable
+        self.focus == AreaFocus::Itself
+    }
+
+    fn rings_focus_within(&self) -> bool {
+        self.focus == AreaFocus::Content
     }
 
     fn access_role(&self) -> AccessRole {

@@ -1056,6 +1056,19 @@ note = "What the score's accessibility description says is selected (score-view-
 review = true
 
 [[term]]
+id = "score_navigation_actions"
+category = "general"
+en-US = "Go to previous measure, Add to selection: next measure, Select note or staff above, Go to beginning of score"
+en-GB = "Go to previous bar, Add to selection: next bar, Select note or stave above, Go to beginning of score"
+it = "Vai alla battuta precedente, Aggiungi alla selezione: battuta seguente, Seleziona la nota o il rigo superiore, Vai all'inizio della partitura"
+fr = "Aller à la mesure précédente, Ajouter à la sélection : mesure suivante, Sélectionner la note ou la portée supérieure, Aller au début de la partition"
+de = "Zum vorigen Takt gehen, Zur Auswahl hinzufügen: nächster Takt, Note oder Notenzeile darüber auswählen, Zum Anfang der Partitur gehen"
+es = "Ir al compás anterior, Añadir a la selección: siguiente compás, Seleccionar la nota o el pentagrama superior, Ir al comienzo de la partitura"
+sources = ["musescore-ui"]
+note = "The names of the notation view's eight movements of the selection (action-notation-*, F2.21c2b1, ADR-0064 KS2), shown in the shortcut editor. Modelled on MuseScore Studio's shipped catalogues (share/locale/musescore_<lang>.ts, read on 2026-12-20): 'Go to previous measure / move text left quickly' (it 'Vai alla battuta precedente', fr 'Aller à la mesure précédente', de 'Zum vorigen Takt gehen', es 'Ir al compás anterior', en_GB 'Go to previous bar'), 'Go to next measure' (it 'battuta seguente', de 'Zum nächsten Takt gehen', es 'Ir al siguiente compás'), 'Add to selection: staff above / next note/rest' (it 'Aggiungi alla selezione: rigo superiore', fr 'Ajouter à la sélection : Portée supérieure', de 'Zur Auswahl hinzufügen: Notenzeile darüber', es 'Añadir a la selección: pentagrama superior', en_GB 'stave above'), 'Go to first/last element in score' (it 'Vai al primo elemento della partitura', es 'Ir al primer elemento de la partitura'). Our 'Add to selection: previous/next measure' follows that pattern (MuseScore has no such action; de puts the noun phrase in the nominative after the colon, as MuseScore's 'nächste Note/Pause'; fr keeps the space before the colon and a lower-case noun). Our vertical move goes to the next note of the chord, then to the staff above or below, so it is named 'Select note or staff above' rather than MuseScore's 'Up note in chord'. 'Beginning/end of score' instead of 'first element': our move goes to the first or last note or rest of the staff, not to any element. Measure and staff per the glossary (en-GB bar, stave)."
+review = true
+
+[[term]]
 id = "score_paper_choice"
 category = "general"
 en-US = "Light, Dark, Follow theme"

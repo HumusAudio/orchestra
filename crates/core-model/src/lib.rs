@@ -76,6 +76,8 @@
 //! - `breaks` (SCALETTA F2.20a3b, ADR-0059): the forced system and page breaks
 //!   ([`SystemBreak`]), the first engraving choice of the document (ADR-0056 EG11), one list of
 //!   the document set and removed by [`Command::SetBreak`].
+//! - `navigate` (SCALETTA F2.21c2b1, ADR-0064): [`Selection::navigate`], the selection moved
+//!   from the keyboard ([`Move`], [`Direction`]): events, bars, the notes of a chord, staves.
 //! - `selection` (SCALETTA F2.21c2a, ADR-0063): the [`Selection`] a window keeps, named by the
 //!   document's IDs: objects ([`Selected`]) or a rectangle of bars across staves ([`BarRange`]).
 //!   A value **next to** the document, never inside it: not saved, not in the undo history
@@ -134,6 +136,7 @@ mod marks;
 mod meter_command;
 #[cfg(test)]
 mod meter_command_tests;
+mod navigate;
 mod ottava;
 #[cfg(test)]
 mod ottava_tests;
@@ -194,6 +197,7 @@ pub use marking::{
 };
 pub use marks::{Clef, ClefSign, KeyOverride, KeySignature, Mark, MarkList, ScorePoint};
 pub use meter_command::MeterMode;
+pub use navigate::{Direction, Move};
 pub use ottava::{Ottava, OttavaKind};
 pub use parts::{CellParts, DocumentParts, StaffParts, TrackParts, VoiceParts};
 pub use pass_offsets::{PassOffset, PassOffsets};

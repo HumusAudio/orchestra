@@ -6,9 +6,11 @@
 //! pages. The widgets (ADR-0061 NV1):
 //!
 //! ```text
-//! ScoreArea                       the area under the menu bar (F2.21a1): `surface-sunken`
-//! └─ ScrollArea (both, focusable) scrolling (NV5)
-//!    └─ PageColumn                the pages, stacked and centred; the Document node (NV6)
+//! ScoreArea                       the area under the menu bar (F2.21a1): `surface-sunken`; the
+//! │                               notation view's context of shortcuts (F2.21c2b1)
+//! └─ ScrollArea (both)            scrolling (NV5); draws the column's focus ring (F2.21c2b1)
+//!    └─ PageColumn                the pages, stacked and centred; the Document node (NV6); takes
+//!       │                         the focus and the score's fixed keys (F2.21c2b1, ADR-0064)
 //!       ├─ PageWidget             one sheet of paper (NV2)
 //!       │  ├─ SystemWidget        one placed system: one display-list segment (ADR-0056 EG7)
 //!       │  └─ …
@@ -68,7 +70,7 @@ use orchestra_i18n::{FluentArgs, Localizer};
 use orchestra_notation_layout::page::PageGeometry;
 use orchestra_text::Faces;
 use orchestra_ui::{
-    ButtonState, ColorToken, Constraints, DisplayList, EventCx, Handled, Key, LayoutCx,
+    ButtonState, ColorToken, Constraints, Context, DisplayList, EventCx, Handled, Key, LayoutCx,
     LayoutProps, Length, Modifiers, NamedKey, Point, RecordCx, Recorder, Rect, ScrollArea, Size,
     Ui, Widget, WidgetEvent, WidgetId,
 };
@@ -123,11 +125,28 @@ pub struct ScoreClick {
 /// screenshots can find the area, and the view inside it is built and rebuilt without touching
 /// the window's frame. Not focusable and without an accessibility node of its own: the scroll
 /// area and the column inside it have theirs (NV6). It takes the view's Escape, which clears the
-/// selection (F2.21c2a).
+/// selection (F2.21c2a), and it opens the notation view's **context** of shortcuts (ADR-0048
+/// AM3, F2.21c2b1): while the focus is in the score, Primary+← and the other actions of
+/// `crate::actions` with the context `notation` are looked up before the global ones.
 #[derive(Debug, Default)]
-pub(crate) struct ScoreArea;
+pub(crate) struct ScoreArea {
+    /// The notation view's context in the window's registry; `None` for a window without
+    /// actions (their tables were wrong: never in a released program).
+    context: Option<Context>,
+}
+
+impl ScoreArea {
+    /// An area opening `context`.
+    pub(crate) const fn new(context: Option<Context>) -> Self {
+        Self { context }
+    }
+}
 
 impl Widget<WindowMessage> for ScoreArea {
+    fn context(&self) -> Option<Context> {
+        self.context
+    }
+
     fn measure(&mut self, cx: &mut LayoutCx<'_, WindowMessage>, constraints: Constraints) -> Size {
         // The child fills the area: it gets every pixel the area gets. The area itself asks for
         // nothing (its layout props fill both directions, so the window's column gives it every
@@ -161,8 +180,9 @@ impl Widget<WindowMessage> for ScoreArea {
 
     fn event(&mut self, cx: &mut EventCx<'_, WindowMessage>, event: &WidgetEvent<'_>) -> Handled {
         // Escape clears the selection (F2.21c2a, ADR-0063 SL2). Keys go to the focused widget and
-        // bubble (ADR-0045 WB7): the scroll area is the view's focusable widget, it ignores
-        // Escape, and the area is its parent, so the view's Escape arrives here. Dialogs and
+        // bubble (ADR-0045 WB7): the column of pages is the view's focusable widget (F2.21c2b1),
+        // it and the scroll area ignore Escape, and the area is their ancestor, so the view's
+        // Escape arrives here. Dialogs and
         // menus are layers of their own and take their Escape before it could come here. An
         // Escape with a modifier is left alone (it may be someone's shortcut).
         if let WidgetEvent::Key {
@@ -219,7 +239,11 @@ impl NotationView {
         let fill = LayoutProps::default()
             .width(Length::Fill(1.0))
             .height(Length::Fill(1.0));
-        let scroll = ui.add(area, ScrollArea::both().focusable(), fill).ok()?;
+        // Not focusable itself (F2.21c2b1): the column inside takes the focus, so the score's
+        // fixed keys reach it before the area scrolls; the area draws the column's ring.
+        let scroll = ui
+            .add(area, ScrollArea::both().ring_for_content(), fill)
+            .ok()?;
         // `Fill` in both directions: at least the viewport, so Primary+wheel over the backdrop
         // beside the pages still reaches the column, and the pages are centred in the viewport.
         let column = ui
@@ -663,6 +687,65 @@ impl NotationView {
             self.set_texts(ui, localizer);
         }
         changed
+    }
+
+    /// The first bar of the first system in sight (F2.21c2b1, ADR-0064 KS3): where ← and → start
+    /// when nothing is selected. `None` before the first layout or for an empty score.
+    /// O(log systems).
+    #[must_use]
+    pub fn first_bar_in_sight(&self, ui: &Ui<WindowMessage>) -> Option<usize> {
+        let (index, _) = self.anchor(ui)?;
+        let state = self.score.read()?;
+        state.view().systems().get(index).map(|s| s.system.first)
+    }
+
+    /// Scrolls the view, as little as possible, so bar `bar` (its index in the bar order) is in
+    /// sight (F2.21c2b1, ADR-0064 KS4): the selection moved there from the keyboard. Vertically
+    /// the bar's whole system (all its staves: a range or a vertical move may be on any of them);
+    /// horizontally the bar itself when its system is placed, the system otherwise. Answers whether
+    /// the view scrolled; the next layout arranges and records what came into sight (NV5), and the
+    /// window's `follow` places the systems that were waiting.
+    ///
+    /// # Cost
+    /// O(log systems) to find the system, then the scroll area's `scroll_into_view`.
+    pub fn reveal_bar(&mut self, ui: &mut Ui<WindowMessage>, bar: usize) -> bool {
+        let target = {
+            let Some(state) = self.score.read() else {
+                return false;
+            };
+            let systems = state.view().systems();
+            // The systems are in bar order: the first whose last bar is at or after `bar`.
+            let index = systems.partition_point(|s| s.system.first + s.system.bars <= bar);
+            let Some(system) = systems.get(index) else {
+                return false;
+            };
+            let Some(rect) = self.systems.get(index).and_then(|id| ui.rect(*id)) else {
+                return false;
+            };
+            // The bar's span along the row, as the system widget places the row (its left margin,
+            // then staff spaces): the whole system's width while it waits.
+            let space = state.pixels_per_space();
+            let left = rect.x0 + state.view().geometry().margins.left * state.pixels_per_mm();
+            let span = system.row.as_ref().and_then(|row| {
+                let placed = row.bars.get(bar.checked_sub(system.system.first)?)?;
+                Some((
+                    left + placed.x * space,
+                    left + (placed.x + placed.width) * space,
+                ))
+            });
+            let (x0, x1) = span.unwrap_or((rect.x0, rect.x1));
+            Rect::new(x0, rect.y0, x1, rect.y1)
+        };
+        let Some(area) = ui.widget_mut::<ScrollArea>(self.scroll) else {
+            return false;
+        };
+        // The trait's method, with the window's message type (the area serves every `M`).
+        let moved = Widget::<WindowMessage>::scroll_into_view(area, target);
+        if moved == Point::default() {
+            return false;
+        }
+        ui.request_layout(self.scroll);
+        true
     }
 
     /// The systems in sight, plus one on each side (a system's ink can reach a little beyond its

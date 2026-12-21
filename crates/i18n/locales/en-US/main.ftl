@@ -53,6 +53,16 @@ menu-view-zoom-out = Zoom out
     .mnemonic = o
 menu-view-actual-size = Actual size
     .mnemonic = a
+# The notation view's movements of the selection (F2.21c2b1, ADR-0064 KS2): actions of the
+# notation context, in no menu (no mnemonic); their names show in the shortcut editor.
+action-notation-previous-bar = Go to previous measure
+action-notation-next-bar = Go to next measure
+action-notation-extend-previous-bar = Add to selection: previous measure
+action-notation-extend-next-bar = Add to selection: next measure
+action-notation-note-up = Select note or staff above
+action-notation-note-down = Select note or staff below
+action-notation-first = Go to beginning of score
+action-notation-last = Go to end of score
 menu-help = Help
     .mnemonic = h
 menu-help-contents = User guide

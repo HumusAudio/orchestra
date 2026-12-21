@@ -24,6 +24,10 @@
 //!   sight recorded again in two passes (ink and selected ink), the accessibility texts.
 //! - `select_range` (F2.21c2a): a range of two bars on every staff selected (a click on a bar,
 //!   then Shift on another), then the layout: the systems in sight recorded again with the tint.
+//! - `arrow_step` (F2.21c2b1, ADR-0064): one press of → in the focused score, the first event of
+//!   the first staff already selected: the key through the column, the move in the document
+//!   (`Selection::navigate`), what is drawn as selected derived again, the systems in sight
+//!   recorded again, the view asked to keep the selection in sight, the layout.
 //!
 //! # Budget
 //! CLAUDE.md §5: from input to frame ≤ 50 ms, scrolling at 60 fps with the GPU and ≥ 30 fps with
@@ -56,7 +60,8 @@ use orchestra_core_model::{BarCell, Document};
 use orchestra_notation_layout::item::Shape;
 use orchestra_test_scores::{Instruments, Size, plain};
 use orchestra_ui::{
-    ButtonState, DisplayList, InputEvent, Point, PointerButton, Rect, WheelDelta, WindowApp,
+    ButtonState, DisplayList, InputEvent, Key, Modifiers, NamedKey, PhysicalKey, Point,
+    PointerButton, Rect, WheelDelta, WindowApp,
 };
 
 // The window's size: a laptop's window at 1080p, less the system's own bars.
@@ -227,6 +232,38 @@ fn to_range(size: Size) -> (MainWindow, DisplayList, [ScoreClick; 2]) {
     (window, list, clicks)
 }
 
+// `opened`, the score's column focused and the first event of the first staff selected with →:
+// where `arrow_step` presses → once more.
+fn to_step(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = opened(size);
+    let column = window.notation().unwrap().column();
+    window.ui_mut().set_focus(Some(column), &mut list).unwrap();
+    window.input(&right(), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+// A press of → without modifiers.
+fn right() -> InputEvent {
+    InputEvent::Key {
+        key: Key::Named(NamedKey::ArrowRight),
+        physical: PhysicalKey::Other,
+        state: ButtonState::Pressed,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    }
+}
+
+#[library_benchmark]
+#[bench::normal(to_step(Size::Normal))]
+#[bench::heavy(to_step(Size::Heavy))]
+fn arrow_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&right()), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 #[library_benchmark]
 #[bench::normal(to_click(Size::Normal))]
 #[bench::heavy(to_click(Size::Heavy))]
@@ -253,7 +290,7 @@ fn click_note(input: (MainWindow, DisplayList, Point)) -> (MainWindow, DisplayLi
 fn select_range(input: (MainWindow, DisplayList, [ScoreClick; 2])) -> (MainWindow, DisplayList) {
     let (mut window, mut list, clicks) = input;
     for click in clicks {
-        window.score_click(black_box(click), &mut list);
+        window.score_click(black_box(click));
     }
     window.layout(WINDOW, &mut list);
     (window, list)
@@ -267,7 +304,8 @@ library_benchmark_group!(
         scroll_step,
         zoom_step,
         click_note,
-        select_range
+        select_range,
+        arrow_step
     ]
 );
 

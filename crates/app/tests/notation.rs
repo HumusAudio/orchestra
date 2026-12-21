@@ -35,6 +35,14 @@ use orchestra_ui::{
 mod common;
 use common::{PRIMARY, press};
 
+/// Shift alone (F2.21c2b1).
+const SHIFT: Modifiers = Modifiers {
+    shift: true,
+    primary: false,
+    secondary: false,
+    alt: false,
+};
+
 /// The window's size in these tests, logical pixels: large enough to show a page's width at 100 %
 /// (an A4 page is about 794 pixels wide there).
 const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 700.0);
@@ -582,10 +590,11 @@ fn a_click_on_a_notehead_selects_its_note_and_escape_clears() {
             .unwrap()
             .is_highlighted(note)
     );
-    // The view has the focus, so Escape reaches it (SL2), and the screen reader is told (SL5).
+    // The view's column has the focus, so Escape reaches it (SL2), and the screen reader is told
+    // (SL5). The focus came from a click: no ring (F2.21c2b1, ADR-0064 KS6).
     assert_eq!(
         window.ui().focused(),
-        Some(window.notation().unwrap().scroll_area())
+        Some(window.notation().unwrap().column())
     );
     assert_eq!(
         description(&mut window),
@@ -682,13 +691,13 @@ fn a_bar_then_shift_selects_a_range_described_for_screen_readers() {
         toggle: false,
         extend,
     };
-    window.score_click(click(cell(0, 1), false), &mut list);
+    window.score_click(click(cell(0, 1), false));
     assert_eq!(
         window.selection().range(),
         Some(BarRange::single(cell(0, 1)))
     );
     // Shift extends from the first bar to bar 3 of the second staff: 3 bars on 2 staves.
-    window.score_click(click(cell(1, 3), true), &mut list);
+    window.score_click(click(cell(1, 3), true));
     window.layout(WINDOW, &mut list);
     assert_eq!(
         window.selection().range(),
@@ -729,17 +738,14 @@ fn an_edit_drops_what_it_removed_from_the_selection() {
             bar: document.bars().ids()[0],
         }
     };
-    window.score_click(
-        ScoreClick {
-            hit: Some(ScoreHit {
-                object: Some(raw),
-                cell,
-            }),
-            toggle: false,
-            extend: false,
-        },
-        &mut list,
-    );
+    window.score_click(ScoreClick {
+        hit: Some(ScoreHit {
+            object: Some(raw),
+            cell,
+        }),
+        toggle: false,
+        extend: false,
+    });
     assert_eq!(window.selection().objects(), &[Selected::Event(event)]);
     assert!(
         window
@@ -771,4 +777,138 @@ fn a_new_document_clears_the_selection() {
     window.run_action(ids.new, &mut list);
     window.layout(WINDOW, &mut list);
     assert!(window.selection().is_empty());
+}
+
+/// Presses `named` with `modifiers` in the window, then lays it out (F2.21c2b1).
+fn key(window: &mut MainWindow, list: &mut DisplayList, named: NamedKey, modifiers: Modifiers) {
+    press(window, list, &Key::Named(named), modifiers);
+    window.layout(WINDOW, list);
+}
+
+/// The first `count` events of the first voice of the first track, across bars (F2.21c2b1).
+fn first_events(window: &MainWindow, count: usize) -> Vec<orchestra_core_model::EventId> {
+    let document = window.project().unwrap().project().editor().document();
+    let voice = &document.tracks()[0].instrument().voices()[0];
+    (0..u32::try_from(document.bars().len()).unwrap())
+        .flat_map(|bar| voice.events_at(BarIndex::new(bar)).iter())
+        .map(|placed| placed.event().id())
+        .take(count)
+        .collect()
+}
+
+#[test]
+fn tab_focuses_the_score_and_the_arrows_walk_the_first_staff() {
+    // F2.21c2b1 (ADR-0064 KS1–KS3): Tab reaches the column of pages, with a visible focus; → with
+    // nothing selected selects the first event in sight, then walks the voice; ↓ still scrolls.
+    let (mut window, mut list) = placed_window();
+    let column = window.notation().unwrap().column();
+    for _ in 0..20 {
+        if window.ui().focused() == Some(column) {
+            break;
+        }
+        key(&mut window, &mut list, NamedKey::Tab, Modifiers::default());
+    }
+    assert_eq!(window.ui().focused(), Some(column));
+    assert!(window.ui().focus_visible());
+    let events = first_events(&window, 3);
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    assert_eq!(window.selection().objects(), &[Selected::Event(events[0])]);
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    assert_eq!(window.selection().objects(), &[Selected::Event(events[2])]);
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowLeft,
+        Modifiers::default(),
+    );
+    assert_eq!(window.selection().objects(), &[Selected::Event(events[1])]);
+    // ↓ scrolls, and leaves the selection alone.
+    let before = offset(&window);
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowDown,
+        Modifiers::default(),
+    );
+    assert!(offset(&window).y > before.y);
+    assert_eq!(window.selection().objects(), &[Selected::Event(events[1])]);
+}
+
+#[test]
+fn primary_end_goes_to_the_last_event_and_the_view_follows() {
+    // F2.21c2b1 (ADR-0064 KS2, KS4): the actions of the notation context, and the view scrolling
+    // to keep the selection in sight.
+    let (mut window, mut list) = placed_window();
+    let (at, _) = notehead(&window, 0);
+    click_at(&mut window, &mut list, at, Modifiers::default());
+    assert!(!window.ui().focus_visible(), "a click shows no ring");
+    key(&mut window, &mut list, NamedKey::End, PRIMARY);
+    window.finish_view(&mut list);
+    window.layout(WINDOW, &mut list);
+    let document = window.project().unwrap().project().editor().document();
+    let last = document.bars().len() - 1;
+    let Selected::Event(event) = window.selection().objects()[0] else {
+        panic!("Primary+End selects an event");
+    };
+    let bar = document.event(event).unwrap().bar();
+    assert_eq!(document.bars().ids()[last], bar);
+    assert!(offset(&window).y > 0.0, "the view went to the end");
+    key(&mut window, &mut list, NamedKey::Home, PRIMARY);
+    window.layout(WINDOW, &mut list);
+    // Back to the start: the first system in sight, with the least scroll (KS4), so not
+    // necessarily the page's top margin.
+    assert_eq!(in_sight(&window).start, 0, "and back to the start");
+    // Primary+→ goes to the first event of the next bar.
+    key(&mut window, &mut list, NamedKey::ArrowRight, PRIMARY);
+    let document = window.project().unwrap().project().editor().document();
+    let Selected::Event(event) = window.selection().objects()[0] else {
+        panic!("Primary+→ selects an event");
+    };
+    assert_eq!(
+        document.event(event).unwrap().bar(),
+        document.bars().ids()[1]
+    );
+}
+
+#[test]
+fn shift_extends_by_events_and_by_staves_described_for_screen_readers() {
+    // F2.21c2b1 (ADR-0064 KS2): Shift+→ adds the next event, Shift+↓ makes a range on two staves.
+    let (mut window, mut list) = placed_window();
+    let pages = window.notation().unwrap().pages().len();
+    let column = window.notation().unwrap().column();
+    window.ui_mut().set_focus(Some(column), &mut list).unwrap();
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    key(&mut window, &mut list, NamedKey::ArrowRight, SHIFT);
+    assert_eq!(window.selection().objects().len(), 2);
+    assert_eq!(
+        description(&mut window),
+        format!("{pages} pages, 2 items selected")
+    );
+    key(&mut window, &mut list, NamedKey::ArrowDown, SHIFT);
+    assert!(window.selection().range().is_some());
+    assert_eq!(
+        description(&mut window),
+        format!("{pages} pages, 1 measure selected on 2 staves")
+    );
 }

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (owner, 2026-12-12; SCALETTA F2.21a2: choices V3–V5, V7, V8 of F2.21a
   approved as recommended, then this text). Precision of F2.21b (2026-12-13): the lazy systems,
-  at the end. Precision of F2.21c2a (the selection): accepted with ADR-0063 (2026-12-20), at the end.
+  at the end. Precision of F2.21c2a (the selection): accepted with ADR-0063 (2026-12-20), at the end. Precision of F2.21c2b1 (the keyboard): accepted with ADR-0064 (owner, 2026-12-20), at the end.
 - **Date:** 2026-12-12
 - **Refines:** ADR-0056 EG7 (what the layout hands to `ui`: one display-list segment per engraved
   system), EG9 (placed items kept once) and EG12 (the page geometry is an input of the layout, not
@@ -193,3 +193,12 @@ ADR-0056 EG6 as written out in its R66–R69 (owner's choices L1–L7 of F2.21b)
 - **NV6:** the description of the view's node says what is selected after the number of pages
   (SL5).
 - After a change of the selection the systems in sight are recorded again (SL6).
+
+
+## Precision of F2.21c2b1: the keyboard in the view (accepted with ADR-0064, 2026-12-20)
+
+- **NV1:** the scroll area is no longer focusable; the column of pages is (ADR-0064 KS1). The score
+  area opens the shortcuts' context `notation`. The area draws the column's focus ring when the
+  focus came from the keyboard (KS6).
+- **NV5:** ↑, ↓, Page Up, Page Down, Home and End still scroll; ← and → move the selection
+  (KS2), and the view scrolls to keep the selection's moved end in sight (KS4).
