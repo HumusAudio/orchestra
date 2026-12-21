@@ -431,7 +431,10 @@ neighbours anywhere else.
 - **WA4:** the interface remembers whether the focus came from a press of the pointer (not
   visible) or from anything else, Tab, an assistive technology, the application (visible):
   `Ui::focus_visible`, `RecordCx::focus_visible`. Widgets keep drawing their ring on
-  `RecordCx::focused`; one that wants the browsers' `:focus-visible` rule reads the new flag.
+  `RecordCx::focused`; one that wants the browsers' `:focus-visible` rule reads the new flag and
+  answers `Widget::reads_focus_visible`, the only focused widget recorded again when the focus
+  turns visible or not without moving. The cue is set once with the focus, never shown and then
+  hidden by the same press.
 - **RecordCx::holds_focus** says that the focus is on the widget or inside it. A widget that draws
   a ring for a focus inside it answers `Widget::rings_focus_within`, and is recorded again when
   the focus enters or leaves it or turns visible or not; other ancestors are not.

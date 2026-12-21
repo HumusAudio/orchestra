@@ -9805,6 +9805,36 @@ When the focus moves or turns visible, the interface records again the widget an
 ancestors that answer `Widget::rings_focus_within` (the first version marked every ancestor, and a
 test of `orchestra-ui` caught their accessibility nodes being sent again for nothing).
 
+**Only what reads the cue is recorded again.** The first version set the focus visible in
+`set_focus_slot` and then hid it in `focus_on_press`: a right click on a text field that already
+had a hidden focus flipped the cue twice and recorded the field twice, repainting it and sending its
+accessibility node again, though nothing it draws had changed. The `context_menu_open` benchmarks
+caught it (+6 % and +39 % in CI). Now the cue travels with the focus, as a named flag, and is set
+once:
+
+```rust
+enum FocusCue {
+    Shown,  // Tab, an assistive technology, the application, a modal layer
+    Hidden, // a press of the pointer
+}
+
+fn set_focus_slot(&mut self, target: Option<usize>, cue: FocusCue) {
+    if target == self.focused {
+        // The same widget: only the cue may change, and only the widgets that read it are
+        // recorded again.
+        self.set_focus_visible(cue == FocusCue::Shown);
+        return;
+    }
+    // ...
+}
+```
+
+When the cue changes on the same widget, `set_focus_visible` records the focused widget only if it
+answers `Widget::reads_focus_visible` (no widget does yet; one drawing its own ring by the
+browsers' rule must), plus the ancestors that answer `rings_focus_within`. The test
+`a_click_records_again_only_the_widgets_that_read_the_seen_focus` counts the recordings of two
+probes, one plain and one that reads the cue.
+
 **Tab onto a very tall widget.** When the focus moves, the interface asks the scroll areas around
 the widget to bring it into view; for a target longer than the viewport the area went to its start,
 so Tab onto the column jumped to the first page. `reveal_shift` now leaves a target that already

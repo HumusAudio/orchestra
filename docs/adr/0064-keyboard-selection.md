@@ -103,7 +103,12 @@ viewport that already covers it** stays where it is. Without it, Tab onto the co
 The interface remembers whether the focus came from the **keyboard, an assistive technology or the
 application** (visible) or from a **press of the pointer** (not visible): the rule of the browsers'
 `:focus-visible`. Every widget keeps drawing its ring on `RecordCx::focused` as before; a widget
-that wants the new rule reads `RecordCx::focus_visible`.
+that wants the new rule reads `RecordCx::focus_visible` **and says so** with
+`Widget::reads_focus_visible`: when the focus only turns visible or not on the same widget, the
+focused widget is recorded again only if it answers `true` (the others draw nothing different). The
+cue is set once with the focus (a press of the pointer hides it in the same step), so a click on a
+widget that already has a hidden focus records nothing (the fix of the `context_menu_open`
+benchmarks, +6 % and +39 % before it).
 
 The column of pages is many screens high, so it cannot show its own ring: the scroll area around it
 draws the ring inside its viewport (`ScrollArea::ring_for_content`, with `RecordCx::holds_focus`
@@ -140,7 +145,7 @@ when the focus enters or leaves them, so no other accessibility node is sent aga
 - The score can be used from the keyboard alone: Tab, the arrows, Shift, Primary, Alt, Escape.
 - `orchestra-core-model` gains `navigate` (`Move`, `Direction`, `Selection::navigate`);
   `orchestra-ui` gains `ScrollArea::ring_for_content`, `RecordCx::holds_focus` and
-  `focus_visible`, `Ui::focus_visible`, `Widget::rings_focus_within`, `Registry::context`, the
+  `focus_visible`, `Ui::focus_visible`, `Widget::rings_focus_within`, `Widget::reads_focus_visible`, `Registry::context`, the
   scroll area's rule for keys with modifiers and for a covering target; `orchestra-app` the
   `notation` context and its eight actions, the column's keys, `MainWindow::score_move`,
   `NotationView::reveal_bar` and `first_bar_in_sight`. `MainWindow::score_click` no longer takes

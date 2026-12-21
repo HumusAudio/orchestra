@@ -10484,6 +10484,36 @@ antenati che rispondono `Widget::rings_focus_within` (la prima versione segnava 
 e un test di `orchestra-ui` ha scoperto che i loro nodi di accessibilità venivano rimandati per
 niente).
 
+**Si registra di nuovo solo chi legge il segnale.** La prima versione rendeva visibile il fuoco in
+`set_focus_slot` e poi lo nascondeva in `focus_on_press`: un clic destro su un campo di testo che
+aveva già un fuoco nascosto cambiava il segnale due volte e registrava due volte il campo, che veniva
+ridipinto e rimandava il suo nodo di accessibilità, anche se nulla di ciò che disegna era cambiato. I
+benchmark `context_menu_open` l'hanno scoperto (+6 % e +39 % nella CI). Ora il segnale viaggia con
+il fuoco, come indicatore con un nome, e si imposta una volta sola:
+
+```rust
+enum FocusCue {
+    Shown,  // Tab, an assistive technology, the application, a modal layer
+    Hidden, // a press of the pointer
+}
+
+fn set_focus_slot(&mut self, target: Option<usize>, cue: FocusCue) {
+    if target == self.focused {
+        // The same widget: only the cue may change, and only the widgets that read it are
+        // recorded again.
+        self.set_focus_visible(cue == FocusCue::Shown);
+        return;
+    }
+    // ...
+}
+```
+
+Quando il segnale cambia sullo stesso widget, `set_focus_visible` registra il widget con il fuoco
+solo se risponde `Widget::reads_focus_visible` (nessun widget lo fa ancora; deve farlo chi disegna il
+proprio anello con la regola dei browser), più gli antenati che rispondono `rings_focus_within`. Il
+test `a_click_records_again_only_the_widgets_that_read_the_seen_focus` conta le registrazioni di due
+sonde, una normale e una che legge il segnale.
+
 **Tab su un widget altissimo.** Quando il fuoco si sposta, l'interfaccia chiede alle aree di
 scorrimento intorno al widget di portarlo in vista; per un bersaglio più lungo della finestra l'area
 andava al suo inizio, quindi Tab sulla colonna saltava alla prima pagina. `reveal_shift` ora lascia

@@ -29,6 +29,10 @@ enum Msg {
 /// A leaf that wants a size, logs its events, counts its measures, may handle presses and take
 /// the focus.
 #[derive(Debug, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "a test probe: each flag switches on one independent behaviour, set by its own builder"
+)]
 struct Probe {
     /// The size it asks for.
     size: Size,
@@ -42,6 +46,10 @@ struct Probe {
     log: Vec<&'static str>,
     /// How many times it was measured.
     measures: u32,
+    /// How many times it was recorded (`record` takes `&self`, hence the `Cell`).
+    records: std::cell::Cell<u32>,
+    /// Answers `Widget::reads_focus_visible`: draws its own ring by the browsers' rule.
+    reads_visible: bool,
 }
 
 impl Probe {
@@ -59,6 +67,10 @@ impl Probe {
         self.focusable = true;
         self
     }
+    fn reading_focus_visible(mut self) -> Self {
+        self.reads_visible = true;
+        self
+    }
 }
 
 impl Widget<Msg> for Probe {
@@ -68,6 +80,7 @@ impl Widget<Msg> for Probe {
     }
 
     fn record(&self, cx: &RecordCx, recorder: &mut Recorder<'_>) {
+        self.records.set(self.records.get() + 1);
         recorder.fill_rect(cx.rect, ColorToken::Control);
     }
 
@@ -115,6 +128,10 @@ impl Widget<Msg> for Probe {
 
     fn focusable(&self) -> bool {
         self.focusable
+    }
+
+    fn reads_focus_visible(&self) -> bool {
+        self.reads_visible
     }
 }
 
@@ -546,6 +563,54 @@ fn clicks_and_tab_move_the_focus_in_tree_order() {
     // Keys go to the focused widget.
     press(&mut ui, &mut list, NamedKey::Enter, false);
     assert_eq!(log(&ui, b).last(), Some(&"key"));
+}
+
+#[test]
+fn a_click_records_again_only_the_widgets_that_read_the_seen_focus() {
+    // F2.21c2b1 (ADR-0064 KS6, the fix of its benchmarks): when the focus stays on the same
+    // widget and only turns visible or not, a widget drawing its ring on `focused` is not
+    // recorded again (nothing it draws changed); one answering `reads_focus_visible` is. A click
+    // on a widget whose focus is already hidden records nothing.
+    let mut ui = Ui::new(
+        Flex::row(Space::None, Space::None),
+        &theme(),
+        orchestra_text::Faces::bundled().unwrap(),
+    );
+    let root = ui.root();
+    let plain = ui
+        .add(
+            root,
+            Probe::sized(50.0, 50.0).focusable(),
+            LayoutProps::default(),
+        )
+        .unwrap();
+    let reader = ui
+        .add(
+            root,
+            Probe::sized(50.0, 50.0).focusable().reading_focus_visible(),
+            LayoutProps::default(),
+        )
+        .unwrap();
+    let mut list = DisplayList::new();
+    ui.layout(bounds(), &mut list);
+    let records = |ui: &Ui<Msg>, id| ui.widget::<Probe>(id).unwrap().records.get();
+    for (id, x) in [(plain, 10.0), (reader, 60.0)] {
+        // Focus given by the application: visible.
+        ui.set_focus(Some(id), &mut list).unwrap();
+        assert!(ui.focus_visible());
+        let before = records(&ui, id);
+        // A click on it: the focus stays, hidden now.
+        click(&mut ui, &mut list, x, 10.0);
+        assert_eq!(ui.focused(), Some(id));
+        assert!(!ui.focus_visible());
+        let expected = u32::from(id == reader);
+        assert_eq!(records(&ui, id) - before, expected, "visible to hidden");
+        // A second click: nothing changes, nothing is recorded.
+        let before = records(&ui, id);
+        click(&mut ui, &mut list, x, 10.0);
+        assert!(!ui.focus_visible());
+        assert_eq!(records(&ui, id) - before, 0, "hidden to hidden");
+    }
 }
 
 #[test]

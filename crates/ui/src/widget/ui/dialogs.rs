@@ -47,7 +47,7 @@ use crate::widget::logo::Logo;
 use crate::widget::scroll::ScrollArea;
 use crate::widget::tree::{Widget, WidgetId};
 
-use super::{FIRST_MENU_LAYER, TOOLTIP_LAYER, Ui, UiError};
+use super::{FIRST_MENU_LAYER, FocusCue, TOOLTIP_LAYER, Ui, UiError};
 
 /// One open dialog (see the module documentation).
 #[derive(Debug, Clone, Copy)]
@@ -285,7 +285,7 @@ impl<M: 'static> Ui<M> {
     /// Moves the focus to the first focusable widget of the innermost modal layer (or of the
     /// interface): for a dialog opened with [`Ui::open_dialog_with`] once its content is added.
     pub fn focus_first(&mut self, list: &mut DisplayList) {
-        self.set_focus_slot(None);
+        self.set_focus_slot(None, FocusCue::Shown);
         self.move_focus(true);
         self.frame(list);
     }
@@ -374,7 +374,7 @@ impl<M: 'static> Ui<M> {
         self.tooltip.pending = None;
         self.modals.push((root, self.focused));
         match focus {
-            Some(slot) => self.set_focus_slot(Some(slot)),
+            Some(slot) => self.set_focus_slot(Some(slot), FocusCue::Shown),
             None => self.focused_inside(root),
         }
         // The pointer may be over what the dialog now covers.
@@ -406,7 +406,7 @@ impl<M: 'static> Ui<M> {
                 let previous = previous.filter(|&slot| {
                     self.tree.slot(slot).is_some() && !self.inside(slot, dialog.root)
                 });
-                self.set_focus_slot(previous);
+                self.set_focus_slot(previous, FocusCue::Shown);
             }
             self.remove_slot(dialog.root, list);
         }

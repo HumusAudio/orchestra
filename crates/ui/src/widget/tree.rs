@@ -554,6 +554,17 @@ pub trait Widget<M>: AsAny + std::fmt::Debug {
         false
     }
 
+    /// Whether this widget draws **its own** ring by the browsers' rule, reading
+    /// [`RecordCx::focus_visible`] (F2.21c2b1, ADR-0064 KS6). When the focus turns visible or not
+    /// on the same widget, the interface records the focused widget again only if it answers
+    /// `true` here: the others draw their ring on [`RecordCx::focused`], which did not change, so
+    /// recording them would repaint and resend an accessibility node for nothing (a click on an
+    /// already focused text field cost +275 000 instructions in the `context_menu_open` benchmark
+    /// before this hook). `false` by default; answer from stored state.
+    fn reads_focus_visible(&self) -> bool {
+        false
+    }
+
     /// The context of shortcuts this widget opens (ADR-0048 AM3): a view's root answers its
     /// context (*Notation*, *DAW*), everything else `None` (the default). A key no widget handled
     /// is looked up in the contexts met from the focused widget up to the root, innermost first,
