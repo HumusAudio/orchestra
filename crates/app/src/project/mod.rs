@@ -15,12 +15,12 @@
 //!
 //! # The open document (DG5)
 //! [`OpenProject`] holds the [`Editor`] (ADR-0026: one history for every view) and the path of
-//! its file, `None` for a project never saved. **Modified** means the document's revision differs
-//! from the revision it had when it was last opened or saved: the revision grows with every
-//! transaction, undo and redo (ADR-0026 §5), so changing something and undoing it still counts
-//! as modified. This is DG5 as written (choice 4 of F2.12a5b); clearing the mark when undo comes
-//! back to the saved state would need the history's position, and is left for when notes can be
-//! entered (F2.22), a recorded limit.
+//! its file, `None` for a project never saved. **Modified** means the editor's **history state**
+//! (`Editor::history_state`) differs from the state it had when the project was last opened or
+//! saved. Each transaction gives a new state, and undo and redo give back the states they return
+//! to, so a change undone back to the saved point is no longer modified, and redoing it is again
+//! (F2.22c1, precision L6 of ADR-0066, which completes DG5: until then the revision was
+//! compared, and any undo still counted as a change).
 //!
 //! # A new document (choice 1 of F2.12a5b)
 //! The model deliberately has no default meter, tempo or key (`DocumentBuilder::new`): they are
@@ -73,10 +73,10 @@
 //!
 //! - **Saving** starts from a **snapshot**: a copy of the document (`Document::clone`, cheap
 //!   because the voices' content is shared copy-on-write, ADR-0022 §7; measured in
-//!   `orchestra-core-model`'s `benches/parts.rs`) taken with its **revision**. The worker
+//!   `orchestra-core-model`'s `benches/parts.rs`) taken with its **history state**. The worker
 //!   encodes and writes the copy; the document itself stays on the interface's thread, never
 //!   shared, so no edit ever waits for a lock (CLAUDE.md §5). When the answer comes, the project
-//!   is "saved at that revision": anything changed meanwhile still counts as modified (DG5).
+//!   is "saved at that state": anything changed meanwhile still counts as modified (DG5).
 //! - **Opening** is entirely the worker's: reading, parsing and the full validation (ADR-0029 S8)
 //!   build the document there, and the flow only swaps it in.
 //! - [`Job::run`] is an ordinary function, so the tests run a job where they are, and the worker
@@ -101,7 +101,7 @@
 //! opening). The document read becomes the project through [`OpenProject::recovered`]: it
 //! belongs to the user's **original** file (the copy's description names it), and it is
 //! **modified** until saved, since the file on disk lacks the changes (precision AQ7: the saved
-//! revision is `None`, which no revision equals). The user's file is written only by an explicit
+//! state is `None`, which no state equals). The user's file is written only by an explicit
 //! *Save*.
 //!
 //! The copy is opened **where it is**, in the crashed session's directory still locked by this
@@ -258,9 +258,10 @@ pub struct OpenProject {
     editor: Editor,
     /// Where it was opened from or last saved to; `None` for a project never saved.
     path: Option<PathBuf>,
-    /// The document's revision when it was opened or last saved (DG5); `None` for a project
-    /// **recovered** after a crash (ADR-0054 AR6, precision AQ7), which matches no revision: it
-    /// stays modified, whatever is done or undone, until it is saved.
+    /// The editor's history state when the project was opened or last saved (DG5, precision L6
+    /// of ADR-0066); `None` for a project **recovered** after a crash (ADR-0054 AR6, precision
+    /// AQ7), which matches no state: it stays modified, whatever is done or undone, until it is
+    /// saved.
     saved: Option<u64>,
 }
 
@@ -277,9 +278,10 @@ impl OpenProject {
     /// modified. O(1).
     #[must_use]
     pub fn with_document(document: Document, path: Option<PathBuf>) -> Self {
-        let saved = Some(document.revision());
+        let editor = Editor::new(document);
+        let saved = Some(editor.history_state());
         Self {
-            editor: Editor::new(document),
+            editor,
             path,
             saved,
         }
@@ -290,8 +292,8 @@ impl OpenProject {
     /// back as *Untitled*), and **modified** until it is saved (precision AQ7). Its file is
     /// written only by an explicit *Save*, never here. O(1).
     ///
-    /// # Why no saved revision
-    /// The copy holds changes the user's file does not have, so no revision of this document
+    /// # Why no saved state
+    /// The copy holds changes the user's file does not have, so no state of this document
     /// matches what is on disk: [`OpenProject::is_modified`] compares with `None` and answers
     /// `true` even right after recovering, and the title shows the mark, as AR6 asks.
     #[must_use]
@@ -331,12 +333,14 @@ impl OpenProject {
     /// documentation for undo). O(1).
     #[must_use]
     pub fn is_modified(&self) -> bool {
-        // `None` (a recovered project, never saved since) equals no revision: always modified.
-        self.saved != Some(self.editor.document().revision())
+        // `None` (a recovered project, never saved since) equals no state: always modified. A
+        // gesture still open (a drag) has changed the document before it is a step of the
+        // history, so its state is not new yet: the document counts as modified meanwhile.
+        self.saved != Some(self.editor.history_state()) || self.editor.in_gesture()
     }
 
     /// A job that saves a snapshot of the document to `path` (see the module documentation):
-    /// the copy and its revision. Nothing changes here until the answer comes
+    /// the copy and the editor's history state. Nothing changes here until the answer comes
     /// ([`OpenProject::saved_at`]).
     ///
     /// # Complexity
@@ -350,7 +354,7 @@ impl OpenProject {
         let document = self.editor.document();
         Job::Write {
             path,
-            revision: document.revision(),
+            state: self.editor.history_state(),
             document: Box::new(document.clone()),
         }
     }
@@ -375,10 +379,10 @@ impl OpenProject {
         }
     }
 
-    /// A save of the snapshot taken at `revision` succeeded: the project belongs to `path` from
-    /// now on, and is no longer modified unless it changed since that snapshot. O(1).
-    pub fn saved_at(&mut self, path: PathBuf, revision: u64) {
-        self.saved = Some(revision);
+    /// A save of the snapshot taken at history state `state` succeeded: the project belongs to
+    /// `path` from now on, and is no longer modified unless it changed since that snapshot. O(1).
+    pub fn saved_at(&mut self, path: PathBuf, state: u64) {
+        self.saved = Some(state);
         self.path = Some(path);
     }
 }
@@ -391,8 +395,8 @@ pub enum Job {
     Write {
         /// The file.
         path: PathBuf,
-        /// The document's revision when the snapshot was taken.
-        revision: u64,
+        /// The editor's history state when the snapshot was taken.
+        state: u64,
         /// The snapshot. Boxed: the jobs travel through a channel, and the other variant is a
         /// path.
         document: Box<Document>,
@@ -443,13 +447,13 @@ impl Job {
         match self {
             Self::Write {
                 path,
-                revision,
+                state,
                 document,
             } => {
                 let result = orchestra_io::save(&document, &path);
                 JobAnswer::Written {
                     path,
-                    revision,
+                    state,
                     result,
                 }
             }
@@ -496,8 +500,8 @@ pub enum JobAnswer {
     Written {
         /// The file.
         path: PathBuf,
-        /// The revision of the snapshot written.
-        revision: u64,
+        /// The history state of the snapshot written.
+        state: u64,
         /// Whether it was written.
         result: Result<(), SaveError>,
     },
@@ -802,7 +806,7 @@ impl ProjectFlow {
     }
 
     /// The answer of the job of the last [`ProjectEffect::Run`]: a save that succeeded makes the
-    /// project saved at its snapshot's revision and goes on with what waited; a document read
+    /// project saved at its snapshot's history state and goes on with what waited; a document read
     /// replaces the project; a failure is said, and what waited is dropped. Then a close that
     /// waited runs, if the flow is idle and nothing failed. Ignored unless that job is out (an
     /// answer that does not match the step changes nothing).
@@ -813,12 +817,12 @@ impl ProjectFlow {
                 Step::Writing(then),
                 JobAnswer::Written {
                     path,
-                    revision,
+                    state,
                     result,
                 },
             ) => match result {
                 Ok(()) => {
-                    self.project.saved_at(path, revision);
+                    self.project.saved_at(path, state);
                     self.put_away = true;
                     then.and_then(|then| self.proceed(then))
                 }

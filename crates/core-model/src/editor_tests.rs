@@ -756,6 +756,38 @@ fn an_empty_transaction_records_nothing() {
     assert_eq!(editor.undo().unwrap(), None);
 }
 
+/// The history state (F2.22c1, precision L6 of ADR-0066): a new one per transaction, the old one
+/// back after an undo, the newer one back after a redo; a new branch after an undo gets a state
+/// never seen before.
+#[test]
+fn the_history_state_follows_undo_and_redo() {
+    let mut editor = Editor::new(rich());
+    let insert = crate::command::Command::InsertBars {
+        at: BarIndex::new(0),
+        count: 1,
+    };
+    let start = editor.history_state();
+    editor.execute(&insert).unwrap();
+    let one = editor.history_state();
+    assert_ne!(one, start);
+    editor.execute(&insert).unwrap();
+    let two = editor.history_state();
+    assert_ne!(two, one);
+    editor.undo().unwrap().unwrap();
+    assert_eq!(editor.history_state(), one);
+    editor.undo().unwrap().unwrap();
+    assert_eq!(editor.history_state(), start);
+    editor.redo().unwrap().unwrap();
+    assert_eq!(editor.history_state(), one);
+    // A new transaction here drops the redo step: its state is a new one, not `two`.
+    editor.execute(&insert).unwrap();
+    let branch = editor.history_state();
+    assert!(branch != two && branch != one && branch != start);
+    // An empty transaction keeps the state.
+    editor.transact(|_| Ok(())).unwrap();
+    assert_eq!(editor.history_state(), branch);
+}
+
 /// Moving a tempo mark reports where the tempo map changed; inserting bars reports where the
 /// meter map changed and that the form changed (bars move the path).
 #[test]

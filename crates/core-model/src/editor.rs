@@ -160,6 +160,10 @@ struct Step {
     edits: Vec<Edit>,
     /// Their memory estimate in bytes ([`Edit::heap_bytes`], summed).
     bytes: usize,
+    /// The history state ([`Editor::history_state`]) the document is in once these edits are
+    /// applied: the state before the transaction for an undo step, the state after it for a redo
+    /// step. Set by the editor when the step is stored.
+    target: u64,
 }
 
 impl Step {
@@ -179,7 +183,11 @@ impl Step {
             .iter()
             .map(Edit::heap_bytes)
             .fold(0, usize::saturating_add);
-        Self { edits, bytes }
+        Self {
+            edits,
+            bytes,
+            target: 0,
+        }
     }
 }
 
@@ -240,6 +248,10 @@ pub struct Editor {
     limit: usize,
     /// The transaction in progress, if any.
     open: Option<Open>,
+    /// The history state of the document now (see [`Editor::history_state`]).
+    state: u64,
+    /// The last history state handed out: a committed transaction takes the next one.
+    last_state: u64,
 }
 
 impl Editor {
@@ -260,6 +272,8 @@ impl Editor {
             bytes: 0,
             limit: bytes,
             open: None,
+            state: 0,
+            last_state: 0,
         }
     }
 
@@ -273,6 +287,22 @@ impl Editor {
     #[must_use]
     pub fn into_document(self) -> Document {
         self.document
+    }
+
+    /// The **history state** of the document (F2.22c1, ADR-0050 DG5 and precision L6 of
+    /// ADR-0066): a number naming the content the history has led to. Each committed transaction
+    /// gives the document a new state, never used before; an undo gives back the state from
+    /// before the undone step, a redo the state after it. So two equal states mean the same
+    /// content, reached by going back and forth in the history: the interface compares the state
+    /// it saved at with this one, and a change undone back to the saved point no longer counts as
+    /// unsaved. A new editor starts at state 0. O(1).
+    ///
+    /// # Why not the revision?
+    /// [`Document::revision`] grows with every change, undo and redo included: it says "something
+    /// happened since" (what the automatic copy of ADR-0054 needs), never "back where it was".
+    #[must_use]
+    pub const fn history_state(&self) -> u64 {
+        self.state
     }
 
     /// How many steps can be undone. O(1).
@@ -346,7 +376,10 @@ impl Editor {
         };
         self.bytes = self.bytes.saturating_sub(step.bytes);
         match self.run(&step.edits) {
-            Ok((redo, changes)) => {
+            Ok((mut redo, changes)) => {
+                // Redoing comes back to the state from before this undo.
+                redo.target = self.state;
+                self.state = step.target;
                 self.bytes = self.bytes.saturating_add(redo.bytes);
                 self.redo.push(redo);
                 Ok(Some(changes))
@@ -371,7 +404,10 @@ impl Editor {
         };
         self.bytes = self.bytes.saturating_sub(step.bytes);
         match self.run(&step.edits) {
-            Ok((undo, changes)) => {
+            Ok((mut undo, changes)) => {
+                // Undoing again comes back to the state from before this redo.
+                undo.target = self.state;
+                self.state = step.target;
                 self.bytes = self.bytes.saturating_add(undo.bytes);
                 self.undo.push_back(undo);
                 self.trim();
@@ -666,7 +702,11 @@ impl Editor {
             .map(|s| s.bytes)
             .fold(0, usize::saturating_add);
         self.bytes = self.bytes.saturating_sub(dropped);
-        let step = Step::undoing(inverses);
+        let mut step = Step::undoing(inverses);
+        // Undoing the step comes back to the state from before it; the document takes a new one.
+        step.target = self.state;
+        self.last_state = self.last_state.saturating_add(1);
+        self.state = self.last_state;
         self.bytes = self.bytes.saturating_add(step.bytes);
         self.undo.push_back(step);
         self.trim();

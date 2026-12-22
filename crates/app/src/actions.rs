@@ -385,6 +385,39 @@ action_table! {
     /// `notation.octave-down`: an octave down, Primary+↓.
     octave_down => in_score(notation, "notation.octave-down", "action-notation-octave-down",
         arrow(PRIMARY, NamedKey::ArrowDown)?),
+    /// `edit.delete` (F2.22c1, ADR-0066 precision L1): the selected notes and chords become rests
+    /// of their value, a note of a chord leaves the chord. Delete, and Backspace on macOS (where
+    /// the key marked "delete" sends it; fn+delete sends Delete). In the notation view's context,
+    /// so a text field keeps both keys; in the Edit menu after Paste, as GTK, Qt and Windows put
+    /// it. Not repeatable: holding it must not eat the score.
+    delete => ActionSpec {
+        identifier: "edit.delete",
+        name: "menu-edit-delete",
+        context: notation,
+        defaults: Defaults {
+            linux: vec![arrow(NONE, NamedKey::Delete)?],
+            windows: vec![arrow(NONE, NamedKey::Delete)?],
+            macos: vec![arrow(NONE, NamedKey::Backspace)?, arrow(NONE, NamedKey::Delete)?],
+        },
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.double-dot` (F2.22c1, precision L3): two dots on the duration, or none, as the
+    /// full stop does one. No default key, as in MuseScore Studio 4: it can be given one in the
+    /// Preferences.
+    double_dot => ActionSpec {
+        identifier: "notation.double-dot",
+        name: "action-notation-double-dot",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.tie` (F2.22c1, precision L4): `+`, matched by the character (a key of its own on
+    /// Italian and German keyboards, Shift+= on a US one). In note input a note of the selected
+    /// chord's pitches, tied to it; outside, the selected notes tied to the same pitch after
+    /// them, or untied. Not repeatable: outside note input it toggles.
+    tie => in_score_once(notation, "notation.tie", "action-notation-tie", ch(NONE, '+')?),
 }
 /// Why the program's registry could not be built: its own tables are wrong (the tests of this
 /// crate build it for the three platforms, so this never reaches a user).
@@ -716,6 +749,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.cut)
         .action(ids.copy)
         .action(ids.paste)
+        .action(ids.delete)
         .separator()
         .action(ids.select_all)
         .separator()

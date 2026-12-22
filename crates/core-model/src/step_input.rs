@@ -30,17 +30,22 @@
 //! (`crate::Command::EnterEvent`). The previous note of a letter is searched backwards bar by bar
 //! (empty bars cost O(1) each). Measured by the `overwrite_note` benchmark.
 
-use orchestra_core_time::{BarIndex, BarPosition, Duration, Position};
+use orchestra_core_time::{BarIndex, BarPosition, Duration, Position, Rational};
 
-use crate::command::{NewBody, NewEvent, change_pitch, delete_events, enter_event, insert_bars};
-use crate::document::{Document, DocumentError, Instrument, Placement, Voice};
+use crate::chain::push_parts;
+use crate::command::{
+    EventChange, NewBody, NewEvent, change_event, change_pitch, delete_events, enter_event,
+    insert_bars,
+};
+use crate::document::{Document, DocumentError, Instrument, Placement, Voice, is_whole_bar_rest};
 use crate::edit::{Edit, Object};
 use crate::editor::{CommandError, Transaction};
-use crate::event::{BaseValue, Event, EventBody, NoteValue, PlacedEvent, Rest, RestValue};
+use crate::event::{BaseValue, Event, EventBody, NoteValue, PlacedEvent, Rest, RestValue, Tie};
 use crate::id::{BarId, EventId, NoteId, StaffId, VoiceId};
 use crate::marks::KeySignature;
 use crate::navigate::Direction;
 use crate::pitch::{Alteration, Pitch, PitchError, Step};
+use crate::rewrite::write_parts;
 use crate::selection::{Selected, Selection};
 
 /// The most bars one overwrite may add at the end of the score (ADR-0066 SI2): a maxima (eight
@@ -821,15 +826,33 @@ pub(crate) fn overwrite(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), 
     )?;
 
     // Step 6: the rest of the last bar. In a free bar the event's end is inside its (grown) bar.
-    let doc = tx.document();
     let last = if free {
         BarPosition {
             bar: index,
             offset: at.offset.checked_add(length)?,
         }
     } else {
-        locate(doc, end)?
+        locate(tx.document(), end)?
     };
+    fill_after(tx, at.voice, last)
+}
+
+/// Fills with rests ([`fill_rests`]) the space of `voice` from `last` (where an entered or
+/// lengthened event now ends) to the voice's next non-grace event in that bar, or to the bar's
+/// end: step 6 of [`overwrite`], shared with [`change_duration`]. Nothing when `last` is a
+/// barline (offset zero, or the bar's end).
+///
+/// # Errors
+/// The lookups', [`fill_rests`]'.
+///
+/// # Complexity
+/// O(events of the cell) + the rests written.
+fn fill_after(
+    tx: &mut Transaction<'_>,
+    voice: VoiceId,
+    last: BarPosition,
+) -> Result<(), CommandError> {
+    let doc = tx.document();
     let last_bar = doc
         .bars()
         .id_at(last.bar)
@@ -838,10 +861,8 @@ pub(crate) fn overwrite(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), 
     if last.offset.is_zero() || last.offset >= last_length {
         return Ok(());
     }
-    let (_, voice) = doc
-        .voice(at.voice)
-        .ok_or(DocumentError::UnknownVoice(at.voice))?;
-    let next = voice
+    let (_, found) = doc.voice(voice).ok_or(DocumentError::UnknownVoice(voice))?;
+    let next = found
         .events_at(last.bar)
         .iter()
         .filter(|placed| placed.event().grace().is_none() && placed.offset() >= last.offset)
@@ -849,7 +870,7 @@ pub(crate) fn overwrite(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), 
         .min()
         .unwrap_or(last_length)
         .min(last_length);
-    fill_rests(tx, at.voice, last_bar, last.offset, next)
+    fill_rests(tx, voice, last_bar, last.offset, next)
 }
 
 /// Step 3 of [`overwrite`]: adds bars at the end of the score, one `InsertBars` at a time, until
@@ -975,6 +996,242 @@ fn overwrite_bar(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), Command
 }
 
 // ------------------------------------------------------------------------------------------------
+// A new duration (F2.22c1, ADR-0066 precision L2)
+// ------------------------------------------------------------------------------------------------
+
+/// Executes [`Command::ChangeDuration`](crate::Command::ChangeDuration): the event `id` takes the
+/// written value `value` where it stands, keeping its IDs (so the selection and the screen
+/// reader keep following it).
+///
+/// # How
+/// 1. A grace chord, and an event of a free bar (which grows with it, ADR-0026 V5), only take the
+///    value ([`EventChange::Value`](crate::EventChange::Value)); a tuplet member is refused
+///    ([`DocumentError::OverwritesTuplet`]), as overwriting refuses it.
+/// 2. **Shorter or equal**: the value changes, then the space it freed, up to its old end, is
+///    written with rests grouped by the beats ([`fill_rests`], ADR-0066 SI3). A whole-bar rest
+///    counts as long as its bar.
+/// 3. **Longer**: as [`overwrite`]: bars added at the end of the score until it fits
+///    ([`add_bars_until`]), the other non-grace events of the voice starting inside the new span
+///    deleted ([`overwritten`]; a tuplet member refuses), then the event written again: inside
+///    its bar by its new value alone; across barlines as a tie chain whose first part keeps the
+///    event's IDs, noteheads and markings ([`crate::rewrite::write_parts`], the meter change's
+///    own writing of a split event). Finally the rest of the last bar up to the voice's next
+///    event is filled with rests ([`fill_after`]).
+///
+/// # Errors
+/// [`DocumentError::UnknownEvent`], [`DocumentError::OverwritesTuplet`]; the value's, the
+/// lookups' and the edits'.
+///
+/// # Complexity
+/// O(events of the cells of the span) + the edits (deletions, the parts, the rests), plus
+/// `InsertBars` for each bar added.
+pub(crate) fn change_duration(
+    tx: &mut Transaction<'_>,
+    id: EventId,
+    value: NoteValue,
+) -> Result<(), CommandError> {
+    let doc = tx.document();
+    let found = doc.event(id).ok_or(DocumentError::UnknownEvent(id))?;
+    let (voice, bar, offset) = (found.voice(), found.bar(), found.offset());
+    // Step 1: what only takes the value, and what is refused.
+    if found.event().grace().is_some() {
+        return change_event(tx, id, EventChange::Value(value));
+    }
+    if let Some(tuplet) = found.event().tuplet() {
+        return Err(DocumentError::OverwritesTuplet(tuplet).into());
+    }
+    let index = doc
+        .bars()
+        .index_of(bar)
+        .ok_or(DocumentError::UnknownBar(bar))?;
+    if doc.meter_map().is_free(index)? {
+        return change_event(tx, id, EventChange::Value(value));
+    }
+    let bar_length = doc.meter_map().bar_length(index)?;
+    let (_, content) = doc.voice(voice).ok_or(DocumentError::UnknownVoice(voice))?;
+    let old_length = if is_whole_bar_rest(found.event()) {
+        bar_length
+    } else {
+        content.metric_duration(found.event(), bar_length)?
+    };
+    let new_length = value.length()?;
+
+    // Step 2: shorter or equal, rests over what it frees.
+    if new_length <= old_length {
+        change_event(tx, id, EventChange::Value(value))?;
+        let from = offset.checked_add(new_length)?;
+        let to = offset.checked_add(old_length)?;
+        return fill_rests(tx, voice, bar, from, to);
+    }
+
+    // Step 3: longer, what it now covers is overwritten.
+    let start = doc.bar_start(bar)?.checked_add(offset)?;
+    let end = start.checked_add(new_length)?;
+    add_bars_until(tx, end)?;
+    let doomed: Vec<EventId> = overwritten(tx.document(), voice, start, end, None)?
+        .into_iter()
+        .filter(|doomed| *doomed != id)
+        .collect();
+    delete_events(tx, &doomed)?;
+    if offset.checked_add(new_length)? <= bar_length {
+        // Inside its bar: the value alone.
+        change_event(tx, id, EventChange::Value(value))?;
+    } else {
+        // Across barlines: the parts, bar by bar, the first keeping the event's IDs. The event is
+        // read again, after the deletions cleared the ties that led into what went.
+        let doc = tx.document();
+        let event = doc
+            .event(id)
+            .ok_or(DocumentError::UnknownEvent(id))?
+            .event()
+            .clone();
+        let last = locate(doc, end)?;
+        let mut parts: Vec<(BarId, Duration, NoteValue)> = Vec::new();
+        let mut at = index;
+        let mut from = offset;
+        loop {
+            let id_here = doc.bars().id_at(at).ok_or(DocumentError::PastLastBar)?;
+            let length_here = doc.meter_map().bar_length(at)?;
+            let to = if at == last.bar {
+                last.offset
+            } else {
+                length_here
+            };
+            if to > from {
+                push_parts(
+                    &mut parts,
+                    id_here,
+                    from,
+                    to.checked_sub(from)?,
+                    Rational::ONE,
+                )?;
+            }
+            if at == last.bar {
+                break;
+            }
+            at = BarIndex::new(at.get().checked_add(1).ok_or(DocumentError::PastLastBar)?);
+            from = Duration::ZERO;
+        }
+        write_parts(tx, voice, &event, &parts)?;
+    }
+    let last = locate(tx.document(), end)?;
+    fill_after(tx, voice, last)
+}
+
+// ------------------------------------------------------------------------------------------------
+// Ties forward (F2.22c1, ADR-0066 precision L4)
+// ------------------------------------------------------------------------------------------------
+
+/// Executes [`Command::TieForward`](crate::Command::TieForward): each listed notehead is tied
+/// to the notehead of the same (written as concert) pitch in the event of its voice that starts
+/// where its chord ends ([`tie_target`]). If none can gain a tie (each is already tied there, or
+/// has no such neighbour) the ties of those already tied there are removed instead, so the `+`
+/// key toggles. One [`EventChange::Tie`](crate::EventChange::Tie) per notehead changed, all in
+/// the command's transaction.
+///
+/// # Errors
+/// [`DocumentError::UnknownNote`]; [`DocumentError::NothingToTie`] when nothing changes; the
+/// lookups' and the edits'.
+///
+/// # Complexity
+/// O(n × events of a cell) for n noteheads.
+pub(crate) fn tie_forward(tx: &mut Transaction<'_>, notes: &[NoteId]) -> Result<(), CommandError> {
+    let doc = tx.document();
+    // (event, notehead, its tie now, the notehead it would be tied to), each notehead once.
+    let mut found: Vec<(EventId, NoteId, Tie, Option<NoteId>)> = Vec::with_capacity(notes.len());
+    for &note in notes {
+        if found.iter().any(|(_, n, _, _)| *n == note) {
+            continue;
+        }
+        let (event, head) = doc.note(note).ok_or(DocumentError::UnknownNote(note))?;
+        let target = tie_target(doc, event.event().id(), head.pitch())?;
+        found.push((event.event().id(), note, head.tie(), target));
+    }
+    let to_tie: Vec<(EventId, NoteId, NoteId)> = found
+        .iter()
+        .filter_map(|&(event, note, tie, target)| {
+            let target = target?;
+            (tie != Tie::To(target)).then_some((event, note, target))
+        })
+        .collect();
+    if !to_tie.is_empty() {
+        for (event, note, target) in to_tie {
+            change_event(
+                tx,
+                event,
+                EventChange::Tie {
+                    note,
+                    tie: Tie::To(target),
+                },
+            )?;
+        }
+        return Ok(());
+    }
+    // Nothing to tie: `+` again unties what is tied forward.
+    let to_untie: Vec<(EventId, NoteId)> = found
+        .iter()
+        .filter(|&&(_, _, tie, target)| target.is_some_and(|t| tie == Tie::To(t)))
+        .map(|&(event, note, _, _)| (event, note))
+        .collect();
+    if to_untie.is_empty() {
+        return Err(DocumentError::NothingToTie.into());
+    }
+    for (event, note) in to_untie {
+        change_event(
+            tx,
+            event,
+            EventChange::Tie {
+                note,
+                tie: Tie::None,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// The notehead a notehead of pitch `pitch` in event `event` is tied to by `+`: the notehead of
+/// exactly that pitch in the non-grace chord of the same voice that starts where `event` ends
+/// (in the next bar when it ends on the barline). `None` at the end of the score, before a rest
+/// or a gap, or without that pitch.
+///
+/// # Errors
+/// The lookups'.
+///
+/// # Complexity
+/// O(log m) to locate the end, O(events of the cell) to find the chord.
+fn tie_target(
+    doc: &Document,
+    event: EventId,
+    pitch: Pitch,
+) -> Result<Option<NoteId>, DocumentError> {
+    let found = doc.event(event).ok_or(DocumentError::UnknownEvent(event))?;
+    let (_, voice) = doc
+        .voice(found.voice())
+        .ok_or(DocumentError::UnknownVoice(found.voice()))?;
+    let index = doc
+        .bars()
+        .index_of(found.bar())
+        .ok_or(DocumentError::UnknownBar(found.bar()))?;
+    let bar_length = doc.meter_map().bar_length(index)?;
+    let end = doc
+        .bar_start(found.bar())?
+        .checked_add(found.offset())?
+        .checked_add(voice.metric_duration(found.event(), bar_length)?)?;
+    let at = locate(doc, end)?;
+    if at.offset >= doc.meter_map().bar_length(at.bar)? {
+        // The end of the score: nothing follows.
+        return Ok(None);
+    }
+    Ok(voice
+        .events_at(at.bar)
+        .iter()
+        .filter(|placed| placed.offset() == at.offset && placed.event().grace().is_none())
+        .find_map(|placed| placed.event().chord())
+        .and_then(|chord| chord.notes().find(|n| n.pitch() == pitch))
+        .map(crate::event::Note::id))
+}
+
+// ------------------------------------------------------------------------------------------------
 // A semitone, an octave (ADR-0066 SI6)
 // ------------------------------------------------------------------------------------------------
 
@@ -1064,7 +1321,7 @@ fn shifted(written: Pitch, key: KeySignature, shift: PitchShift) -> Result<Pitch
     let semitones = written.alteration().semitones();
     if !written.alteration().is_chromatic() {
         // A microtonal note: same step, the alteration one semitone further.
-        let moved = semitones.checked_add(orchestra_core_time::Rational::from_integer(delta)?)?;
+        let moved = semitones.checked_add(Rational::from_integer(delta)?)?;
         return Ok(Pitch::new(
             written.step(),
             Alteration::new(moved)?,

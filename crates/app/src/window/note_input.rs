@@ -49,8 +49,9 @@
 
 use orchestra_core_model::Command;
 use orchestra_core_model::{
-    BaseValue, Caret, ChangeSet, CommandError, EventChange, EventId, Move, NewBody, NewEvent,
-    NoteValue, Pitch, PitchShift, RestValue, Selected, Step, interval_above, note_above,
+    BaseValue, Caret, ChangeSet, CommandError, Document, EventBody, EventChange, EventId, Move,
+    NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Pitch, PitchShift, Placement, RestValue,
+    Selected, Selection, Step, Transaction, interval_above, note_above,
 };
 use orchestra_core_time::BarIndex;
 use orchestra_invariant::ok_or_bug;
@@ -61,30 +62,34 @@ use crate::actions::ActionIds;
 use crate::notation::ScoreClick;
 use crate::notation::reading::{self, InputNews};
 
-/// The duration of the next entry (ADR-0066 SI4): a base value and whether it is dotted. The
-/// keys reach the sixty-fourth to the longa and one dot (MuseScore's palette; a second dot comes
-/// with the toolbar of F2.24).
+/// The duration of the next entry (ADR-0066 SI4): a base value and its dots, none, one (the full
+/// stop) or two (the double dot of F2.22c1, precision L3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct InputValue {
     /// The undotted value.
     base: BaseValue,
-    /// One dot.
-    dotted: bool,
+    /// The dots, 0 to 2.
+    dots: u8,
 }
 
 impl InputValue {
     /// The duration a window starts with: a quarter note (choice J9), as MuseScore and Dorico.
     pub(super) const START: Self = Self {
         base: BaseValue::Quarter,
-        dotted: false,
+        dots: 0,
     };
 
-    /// The note value. A dotted longa or sixty-fourth is as valid as any (`NoteValue::new`
-    /// refuses only more dots than `MAX_DOTS`), so the plain value is only a formal fallback.
+    /// The note value. Two dots on any value are within `MAX_DOTS` (`NoteValue::new` refuses
+    /// only more), so the plain value is only a formal fallback.
     pub(super) fn value(self) -> NoteValue {
-        NoteValue::new(self.base, u8::from(self.dotted))
-            .unwrap_or_else(|_| NoteValue::plain(self.base))
+        NoteValue::new(self.base, self.dots).unwrap_or_else(|_| NoteValue::plain(self.base))
     }
+}
+
+/// `dots` toggled by a key that writes `wanted` dots (the full stop 1, the double dot 2): the
+/// same count again removes them, any other count becomes `wanted`, as MuseScore's toggles.
+const fn toggled(dots: u8, wanted: u8) -> u8 {
+    if dots == wanted { 0 } else { wanted }
 }
 
 /// One step of note input, asked by an action of the notation view (or Undo and Redo).
@@ -94,8 +99,12 @@ pub(super) enum InputStep {
     Toggle,
     /// A digit: the duration of the next entries.
     Duration(BaseValue),
-    /// The full stop: the dot on or off.
-    Dot,
+    /// The full stop: the dot on or off; with `2`, the double dot (F2.22c1, precision L3).
+    Dot(u8),
+    /// Delete (F2.22c1, precision L1): the selection's notes and chords become rests.
+    Delete,
+    /// `+` (F2.22c1, precision L4): a tied note in note input, ties toggled outside.
+    Tie,
     /// A letter: a note of that step at the caret.
     Note(Step),
     /// 0: a rest at the caret.
@@ -128,7 +137,7 @@ pub(super) enum ScoreInput {
 }
 
 /// The step of note input the action `id` asks for, if it is one (F2.22a2a). O(1) per action of
-/// the list (38 comparisons at most).
+/// the list (41 comparisons at most).
 pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
     let durations = [
         (ids.duration_64th, BaseValue::SixtyFourth),
@@ -184,7 +193,13 @@ pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
     if id == ids.note_input {
         Some(InputStep::Toggle)
     } else if id == ids.dot {
-        Some(InputStep::Dot)
+        Some(InputStep::Dot(1))
+    } else if id == ids.double_dot {
+        Some(InputStep::Dot(2))
+    } else if id == ids.delete {
+        Some(InputStep::Delete)
+    } else if id == ids.tie {
+        Some(InputStep::Tie)
     } else if id == ids.enter_rest {
         Some(InputStep::Rest)
     } else if id == ids.undo {
@@ -243,6 +258,9 @@ impl MainWindow {
                 ScoreInput::Input(step) => self.input(step, list),
             }
         }
+        // The selection may have changed: Delete, `+` and the durations follow what it names
+        // (F2.22c1).
+        self.sync_edit_actions();
         if score_focused
             && !said
             && self.ui.focus_visible()
@@ -301,19 +319,28 @@ impl MainWindow {
     pub(super) fn input(&mut self, step: InputStep, list: &mut DisplayList) {
         match step {
             InputStep::Toggle => self.set_note_input(self.caret.is_none()),
-            InputStep::Duration(base) => {
+            InputStep::Duration(base) if self.caret.is_some() => {
                 // A new duration drops the dot, as in MuseScore: "dotted quarter" is 5 then the
                 // full stop.
-                self.input_value = InputValue {
-                    base,
-                    dotted: false,
-                };
+                self.input_value = InputValue { base, dots: 0 };
                 self.say_duration();
             }
-            InputStep::Dot => {
-                self.input_value.dotted = !self.input_value.dotted;
+            InputStep::Dot(wanted) if self.caret.is_some() => {
+                self.input_value.dots = toggled(self.input_value.dots, wanted);
                 self.say_duration();
             }
+            // Out of note input a duration or a dot changes the selected events (precision L2).
+            InputStep::Duration(base) => {
+                self.change_durations(|_| Some(NoteValue::plain(base)), list);
+            }
+            InputStep::Dot(wanted) => {
+                self.change_durations(
+                    |value| NoteValue::new(value.base(), toggled(value.dots(), wanted)).ok(),
+                    list,
+                );
+            }
+            InputStep::Delete => self.delete(list),
+            InputStep::Tie => self.tie(list),
             InputStep::Note(letter) => {
                 self.enter(
                     |document, caret, value| {
@@ -388,7 +415,7 @@ impl MainWindow {
     /// built (a letter whose octave leaves the range): nothing happens, as for a refusal.
     fn enter(
         &mut self,
-        body: impl FnOnce(&orchestra_core_model::Document, &Caret, NoteValue) -> Option<NewBody>,
+        body: impl FnOnce(&Document, &Caret, NoteValue) -> Option<NewBody>,
         list: &mut DisplayList,
     ) {
         let (Some(caret), Some(flow)) = (self.caret, self.flow.as_ref()) else {
@@ -429,7 +456,7 @@ impl MainWindow {
     /// already ends where it stands.
     fn add_to_chord(
         &mut self,
-        pitch: impl FnOnce(&orchestra_core_model::Document, EventId) -> Option<Pitch>,
+        pitch: impl FnOnce(&Document, EventId) -> Option<Pitch>,
         list: &mut DisplayList,
     ) {
         let Some(flow) = self.flow.as_ref() else {
@@ -471,6 +498,277 @@ impl MainWindow {
         self.show_input();
     }
 
+    /// The events the selection names, each once, in selection order (F2.22c1): a selected event
+    /// itself, a selected note's chord. Ranges and other objects name none here (a range is
+    /// emptied by F2.22d). O(selected objects²) for the deduplication, a handful of objects.
+    fn selected_events(&self, document: &Document) -> Vec<EventId> {
+        let mut events: Vec<EventId> = Vec::new();
+        for object in self.selection.objects() {
+            let id = match *object {
+                Selected::Event(id) => id,
+                Selected::Note(note) => match document.note(note) {
+                    Some((event, _)) => event.event().id(),
+                    None => continue,
+                },
+                Selected::Object(_) => continue,
+            };
+            if document.event(id).is_some() && !events.contains(&id) {
+                events.push(id);
+            }
+        }
+        events
+    }
+
+    /// Gives every selected event the value `value_of` makes of its current one (a digit or the
+    /// dot out of note input; F2.22c1, ADR-0066 precision L2), as one transaction of
+    /// [`Command::ChangeDuration`]: one undo step. An event a longer one already overwrote is
+    /// skipped. The selection keeps its events (their IDs stay) and is read again. A whole-bar
+    /// rest counts as a whole rest for the dot. Nothing when nothing changes.
+    fn change_durations(
+        &mut self,
+        value_of: impl Fn(NoteValue) -> Option<NoteValue>,
+        list: &mut DisplayList,
+    ) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let mut changes: Vec<(EventId, NoteValue)> = Vec::new();
+        for id in self.selected_events(document) {
+            let Some(found) = document.event(id) else {
+                continue;
+            };
+            let (current, whole) = match found.event().body() {
+                EventBody::Chord(chord) => (chord.value(), false),
+                EventBody::Rest(rest) => match rest.value() {
+                    RestValue::Value(value) => (value, false),
+                    RestValue::WholeBar => (NoteValue::plain(BaseValue::Whole), true),
+                },
+            };
+            if let Some(value) = value_of(current)
+                && (value != current || whole)
+            {
+                changes.push((id, value));
+            }
+        }
+        if changes.is_empty() {
+            return;
+        }
+        let _ = self.run_transaction(list, |tx| {
+            for (event, value) in changes {
+                // A longer event before it may have overwritten it already.
+                if tx.document().event(event).is_some() {
+                    tx.execute(&Command::ChangeDuration { event, value })?;
+                }
+            }
+            Ok(())
+        });
+        self.caret_to_selection();
+    }
+
+    /// Delete (F2.22c1, ADR-0066 precision L1): each selected chord becomes a rest of its value
+    /// where it stood (in its tuplet, if any), a grace chord goes, and a selected note of a chord
+    /// with other notes leaves the chord; when every note of a chord is selected the chord
+    /// becomes a rest. Rests and other objects stay. One transaction, one undo step. When the
+    /// selection is gone afterwards, the rest written last is selected, so the screen reader
+    /// says what is there now; in note input the caret follows the selection (J5).
+    fn delete(&mut self, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        // The chosen chords, and the notes chosen alone, grouped by their chord.
+        let mut chords: Vec<EventId> = Vec::new();
+        let mut notes: Vec<(EventId, Vec<NoteId>)> = Vec::new();
+        for object in self.selection.objects() {
+            match *object {
+                Selected::Event(id) => {
+                    if !chords.contains(&id) {
+                        chords.push(id);
+                    }
+                }
+                Selected::Note(note) => {
+                    let Some((event, _)) = document.note(note) else {
+                        continue;
+                    };
+                    let event = event.event().id();
+                    match notes.iter_mut().find(|(e, _)| *e == event) {
+                        Some((_, list)) => list.push(note),
+                        None => notes.push((event, vec![note])),
+                    }
+                }
+                Selected::Object(_) => {}
+            }
+        }
+        let mut commands: Vec<Command> = Vec::new();
+        let mut last_rest: Option<Placement> = None;
+        for (event, chosen) in notes {
+            let size = document
+                .event(event)
+                .and_then(|e| e.event().chord())
+                .map_or(0, |chord| chord.notes().count());
+            if chords.contains(&event) {
+                continue;
+            }
+            if chosen.len() >= size {
+                // Every note of the chord: the chord itself.
+                chords.push(event);
+            } else {
+                commands.extend(chosen.into_iter().map(|note| Command::ChangeEvent {
+                    event,
+                    change: EventChange::RemoveNote(note),
+                }));
+            }
+        }
+        for id in chords {
+            let Some(found) = document.event(id) else {
+                continue;
+            };
+            let Some(chord) = found.event().chord() else {
+                // A rest stays a rest.
+                continue;
+            };
+            commands.push(Command::DeleteEvent(id));
+            if chord.grace().is_some() {
+                continue;
+            }
+            let mut at = Placement::new(found.voice(), found.bar(), found.offset());
+            if let Some(tuplet) = chord.tuplet() {
+                at = at.in_tuplet(tuplet);
+            }
+            commands.push(Command::EnterEvent(NewEvent {
+                at,
+                body: NewBody::Rest(RestValue::Value(chord.value())),
+            }));
+            last_rest = Some(at);
+        }
+        if commands.is_empty() {
+            return;
+        }
+        let ran = self.run_transaction(list, |tx| {
+            for command in &commands {
+                tx.execute(command)?;
+            }
+            Ok(())
+        });
+        if ran.is_err() {
+            return;
+        }
+        if self.selection.is_empty()
+            && let (Some(at), Some(flow)) = (last_rest, self.flow.as_ref())
+        {
+            let document = flow.project().editor().document();
+            let rest = document.events(at.voice, at.bar).ok().and_then(|events| {
+                events
+                    .iter()
+                    .find(|p| p.offset() == at.offset && p.event().grace().is_none())
+                    .map(|p| p.event().id())
+            });
+            if let Some(rest) = rest {
+                self.selection.select_only(Selected::Event(rest));
+                self.show_selection_now();
+            }
+        }
+        self.caret_to_selection();
+        self.sync_edit_actions();
+    }
+
+    /// `+` (F2.22c1, ADR-0066 precision L4). In note input: a chord of the selected chord's
+    /// pitches and the current duration at the caret, tied from it, as one transaction
+    /// ([`Command::Overwrite`] then [`Command::TieForward`]); then the new chord selected and the
+    /// caret after it, as a letter does. The selected chord must end at the caret, or the tie has
+    /// nothing to reach and the whole entry is refused. Out of note input: the selected notes tied
+    /// to the same pitch after them, or untied ([`Command::TieForward`]).
+    fn tie(&mut self, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let Some(caret) = self.caret else {
+            let notes = self.selection.notes(document);
+            if !notes.is_empty() {
+                let _ = self.run_edit(&Command::TieForward { notes }, list);
+            }
+            return;
+        };
+        let Some(&event) = self.selected_events(document).last() else {
+            return;
+        };
+        let Some(chord) = document.event(event).and_then(|e| e.event().chord()) else {
+            return;
+        };
+        let notes: Vec<NoteId> = chord.notes().map(orchestra_core_model::Note::id).collect();
+        let pitches: Vec<Pitch> = chord
+            .notes()
+            .map(orchestra_core_model::Note::pitch)
+            .collect();
+        let value = self.input_value.value();
+        let entry = Command::Overwrite(NewEvent {
+            at: caret.placement(),
+            body: NewBody::Chord {
+                value,
+                pitches,
+                grace: None,
+            },
+        });
+        let tie = Command::TieForward { notes };
+        let ran = self.run_transaction(list, |tx| {
+            tx.execute(&entry)?;
+            tx.execute(&tie)
+        });
+        if ran.is_err() {
+            return;
+        }
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        if let Some(entered) = caret.event(document) {
+            self.selection.select_only(Selected::Event(entered));
+        }
+        self.caret = Some(caret.after(document, value).unwrap_or(caret));
+        self.show_selection_now();
+        self.show_input();
+        self.sync_edit_actions();
+    }
+
+    /// Runs `body` as one transaction of the editor (one undo step, F2.22c1) and makes the window
+    /// follow it, as [`MainWindow::run_edit`] does for one command; a refusal is said
+    /// ([`MainWindow::say_refusal`]) and changes nothing.
+    ///
+    /// # Errors
+    /// The editor's refusal.
+    fn run_transaction(
+        &mut self,
+        list: &mut DisplayList,
+        body: impl FnOnce(&mut Transaction<'_>) -> Result<(), CommandError>,
+    ) -> Result<(), CommandError> {
+        let Some(flow) = self.flow.as_mut() else {
+            return Ok(());
+        };
+        match flow.project_mut().editor_mut().transact(body) {
+            Ok(change) => {
+                self.follow_edit(&change, list);
+                Ok(())
+            }
+            Err(error) => {
+                self.say_refusal(&error);
+                Err(error)
+            }
+        }
+    }
+
+    /// Tells the screen reader why an edit was refused (F2.22c1, ADR-0066 precision L7):
+    /// [`reading::refusal`]. Nothing else: no sound, no dialog.
+    fn say_refusal(&mut self, error: &CommandError) {
+        if let (Some(notation), Some(localizer)) =
+            (self.notation.as_mut(), self.localizer.as_deref())
+        {
+            let text = reading::refusal(error, localizer);
+            notation.announce(&mut self.ui, text);
+        }
+    }
+
     /// Moves the selected notes by `shift` (↑, ↓, Primary+↑, Primary+↓; ADR-0066 SI4, SI6,
     /// precisions K1–K2): every note the selection names ([`orchestra_core_model::Selection::notes`]: notes, chords, a
     /// range's chords), in or out of note input, as one [`Command::ShiftPitch`] (one undo step).
@@ -490,8 +788,10 @@ impl MainWindow {
     }
 
     /// Undoes (`undo`) or redoes the last step of the editor (choice J6) and makes everything
-    /// follow, as after any edit; a caret whose place went (an undo removed its bar) starts again
-    /// at the selection. Nothing when there is nothing to undo or redo.
+    /// follow, as after any edit. The events the step touched become the selection (precision L5
+    /// of F2.22c1); in note input an undo brings the caret back to where the undone change began,
+    /// and a caret whose place went (an undo removed its bar) starts again at the selection.
+    /// Nothing when there is nothing to undo or redo.
     fn undo_or_redo(&mut self, undo: bool, list: &mut DisplayList) {
         let Some(flow) = self.flow.as_mut() else {
             return;
@@ -503,7 +803,49 @@ impl MainWindow {
         let Ok(Some(change)) = result else {
             return;
         };
+        // What the step touched becomes the selection (precision L5 of F2.22c1), in score order,
+        // so the user sees and hears what came back or went again; a step that touched no event
+        // (bars, a mark) keeps the selection, pruned.
+        let mut first_touched = None;
+        if let Some(flow) = self.flow.as_ref() {
+            let document = flow.project().editor().document();
+            let mut touched: Vec<(u32, orchestra_core_time::Duration, EventId)> = Vec::new();
+            for object in change.inserted().iter().chain(change.replaced()) {
+                if let ObjectRef::Event(id) = *object
+                    && let Some(found) = document.event(id)
+                    && let Some(index) = document.bars().index_of(found.bar())
+                    && !touched.iter().any(|(_, _, t)| *t == id)
+                {
+                    touched.push((index.get(), found.offset(), id));
+                }
+            }
+            touched.sort_by_key(|&(bar, offset, _)| (bar, offset));
+            if !touched.is_empty() {
+                first_touched = touched.first().map(|&(_, _, id)| id);
+                self.selection = Selection::Objects(
+                    touched
+                        .into_iter()
+                        .map(|(_, _, id)| Selected::Event(id))
+                        .collect(),
+                );
+            }
+        }
         self.follow_edit(&change, list);
+        // In note input, after an undo the caret goes back to where the undone change began, so
+        // the user writes there again; after a redo it stays where it was. If its place went, it
+        // starts again at the selection.
+        if let (true, Some(first), Some(flow), Some(_)) =
+            (undo, first_touched, self.flow.as_ref(), self.caret)
+        {
+            let document = flow.project().editor().document();
+            if let Some(caret) = Caret::start(
+                document,
+                &Selection::Objects(vec![Selected::Event(first)]),
+                None,
+            ) {
+                self.caret = Some(caret);
+            }
+        }
         if let (Some(caret), Some(flow)) = (self.caret, self.flow.as_ref())
             && !caret.is_valid(flow.project().editor().document())
         {
@@ -526,7 +868,14 @@ impl MainWindow {
         let Some(flow) = self.flow.as_mut() else {
             return Ok(None);
         };
-        let change = flow.project_mut().editor_mut().execute(command)?;
+        let change = match flow.project_mut().editor_mut().execute(command) {
+            Ok(change) => change,
+            Err(error) => {
+                // Said (precision L7 of F2.22c1), then handed back: nothing changed.
+                self.say_refusal(&error);
+                return Err(error);
+            }
+        };
         Ok(Some(self.follow_edit(&change, list)))
     }
 
@@ -649,10 +998,20 @@ impl MainWindow {
             let editor = flow.project().editor();
             (editor.undo_steps() > 0, editor.redo_steps() > 0)
         });
+        // What the selection names (F2.22c1): events for Delete and the durations out of note
+        // input (precisions L1, L2), notes for `+` (L4).
+        let (events, notes) = self.flow.as_ref().map_or((false, false), |flow| {
+            let document = flow.project().editor().document();
+            (
+                !self.selected_events(document).is_empty(),
+                self.selection.has_notes(document),
+            )
+        });
         let Some(registry) = self.ui.actions_mut() else {
             return;
         };
-        let input = [
+        // The durations and the dots: in note input, or on selected events (L2).
+        let durations = [
             ids.duration_64th,
             ids.duration_32nd,
             ids.duration_16th,
@@ -663,6 +1022,10 @@ impl MainWindow {
             ids.duration_breve,
             ids.duration_longa,
             ids.dot,
+            ids.double_dot,
+        ];
+        // Only in note input (J2).
+        let input = [
             ids.enter_a,
             ids.enter_b,
             ids.enter_c,
@@ -695,11 +1058,17 @@ impl MainWindow {
             enabled: true,
             checked: Some(on),
         };
-        let changes = input.iter().map(|&id| (id, state(on))).chain([
-            (ids.note_input, toggle),
-            (ids.undo, state(undo)),
-            (ids.redo, state(redo)),
-        ]);
+        let changes = input
+            .iter()
+            .map(|&id| (id, state(on)))
+            .chain(durations.iter().map(|&id| (id, state(on || events))))
+            .chain([
+                (ids.delete, state(events)),
+                (ids.tie, state(on || notes)),
+                (ids.note_input, toggle),
+                (ids.undo, state(undo)),
+                (ids.redo, state(redo)),
+            ]);
         for (id, new) in changes {
             // The IDs are the registry's own (built with it): an unknown one is a bug.
             let _ = ok_or_bug(registry.set_state(id, new));

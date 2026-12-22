@@ -289,3 +289,45 @@ recommended; none changes a decision above.
   selected chord, key to recorded frame; the window's tests drive chords, intervals, semitones with
   the key's spelling, octaves, a range, the reading and Undo through real key presses; screenshot
   `score-window-chord`.
+
+## Precisions L1–L8 (F2.22c1, owner's approval of 2026-12-22)
+
+The owner split F2.22c into **F2.22c1** (editing the selection: Delete, durations and dots of the
+selection, double dot, ties, the selection and the modified mark after an undo, refusals said) and
+**F2.22c2** (voices, tuplets, stem direction, with a new format version), and approved L1–L8 as
+recommended:
+
+- **L1 — Delete.** A new action *Delete* in the Edit menu, key Delete (Backspace and Delete on
+  macOS), in the notation view's context so text fields keep the keys. A chord becomes a rest of
+  its value in its place (in its tuplet, if any); a grace chord goes; a note of a chord with other
+  notes leaves the chord (every note of a chord selected: the chord becomes a rest). Rests stay.
+  One undo step. When nothing is left selected, the rest written last is selected and read.
+  A range is not emptied here (F2.22d).
+- **L2 — Durations and dots on the selection.** Out of note input, with events selected, the
+  digits give them that value and the dot toggles theirs (J2 is narrowed: disabled only without
+  note input and without selected events). New command `Command::ChangeDuration { event, value }`:
+  it keeps the event's IDs; shorter, the freed space is written with rests (SI3); longer, what of
+  its voice starts inside the new span is overwritten as by `Overwrite`, bars added at the end,
+  across barlines a tie chain whose first part is the event; a grace chord and a free bar's event
+  only take the value; a tuplet member is refused (F2.22c2). Several events: one transaction.
+- **L3 — Double dot.** An action *Toggle double duration dot* without a default key (as in
+  MuseScore Studio 4): two dots or none, on the next entry in note input, on the selection
+  outside.
+- **L4 — Ties.** The `+` key, matched by the character. In note input: a chord of the selected
+  chord's pitches and the current duration at the caret, tied from it, in one transaction
+  (`Overwrite` then the new `Command::TieForward`); refused when the selected chord does not end
+  at the caret. Out of note input: `Command::TieForward` on the selected notes ties each to the
+  same pitch in the event that starts where its chord ends; when none can gain a tie, those tied
+  there are untied (a toggle); nothing to change is refused (`DocumentError::NothingToTie`).
+- **L5 — After an undo or a redo** the events the step inserted or replaced become the selection,
+  in score order, and are read. In note input an undo brings the caret back to where the undone
+  change began (the first of those events), so the user writes there again; a redo leaves the
+  caret where it is; a caret whose place went starts again at the selection.
+- **L6 — The modified mark** follows the history (precision of ADR-0050 DG5): the editor's history
+  state.
+- **L7 — Refusals are said.** The screen reader hears a short reason ("Tuplets cannot be
+  overwritten yet", "No note of the same pitch follows to tie to") or "Not possible here"; no
+  sound, no dialog.
+- **L8 — Cost and tests.** Benchmarks `delete_step` and `duration_step` (`notation_view`); model
+  tests of both commands, the history state and the property test with them; window tests with
+  real key presses; screenshot `score-window-tie`; both guides.

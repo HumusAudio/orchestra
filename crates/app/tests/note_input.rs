@@ -357,15 +357,13 @@ fn undo_and_redo_take_back_each_entry() {
     press(&mut window, &mut list, &Key::Character("Z".into()), redo);
     window.layout(WINDOW, &mut list);
     assert_eq!(shown(&window, 0), ["0 C5 4", "1/4 r 4", "1/2 r 2"]);
-    // Note input goes on: the caret stayed where the last entry left it (after E5, at 1/2), still
-    // valid, and the next letter enters there, over the half rest: G4 (nearest to C5).
-    assert_eq!(window.note_input().unwrap().offset, d(1, 2));
+    // Note input goes on (precision L5 of F2.22c1): the first undo brought the caret back to
+    // where E5 was (1/4), the second touched no event and the redo leaves the caret alone; the
+    // next letter enters there, over the quarter rest: G4 (nearest to C5).
+    assert_eq!(window.note_input().unwrap().offset, d(1, 4));
     assert!(window.note_input().unwrap().is_valid(document(&window)));
     type_key(&mut window, &mut list, 'g');
-    assert_eq!(
-        shown(&window, 0),
-        ["0 C5 4", "1/4 r 4", "1/2 G4 4", "3/4 r 4"]
-    );
+    assert_eq!(shown(&window, 0), ["0 C5 4", "1/4 G4 4", "1/2 r 2"]);
 }
 
 #[test]
@@ -567,4 +565,226 @@ fn the_arrows_move_every_note_of_a_range() {
     );
     assert_eq!(chord_pitches(&window, 0, 0), ["C#5"]);
     assert_eq!(chord_pitches(&window, 0, 1), ["D#5"]);
+}
+
+// ------------------------------------------------------------------------------------------------
+// Editing the selection (F2.22c1, ADR-0066 precisions L1–L7)
+// ------------------------------------------------------------------------------------------------
+
+/// Whether the first notehead of the treble voice's event `nth` in bar `bar` is tied forward.
+fn tied(window: &MainWindow, bar: u32, nth: usize) -> bool {
+    let doc = document(window);
+    let voice = &doc.tracks()[0].instrument().voices()[0];
+    let chord = voice.events_at(BarIndex::new(bar))[nth]
+        .event()
+        .chord()
+        .unwrap();
+    matches!(
+        chord.notes().next().unwrap().tie(),
+        orchestra_core_model::Tie::To(_)
+    )
+}
+
+/// The screen reader's last sentence.
+fn reading(window: &MainWindow) -> String {
+    window.notation().unwrap().reading().unwrap_or_default()
+}
+
+#[test]
+fn delete_turns_notes_into_rests() {
+    // L1: a chord becomes a rest of its value, selected and read; a note of a chord leaves it;
+    // with nothing selected Delete is disabled; one undo brings the note back and selects it (L5).
+    let (mut window, mut list) = window();
+    let ids = window.actions().unwrap();
+    assert!(!enabled(&window, ids.delete));
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'c');
+    type_key(&mut window, &mut list, 'd');
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    assert!(enabled(&window, ids.delete), "D is selected");
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Delete,
+        Modifiers::default(),
+    );
+    assert_eq!(shown(&window, 0), ["0 C5 4", "1/4 r 4", "1/2 r 2"]);
+    assert!(
+        reading(&window).starts_with("quarter rest"),
+        "{}",
+        reading(&window)
+    );
+    press(&mut window, &mut list, &Key::Character("z".into()), PRIMARY);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(shown(&window, 0), ["0 C5 4", "1/4 D5 4", "1/2 r 2"]);
+    assert!(reading(&window).starts_with("D5"), "{}", reading(&window));
+    // A chord C+E: E selected alone after Shift+E; Delete leaves C.
+    type_key(&mut window, &mut list, 'n');
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowLeft,
+        Modifiers::default(),
+    );
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowLeft,
+        Modifiers::default(),
+    );
+    press(
+        &mut window,
+        &mut list,
+        &Key::Character("e".into()),
+        Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        },
+    );
+    window.layout(WINDOW, &mut list);
+    assert_eq!(chord_pitches(&window, 0, 0), ["C5", "E5"]);
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Delete,
+        Modifiers::default(),
+    );
+    assert_eq!(chord_pitches(&window, 0, 0), ["C5"]);
+}
+
+#[test]
+fn digits_and_dots_change_the_selection_out_of_note_input() {
+    // L2, L3: out of note input a digit gives the selected event that value (rests fill what it
+    // frees, what it covers is overwritten), the dot toggles its dot, the double dot two dots;
+    // in note input the double dot sets the next duration; one undo step each.
+    let (mut window, mut list) = window();
+    let ids = window.actions().unwrap();
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'c');
+    type_key(&mut window, &mut list, 'd');
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    assert!(enabled(&window, ids.duration_half), "an event is selected");
+    type_key(&mut window, &mut list, '6');
+    assert_eq!(shown(&window, 0), ["0 C5 4", "1/4 D5 2", "3/4 r 4"]);
+    type_key(&mut window, &mut list, '.');
+    assert_eq!(shown(&window, 0), ["0 C5 4", "1/4 D5 2."]);
+    type_key(&mut window, &mut list, '4');
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/4 D5 8", "3/8 r 8", "1/2 r 2"]
+    );
+    window.run_action(ids.double_dot, &mut list);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/4 D5 8..", "15/32 r 32", "1/2 r 2"]
+    );
+    press(&mut window, &mut list, &Key::Character("z".into()), PRIMARY);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/4 D5 8", "3/8 r 8", "1/2 r 2"]
+    );
+    // Nothing selected: the digits are disabled again (J2).
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    assert!(!enabled(&window, ids.duration_half));
+    // In note input the double dot is the next entry's.
+    type_key(&mut window, &mut list, 'n');
+    window.run_action(ids.double_dot, &mut list);
+    assert_eq!(window.input_value().dots(), 2);
+}
+
+#[test]
+fn plus_ties_in_and_out_of_note_input() {
+    // L4: in note input `+` writes the selected chord's pitch tied from it, one undo step; out of
+    // note input it unties and ties again; a refusal is read (L7).
+    let (mut window, mut list) = window();
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'g');
+    type_key(&mut window, &mut list, '+');
+    assert_eq!(shown(&window, 0), ["0 G4 4", "1/4 G4 4", "1/2 r 2"]);
+    assert!(tied(&window, 0, 0));
+    press(&mut window, &mut list, &Key::Character("z".into()), PRIMARY);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(shown(&window, 0), ["0 G4 4", "1/4 r 4", "1/2 r 2"]);
+    assert!(!tied(&window, 0, 0));
+    let redo = Modifiers {
+        shift: true,
+        ..PRIMARY
+    };
+    press(&mut window, &mut list, &Key::Character("Z".into()), redo);
+    window.layout(WINDOW, &mut list);
+    assert!(tied(&window, 0, 0));
+    // Out of note input, nothing selected, → selects the first G: `+` unties it, `+` ties it.
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    type_key(&mut window, &mut list, '+');
+    assert!(!tied(&window, 0, 0));
+    type_key(&mut window, &mut list, '+');
+    assert!(tied(&window, 0, 0));
+    // The second G: nothing of its pitch follows; the reader says so.
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    type_key(&mut window, &mut list, '+');
+    assert_eq!(
+        reading(&window),
+        "No note of the same pitch follows to tie to"
+    );
+}
+
+#[test]
+fn undo_back_to_the_saved_point_is_not_a_change() {
+    // L6: the project counts as modified after an entry, no longer after undoing it back to the
+    // state it was opened in, and again after redoing it.
+    let (mut window, mut list) = window();
+    let modified = |w: &MainWindow| w.project().unwrap().project().is_modified();
+    assert!(!modified(&window));
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'c');
+    assert!(modified(&window));
+    press(&mut window, &mut list, &Key::Character("z".into()), PRIMARY);
+    window.layout(WINDOW, &mut list);
+    assert!(!modified(&window));
+    let redo = Modifiers {
+        shift: true,
+        ..PRIMARY
+    };
+    press(&mut window, &mut list, &Key::Character("Z".into()), redo);
+    window.layout(WINDOW, &mut list);
+    assert!(modified(&window));
 }

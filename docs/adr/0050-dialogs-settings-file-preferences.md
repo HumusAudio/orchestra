@@ -591,3 +591,14 @@ named in brackets after it), is decided in **ADR-0053**; the settings file's `la
   a migration `v2 → v3` that writes `"light"` and golden files of version 3 (ADR-0062 SP3).
 - **The Appearance section** (DG9) gains *Score paper*, a group of three options between the Mode
   and *Blinking cursor*, applied at once like every preference (DG8; ADR-0062 SP4).
+
+## The modified mark after an undo (F2.22c1, ADR-0066 precision L6, approved by the owner on 2026-12-22)
+
+Choice 4 of F2.12a5b compared the document's revision, which grows with every change, undo and
+redo included, so a change undone still counted as unsaved; it was recorded as a limit "for when
+notes can be entered". Now: the editor gives each committed transaction a new **history state**
+and gives back, with an undo or a redo, the state it returns to (`Editor::history_state`). The
+project is modified when its history state differs from the one it was opened or last saved at,
+or while a gesture (a drag) is still open. Undoing back to the saved point clears the mark; redoing
+sets it again. A recovered project stays modified until saved (AQ7). The revision keeps its other
+use: the automatic copy of ADR-0054 still asks whether anything happened since the last copy.

@@ -1836,7 +1836,12 @@ Quattro moduli nuovi:
   tempi si ricava di nuovo una volta sola, alla fine, e solo se è cambiata un'indicazione di tempo o
   l'inizio di una battuta; se fallisce, anche la transazione viene annullata. La cronologia è
   **lineare** e limitata in **memoria** (`DEFAULT_HISTORY_LIMIT`, 128 MB, l'ultimo passo sempre
-  tenuto), e il documento ha ora un numero di **revisione**.
+  tenuto), e il documento ha ora un numero di **revisione**. Da F2.22c1 l'editor tiene anche uno
+  **stato della cronologia** (`Editor::history_state`): ogni transazione confermata prende un numero
+  nuovo, mai usato prima, e ogni passo conservato ricorda lo stato a cui porta (`Step::target`),
+  così un annulla restituisce lo stato di prima del passo e un ripristina quello di dopo. Stati
+  uguali vogliono dire lo stesso contenuto raggiunto attraverso la cronologia; il progetto li
+  confronta per sapere se ci sono modifiche non salvate (ADR-0050, precisazione di DG5).
 - `editor_tests` (solo test, vedi sotto).
 
 ```rust
@@ -3321,6 +3326,53 @@ stessi comandi casuali.
 nel punto del cursore, così la finestra può selezionare quello su cui sta il cursore; alla fine di
 una battuta guarda l'inizio della battuta seguente, dove un inserimento alla fine della partitura
 mette il suo evento. Il suo test è in `the_caret_walks_its_stops`.
+
+#### I comandi di modifica dell'inserimento passo passo (`step_input`, F2.22c1)
+
+**Cosa sono** (precisazioni L2 e L4 dell'ADR-0066). Due comandi che cambiano ciò che è stato
+scritto senza riscriverlo, così gli eventi modificati tengono i loro ID (la selezione, il lettore di
+schermo e la vista DAW continuano a seguirli):
+
+- `Command::ChangeDuration { event, value }` dà a un evento un nuovo valore scritto dove si trova
+  (una cifra o il punto con l'evento selezionato). `step_input::change_duration` tratta tre casi.
+  Un'acciaccatura o un evento di una battuta libera prendono solo il valore (`EventChange::Value`);
+  un membro di un gruppo irregolare viene rifiutato con `OverwritesTuplet` (i gruppi irregolari
+  arrivano con F2.22c2). **Più corto**: il valore cambia, poi `fill_rests` scrive pause sullo spazio
+  liberato, raggruppate per movimenti (SI3). **Più lungo**: come `Overwrite`, si aggiungono battute
+  alla fine della partitura (`add_bars_until`), si cancellano gli altri eventi della voce che
+  cominciano dentro il nuovo spazio (`overwritten`), poi l'evento si scrive di nuovo; dentro la sua
+  battuta è solo il nuovo valore, oltre le stanghette è una catena di legature la cui prima parte
+  tiene gli ID, le teste e i segni dell'evento. Infine `fill_after` scrive le pause fino al
+  prossimo evento della voce.
+
+```rust
+// Longer across the barline: one bar of parts after another, the first keeping the IDs.
+loop {
+    let to = if at == last.bar { last.offset } else { length_here };
+    push_parts(&mut parts, id_here, from, to.checked_sub(from)?, Rational::ONE)?;
+    // … next bar, from its start
+}
+write_parts(tx, voice, &event, &parts)?;
+```
+
+- `Command::TieForward { notes }` è il tasto `+`. `tie_target` trova, per una testa, la testa
+  esattamente della stessa altezza nell'accordo (non acciaccatura) della sua voce che comincia dove
+  finisce il suo accordo (nella battuta seguente quando finisce sulla stanghetta). Ogni testa
+  elencata che può ricevere una legatura la riceve (`EventChange::Tie`); quando nessuna può, quelle
+  già legate lì vengono slegate, così `+` fa da interruttore; quando non cambia proprio niente il
+  comando viene rifiutato con il nuovo `DocumentError::NothingToTie`.
+
+**Due pezzi condivisi, non copiati.** `rewrite::write_parts`, la scrittura di un evento spezzato
+del cambio di metro (la prima parte tiene gli ID dell'evento, ogni testa legata alla parte
+seguente), ora riceve le parti con dei `BarId` veri invece di un indice della griglia, così il
+comando nuovo la chiama direttamente. `fill_after` è il passo 6 di `overwrite`, tirato fuori perché
+entrambi i comandi riempiano allo stesso modo la fine dell'ultima battuta.
+
+**Test** (`step_input_tests.rs`): più corto e più lungo in una battuta con l'ID tenuto, una pausa
+di battuta intera che riceve un valore, oltre la stanghetta con battute aggiunte e un annulla, un
+membro di gruppo irregolare rifiutato, `+` che lega oltre la stanghetta, slega, e rifiuta senza un
+vicino di quell'altezza. Il test a proprietà ora mescola i due comandi con i comandi casuali di
+`command_tests`.
 
 ### orchestra-text
 
@@ -9403,12 +9455,13 @@ percorso sotto il messaggio.
   costanti qui: 4/4, ♩ = 120 non stampato, Do maggiore, **una battuta vuota**, nessuna traccia. Una
   battuta perché il modello ne tiene almeno una ovunque (cancellare battute ne lascia sempre una).
 - `OpenProject`: l'`Editor` (l'unica cronologia, ADR-0026), il percorso del file (`None` per
-  *Senza titolo*) e la revisione del documento quando è stato aperto o salvato l'ultima volta.
-  `is_modified()` la confronta con la revisione attuale; poiché la revisione cresce anche con
-  l'annulla, modificare e annullare conta ancora come modificato (DG5 com'è scritto, un limite
-  annotato). `save_job(path)` crea il lavoro che scrive una fotografia del documento, e
-  `saved_at(path, revision)` adotta il percorso e la revisione quando quel lavoro è riuscito
-  (F2.14a, vedi *Il thread di lavoro dei progetti*).
+  *Senza titolo*) e lo **stato della cronologia** dell'editor quando è stato aperto o salvato
+  l'ultima volta. `is_modified()` lo confronta con lo stato attuale, oppure risponde `true` finché
+  un gesto (un trascinamento) è aperto; da F2.22c1 annullare fino al punto salvato non è più una
+  modifica e ripristinare lo è di nuovo (precisazione L6 dell'ADR-0066, che completa DG5).
+  `save_job(path)` crea il lavoro che scrive una fotografia del documento, e
+  `saved_at(path, state)` adotta il percorso e lo stato quando quel lavoro è riuscito (F2.14a, vedi
+  *Il thread di lavoro dei progetti*).
 - `ProjectFlow`: il progetto e il passo (`Step`) in cui si trova, `Idle`, `Asking(Then)`,
   `Saving(Option<Then>)`, `Replacing { path, then }`, `Opening`, oppure (da F2.14a)
   `Writing(Option<Then>)` e `Reading`, dove `Then` è ciò che aspetta
@@ -9506,12 +9559,12 @@ non legge e non scrive più da sé: dove chiamava `orchestra_io`, ora risponde
 `ProjectEffect::Run(Job)` e aspetta in uno di due passi nuovi, `Step::Writing(Option<Then>)` o
 `Step::Reading`, la chiamata `ProjectFlow::finished(JobAnswer)`.
 
-- `Job::Write { path, revision, document }` porta una **fotografia**: `OpenProject::save_job` copia
-  il documento (`Document::clone`) con la sua revisione. La copia è ciò che paga il thread
+- `Job::Write { path, state, document }` porta una **fotografia**: `OpenProject::save_job` copia
+  il documento (`Document::clone`) con lo stato della cronologia dell'editor. La copia è ciò che paga il thread
   dell'interfaccia; la codifica e la scrittura sono del thread di lavoro. Il documento vero non è
   mai condiviso con il thread di lavoro, così nessuna modifica aspetta mai un lucchetto.
-- Quando la risposta dice che il salvataggio è riuscito, `OpenProject::saved_at(path, revision)`
-  registra come salvata la revisione **della fotografia**: ciò che è cambiato mentre il lavoro era
+- Quando la risposta dice che il salvataggio è riuscito, `OpenProject::saved_at(path, state)`
+  registra come salvato lo stato **della fotografia**: ciò che è cambiato mentre il lavoro era
   fuori conta ancora come modificato.
 - `Job::Read { path }` è tutto del thread di lavoro: lettura, analisi e validazione completa di
   ADR-0029 costruiscono lì il documento; il flusso si limita a sostituirlo.
@@ -9529,7 +9582,7 @@ let Some(ProjectEffect::Run(job)) = flow.save() else { return };
 assert_eq!(flow.step(), &Step::Writing(None));
 // … the user keeps editing; on the worker thread:
 let answer = job.run();
-// Back on the interface's thread: saved at the snapshot's revision, still modified.
+// Back on the interface's thread: saved at the snapshot's state, still modified.
 assert_eq!(flow.finished(answer), None);
 assert!(flow.project().is_modified());
 ```
@@ -9810,8 +9863,8 @@ original)` entra nel nuovo passo `Step::Recovering` e consegna un normale `Job::
 documento, diventa il progetto tramite `OpenProject::recovered`:
 - appartiene al file **originale** dell'utente, così *Salva* scrive lì, senza selettore; un
   progetto mai salvato torna come *Senza titolo*;
-- è **modificato** finché non si salva. La revisione salvata ora è un `Option<u64>`, e un progetto
-  recuperato ha `None`, che nessuna revisione eguaglia: il titolo mostra il pallino anche subito
+- è **modificato** finché non si salva. Lo stato salvato è un `Option<u64>`, e un progetto
+  recuperato ha `None`, che nessuno stato eguaglia: il titolo mostra il pallino anche subito
   dopo il recupero, perché il file su disco non ha le modifiche. Il file dell'utente si scrive solo
   con un *Salva* esplicito.
 
@@ -10968,6 +11021,71 @@ Alt+cifra, la nota aggiunta selezionata e letta, un solo passo di annullamento, 
 ↑, ↓ e Primario+↑/↓ dentro e fuori dall'inserimento note con la lettura e la grafia
 dell'armatura, e ↑ che fa scorrere senza niente di selezionato; ↑ su un intervallo di battute che
 sposta tutte le sue note. I test di `navigate` coprono `Selection::notes`.
+
+#### Modificare la selezione nella finestra (`window`, `notation`, F2.22c1)
+
+**Cosa vede l'utente** (precisazioni L1–L8 dell'ADR-0066). **Canc** (su macOS anche Backspace),
+anche da *Modifica → Elimina*, trasforma le note e gli accordi selezionati in pause del loro
+valore; una nota selezionata da sola in un accordo esce dall'accordo. Fuori dall'inserimento note
+le **cifre** e il **punto** cambiano la durata e il punto degli eventi selezionati. **Attiva/
+disattiva doppio punto** all'inizio non ha tasto. **`+`** lega: nell'inserimento note riscrive al
+cursore l'accordo selezionato, legato a esso; fuori, lega le note selezionate alla stessa altezza
+dopo di loro, o le slega. Dopo **Annulla** o **Ripristina** ciò che il passo ha toccato viene
+selezionato e letto, e un annullamento nell'inserimento note riporta il cursore dove cominciava la
+modifica annullata. Il segno delle modifiche non salvate nel titolo sparisce quando l'utente
+annulla fino al punto salvato. Una modifica rifiutata viene detta dal lettore di schermo.
+
+**Tre azioni** (`actions.rs`): `delete` (`edit.delete`, nel contesto della notazione così un campo
+di testo tiene i suoi tasti, e nel menu Modifica dopo Incolla), `double_dot` (senza tasto
+predefinito, come MuseScore Studio 4), `tie` (`+`, riconosciuto dal carattere). I loro stati
+seguono la selezione: `sync_edit_actions` abilita Elimina quando la selezione nomina eventi, le
+durate e i punti nell'inserimento note **o** con eventi selezionati (J2 ristretta da L2), `+`
+nell'inserimento note o con note selezionate; `score_inputs` la chiama dopo ogni gruppo di input,
+perché un clic o una freccia cambiano ciò che è selezionato.
+
+**Una transazione per più comandi.** `run_transaction` esegue una chiusura con `Editor::transact`:
+un passo di annullamento, la finestra che lo segue come dopo `run_edit`, un rifiuto detto. Elimina
+la usa per le sue coppie `DeleteEvent` + `EnterEvent` (una pausa del valore dell'accordo al suo
+posto, nel suo gruppo irregolare se c'è) e i suoi `RemoveNote`; le durate per un `ChangeDuration`
+per ogni evento selezionato, saltando quelli che uno più lungo ha già sovrascritto; `+`
+nell'inserimento note per `Overwrite` e poi `TieForward`.
+
+```rust
+let ran = self.run_transaction(list, |tx| {
+    tx.execute(&entry)?; // the chord of the selected chord's pitches at the caret
+    tx.execute(&tie)     // the selected chord tied to it
+});
+```
+
+**Il valore di inserimento ha dei punti.** `InputValue { base, dots }` sostituisce il booleano: il
+punto attiva o toglie un punto, il doppio punto due (`toggled`), una cifra li toglie.
+
+**Annulla e ripristina.** `undo_or_redo` raccoglie gli eventi che il passo ha inserito o
+sostituito, li ordina per battuta e posizione e ne fa la selezione; nell'inserimento note un
+annullamento mette il cursore sul primo di essi (`Caret::start` su quell'evento da solo). Il segno
+di modifica del progetto ora segue lo stato della cronologia dell'editor (vedi *Il progetto
+aperto*).
+
+**Rifiuti** (`reading::refusal`): `score-refused-tuplet`, `score-refused-tie` o `score-refused`,
+annunciati da `say_refusal` in `run_edit` e `run_transaction`.
+
+**Testi.** `menu-edit-delete` con la sua lettera, `action-notation-double-dot`,
+`action-notation-tie`, i tre rifiuti, in sei lingue (voce del glossario `editing_actions`).
+
+**Costo.** I benchmark `delete_step` e `duration_step` (`notation_view`), un tasto sul primo accordo
+selezionato, dal tasto al fotogramma registrato: Canc circa 3,2 milioni di istruzioni sulla partitura normale e
+8,3 milioni su quella pesante, una cifra 2,1 e 6,1 milioni (circa 2 e 5,3 ms, 1,4 e 3,9 ms sul
+portatile di riferimento), entro i 16 ms di un re-layout. Gli altri benchmark si sono mossi meno
+dello 0,5 %.
+
+**Screenshot.** `score-window-tie`: N, 5, G, `+` dopo un clic, due Sol legati. La sezione
+*Modificare ciò che hai scritto* delle guide lo mostra.
+
+**Test.** `tests/note_input.rs` ne aggiunge quattro: Elimina (un accordo, una nota di un accordo, la
+pausa letta, l'annullamento che seleziona ciò che è tornato), cifre e punti fuori dall'inserimento
+note con il doppio punto dalla sua azione, `+` dentro e fuori dall'inserimento note con il rifiuto
+letto, e il segno di modifica dopo annulla e ripristina. Il test dell'annullamento ora controlla il
+nuovo posto del cursore.
 
 #### Gli screenshot
 

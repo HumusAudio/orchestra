@@ -1724,6 +1724,11 @@ ADR-0026): the document, its one undo history and the transaction in progress. F
   at the end, and only if a tempo mark or a bar start changed; if it fails, the transaction is
   reverted too. The history is **linear** and bounded by **memory** (`DEFAULT_HISTORY_LIMIT`,
   128 MB, the most recent step always kept), and the document gains a **revision** number.
+  Since F2.22c1 the editor also keeps a **history state** (`Editor::history_state`): each
+  committed transaction gets a new number, never used before, and every stored step remembers the
+  state it leads to (`Step::target`), so an undo gives back the state from before the step and a
+  redo the state after it. Equal states mean the same content reached through the history; the
+  project compares them to know whether there are unsaved changes (ADR-0050, precision of DG5).
 - `editor_tests` (tests only, see below).
 
 ```rust
@@ -3098,6 +3103,51 @@ undoing everything). To share them, `random_command`, `OPS` and `expected_refusa
 so the window can select what the caret stands on; at the end of a bar it looks at the next bar's
 start, where an entry at the end of the score puts its event. Its test is in
 `the_caret_walks_its_stops`.
+
+#### Editing commands of step input (`step_input`, F2.22c1)
+
+**What it is** (ADR-0066 precisions L2 and L4). Two commands that change what was written without
+writing it again, so the edited events keep their IDs (the selection, the screen reader and the
+DAW view keep following them):
+
+- `Command::ChangeDuration { event, value }` gives an event a new written value where it stands
+  (a digit or the dot with the event selected). `step_input::change_duration` handles three cases.
+  A grace chord or an event of a free bar only takes the value (`EventChange::Value`); a tuplet
+  member is refused with `OverwritesTuplet` (tuplets come with F2.22c2). **Shorter**: the value
+  changes, then `fill_rests` writes rests over the space it freed, grouped by the beats (SI3).
+  **Longer**: as `Overwrite`, bars are added at the end of the score (`add_bars_until`), the
+  other events of the voice that start inside the new span are deleted (`overwritten`), then the
+  event is written again; inside its bar that is just the new value, across barlines it is a tie
+  chain whose first part keeps the event's IDs, noteheads and markings. Finally `fill_after`
+  writes the rests up to the voice's next event.
+
+```rust
+// Longer across the barline: one bar of parts after another, the first keeping the IDs.
+loop {
+    let to = if at == last.bar { last.offset } else { length_here };
+    push_parts(&mut parts, id_here, from, to.checked_sub(from)?, Rational::ONE)?;
+    // … next bar, from its start
+}
+write_parts(tx, voice, &event, &parts)?;
+```
+
+- `Command::TieForward { notes }` is the `+` key. `tie_target` finds, for a notehead, the
+  notehead of exactly the same pitch in the non-grace chord of its voice that starts where its
+  chord ends (in the next bar when it ends on the barline). Every listed notehead that can gain a
+  tie gets one (`EventChange::Tie`); when none can, those already tied there are untied, so `+`
+  toggles; when nothing changes at all the command is refused with the new
+  `DocumentError::NothingToTie`.
+
+**Two pieces shared, not copied.** `rewrite::write_parts`, the meter change's writing of a split
+event (the first part keeps the event's IDs, each notehead tied to the next part), now takes its
+parts with real `BarId`s instead of a grid index, so the new command calls it directly.
+`fill_after` is step 6 of `overwrite`, taken out so both commands fill the end of the last bar the
+same way.
+
+**Tests** (`step_input_tests.rs`): shorter and longer in one bar with the ID kept, a whole-bar
+rest given a value, across the barline with bars added and one undo, a tuplet member refused,
+`+` tying across the barline, untying, and refusing without a neighbour of that pitch. The
+property test now mixes both commands with the random commands of `command_tests`.
 
 ### orchestra-text
 
@@ -8780,11 +8830,12 @@ message.
   here: 4/4, ♩ = 120 not printed, C major, **one empty bar**, no tracks. One bar because the model
   keeps at least one everywhere else (deleting bars always leaves one).
 - `OpenProject`: the `Editor` (the one history, ADR-0026), the file's path (`None` for
-  *Untitled*) and the document's revision when it was opened or last saved. `is_modified()`
-  compares that with the revision now; since the revision grows with undo too, changing and undoing
-  still counts as modified (DG5 as written, a recorded limit). `save_job(path)` makes the job that
-  writes a snapshot of the document, and `saved_at(path, revision)` adopts the path and the
-  revision once that job succeeded (F2.14a, see *The project worker thread*).
+  *Untitled*) and the editor's **history state** when it was opened or last saved.
+  `is_modified()` compares that with the state now, or answers `true` while a gesture (a drag) is
+  open; since F2.22c1 undoing back to the saved point is no longer a change and redoing is again
+  (ADR-0066 precision L6, which completes DG5). `save_job(path)` makes the job that writes a
+  snapshot of the document, and `saved_at(path, state)` adopts the path and the state once that
+  job succeeded (F2.14a, see *The project worker thread*).
 - `ProjectFlow`: the project and the `Step` it is in, `Idle`, `Asking(Then)`, `Saving(Option<Then>)`,
   `Replacing { path, then }`, `Opening`, or (since F2.14a) `Writing(Option<Then>)` and `Reading`, where `Then` is what waits for the project to be put
   away (`New`, `Open`, `Close`). Every input (`new_project`, `open`, `save`, `save_as`, `close`,
@@ -8872,12 +8923,12 @@ longer reads or writes itself: where it used to call `orchestra_io`, it now answ
 `ProjectEffect::Run(Job)` and waits in one of two new steps, `Step::Writing(Option<Then>)` or
 `Step::Reading`, for `ProjectFlow::finished(JobAnswer)`.
 
-- `Job::Write { path, revision, document }` carries a **snapshot**: `OpenProject::save_job` copies
-  the document (`Document::clone`) with its revision. The copy is what the interface's thread
+- `Job::Write { path, state, document }` carries a **snapshot**: `OpenProject::save_job` copies
+  the document (`Document::clone`) with the editor's history state. The copy is what the interface's thread
   pays; the encoding and the write are the worker's. The document itself is never shared with
   the worker, so no edit ever waits for a lock.
-- When the answer says the save succeeded, `OpenProject::saved_at(path, revision)` records the
-  **snapshot's** revision as the saved one: anything that changed while the job was out still
+- When the answer says the save succeeded, `OpenProject::saved_at(path, state)` records the
+  **snapshot's** state as the saved one: anything that changed while the job was out still
   counts as modified.
 - `Job::Read { path }` is all the worker's: reading, parsing and the full validation of ADR-0029
   build the document there; the flow only swaps it in.
@@ -8894,7 +8945,7 @@ let Some(ProjectEffect::Run(job)) = flow.save() else { return };
 assert_eq!(flow.step(), &Step::Writing(None));
 // … the user keeps editing; on the worker thread:
 let answer = job.run();
-// Back on the interface's thread: saved at the snapshot's revision, still modified.
+// Back on the interface's thread: saved at the snapshot's state, still modified.
 assert_eq!(flow.finished(answer), None);
 assert!(flow.project().is_modified());
 ```
@@ -9157,8 +9208,8 @@ copy (the interface is blocked with the wait pointer, as for an opening). When t
 arrives, it becomes the project through `OpenProject::recovered`:
 - it belongs to the user's **original** file, so *Save* writes there, without a chooser; a project
   never saved comes back as *Untitled*;
-- it is **modified** until saved. The saved revision is now an `Option<u64>`, and a recovered
-  project has `None`, which no revision equals: the title shows the dot even right after
+- it is **modified** until saved. The saved state is an `Option<u64>`, and a recovered project
+  has `None`, which no state equals: the title shows the dot even right after
   recovering, because the file on disk lacks the changes. The user's file is written only by an
   explicit *Save*.
 
@@ -10256,6 +10307,67 @@ list of characters with their modifiers. The guides' *Chords and pitch* section 
 added note selected and read, one undo step, nothing on a rest; ↑, ↓ and Primary+↑/↓ in and out
 of note input with the reading and the key's spelling, and ↑ scrolling with nothing selected; ↑
 on a range of bars moving every note in it. `navigate`'s tests cover `Selection::notes`.
+
+#### Editing the selection in the window (`window`, `notation`, F2.22c1)
+
+**What the user sees** (ADR-0066 precisions L1–L8). **Delete** (Backspace too on macOS), also in
+*Edit → Delete*, turns the selected notes and chords into rests of their value; a note selected
+alone in a chord leaves the chord. Out of note input, the **digits** and the **full stop** change
+the selected events' duration and dot. **Toggle double duration dot** has no key at first. **`+`**
+ties: in note input it writes the selected chord again at the caret, tied to it; outside, it ties
+the selected notes to the same pitch after them, or unties them. After **Undo** or **Redo** what
+the step touched is selected and read, and an undo in note input brings the caret back to where
+the undone change began. The title's mark of unsaved changes goes away when the user undoes back
+to the saved point. A refused edit is said by the screen reader.
+
+**Three actions** (`actions.rs`): `delete` (`edit.delete`, in the notation context so a text field
+keeps its keys, and in the Edit menu after Paste), `double_dot` (no default key, as MuseScore
+Studio 4), `tie` (`+`, matched by the character). Their states follow the selection:
+`sync_edit_actions` enables Delete when the selection names events, the durations and dots in note
+input **or** with events selected (J2 narrowed by L2), `+` in note input or with notes selected;
+`score_inputs` calls it after every batch, since a click or an arrow changes what is selected.
+
+**One transaction for several commands.** `run_transaction` runs a closure through
+`Editor::transact`: one undo step, the window following it as after `run_edit`, a refusal said.
+Delete uses it for its `DeleteEvent` + `EnterEvent` pairs (a rest of the chord's value in its
+place, in its tuplet if any) and its `RemoveNote`s; the durations for one `ChangeDuration` per
+selected event, skipping those a longer one already overwrote; `+` in note input for `Overwrite`
+then `TieForward`.
+
+```rust
+let ran = self.run_transaction(list, |tx| {
+    tx.execute(&entry)?; // the chord of the selected chord's pitches at the caret
+    tx.execute(&tie)     // the selected chord tied to it
+});
+```
+
+**The input value has dots.** `InputValue { base, dots }` replaces the boolean: the full stop
+toggles one dot, the double dot two (`toggled`), a digit drops them.
+
+**Undo and redo.** `undo_or_redo` collects the events the step inserted or replaced, sorts them by
+bar and offset, and makes them the selection; in note input an undo puts the caret at the first of
+them (`Caret::start` on that event alone). The project's modified mark now follows the editor's
+history state (see *The open project*).
+
+**Refusals** (`reading::refusal`): `score-refused-tuplet`, `score-refused-tie` or `score-refused`,
+announced by `say_refusal` from `run_edit` and `run_transaction`.
+
+**Texts.** `menu-edit-delete` with its mnemonic, `action-notation-double-dot`,
+`action-notation-tie`, the three refusals, in six languages (glossary `editing_actions`).
+
+**Cost.** Benchmarks `delete_step` and `duration_step` (`notation_view`), one key on the selected
+first chord, key to recorded frame: Delete about 3.2 million instructions on the normal score and 8.3 million
+on the heavy one, a digit 2.1 and 6.1 million (about 2 and 5.3 ms, 1.4 and 3.9 ms on the
+reference laptop), within the 16 ms of a re-layout. The other benchmarks moved by less than
+0.5 %.
+
+**Screenshot.** `score-window-tie`: N, 5, G, `+` after a click, two Gs tied. The guides' *Editing
+what you wrote* section shows it.
+
+**Tests.** `tests/note_input.rs` adds four: Delete (a chord, a note of a chord, the rest read, the
+undo selecting what came back), digits and dots out of note input with the double dot by its
+action, `+` in and out of note input with the refusal read, and the modified mark after undo and
+redo. The undo test now checks the caret's new place.
 
 #### The screenshots
 

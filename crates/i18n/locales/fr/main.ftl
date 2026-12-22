@@ -32,6 +32,8 @@ menu-edit-copy = Copier
     .mnemonic = c
 menu-edit-paste = Coller
     .mnemonic = e
+menu-edit-delete = Supprimer
+    .mnemonic = s
 menu-edit-select-all = Tout sélectionner
     .mnemonic = t
 menu-edit-preferences = Préférences…
@@ -95,6 +97,12 @@ action-notation-interval-8 = Saisir un intervalle : octave au-dessus
 action-notation-interval-9 = Saisir un intervalle : neuvième au-dessus
 action-notation-octave-up = Monter d'une octave
 action-notation-octave-down = Descendre d'une octave
+# F2.22c1 (ADR-0066 L1–L7): the double dot, the tie, and what is said when an edit is refused. Glossary: editing_actions, tie.
+action-notation-double-dot = Ajouter / Supprimer la double pointée
+action-notation-tie = Liaison de prolongation
+score-refused = Impossible ici
+score-refused-tuplet = Les divisions irrégulières ne peuvent pas encore être remplacées
+score-refused-tie = Aucune note de même hauteur ne suit pour la liaison
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.
 score-note-input-on = Saisie des notes, { $duration }
