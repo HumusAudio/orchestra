@@ -223,6 +223,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_chord),
     },
     Scene {
+        name: "score-window-tie",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_tie),
+    },
+    Scene {
         name: "context-menu",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1189,6 +1195,16 @@ fn record_score_window_chord(bounds: Rect, list: &mut DisplayList, context: &Sce
         ('e', shift),
         ('3', alt),
     ];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// A tie written in note input (F2.22c1, ADR-0066 precision L4): `score-window`, a click on the
+/// second bar's first chord, N, 5 (quarters), G, then `+` (a G of the same pitch, tied from it). The
+/// second G is selected and the caret after it. The guides' *Editing what you wrote* section shows
+/// it.
+fn record_score_window_tie(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let keys = [('n', plain), ('5', plain), ('g', plain), ('+', plain)];
     record_typed(bounds, list, context, &keys);
 }
 

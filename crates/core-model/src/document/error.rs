@@ -205,6 +205,9 @@ pub enum DocumentError {
     /// Step input would write over a note or rest of this tuplet (ADR-0066 SI2): how a tuplet is
     /// overwritten is decided with the entry of tuplets (SCALETTA F2.22c).
     OverwritesTuplet(TupletId),
+    /// [`crate::Command::TieForward`] found no note to tie (F2.22c1, ADR-0066 precision L4): no
+    /// listed notehead has a notehead of the same pitch in the event that follows its chord.
+    NothingToTie,
     /// A position or a derived index disagreed with the content: a bug of the model, reported
     /// instead of panicking. Never expected. Build it with [`DocumentError::inconsistent`].
     Inconsistent {
@@ -392,6 +395,9 @@ impl fmt::Display for DocumentError {
                 "step input cannot overwrite the notes of tuplet {} yet",
                 id.get()
             ),
+            Self::NothingToTie => {
+                f.write_str("no note has a note of the same pitch right after it to be tied to")
+            }
             Self::Inconsistent { at } => write!(
                 f,
                 "the document is inconsistent (a bug of the model, detected at {}:{})",

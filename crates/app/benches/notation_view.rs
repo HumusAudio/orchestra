@@ -39,6 +39,12 @@
 //!   key through the column, the selection's notes, the shift (`Command::ShiftPitch`, the spelling
 //!   by the key), the incremental re-layout, the selection read again with the new pitch, the
 //!   systems in sight recorded again, the layout.
+//! - `delete_step` (F2.22c1, ADR-0066 precision L1): one press of Delete on the selected first
+//!   chord of the first staff: the chord deleted and a rest of its value entered in its place (one
+//!   transaction), the incremental re-layout, the rest selected and read, the layout.
+//! - `duration_step` (F2.22c1, precision L2): one press of 6 (a half note) on the same chord out
+//!   of note input: `Command::ChangeDuration` (what it now covers overwritten, the rests after it),
+//!   the re-layout, the selection read again, the layout.
 //!
 //! # Budget
 //! CLAUDE.md §5: from input to frame ≤ 50 ms, scrolling at 60 fps with the GPU and ≥ 30 fps with
@@ -368,6 +374,37 @@ fn select_range(input: (MainWindow, DisplayList, [ScoreClick; 2])) -> (MainWindo
     (window, list)
 }
 
+// A press of the named key `key` without modifiers.
+fn named(key: NamedKey) -> InputEvent {
+    InputEvent::Key {
+        key: Key::Named(key),
+        physical: PhysicalKey::Other,
+        state: ButtonState::Pressed,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    }
+}
+
+#[library_benchmark]
+#[bench::normal(to_pitched(Size::Normal))]
+#[bench::heavy(to_pitched(Size::Heavy))]
+fn delete_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&named(NamedKey::Delete)), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_pitched(Size::Normal))]
+#[bench::heavy(to_pitched(Size::Heavy))]
+fn duration_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&character('6')), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 library_benchmark_group!(
     name = notation_view,
     benchmarks = [
@@ -379,7 +416,9 @@ library_benchmark_group!(
         select_range,
         arrow_step,
         note_entry,
-        pitch_step
+        pitch_step,
+        delete_step,
+        duration_step
     ]
 );
 

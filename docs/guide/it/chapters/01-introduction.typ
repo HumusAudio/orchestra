@@ -209,9 +209,9 @@ schermo la legge, e la linea si sposta dopo di essa.
 )
 
 *Ctrl+Z* (⌘Z su macOS) annulla l'ultima nota, una alla volta, e *Ctrl+Maiusc+Z* (e Ctrl+Y su
-Windows) la riscrive; *Modifica → Annulla* e *Modifica → Ripristina* fanno lo stesso. I tasti
-dell'inserimento note non fanno niente fuori da esso, così un tasto premuto per sbaglio non scrive
-mai una nota. Con un lettore di schermo attivo senti _Inserimento note, semiminima_ quando comincia,
+Windows) la riscrive; *Modifica → Annulla* e *Modifica → Ripristina* fanno lo stesso. Le lettere e
+lo 0 non fanno niente fuori dall'inserimento note, così un tasto premuto per sbaglio non scrive mai
+una nota. Con un lettore di schermo attivo senti _Inserimento note, semiminima_ quando comincia,
 la durata ogni volta che la cambi, ogni nota che scrivi e _Inserimento note disattivato_ alla fine.
 Ogni tasto si può cambiare in *Preferenze → Tastiera*, dove questi comandi sono elencati con gli
 altri.
@@ -242,6 +242,36 @@ o le battute selezionate (tutte le note che contengono). Salendo Orchestra scriv
 bemolle, a meno che l'armatura di chiave non abbia già la nota. Senza niente selezionato, o con solo
 pause, *↑* e *↓* fanno scorrere la partitura come prima. Con un lettore di schermo senti ogni volta
 la nuova altezza.
+
+=== Modificare ciò che hai scritto
+
+Ciò che hai scritto si può cambiare dopo, dentro o fuori dall'inserimento note:
+
+- *Canc* (su macOS anche Backspace), oppure *Modifica → Elimina*, trasforma le note e gli accordi
+  selezionati in pause della stessa durata. Una sola nota selezionata in un accordo esce
+  dall'accordo e le altre note restano.
+- *1* … *9* e *.* funzionano anche fuori dall'inserimento note quando sono selezionate note o pause:
+  danno loro quella durata, o aggiungono o tolgono il punto. Una nota più corta lascia delle pause
+  dopo di sé; una più lunga scrive sopra quello che segue, oltre la stanghetta con una legatura se
+  serve.
+- *Attiva/disattiva doppio punto* aggiunge due punti o li toglie. All'inizio non ha un tasto:
+  assegnagliene uno in *Preferenze → Tastiera* se lo usi spesso.
+- *+* lega le note. Nell'inserimento note riscrive l'accordo appena scritto, con la durata
+  corrente, legato a esso. Fuori, lega le note selezionate alle stesse note subito dopo; premuto di
+  nuovo, toglie la legatura.
+
+#screenshot(
+  "/dist/screenshots/score-window-tie.png",
+  [Una legatura di valore scritta nell'inserimento note: Sol con 5 e G, poi + scrive un secondo Sol
+    legato al primo.],
+)
+
+Dopo *Ctrl+Z* o *Ctrl+Maiusc+Z* è selezionato ciò che è tornato o è andato di nuovo, e
+nell'inserimento note l'annullamento riporta la linea blu dove cominciavano le note annullate, così
+puoi riscriverle. Il segno delle modifiche non salvate nel titolo sparisce quando annulli fino allo
+stato che avevi salvato l'ultima volta. Quando qualcosa non si può fare (scrivere sopra un gruppo
+irregolare, o una legatura senza una nota della stessa altezza dopo), non cambia niente e un lettore
+di schermo dice perché.
 
 #tip("Suggerimento")[
   Un progetto nuovo non ha ancora strumenti: aggiungerli arriva con la prossima anteprima, e con

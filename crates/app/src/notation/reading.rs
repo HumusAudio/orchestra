@@ -48,8 +48,8 @@
 mod objects;
 
 use orchestra_core_model::{
-    BarId, BaseValue, Document, EventRef, GraceKind, Note, NoteValue, Pitch, RestValue, Selected,
-    Selection, Staff, StaffId, Step, Tie,
+    BarId, BaseValue, CommandError, Document, DocumentError, EventRef, GraceKind, Note, NoteValue,
+    Pitch, RestValue, Selected, Selection, Staff, StaffId, Step, Tie,
 };
 use orchestra_core_time::{BarPosition, Duration};
 use orchestra_i18n::{FluentArgs, Localizer};
@@ -117,6 +117,20 @@ pub(crate) fn note_input(
         InputNews::Off => reader.format("score-note-input-off", &FluentArgs::new()),
         InputNews::Duration => duration(),
     }
+}
+
+/// What the screen reader hears when an edit is refused (F2.22c1, ADR-0066 precision L7): a short
+/// reason for the refusals a user meets while writing (over a tuplet, nothing to tie), a general
+/// "not possible here" for any other. Nothing else happens on a refusal: no sound, no dialog.
+pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<String> {
+    let key = match error {
+        CommandError::Document(DocumentError::OverwritesTuplet(_)) => "score-refused-tuplet",
+        CommandError::Document(DocumentError::NothingToTie) => "score-refused-tie",
+        _ => "score-refused",
+    };
+    let text = localizer.format(key, None).ok()?;
+    // Without the isolation marks Fluent puts around arguments, as every reading here.
+    Some(text.replace(['\u{2068}', '\u{2069}'], ""))
 }
 
 /// What changed in note input, for [`note_input`].

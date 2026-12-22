@@ -298,6 +298,30 @@ pub enum Command {
         /// How they move.
         shift: PitchShift,
     },
+    /// Gives an event another written value where it stands, keeping its ID, its noteheads and
+    /// its markings (F2.22c1, ADR-0066 precision L2: a digit or the dot with the event selected).
+    /// Shorter, the space it frees is filled with rests grouped by the beats (ADR-0066 SI3);
+    /// longer, what of its voice starts inside the new span is overwritten as
+    /// [`Command::Overwrite`] does (bars added at the end of the score, a tie chain across
+    /// barlines whose first part keeps the event's IDs, rests after its end). A grace chord, and
+    /// an event in a free bar, only take the value ([`EventChange::Value`]). Refused for a tuplet
+    /// member ([`DocumentError::OverwritesTuplet`]: tuplets come with F2.22c2). One step of undo.
+    ChangeDuration {
+        /// The event.
+        event: EventId,
+        /// Its new written value.
+        value: NoteValue,
+    },
+    /// Ties notes forward, or unties them (F2.22c1, ADR-0066 precision L4: the `+` key). Each
+    /// listed notehead is tied to the notehead of the **same pitch** in the event of its voice
+    /// that starts where its chord ends; a notehead without one is left alone. If every listed
+    /// notehead that is a tie's start is already tied there and none can gain one, the ties are
+    /// removed instead: `+` again unties. Refused when nothing can change
+    /// ([`DocumentError::NothingToTie`]). One step of undo.
+    TieForward {
+        /// The noteheads, in any order (duplicates are harmless).
+        notes: Vec<NoteId>,
+    },
 }
 
 /// A new event: where it goes and what it is (the input of [`Command::EnterEvent`]).
@@ -442,6 +466,8 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         Command::SetBarSpacing { bars, factor } => spacing::set_bar_spacing(tx, bars, *factor),
         Command::Overwrite(new) => step_input::overwrite(tx, new),
         Command::ShiftPitch { notes, shift } => step_input::shift_pitch(tx, notes, *shift),
+        Command::ChangeDuration { event, value } => step_input::change_duration(tx, *event, *value),
+        Command::TieForward { notes } => step_input::tie_forward(tx, notes),
     }
 }
 

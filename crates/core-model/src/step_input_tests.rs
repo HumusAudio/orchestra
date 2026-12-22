@@ -74,6 +74,25 @@ impl Score {
         error
     }
 
+    /// The non-grace event of the written voice at bar `bar`, offset `offset`.
+    fn event_at(&self, bar: u32, offset: Duration) -> EventId {
+        self.doc()
+            .events(self.voice, self.bar(bar))
+            .unwrap()
+            .iter()
+            .find(|placed| placed.offset() == offset && placed.event().grace().is_none())
+            .unwrap()
+            .event()
+            .id()
+    }
+
+    /// Runs `command`; panics on a refusal, checks the whole document afterwards.
+    fn run(&mut self, command: &Command) {
+        self.editor.execute(command).unwrap();
+        self.doc().validate().unwrap();
+        assert_consistent(self.doc());
+    }
+
     /// The written voice's bar `bar`, shown.
     fn show(&self, bar: u32) -> Vec<String> {
         show(self.doc(), self.voice, self.bar(bar))
@@ -812,6 +831,154 @@ fn a_tie_chain_moves_once() {
 // Property test (ADR-0066 SI8)
 // ------------------------------------------------------------------------------------------------
 
+// ------------------------------------------------------------------------------------------------
+// A new duration (F2.22c1, ADR-0066 precision L2)
+// ------------------------------------------------------------------------------------------------
+
+/// Shorter, the freed space becomes rests by the beats; longer, what follows is overwritten and
+/// the rest of the bar written again; the event keeps its ID all along.
+#[test]
+fn a_new_duration_shorter_and_longer() {
+    let mut s = score(meter(&[4], 4), 2);
+    s.overwrite(0, Duration::ZERO, chord(v(BaseValue::Half), p(Step::C, 5)));
+    s.overwrite(0, d(1, 2), chord(v(BaseValue::Quarter), p(Step::D, 5)));
+    assert_eq!(s.show(0), cell(&["0 C5 2", "1/2 D5 4", "3/4 r4"]));
+    let c = s.event_at(0, Duration::ZERO);
+    s.run(&Command::ChangeDuration {
+        event: c,
+        value: v(BaseValue::Eighth),
+    });
+    assert_eq!(
+        s.show(0),
+        cell(&["0 C5 8", "1/8 r8", "1/4 r4", "1/2 D5 4", "3/4 r4"])
+    );
+    assert_eq!(s.event_at(0, Duration::ZERO), c, "the same event");
+    // A dotted half: over the rests and the D, the last quarter rest kept.
+    s.run(&Command::ChangeDuration {
+        event: c,
+        value: dotted(BaseValue::Half),
+    });
+    assert_eq!(s.show(0), cell(&["0 C5 2.", "3/4 r4"]));
+    // A whole-bar rest takes a value: a quarter rest and the rests of the bar.
+    s.overwrite(1, Duration::ZERO, NewBody::Rest(RestValue::WholeBar));
+    let whole = s.event_at(1, Duration::ZERO);
+    s.run(&Command::ChangeDuration {
+        event: whole,
+        value: v(BaseValue::Quarter),
+    });
+    assert_eq!(s.show(1), cell(&["0 r4", "1/4 r4", "1/2 r2"]));
+}
+
+/// Longer across the barline: a tie chain whose first part is the event itself; at the end of
+/// the score bars are added; one undo takes it back.
+#[test]
+fn a_new_duration_across_the_barline() {
+    let mut s = score(meter(&[4], 4), 1);
+    s.overwrite(0, d(1, 2), chord(v(BaseValue::Quarter), p(Step::E, 5)));
+    let before = s.doc().clone();
+    let e = s.event_at(0, d(1, 2));
+    s.run(&Command::ChangeDuration {
+        event: e,
+        value: v(BaseValue::Whole),
+    });
+    assert_eq!(s.doc().bars().len(), 2);
+    assert_eq!(s.show(0), cell(&["1/2 E5 2~"]));
+    assert_eq!(s.event_at(0, d(1, 2)), e, "the first part keeps the ID");
+    assert_eq!(s.show(1), cell(&["0 E5 2", "1/2 r2"]));
+    s.editor.undo().unwrap().unwrap();
+    assert!(s.doc().same_content(&before));
+}
+
+/// A tuplet member is refused (tuplets come with F2.22c2), and nothing changes.
+#[test]
+fn a_new_duration_refuses_a_tuplet_member() {
+    let mut s = score(meter(&[4], 4), 1);
+    let changes = s
+        .editor
+        .execute(&Command::AddTuplet {
+            voice: s.voice,
+            tuplet: Tuplet::new(3, 2, v(BaseValue::Eighth)).unwrap(),
+            parent: None,
+        })
+        .unwrap();
+    let id = changes
+        .inserted()
+        .iter()
+        .find_map(|object| match object {
+            crate::edit::ObjectRef::Tuplet(id) => Some(*id),
+            _ => None,
+        })
+        .unwrap();
+    s.editor
+        .execute(&Command::Overwrite(NewEvent {
+            at: Placement::new(s.voice, s.bar(0), Duration::ZERO).in_tuplet(id),
+            body: chord(v(BaseValue::Eighth), p(Step::C, 5)),
+        }))
+        .unwrap();
+    let member = s.event_at(0, Duration::ZERO);
+    let before = s.doc().clone();
+    let error = s
+        .editor
+        .execute(&Command::ChangeDuration {
+            event: member,
+            value: v(BaseValue::Quarter),
+        })
+        .unwrap_err();
+    assert_eq!(
+        error,
+        CommandError::Document(DocumentError::OverwritesTuplet(id))
+    );
+    assert!(s.doc().same_content(&before));
+}
+
+// ------------------------------------------------------------------------------------------------
+// Ties forward (F2.22c1, ADR-0066 precision L4)
+// ------------------------------------------------------------------------------------------------
+
+/// `+` ties a note to the same pitch right after it, also across the barline; `+` again unties;
+/// without a neighbour of that pitch it is refused and nothing changes.
+#[test]
+fn ties_forward_and_back() {
+    let mut s = score(meter(&[4], 4), 2);
+    s.overwrite(0, d(3, 4), chord(v(BaseValue::Quarter), p(Step::G, 4)));
+    s.overwrite(
+        1,
+        Duration::ZERO,
+        chord(v(BaseValue::Quarter), p(Step::G, 4)),
+    );
+    s.overwrite(1, d(1, 4), chord(v(BaseValue::Quarter), p(Step::A, 4)));
+    let g = first_note_of(&s, s.event_at(0, d(3, 4)));
+    s.run(&Command::TieForward { notes: vec![g] });
+    assert_eq!(s.show(0).last().unwrap(), "3/4 G4 4~");
+    s.run(&Command::TieForward { notes: vec![g] });
+    assert_eq!(s.show(0).last().unwrap(), "3/4 G4 4");
+    // The second G is followed by an A: nothing to tie.
+    let second = first_note_of(&s, s.event_at(1, Duration::ZERO));
+    let before = s.doc().clone();
+    let error = s
+        .editor
+        .execute(&Command::TieForward {
+            notes: vec![second],
+        })
+        .unwrap_err();
+    assert_eq!(error, CommandError::Document(DocumentError::NothingToTie));
+    assert!(s.doc().same_content(&before));
+}
+
+/// The first notehead of event `event`.
+fn first_note_of(s: &Score, event: EventId) -> NoteId {
+    s.doc()
+        .event(event)
+        .unwrap()
+        .event()
+        .chord()
+        .unwrap()
+        .notes()
+        .next()
+        .unwrap()
+        .id()
+}
+
 /// A random step-input command on `doc`: an overwrite at one of the caret's stops of a random
 /// voice (a note, a chord or a rest of a random value), or a semitone or octave shift of random
 /// notes. `None` when the document offers nothing to act on.
@@ -850,6 +1017,37 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
             PitchShift::OctaveDown,
         ][b % 4];
         return Some(Command::ShiftPitch { notes, shift });
+    }
+    if op == 3 || op == 4 {
+        // An event of the voice's bars, by `b`: a new duration for it, or its notes tied on.
+        let events: Vec<EventId> = doc
+            .bars()
+            .ids()
+            .iter()
+            .filter_map(|&bar| doc.events(voice, bar).ok())
+            .flatten()
+            .map(|placed| placed.event().id())
+            .collect();
+        let event = *events.get(b % events.len().max(1))?;
+        if op == 3 {
+            let base = [
+                BaseValue::Whole,
+                BaseValue::Half,
+                BaseValue::Quarter,
+                BaseValue::Eighth,
+                BaseValue::Sixteenth,
+            ][a % 5];
+            let value = NoteValue::new(base, u8::try_from(a % 3).ok()?).ok()?;
+            return Some(Command::ChangeDuration { event, value });
+        }
+        let notes: Vec<NoteId> = doc
+            .event(event)?
+            .event()
+            .chord()?
+            .notes()
+            .map(crate::event::Note::id)
+            .collect();
+        return Some(Command::TieForward { notes });
     }
     // A caret walked from the start of a random bar to a random stop.
     let bar = *doc.bars().ids().get(b % doc.bars().len().max(1))?;
@@ -898,7 +1096,7 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..3, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..5, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {

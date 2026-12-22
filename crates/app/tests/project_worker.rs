@@ -101,11 +101,11 @@ fn a_save_writes_its_snapshot_and_later_changes_stay_modified() {
     match &write {
         Job::Write {
             path: target,
-            revision,
+            state,
             document,
         } => {
             assert_eq!(target, &path);
-            assert_eq!(*revision, flow.project().editor().document().revision());
+            assert_eq!(*state, flow.project().editor().history_state());
             assert_eq!(document.bars().len(), 5);
         }
         other => panic!("a save is a write, not {other:?}"),

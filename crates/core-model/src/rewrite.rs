@@ -671,7 +671,12 @@ fn move_event(
         let (bar, offset) = grid.locate(*from, false)?;
         push_parts(&mut parts, bar, offset, to.checked_sub(*from)?, ratio)?;
     }
-    write_parts(tx, region, voice, event, &parts)
+    // The grid's bar indices to the bars' IDs, as `write_parts` places parts in real bars.
+    let placed: Vec<(BarId, Duration, NoteValue)> = parts
+        .into_iter()
+        .map(|(bar, offset, value)| Ok((region.bar(bar)?, offset, value)))
+        .collect::<Result<_, CommandError>>()?;
+    write_parts(tx, voice, event, &placed)
 }
 
 /// Writes the parts of a split event (ADR-0026 R5, ADR-0026 R6): the first keeps the event's IDs,
@@ -682,12 +687,14 @@ fn move_event(
 ///
 /// # Complexity
 /// O(parts × noteheads) edits and IDs, plus O(slurs of the event).
-fn write_parts(
+///
+/// Shared with [`crate::step_input`]'s change of duration (F2.22c1, ADR-0066 precision L2), which
+/// writes a lengthened event across a barline in the same way: one writing of a split event.
+pub(crate) fn write_parts(
     tx: &mut Transaction<'_>,
-    region: &Region,
     voice: VoiceId,
     event: &Event,
-    parts: &[(usize, Duration, NoteValue)],
+    parts: &[(BarId, Duration, NoteValue)],
 ) -> Result<(), CommandError> {
     let originals: Vec<Note> = event
         .chord()
@@ -734,11 +741,11 @@ fn write_parts(
         };
         let made = Event::new(*id, event.staff(), body);
         if j == 0 {
-            replace_event_at(tx, voice, region.bar(bar)?, offset, made)?;
+            replace_event_at(tx, voice, bar, offset, made)?;
         } else {
             tx.apply(Edit::Insert(Object::Event {
                 voice,
-                bar: region.bar(bar)?,
+                bar,
                 placed: PlacedEvent::new(offset, made),
                 place: None,
             }))?;

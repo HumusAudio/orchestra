@@ -193,8 +193,8 @@ so a screen reader says it, and the line moves on after it.
 )
 
 *Ctrl+Z* (⌘Z on macOS) undoes the last note, one at a time, and *Ctrl+Shift+Z* (and Ctrl+Y on
-Windows) writes it again; *Edit → Undo* and *Edit → Redo* do the same. The keys of note input do
-nothing outside it, so a key pressed by mistake never writes a note. With a screen reader running
+Windows) writes it again; *Edit → Undo* and *Edit → Redo* do the same. The letters and 0 do
+nothing outside note input, so a key pressed by mistake never writes a note. With a screen reader running
 you hear _Note input, quarter note_ when it starts, the duration each time you change it, each note
 you write, and _Note input off_ at the end. Every key can be changed in *Preferences → Keyboard*,
 where these commands are listed with the others.
@@ -224,6 +224,33 @@ macOS) an octave. They work in and out of note input, on a note, a whole chord o
 selected (every note in them). Going up Orchestra writes sharps, going down flats, unless the key
 signature already has the note. With nothing selected, or only rests, *↑* and *↓* scroll the score
 as before. With a screen reader you hear the new pitch each time.
+
+=== Editing what you wrote
+
+What you wrote can be changed afterwards, in or out of note input:
+
+- *Delete* (the delete key; on macOS also Backspace), or *Edit → Delete*, turns the selected notes
+  and chords into rests of the same length. A single note selected in a chord leaves the chord and
+  the other notes stay.
+- *1* to *9* and *.* also work outside note input when notes or rests are selected: they give
+  them that duration, or add or remove the dot. A shorter note leaves rests after it; a longer one
+  writes over what follows, across the barline with a tie if needed.
+- *Toggle double duration dot* adds two dots or takes them away. It has no key at first: give it
+  one in *Preferences → Keyboard* if you use it often.
+- *+* ties notes. In note input it writes the chord you just wrote again, with the current
+  duration, tied to it. Outside, it ties the selected notes to the same notes right after them;
+  pressed again, it removes the tie.
+
+#screenshot(
+  "/dist/screenshots/score-window-tie.png",
+  [A tie written in note input: G with 5 and G, then + writes a second G tied to the first.],
+)
+
+After *Ctrl+Z* or *Ctrl+Shift+Z* what came back or went again is selected, and in note input
+undo brings the blue line back to where the undone notes began, so you can write them again. The
+mark of unsaved changes in the title goes away when you undo back to the state you last saved.
+When something cannot be done (writing over a tuplet, or a tie with no note of the same pitch
+after it), nothing changes and a screen reader says why.
 
 #tip("Tip")[
   A new project has no instruments yet: adding them comes with the next preview, and with it note

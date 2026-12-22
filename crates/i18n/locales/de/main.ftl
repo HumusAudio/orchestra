@@ -32,6 +32,8 @@ menu-edit-copy = Kopieren
     .mnemonic = k
 menu-edit-paste = Einfügen
     .mnemonic = i
+menu-edit-delete = Löschen
+    .mnemonic = s
 menu-edit-select-all = Alles auswählen
     .mnemonic = l
 menu-edit-preferences = Einstellungen…
@@ -95,6 +97,12 @@ action-notation-interval-8 = Intervall eingeben: Oktave darüber
 action-notation-interval-9 = Intervall eingeben: None darüber
 action-notation-octave-up = Eine Oktave nach oben
 action-notation-octave-down = Eine Oktave nach unten
+# F2.22c1 (ADR-0066 L1–L7): the double dot, the tie, and what is said when an edit is refused. Glossary: editing_actions, tie.
+action-notation-double-dot = Doppelte Punktierung umschalten
+action-notation-tie = Haltebogen
+score-refused = Hier nicht möglich
+score-refused-tuplet = N-tolen können noch nicht überschrieben werden
+score-refused-tie = Keine folgende Note gleicher Tonhöhe zum Binden
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.
 score-note-input-on = Noteneingabe, { $duration }

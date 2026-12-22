@@ -2655,3 +2655,16 @@ es = "Añadir nota la al acorde, Introducir intervalo: tercera ascendente, Subir
 sources = ["musescore-ui"]
 note = """The names of the seventeen actions of chords and pitch (action-notation-add-*, -interval-*, -octave-up, -octave-down; F2.22a2b, ADR-0066 SI4), shown in the shortcut editor. MuseScore Studio's shipped catalogues (read 2026-12-22): 'Add note %1 to chord' (it 'Aggiungi la nota %1 all'accordo', fr 'Ajouter la note %1 à l'accord', de 'Note %1 zu Akkord hinzufügen', es 'Añadir nota %1 al acorde'); 'Enter interval: third above' (it 'Inserisci intervallo: terza superiore', fr 'Saisir un intervalle : Tierce au-dessus', de 'Intervall eingeben: Terz darüber', es 'Introducir intervalo: tercera ascendente'), with the interval names second…ninth: it seconda…nona, fr seconde, tierce, quarte, quinte, sixte, septième, octave, neuvième, de Sekunde, Terz, Quarte, Quinte, Sexte, Septime, Oktave, None, es segunda…novena; 'Up octave' / 'Down octave' (it 'Ottava su' / 'Ottava giù', fr 'Monter d'une octave' / 'Descendre d'une octave', de 'Oktave nach oben' / 'Oktave nach unten', es 'Subir una octava' / 'Bajar una octava'). Our choices: fr keeps the noun lower case after the colon, as our other actions; the octave actions are verbs ('Move up an octave', it 'Alza di un'ottava' instead of MuseScore's terse 'Ottava su' or its 'Sposta il suono un'ottava sopra'), de 'Eine Oktave nach oben'; the letters' notes are pitch_names (de H for the key B). The semitone moves (↑ and ↓) are fixed keys, not actions, so they have no names."""
 review = true
+
+[[term]]
+id = "editing_actions"
+category = "general"
+en-US = "Delete, Toggle double duration dot, Tie, Not possible here"
+en-GB = "Delete, Toggle double duration dot, Tie, Not possible here"
+it = "Elimina, Attiva/disattiva doppio punto, Legatura di valore, Non è possibile qui"
+fr = "Supprimer, Ajouter / Supprimer la double pointée, Liaison de prolongation, Impossible ici"
+de = "Löschen, Doppelte Punktierung umschalten, Haltebogen, Hier nicht möglich"
+es = "Eliminar, Alternar doble puntillo, Ligadura de prolongación, No es posible aquí"
+sources = ["musescore-ui"]
+note = """The editing actions of F2.22c1 (ADR-0066 precisions L1–L7) and the refusals the screen reader says. MuseScore Studio's shipped catalogues (read 2026-12-22): 'Delete' (it 'Elimina', fr 'Supprimer', de 'Löschen', es 'Eliminar'); 'Tie' (it 'Legatura di valore', fr 'Liaison de prolongation', de 'Haltebogen', es 'Ligadura de prolongación', the glossary's 'tie'); 'Double augmentation dot' (it 'Doppio punto', fr 'Double pointée', de 'Doppelte Punktierung', es 'Doble puntillo'), worded as our single dot's toggle (action-notation-dot: it 'Attiva/disattiva…', fr 'Ajouter / Supprimer…', de '…umschalten', es 'Alternar…'). Mnemonics of Delete in the Edit menu: en d, it e, fr s, de s (L is Alles auswählen's), es l (e is Preferencias'), the word's first free letter (see menu_mnemonics). The refusals (score-refused, -tuplet, -tie) are short sentences of our own, with the glossary's tuplet and tie terms; review by native speakers welcome."""
+review = true
