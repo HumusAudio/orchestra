@@ -20,6 +20,7 @@
 //! | `frame` | the menu bar or our title bar, the actions handed to the interface, the score area |
 //! | `flow` | the open project: its steps, the worker's answers, the automatic save, the recovery offer, the notices |
 //! | `prefs` | the Preferences: opening them, their changes, the theme and shortcut editors, the file choosers they ask for |
+//! | `note_input` | note input (F2.22a2a, ADR-0066): the caret, the duration, its keys, Undo and Redo, the one path of every edit |
 //! | `app` | [`WindowApp`]: what the window's event loop calls |
 //!
 //! Nothing here is business logic (the crate's rule): the document changes only through the
@@ -29,7 +30,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use orchestra_core_model::{Command, CommandError, Document, Move, Selected, Selection};
+use orchestra_core_model::{Caret, Command, CommandError, Document, Move, Selected, Selection};
 use orchestra_core_time::BarIndex;
 use orchestra_i18n::{I18nError, Locale, Localizer};
 use orchestra_invariant::ok_or_bug;
@@ -60,10 +61,12 @@ use orchestra_io::recovery::{Found, Session};
 mod app;
 mod flow;
 mod frame;
+mod note_input;
 mod prefs;
 mod texts;
 
 use frame::{Frame, frame_window};
+use note_input::{InputValue, ScoreInput, input_step};
 use texts::MacMenu;
 pub use texts::{WindowMessage, WindowTexts};
 
@@ -83,6 +86,12 @@ pub struct MainWindow {
     /// its views (the notation view today, the DAW view later), by IDs, never saved and never in
     /// the undo history. Pruned after every edit, cleared when the document is replaced.
     selection: Selection,
+    /// The note-input caret (F2.22a2a, ADR-0066 SI1): `Some` while note input is on. View state
+    /// like the selection: never saved, never in the undo history (module `note_input`).
+    caret: Option<Caret>,
+    /// The duration of the next entry of note input (choice J9 of F2.22a2): a quarter note when
+    /// the window opens, kept while it is open.
+    input_value: InputValue,
     /// The language the interface is shown in now (F2.13).
     locale: Locale,
     /// The catalogues of [`MainWindow::locale`], loaded once and again at each change of language, for
@@ -232,6 +241,8 @@ impl MainWindow {
             score_area,
             notation: None,
             selection: Selection::default(),
+            caret: None,
+            input_value: InputValue::START,
             locale: texts.locale,
             localizer: Localizer::new(texts.locale).ok().map(Rc::new),
             languages: Box::new(FixedLanguages::default()),
@@ -309,33 +320,8 @@ impl MainWindow {
         command: &Command,
         list: &mut DisplayList,
     ) -> Result<Option<usize>, CommandError> {
-        let Some(flow) = self.flow.as_mut() else {
-            return Ok(None);
-        };
-        let change = flow.project_mut().editor_mut().execute(command)?;
-        // The systems in sight are placed again at once (F2.21b, EG6), the others wait.
-        let mut placed = 0;
-        let document = flow.project().editor().document();
-        // What the edit took away leaves the selection (F2.21c2a, ADR-0063 SL3).
-        let _ = self.selection.prune(document, &change);
-        if let Some(notation) = self.notation.as_mut() {
-            placed = notation.apply(
-                &mut self.ui,
-                list,
-                document,
-                &change,
-                self.localizer.as_deref(),
-            );
-            // Shown again even when nothing was pruned: an edited chord may have other notes.
-            let _ = notation.show_selection(
-                &mut self.ui,
-                document,
-                &self.selection,
-                self.localizer.as_deref(),
-            );
-        }
-        self.refresh_title();
-        Ok(Some(placed))
+        // The same path as an entry of note input (module `note_input`).
+        self.run_edit(command, list)
     }
 
     /// Places the notation view's waiting systems that are in sight (F2.21b, EG6, L3:
@@ -754,34 +740,6 @@ impl MainWindow {
         &self.settings
     }
 
-    /// Applies the batch's clicks on the score and moves of the selection, in the order they came,
-    /// then says the selection again when the score took the focus from the keyboard (F2.21c2b2a,
-    /// ADR-0065 RD2). Each click and move says its own new selection
-    /// ([`NotationView::show_selection`]).
-    ///
-    /// # Why the repeat is skipped after a click or a move
-    /// A click gives the focus without showing it, and says its new selection itself. A move in
-    /// the same batch (the focus arrived, then an arrow, before the window drained its queue) has
-    /// just said the new sentence too: saying it "again" on top would send it through the "same
-    /// text twice" path (an update without a name, then the sentence), one frame late for
-    /// nothing.
-    fn select_and_say(&mut self, clicks: Vec<ScoreClick>, moves: Vec<Move>, score_focused: bool) {
-        let selected_anew = !clicks.is_empty() || !moves.is_empty();
-        for click in clicks {
-            self.score_click(click);
-        }
-        for step in moves {
-            self.score_move(step);
-        }
-        if score_focused
-            && !selected_anew
-            && self.ui.focus_visible()
-            && let Some(notation) = self.notation.as_mut()
-        {
-            notation.announce_again(&mut self.ui);
-        }
-    }
-
     /// Acts on the widgets' messages (ADR-0045 WA7): the actions, the dialogs' answers, the
     /// Preferences' changes, each handed to the part it concerns once the queue is drained.
     fn handle_messages(&mut self, list: &mut DisplayList) {
@@ -800,11 +758,9 @@ impl MainWindow {
         let mut recovery = Vec::new();
         // The notation view's zooms (F2.21a2), likewise: `None` is *Actual size*.
         let mut zooms: Vec<Option<ZoomRequest>> = Vec::new();
-        // The clicks on the score (F2.21c2a), likewise, in the order they came.
-        let mut clicks: Vec<ScoreClick> = Vec::new();
-        // The moves of the selection from the keyboard (F2.21c2b1), likewise: the fixed keys'
-        // messages and the notation view's actions, in the order they came.
-        let mut moves: Vec<Move> = Vec::new();
+        // What the score asked (F2.21c2a clicks, F2.21c2b1 moves, F2.22a2a Escape and note
+        // input), likewise, in the one order they came (`note_input::ScoreInput`).
+        let mut inputs: Vec<ScoreInput> = Vec::new();
         // The score took the keyboard focus in this batch (F2.21c2b2a, ADR-0065 RD2).
         let mut score_focused = false;
         for message in self.ui.take_messages() {
@@ -818,8 +774,9 @@ impl MainWindow {
                 // Primary+wheel over the score (F2.21a2): applied once the queue is drained, it
                 // only changes the view (the interface lays it out at the next frame).
                 WindowMessage::Zoom(request) => zooms.push(Some(request)),
-                WindowMessage::ScoreClick(click) => clicks.push(click),
-                WindowMessage::ScoreMove(step) => moves.push(step),
+                WindowMessage::ScoreClick(click) => inputs.push(ScoreInput::Click(click)),
+                WindowMessage::ScoreMove(step) => inputs.push(ScoreInput::Move(step)),
+                WindowMessage::ScoreEscape => inputs.push(ScoreInput::Escape),
                 WindowMessage::ScoreFocused => score_focused = true,
                 // Full screen asks the window (F2.11d1), About opens its dialog (F2.12a3b), the
                 // file actions and Quit go through the open project (F2.12a5b: Quit asks about
@@ -853,7 +810,10 @@ impl MainWindow {
                         } else if id == ids.save_as {
                             steps.push(ProjectInput::SaveAs);
                         } else if let Some(step) = notation_move(&ids, id) {
-                            moves.push(step);
+                            inputs.push(ScoreInput::Move(step));
+                        } else if let Some(step) = input_step(&ids, id) {
+                            // Note input's keys, Undo and Redo (F2.22a2a).
+                            inputs.push(ScoreInput::Input(step));
                         }
                     }
                 }
@@ -878,7 +838,7 @@ impl MainWindow {
                 None => self.actual_size(),
             }
         }
-        self.select_and_say(clicks, moves, score_focused);
+        self.score_inputs(inputs, score_focused, list);
         // A dialog blocks the menus and the shortcuts while it is open (ADR-0050 DG1), so About
         // cannot be asked twice; `open_dialog` fails only if the interface's own tree is
         // inconsistent, and then the dialog is simply not shown.

@@ -15,6 +15,8 @@
 //! - [`full`]: the reference score proper (SCALETTA F1.16b): a plausible piece in five sections
 //!   with repeats, voltas, a D.S. al Coda and a free cadenza, for a real ensemble, using
 //!   everything the model can hold.
+//! - [`empty_piano`]: a piano's grand staff with nothing written (SCALETTA F2.22a2a), for note
+//!   input's tests and its check by hand.
 //!
 //! ## How to use it
 //! ```
@@ -52,10 +54,12 @@
 )]
 
 mod full;
+mod piano;
 mod plain;
 
 /// The full preset (see the [module documentation](self) and [`full::score`]).
 pub use full::score as full;
+pub use piano::empty_piano;
 /// Which instruments the plain preset has (see [`plain::score`]).
 pub use plain::Instruments;
 /// The plain preset (see the [module documentation](self) and [`plain::score`]).

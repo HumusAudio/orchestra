@@ -2616,3 +2616,29 @@ es = "corchete, corchete secundario"
 sources = ["musescore-ui"]
 note = """A group's bracket read by the screen reader (score-reading-group, F2.21c2b2b, ADR-0065 RD9, groups of ADR-0058), with the instruments it spans ('from Violin I to Cello'). MuseScore's 'Bracket' is it 'Parentesi' / 'Parentesi quadra', fr 'Crochet', de 'Klammer (eckig)', es 'Corchete'; 'Brace' (not used for groups here) is 'Parentesi graffa', 'Accolade', 'Geschweifte Klammer', 'Llave'. The sub-bracket has no settled name in the catalogues: 'parentesi secondaria', 'crochet secondaire', 'Unterklammer', 'corchete secundario' are descriptive. Research 2026-12-21."""
 review = true
+
+[[term]]
+id = "note_input"
+category = "notation"
+en-US = "note input"
+en-GB = "note input"
+it = "inserimento note"
+fr = "saisie des notes"
+de = "Noteneingabe"
+es = "introducción de notas"
+sources = ["musescore-ui"]
+note = """The mode in which keys write notes at a caret (F2.22a2a, ADR-0066 SI4), and what the screen reader says entering and leaving it (score-note-input-on, score-note-input-off). MuseScore Studio's shipped catalogues (share/locale/musescore_<lang>.ts, read 2026-12-22): 'Note input' is it 'Inserimento note', fr 'Saisie des notes', de 'Noteneingabe', es 'Introducción de notas', en_GB 'Note input'; 'Toggle note input mode' is it 'Attiva/disattiva modalità inserimento note', fr 'Activer / Désactiver le mode de saisie des notes', de 'Noteneingabemodus umschalten', es 'Alternar modo de entrada de notas' (es uses both 'introducción' and 'entrada'; we keep 'introducción', MuseScore's name of the mode itself). Leaving it: 'Note input off', it 'Inserimento note disattivato', fr 'Saisie des notes désactivée' (feminine, agreeing with 'saisie'), de 'Noteneingabe beendet', es 'Introducción de notas desactivada' (feminine)."""
+review = true
+
+[[term]]
+id = "note_input_actions"
+category = "general"
+en-US = "Toggle note input, Set duration: quarter note, Toggle duration dot, Enter note A, Enter rest"
+en-GB = "Toggle note input, Set duration: crotchet, Toggle duration dot, Enter note A, Enter rest"
+it = "Attiva/disattiva inserimento note, Imposta durata: semiminima, Attiva/disattiva punto di valore, Inserisci la nota La, Inserisci pausa"
+fr = "Activer / Désactiver la saisie des notes, Choix de la durée : noire, Ajouter / Supprimer le point d'augmentation, Saisir la note la, Saisir un silence"
+de = "Noteneingabe umschalten, Notenlänge setzen: Viertelnote, Punktierung umschalten, Note A eingeben, Pause eingeben"
+es = "Activar/desactivar la introducción de notas, Establecer duración: negra, Alternar puntillo, Introducir nota la, Introducir silencio"
+sources = ["musescore-ui"]
+note = """The names of note input's nineteen actions (action-notation-note-input, -duration-*, -dot, -enter-*, F2.22a2a, ADR-0066 SI4), shown in the shortcut editor. Modelled on MuseScore Studio's shipped catalogues (read 2026-12-22): 'Set duration: quarter note' (it 'Imposta durata: semiminima', fr 'Choix de la durée : Noire', de 'Setze Notenlänge: Viertelnote', es 'Establecer duración: negra', en_GB 'Set duration: crotchet'); 'Toggle duration dot' (it 'Attiva/disattiva punto di valore', fr 'Insérer / Supprimer : Pointée', de 'Punktierung umschalten', es 'Alternar puntillo'); 'Enter note %1' (it 'Inserisci la nota %1', fr 'Saisir la note %1', de 'Note %1 eingeben', es 'Introducir nota %1'); 'Enter rest' (it 'Inserisci pausa', fr 'Saisir un silence', de 'Pause eingeben', es 'Introducir silencio'). Our choices: the values are this glossary's note_value_names, as the screen reader says them (MuseScore's it '64esimo', de '64stel Note' are its palette's short forms); de 'Notenlänge setzen' puts the verb last as German menu items do (MuseScore's 'Setze' is an imperative calque); fr 'Ajouter / Supprimer le point d'augmentation' names the dot (dotted_note) where MuseScore writes the adjective 'Pointée'; the letters' notes are pitch_names in each language (it 'La', fr and es 'la', de 'H' for the key B), since the action enters that written note; en-US 'Toggle note input' without MuseScore's 'mode'."""
+review = true

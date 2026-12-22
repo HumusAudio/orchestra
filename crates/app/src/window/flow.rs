@@ -103,6 +103,8 @@ impl MainWindow {
             // The old document's selection names nothing in the new one (F2.21c2a, ADR-0063 SL3);
             // the view's state starts again with nothing drawn as selected.
             self.selection.clear();
+            // Note input ends with the document it was writing into (F2.22a2a).
+            self.caret = None;
             notation.replace(
                 &mut self.ui,
                 list,
@@ -114,6 +116,9 @@ impl MainWindow {
             self.show_effect(effect, list);
         }
         self.refresh_title();
+        // A new history (another document) or note input ended: Undo, Redo and note input's
+        // actions follow (F2.22a2a).
+        self.sync_edit_actions();
     }
 
     /// Makes `document` the open project at once, as an opened project that has no file yet
@@ -124,6 +129,7 @@ impl MainWindow {
     pub fn open_document(&mut self, document: Document, list: &mut DisplayList) {
         self.flow = Some(ProjectFlow::new(OpenProject::with_document(document, None)));
         self.selection.clear();
+        self.caret = None;
         if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
             notation.replace(
                 &mut self.ui,
@@ -133,6 +139,7 @@ impl MainWindow {
             );
         }
         self.refresh_title();
+        self.sync_edit_actions();
     }
 
     /// Removes the recovery copy (ADR-0054 AR4) and resets the timer; nothing without a session.

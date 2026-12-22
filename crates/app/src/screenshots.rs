@@ -211,6 +211,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_range),
     },
     Scene {
+        name: "score-window-note-input",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_note_input),
+    },
+    Scene {
         name: "context-menu",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1140,6 +1146,52 @@ fn record_score_window_range(bounds: Rect, list: &mut DisplayList, context: &Sce
             window.score_click(click);
         }
     }
+    window.layout(bounds, list);
+}
+
+/// The main window in note input (F2.22a2a, ADR-0066): `score-window`, then a click on the
+/// second bar's first chord, N, 4 (eighths) and the letters D, E, F typed, as a user writes them.
+/// The caret stands after the entered notes with the eighth above it, the last note selected.
+/// The guides' *Writing notes* section shows it.
+fn record_score_window_note_input(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let mut window = score_window(bounds, list, context);
+    if let Some((cell, _, chords)) = selection_picks(&window)
+        && let Some(&chord) = chords.first()
+    {
+        window.score_click(ScoreClick {
+            hit: Some(ScoreHit {
+                object: Some(chord),
+                cell,
+            }),
+            toggle: false,
+            extend: false,
+        });
+    }
+    // The notation view's actions work while the focus is in the score (ADR-0048 AM3), as after
+    // the click a user makes.
+    if let Some(column) = window.notation().map(crate::NotationView::column) {
+        let _ = window.ui_mut().set_focus(Some(column), list);
+    }
+    for c in ['n', '4', 'd', 'e', 'f'] {
+        for state in [ButtonState::Pressed, ButtonState::Released] {
+            window.input(
+                &InputEvent::Key {
+                    key: Key::Character(c.to_string()),
+                    physical: orchestra_ui::PhysicalKey::Other,
+                    state,
+                    repeat: false,
+                    modifiers: Modifiers::default(),
+                },
+                list,
+            );
+        }
+        window.layout(bounds, list);
+    }
+    // The focus goes again, so no focus ring shows (as in the other scenes of the score: the ring
+    // would fall on the corner pixel `screenshots_use_studio_dark` checks); the caret is the
+    // window's state and stays drawn.
+    let _ = window.ui_mut().set_focus(None, list);
+    window.finish_view(list);
     window.layout(bounds, list);
 }
 

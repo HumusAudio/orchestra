@@ -56,6 +56,31 @@ action-notation-note-up = Note oder Notenzeile darüber auswählen
 action-notation-note-down = Note oder Notenzeile darunter auswählen
 action-notation-first = Zum Anfang der Partitur gehen
 action-notation-last = Zum Ende der Partitur gehen
+# F2.22a2a (ADR-0066 SI4): the actions of note input. Glossary: note_input, note_input_actions,
+# note_value_names, pitch_names (the letters' notes; German B is H).
+action-notation-note-input = Noteneingabe umschalten
+action-notation-duration-64th = Notenlänge setzen: Vierundsechzigstelnote
+action-notation-duration-32nd = Notenlänge setzen: Zweiunddreißigstelnote
+action-notation-duration-16th = Notenlänge setzen: Sechzehntelnote
+action-notation-duration-eighth = Notenlänge setzen: Achtelnote
+action-notation-duration-quarter = Notenlänge setzen: Viertelnote
+action-notation-duration-half = Notenlänge setzen: halbe Note
+action-notation-duration-whole = Notenlänge setzen: ganze Note
+action-notation-duration-breve = Notenlänge setzen: Brevis
+action-notation-duration-longa = Notenlänge setzen: Longa
+action-notation-dot = Punktierung umschalten
+action-notation-enter-a = Note A eingeben
+action-notation-enter-b = Note H eingeben
+action-notation-enter-c = Note C eingeben
+action-notation-enter-d = Note D eingeben
+action-notation-enter-e = Note E eingeben
+action-notation-enter-f = Note F eingeben
+action-notation-enter-g = Note G eingeben
+action-notation-enter-rest = Pause eingeben
+# F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
+# is the duration of the next entry, read as score-duration reads a note's value.
+score-note-input-on = Noteneingabe, { $duration }
+score-note-input-off = Noteneingabe beendet
 menu-help = Hilfe
     .mnemonic = h
 menu-help-contents = Benutzerhandbuch

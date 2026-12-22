@@ -3072,6 +3072,11 @@ random overwrites and shifts with the random commands of `command_tests` on the 
 undoing everything). To share them, `random_command`, `OPS` and `expected_refusal` of
 `command_tests.rs` are now `pub(crate)`: both property tests draw from the same random commands.
 
+**For the interface** (F2.22a2a). `Caret::event` names the non-grace event that starts at a caret,
+so the window can select what the caret stands on; at the end of a bar it looks at the next bar's
+start, where an entry at the end of the score puts its event. Its test is in
+`the_caret_walks_its_stops`.
+
 ### orchestra-text
 
 The crate every other crate goes through to put letters and musical symbols on the screen
@@ -10074,6 +10079,98 @@ in en-US and Italian, the other languages' names, German minor keys, and a tempo
 as "1 item selected". `core-model`'s `a_raw_id_names_its_object` checks each kind, a notehead and
 an unknown ID.
 
+#### Note input in the window (`notation`, `window`, F2.22a2a)
+
+**What the user sees** (ADR-0066 SI4, precisions J1–J12). With the focus in the score, **N**
+switches note input on. A blue line appears across the staff, just before the event the next
+note will replace, with the current duration drawn small above it (a quarter note to begin
+with). **1–9** choose the duration (1 = sixty-fourth … 5 = quarter … 9 = longa), the **full stop**
+adds or removes a dot, **A–G** write that note and **0** writes a rest. Each entry replaces what
+stood there, fills the rest of the bar with properly grouped rests, moves the line on and selects
+the new note, so the screen reader reads it. **←/→** walk the line from stop to stop. **Escape**
+leaves note input and keeps the selection; a second Escape clears it. **Ctrl+Z** and
+**Ctrl+Shift+Z** (⌘ on macOS) now undo and redo, one entry at a time.
+
+**Where the state lives** (`window/note_input.rs`, new). The window keeps two fields beside the
+selection: `caret: Option<Caret>` (`Some` while note input is on) and `input_value`, the duration
+of the next entry. Both are view state: never in the document, never in the history, never saved.
+
+```rust
+pub(super) struct InputValue {
+    base: BaseValue,
+    dotted: bool,
+}
+```
+
+A digit sets `base` and drops the dot, as MuseScore does; the full stop flips `dotted`.
+
+**From a key to an entry.** The nineteen actions live in the notation view's context
+(`actions.rs`: `note_input`, `duration_64th` … `duration_longa`, `dot`, `enter_a` … `enter_g`,
+`enter_rest`). The toggles and the durations are built with `in_score_once`, so holding the key
+does not repeat them; the letters repeat, as typing does. `input_step` maps an action to an
+`InputStep`; the window queues it with the clicks, the moves and Escape in **one** list,
+`ScoreInput`, so a fast "C, →, D" runs in the order it was typed. A letter then does:
+
+```rust
+let pitch = caret.letter(document, letter).ok()?;      // SI5: octave and key
+let command = Command::Overwrite(NewEvent { at: caret.placement(), body });
+self.run_edit(&command, list)?;                         // one transaction, one undo step
+self.selection.select_only(Selected::Event(caret.event(document)?));
+self.caret = Some(caret.after(document, value)?);       // SI1: after the entry
+```
+
+`Caret::event` (new in `core-model`) names the event that starts at a caret; called with the
+caret the entry started from, on the document after it, it finds the entered event even when the
+entry added bars at the end of the score.
+
+**One path for every change.** `run_edit` and `undo_or_redo` both end in `follow_edit`: the
+selection pruned, the view's incremental re-layout, the selection shown again, the title, and
+`sync_edit_actions`, which enables the durations, the dot, the letters and the rest only while
+note input is on (J2), checks N, and enables Undo and Redo only when the editor has a step
+(`undo_steps`, `redo_steps`). `MainWindow::execute`, used by the tests and the screenshots,
+now runs `run_edit` too.
+
+**Escape.** The score area used to send a click on nothing; it now sends `ScoreEscape`, and the
+window decides: out of note input, or the selection cleared.
+
+**Drawing the caret** (`notation/caret.rs`, new). The window hands the view the caret and the
+duration (`NotationView::show_caret`); `ScoreState::set_caret` turns them into a `CaretMark`: the
+bar, the staff, the IDs of the event under the caret and of its notes, and the caret's fraction of
+the bar. The x is not stored: `SystemWidget::record` finds it among the items of that bar and
+staff, before the leftmost glyph carrying one of those IDs, so the line follows every re-layout
+and zoom. Without an event (an empty bar, the end of the score) it stands at the caret's fraction
+of the bar's free width. The duration is composed of Bravura's glyphs at the small size (a
+notehead, a stem, a flag, the dots), all in `ink-selected` (J7: checked for contrast on both
+papers, unlike the interface's accent). Only the systems of the bars the caret leaves and enters
+are recorded again, and the view scrolls to keep the caret's bar in sight.
+
+**Reading** (`notation/reading.rs`). `reading::note_input` says "Note input, quarter note",
+"Note input off", or the duration alone when it changes, with the words of `score-duration`.
+
+**Texts.** 21 messages in six languages: the actions' names (`action-notation-note-input`,
+`-duration-…`, `-dot`, `-enter-…`) and `score-note-input-on`/`-off`, modelled on MuseScore
+Studio's catalogues (glossary entries `note_input` and `note_input_actions`; German names the
+B key's note H).
+
+**The check by hand.** *New* makes a score without instruments until F2.22e, so
+`cargo run -p orchestra-app --example empty-piano` writes `Piano.orchestra`, sixteen empty bars
+for a piano (the `empty_piano` of `orchestra-test-scores`): open it, click a bar, press N.
+
+**Cost.** The benchmark `note_entry` (`benches/notation_view.rs`) measures one letter typed, from
+the key to the recorded frame: about 3.2 million instructions on the normal score and 8.3 million
+on the heavy one, about 2 and 5.5 ms on the reference laptop, within the 16 ms of a re-layout.
+
+**Screenshot.** `score-window-note-input` goes on from `score-window`: a click on the second
+bar's first chord, then N, 4, D, E, F typed into the focused score; the focus then goes again, so
+no focus ring shows (the caret is the window's state and stays drawn). The guides' *Writing notes*
+section shows it.
+
+**Tests.** `tests/note_input.rs` drives the window with real key presses on the empty piano: N
+and Escape with what the reader says, the entries with the rests they write, the durations and
+the dot, the keys disabled out of the mode, the arrows' stops, Undo and Redo with their states,
+and a new document ending note input. `caret.rs` tests the glyphs and the line's place;
+`core-model` tests `Caret::event`.
+
 #### The screenshots
 
 Step F2.05 (ADR-0041) renders the guides' screenshots with the program's own views and renderer,
@@ -10305,6 +10402,11 @@ requirement is that the same seed gives the same score forever, on every platfor
 version. The generators panic (with `unwrap`) if a builder refuses their input: they only pass
 valid input, so a refusal is a bug in the generator, and the crate never reaches the program
 (ADR-0031 §5). There is no `unsafe` (`#![forbid(unsafe_code)]`).
+
+**The empty piano** (`src/piano.rs`, F2.22a2a): `empty_piano(bars)` is a piano's grand staff with
+nothing written, 4/4, C major, as the program's *New* document. Note input's tests write into it,
+and the example `empty-piano` of `orchestra-app` saves it as a project for the check by hand
+(examples may use the dev-dependencies, so the crate still never reaches the program).
 
 #### The full preset
 

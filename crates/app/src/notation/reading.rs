@@ -48,8 +48,8 @@
 mod objects;
 
 use orchestra_core_model::{
-    BarId, BaseValue, Document, EventRef, GraceKind, Note, Pitch, RestValue, Selected, Selection,
-    Staff, StaffId, Step, Tie,
+    BarId, BaseValue, Document, EventRef, GraceKind, Note, NoteValue, Pitch, RestValue, Selected,
+    Selection, Staff, StaffId, Step, Tie,
 };
 use orchestra_core_time::{BarPosition, Duration};
 use orchestra_i18n::{FluentArgs, Localizer};
@@ -86,6 +86,48 @@ pub(crate) fn describe(
     }
     let separator = reader.format("score-reading-separator", &FluentArgs::new())?;
     Some(segments.join(&separator))
+}
+
+/// What the screen reader says about note input (F2.22a2a, choice J8), in `localizer`'s
+/// language: entering it, "Note input, quarter note" (the duration of the next entry); leaving
+/// it, "Note input off"; a new duration while it is on (`InputNews::Duration`), the duration alone,
+/// "dotted eighth note", with the same words a note's value is read with (`score-duration`).
+/// `None` if a message is missing (never: the catalogues' parity test checks every key).
+///
+/// The entered notes need nothing here: each becomes the selection, which [`describe`] reads.
+#[must_use]
+pub(crate) fn note_input(
+    doc: &Document,
+    news: InputNews,
+    value: NoteValue,
+    localizer: &Localizer,
+) -> Option<String> {
+    let reader = Reader {
+        doc,
+        concert_pitch: false,
+        localizer,
+    };
+    let duration = || reader.duration("score-duration", value.base(), value.dots());
+    match news {
+        InputNews::On => {
+            let mut args = FluentArgs::new();
+            args.set("duration", duration()?);
+            reader.format("score-note-input-on", &args)
+        }
+        InputNews::Off => reader.format("score-note-input-off", &FluentArgs::new()),
+        InputNews::Duration => duration(),
+    }
+}
+
+/// What changed in note input, for [`note_input`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InputNews {
+    /// Note input was switched on.
+    On,
+    /// Note input was switched off.
+    Off,
+    /// The duration of the next entry changed (a digit, the dot).
+    Duration,
 }
 
 /// The word Fluent selects on for a step (`$step`: c, d, e, f, g, a, b), shared by a pitch and a

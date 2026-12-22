@@ -15,8 +15,14 @@
 //!   [`crate::project`], with the system's file chooser, [`crate::files`]; Quit goes through it
 //!   too, to ask about unsaved changes), and the six editing actions on a focused text field
 //!   (AM13: the interface sends them to the field itself);
-//! - **registered but disabled** until what they do exists: Help (the guides), and the editing
-//!   actions outside a field (there is no document view yet to undo in or select from).
+//! - **registered but disabled** until what they do exists: Help (the guides), and Cut, Copy,
+//!   Paste and Select all outside a field.
+//!
+//! The notation view's context adds the eight movements of the selection (F2.21c2b1) and the
+//! nineteen keys of note input (F2.22a2a, ADR-0066 SI4): N (a toggle, enabled), the durations, the
+//! dot, the letters and the rest, disabled until note input is on. Undo and Redo, outside a field,
+//! run the project's history since F2.22a2a, enabled only when there is a step to undo or redo:
+//! the window sets these states as they change (`MainWindow::sync_edit_actions`).
 //!
 //! # Names (AM10)
 //! An action's name is the Fluent key of its menu item (`menu-edit-undo`), so the menus of
@@ -286,6 +292,60 @@ action_table! {
     /// `notation.last`: the last event of the staff, Primary+End.
     last_event => in_score(notation, "notation.last", "action-notation-last",
         arrow(PRIMARY, NamedKey::End)?),
+    /// `notation.note-input` (F2.22a2a, ADR-0066 SI4): enters or leaves note input, N as in
+    /// MuseScore. A toggle: it never repeats (holding N would switch on and off).
+    note_input => in_score_once(notation, "notation.note-input", "action-notation-note-input",
+        ch(NONE, 'n')?),
+    /// `notation.duration-64th`: the duration of the next entries, 1 (SI4: the digits of
+    /// MuseScore, 1 the shortest). The digits match by the key's place (ADR-0048 AM5), so they
+    /// work on AZERTY keyboards without Shift. Not repeatable: holding a digit changes nothing.
+    duration_64th => in_score_once(notation, "notation.duration-64th",
+        "action-notation-duration-64th", ch(NONE, '1')?),
+    /// `notation.duration-32nd`: 2.
+    duration_32nd => in_score_once(notation, "notation.duration-32nd",
+        "action-notation-duration-32nd", ch(NONE, '2')?),
+    /// `notation.duration-16th`: 3.
+    duration_16th => in_score_once(notation, "notation.duration-16th",
+        "action-notation-duration-16th", ch(NONE, '3')?),
+    /// `notation.duration-eighth`: 4.
+    duration_eighth => in_score_once(notation, "notation.duration-eighth",
+        "action-notation-duration-eighth", ch(NONE, '4')?),
+    /// `notation.duration-quarter`: 5, the duration note input starts with (choice J9).
+    duration_quarter => in_score_once(notation, "notation.duration-quarter",
+        "action-notation-duration-quarter", ch(NONE, '5')?),
+    /// `notation.duration-half`: 6.
+    duration_half => in_score_once(notation, "notation.duration-half",
+        "action-notation-duration-half", ch(NONE, '6')?),
+    /// `notation.duration-whole`: 7.
+    duration_whole => in_score_once(notation, "notation.duration-whole",
+        "action-notation-duration-whole", ch(NONE, '7')?),
+    /// `notation.duration-breve`: 8.
+    duration_breve => in_score_once(notation, "notation.duration-breve",
+        "action-notation-duration-breve", ch(NONE, '8')?),
+    /// `notation.duration-longa`: 9.
+    duration_longa => in_score_once(notation, "notation.duration-longa",
+        "action-notation-duration-longa", ch(NONE, '9')?),
+    /// `notation.dot`: adds or removes a dot to the duration, the full stop. A toggle: never
+    /// repeats.
+    dot => in_score_once(notation, "notation.dot", "action-notation-dot", ch(NONE, '.')?),
+    /// `notation.enter-a`: enters an A at the caret (SI5 chooses its octave). Repeatable, as a
+    /// held letter types it again in a text.
+    enter_a => in_score(notation, "notation.enter-a", "action-notation-enter-a", ch(NONE, 'a')?),
+    /// `notation.enter-b`.
+    enter_b => in_score(notation, "notation.enter-b", "action-notation-enter-b", ch(NONE, 'b')?),
+    /// `notation.enter-c`.
+    enter_c => in_score(notation, "notation.enter-c", "action-notation-enter-c", ch(NONE, 'c')?),
+    /// `notation.enter-d`.
+    enter_d => in_score(notation, "notation.enter-d", "action-notation-enter-d", ch(NONE, 'd')?),
+    /// `notation.enter-e`.
+    enter_e => in_score(notation, "notation.enter-e", "action-notation-enter-e", ch(NONE, 'e')?),
+    /// `notation.enter-f`.
+    enter_f => in_score(notation, "notation.enter-f", "action-notation-enter-f", ch(NONE, 'f')?),
+    /// `notation.enter-g`.
+    enter_g => in_score(notation, "notation.enter-g", "action-notation-enter-g", ch(NONE, 'g')?),
+    /// `notation.enter-rest`: enters a rest of the duration at the caret, 0.
+    enter_rest => in_score(notation, "notation.enter-rest", "action-notation-enter-rest",
+        ch(NONE, '0')?),
 }
 /// Why the program's registry could not be built: its own tables are wrong (the tests of this
 /// crate build it for the three platforms, so this never reaches a user).
@@ -384,6 +444,21 @@ fn in_score(
     }
 }
 
+/// An action of the notation view's context that does **not** repeat while its key is held
+/// (F2.22a2a): the toggles (note input, the dot) and the durations, where a repeat would switch
+/// back and forth or do nothing. Not in a menu.
+fn in_score_once(
+    context: Context,
+    identifier: &'static str,
+    name: &'static str,
+    shortcut: Shortcut,
+) -> ActionSpec {
+    ActionSpec {
+        repeatable: false,
+        ..in_score(context, identifier, name, shortcut)
+    }
+}
+
 /// An action of the global context.
 const fn global(
     identifier: &'static str,
@@ -462,6 +537,17 @@ pub fn registry(platform: Platform) -> Result<(Registry, ActionIds), ActionsErro
             registry.set_state(id, ActionState::DISABLED)?;
         }
     }
+    // Note input (F2.22a2a, ADR-0066 SI4): N is a toggle, off at start. The durations, the dot,
+    // the letters and the rest stay disabled until note input is on (choice J2: a stray key
+    // writes nothing), and Undo and Redo until there is something to undo or redo (choice J6);
+    // the window changes their states as that happens (`MainWindow::sync_edit_actions`).
+    registry.set_state(
+        ids.note_input,
+        ActionState {
+            enabled: true,
+            checked: Some(false),
+        },
+    )?;
     Ok((registry, ids))
 }
 

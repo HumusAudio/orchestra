@@ -67,14 +67,15 @@
 //! step: every page and system arranged again, and the systems in view recorded again (those out
 //! of view record an empty segment, ADR-0045 WF1); measured by the benchmark `notation_view`.
 
-mod reading;
+mod caret;
+pub(crate) mod reading;
 mod score;
 mod widgets;
 
 use std::ops::Range;
 use std::rc::Rc;
 
-use orchestra_core_model::{ChangeSet, Document, Selection};
+use orchestra_core_model::{Caret, ChangeSet, Document, NoteValue, Selection};
 use orchestra_i18n::{FluentArgs, Localizer};
 use orchestra_notation_layout::page::PageGeometry;
 use orchestra_text::Faces;
@@ -133,10 +134,11 @@ pub struct ScoreClick {
 /// The main window keeps its ID ([`crate::MainWindow::score_area`]) so the tests and the
 /// screenshots can find the area, and the view inside it is built and rebuilt without touching
 /// the window's frame. Not focusable and without an accessibility node of its own: the scroll
-/// area and the column inside it have theirs (NV6). It takes the view's Escape, which clears the
-/// selection (F2.21c2a), and it opens the notation view's **context** of shortcuts (ADR-0048
-/// AM3, F2.21c2b1): while the focus is in the score, Primary+← and the other actions of
-/// `crate::actions` with the context `notation` are looked up before the global ones.
+/// area and the column inside it have theirs (NV6). It takes the view's Escape, which leaves note
+/// input or clears the selection (F2.21c2a, F2.22a2a), and it opens the notation view's
+/// **context** of shortcuts (ADR-0048 AM3, F2.21c2b1): while the focus is in the score,
+/// Primary+← and the other actions of `crate::actions` with the context `notation` are looked up
+/// before the global ones.
 #[derive(Debug, Default)]
 pub(crate) struct ScoreArea {
     /// The notation view's context in the window's registry; `None` for a window without
@@ -196,7 +198,8 @@ impl Widget<WindowMessage> for ScoreArea {
     }
 
     fn event(&mut self, cx: &mut EventCx<'_, WindowMessage>, event: &WidgetEvent<'_>) -> Handled {
-        // Escape clears the selection (F2.21c2a, ADR-0063 SL2). Keys go to the focused widget and
+        // Escape leaves note input, or clears the selection (F2.21c2a, ADR-0063 SL2; F2.22a2a,
+        // choice J3). Keys go to the focused widget and
         // bubble (ADR-0045 WB7): the column of pages is the view's focusable widget (F2.21c2b1),
         // it and the scroll area ignore Escape, and the area is their ancestor, so the view's
         // Escape arrives here. Dialogs and
@@ -210,11 +213,8 @@ impl Widget<WindowMessage> for ScoreArea {
         } = *event
             && modifiers == Modifiers::default()
         {
-            cx.emit(WindowMessage::ScoreClick(ScoreClick {
-                hit: None,
-                toggle: false,
-                extend: false,
-            }));
+            // The window decides: out of note input, or the selection cleared (F2.22a2a, J3).
+            cx.emit(WindowMessage::ScoreEscape);
             return Handled::Yes;
         }
         Handled::No
@@ -731,6 +731,50 @@ impl NotationView {
             self.announce(ui, text);
         }
         changed
+    }
+
+    /// Shows the note-input caret (F2.22a2a, ADR-0066 SI7): `caret` with `value`, the duration of
+    /// the next entry, or no caret (`None`: note input is off). The systems of the bars the caret
+    /// leaves and enters are recorded again; when it moved, the view scrolls, as little as
+    /// possible, so the caret's bar is in sight (choice J7, as for the selection, ADR-0064 KS4).
+    /// Answers whether the drawn caret changed.
+    ///
+    /// # Cost
+    /// `ScoreState::set_caret`, then O(log systems) per bar to find its system, plus the
+    /// recording of at most two systems and, when the view scrolls, a scroll step at the next
+    /// layout.
+    pub fn show_caret(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        doc: &Document,
+        caret: Option<&Caret>,
+        value: NoteValue,
+    ) -> bool {
+        let Some(bars) = self
+            .score
+            .change(|state| state.set_caret(doc, caret, value))
+            .flatten()
+        else {
+            return false;
+        };
+        for bar in bars.into_iter().flatten() {
+            if let Some(system) = self.system_of_bar(bar).and_then(|i| self.systems.get(i)) {
+                ui.request_record(*system);
+            }
+        }
+        if let Some(bar) = bars[1] {
+            let _ = self.reveal_bar(ui, bar);
+        }
+        true
+    }
+
+    /// The index of the system holding bar `bar` (its index in the bar order), if any.
+    /// O(log systems): the systems are in bar order.
+    fn system_of_bar(&self, bar: usize) -> Option<usize> {
+        let state = self.score.read()?;
+        let systems = state.view().systems();
+        let index = systems.partition_point(|s| s.system.first + s.system.bars <= bar);
+        (index < systems.len()).then_some(index)
     }
 
     /// Gives the reader `text` to say (F2.21c2b2a, ADR-0065 RD1): its node is recorded again, so
