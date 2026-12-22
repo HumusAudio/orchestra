@@ -3294,6 +3294,11 @@ fai–annulla–ripeti esatto, l'originale ritrovato annullando tutto). Per cond
 `expected_refusal` di `command_tests.rs` ora sono `pub(crate)`: i due test a proprietà pescano dagli
 stessi comandi casuali.
 
+**Per l'interfaccia** (F2.22a2a). `Caret::event` nomina l'evento non di abbellimento che comincia
+nel punto del cursore, così la finestra può selezionare quello su cui sta il cursore; alla fine di
+una battuta guarda l'inizio della battuta seguente, dove un inserimento alla fine della partitura
+mette il suo evento. Il suo test è in `the_caret_walks_its_stops`.
+
 ### orchestra-text
 
 Il crate da cui passano tutti gli altri per mettere lettere e simboli musicali sullo schermo
@@ -10771,6 +10776,105 @@ en-US e in italiano, i nomi delle altre lingue, le tonalità minori in tedesco, 
 tempo ancora letta come "1 elemento selezionato". `a_raw_id_names_its_object` di `core-model`
 controlla ogni tipo, una testa di nota e un ID sconosciuto.
 
+#### L'inserimento note nella finestra (`notation`, `window`, F2.22a2a)
+
+**Cosa vede l'utente** (ADR-0066 SI4, precisazioni J1–J12). Con il focus nella partitura, **N**
+attiva l'inserimento note. Compare una linea blu attraverso il rigo, subito prima dell'evento che
+la nota successiva sostituirà, con sopra, in piccolo, la durata corrente (all'inizio una
+semiminima). **1–9** scelgono la durata (1 = semibiscroma … 5 = semiminima … 9 = lunga), il
+**punto** aggiunge o toglie il punto di valore, **A–G** scrivono quella nota e **0** scrive una
+pausa. Ogni inserimento sostituisce quello che c'era, riempie il resto della battuta con pause
+raggruppate come si deve, sposta avanti la linea e seleziona la nuova nota, così il lettore di
+schermo la legge. **←/→** spostano la linea da una fermata all'altra. **Esc** esce
+dall'inserimento note e lascia la selezione; un secondo Esc la cancella. **Ctrl+Z** e
+**Ctrl+Maiusc+Z** (⌘ su macOS) ora annullano e ripristinano, un inserimento alla volta.
+
+**Dove sta lo stato** (`window/note_input.rs`, nuovo). La finestra tiene due campi accanto alla
+selezione: `caret: Option<Caret>` (`Some` finché l'inserimento note è attivo) e `input_value`, la
+durata del prossimo inserimento. Sono entrambi stato della vista: mai nel documento, mai nella
+cronologia, mai salvati.
+
+```rust
+pub(super) struct InputValue {
+    base: BaseValue,
+    dotted: bool,
+}
+```
+
+Una cifra imposta `base` e toglie il punto, come fa MuseScore; il punto inverte `dotted`.
+
+**Da un tasto a un inserimento.** Le diciannove azioni stanno nel contesto della vista notazione
+(`actions.rs`: `note_input`, `duration_64th` … `duration_longa`, `dot`, `enter_a` … `enter_g`,
+`enter_rest`). Gli interruttori e le durate sono costruiti con `in_score_once`, così tenere premuto
+il tasto non li ripete; le lettere si ripetono, come quando si scrive. `input_step` traduce
+un'azione in un `InputStep`; la finestra lo mette in coda con i clic, gli spostamenti ed Esc in
+**una sola** lista, `ScoreInput`, così un rapido "C, →, D" viene eseguito nell'ordine in cui è stato
+digitato. Una lettera poi fa:
+
+```rust
+let pitch = caret.letter(document, letter).ok()?;      // SI5: octave and key
+let command = Command::Overwrite(NewEvent { at: caret.placement(), body });
+self.run_edit(&command, list)?;                         // one transaction, one undo step
+self.selection.select_only(Selected::Event(caret.event(document)?));
+self.caret = Some(caret.after(document, value)?);       // SI1: after the entry
+```
+
+`Caret::event` (nuovo in `core-model`) nomina l'evento che comincia in un punto del cursore;
+chiamato con il cursore da cui è partito l'inserimento, sul documento dopo l'inserimento, trova
+l'evento inserito anche quando l'inserimento ha aggiunto battute alla fine della partitura.
+
+**Una sola strada per ogni modifica.** `run_edit` e `undo_or_redo` finiscono entrambi in
+`follow_edit`: la selezione ripulita, il re-layout incrementale della vista, la selezione mostrata
+di nuovo, il titolo, e `sync_edit_actions`, che attiva durate, punto, lettere e pausa solo mentre
+l'inserimento note è attivo (J2), spunta N, e attiva Annulla e Ripristina solo quando l'editor ha
+un passo (`undo_steps`, `redo_steps`). Anche `MainWindow::execute`, usato da test e screenshot,
+ora passa da `run_edit`.
+
+**Esc.** L'area della partitura mandava un clic sul nulla; ora manda `ScoreEscape`, e la finestra
+decide: fuori dall'inserimento note, oppure selezione cancellata.
+
+**Il disegno del cursore** (`notation/caret.rs`, nuovo). La finestra passa alla vista il cursore e
+la durata (`NotationView::show_caret`); `ScoreState::set_caret` li trasforma in un `CaretMark`: la
+battuta, il rigo, gli ID dell'evento sotto il cursore e delle sue note, e la frazione di battuta
+del cursore. La x non viene memorizzata: `SystemWidget::record` la trova tra gli elementi di quella
+battuta e di quel rigo, prima del glifo più a sinistra che porta uno di quegli ID, così la linea
+segue ogni re-layout e ogni zoom. Senza un evento (una battuta vuota, la fine della partitura) sta
+alla frazione del cursore nella larghezza libera della battuta. La durata è composta dai glifi di
+Bravura in formato piccolo (testa, gambo, cediglia, punti), tutti in `ink-selected` (J7: verificato
+per il contrasto su entrambe le carte, a differenza dell'accento dell'interfaccia). Vengono
+registrati di nuovo solo i sistemi delle battute che il cursore lascia e in cui entra, e la vista
+scorre per tenere in vista la battuta del cursore.
+
+**La lettura** (`notation/reading.rs`). `reading::note_input` dice "Inserimento note, semiminima",
+"Inserimento note disattivato", oppure la sola durata quando cambia, con le parole di
+`score-duration`.
+
+**Testi.** 21 messaggi in sei lingue: i nomi delle azioni (`action-notation-note-input`,
+`-duration-…`, `-dot`, `-enter-…`) e `score-note-input-on`/`-off`, sul modello dei cataloghi di
+MuseScore Studio (voci di glossario `note_input` e `note_input_actions`; in tedesco la nota del
+tasto B si chiama H).
+
+**La prova a mano.** Fino a F2.22e *Nuovo* crea una partitura senza strumenti, quindi
+`cargo run -p orchestra-app --example empty-piano` scrive `Piano.orchestra`, sedici battute vuote
+per pianoforte (l'`empty_piano` di `orchestra-test-scores`): aprilo, fai clic su una battuta,
+premi N.
+
+**Costo.** Il benchmark `note_entry` (`benches/notation_view.rs`) misura una lettera digitata, dal
+tasto al fotogramma registrato: circa 3,2 milioni di istruzioni sulla partitura normale e 8,3
+milioni su quella pesante, circa 2 e 5,5 ms sul portatile di riferimento, dentro i 16 ms di un
+re-layout.
+
+**Screenshot.** `score-window-note-input` prosegue da `score-window`: un clic sul primo accordo
+della seconda battuta, poi N, 4, D, E, F digitati nella partitura con il focus; poi il focus viene
+tolto, così non si vede l'anello del focus (il cursore è stato della finestra e resta disegnato).
+Lo mostra la sezione *Scrivere le note* delle guide.
+
+**Test.** `tests/note_input.rs` guida la finestra con pressioni di tasti vere sul pianoforte vuoto:
+N ed Esc con quello che dice il lettore, gli inserimenti con le pause che scrivono, le durate e il
+punto, i tasti disattivati fuori dalla modalità, le fermate delle frecce, Annulla e Ripristina con
+i loro stati, e un documento nuovo che chiude l'inserimento note. `caret.rs` verifica i glifi e la
+posizione della linea; `core-model` verifica `Caret::event`.
+
 #### Gli screenshot
 
 Il passo F2.05 (ADR-0041) disegna gli screenshot delle guide con le viste e il renderer del
@@ -11007,6 +11111,12 @@ requisito è che lo stesso seme dia la stessa partitura per sempre, su ogni piat
 Rust. I generatori vanno in panic (con `unwrap`) se un builder rifiuta il loro input: passano solo
 input valido, quindi un rifiuto è un bug del generatore, e il crate non arriva mai nel programma
 (ADR-0031 §5). Niente `unsafe` (`#![forbid(unsafe_code)]`).
+
+**Il pianoforte vuoto** (`src/piano.rs`, F2.22a2a): `empty_piano(bars)` è il doppio rigo di un
+pianoforte senza niente di scritto, 4/4, Do maggiore, come il documento *Nuovo* del programma. I
+test dell'inserimento note scrivono lì dentro, e l'esempio `empty-piano` di `orchestra-app` lo
+salva come progetto per la prova a mano (gli esempi possono usare le dipendenze di sviluppo, quindi
+il crate continua a non arrivare mai nel programma).
 
 #### Il preset "full"
 

@@ -76,7 +76,9 @@ fn the_registry_builds_on_every_platform_with_its_defaults() {
         );
         // Choice E: only Quit, Full screen, the zoom (F2.21a2), About (F2.12a3b), Preferences
         // (F2.12a4a), Open and Save as (F2.12a5a), New and Save (F2.12a5b) and the notation
-        // view's movements (F2.21c2b1) are enabled outside a field.
+        // view's movements (F2.21c2b1) and note input's toggle (F2.22a2a, unchecked) are enabled
+        // outside a field; note input's other keys wait for it to be on, Undo and Redo for a
+        // step to undo or redo (choices J2, J6).
         for id in ids.all() {
             let enabled = registry.state(id).unwrap().enabled;
             let expected = [
@@ -99,10 +101,38 @@ fn the_registry_builds_on_every_platform_with_its_defaults() {
                 ids.open,
                 ids.save,
                 ids.save_as,
+                ids.note_input,
             ]
             .contains(&id);
             assert_eq!(enabled, expected, "{id:?}");
         }
+        assert_eq!(registry.state(ids.note_input).unwrap().checked, Some(false));
+        // Note input's defaults (ADR-0066 SI4): N, the digits by their place, the full stop, the
+        // letters and 0, without modifiers, in the notation view's context.
+        let notation = registry.context("notation").unwrap();
+        let plain = Modifiers::default();
+        for (key, id) in [
+            ('n', ids.note_input),
+            ('1', ids.duration_64th),
+            ('5', ids.duration_quarter),
+            ('9', ids.duration_longa),
+            ('.', ids.dot),
+            ('a', ids.enter_a),
+            ('g', ids.enter_g),
+            ('0', ids.enter_rest),
+        ] {
+            assert_eq!(registry.lookup(notation, ch(plain, key)), Some(id), "{key}");
+            assert_eq!(
+                registry.lookup(Context::GLOBAL, ch(plain, key)),
+                None,
+                "{key}"
+            );
+        }
+        // The toggles and the durations never repeat; the letters and the rest do, as typing.
+        assert!(!registry.spec(ids.note_input).unwrap().repeatable);
+        assert!(!registry.spec(ids.dot).unwrap().repeatable);
+        assert!(!registry.spec(ids.duration_quarter).unwrap().repeatable);
+        assert!(registry.spec(ids.enter_c).unwrap().repeatable);
         // About has no shortcut on any platform (ADR-0050 DG10).
         assert_eq!(registry.shortcuts(ids.about), []);
     }

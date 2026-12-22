@@ -42,9 +42,12 @@ pub enum WindowMessage {
     Theme(ThemeMessage),
     /// Primary+wheel over the score (F2.21a2, ADR-0061 NV4): zoom the notation view.
     Zoom(ZoomRequest),
-    /// A click on the score, on nothing, or Escape in the view (F2.21c2a, ADR-0063 SL2): change
-    /// the window's selection.
+    /// A click on the score or on nothing (F2.21c2a, ADR-0063 SL2): change the window's
+    /// selection.
     ScoreClick(ScoreClick),
+    /// Escape in the view (F2.22a2a, choice J3): it leaves note input when note input is on, and
+    /// clears the selection otherwise (ADR-0063 SL2), so a second Escape clears it.
+    ScoreEscape,
     /// A fixed key of the score (an arrow, Shift+arrow) moved the selection (F2.21c2b1, ADR-0064
     /// KS2); the actions with Primary or Alt come as [`WindowMessage::Action`].
     ScoreMove(Move),

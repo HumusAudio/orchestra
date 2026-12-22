@@ -147,6 +147,37 @@ impl Caret {
         doc.voice(self.voice).is_some() && !self.offset.is_negative() && self.offset <= length
     }
 
+    /// The event of the caret's voice that **starts** at the caret, if any (F2.22a2a): the one the
+    /// view selects when the caret moves onto it (ADR-0066 SI4: the entered event becomes the
+    /// selection), so the screen reader reads it. Grace chords are skipped: a stop is a place on
+    /// the beat, and a grace chord stands before it.
+    ///
+    /// A caret at the end of a bar (only possible in the last bar, the end of the score) looks at
+    /// offset 0 of the **next** bar when there is one: that is where an overwrite at the end of
+    /// the score put its event, after adding bars. So, called on the document after an entry with
+    /// the caret the entry started from, it names the entered event (the first part of a tie
+    /// chain across a barline).
+    ///
+    /// # Complexity
+    /// O(log m) for the bar's length, then O(k) for the k events of the bar.
+    #[must_use]
+    pub fn event(&self, doc: &Document) -> Option<EventId> {
+        let (_, voice) = doc.voice(self.voice)?;
+        let mut index = doc.bars().index_of(self.bar)?;
+        let mut offset = self.offset;
+        // At the bar's end: the next bar's start, if the score goes on.
+        if doc.meter_map().bar_length(index).ok()? == offset {
+            index = BarIndex::new(index.get().checked_add(1)?);
+            doc.bars().id_at(index)?;
+            offset = Duration::ZERO;
+        }
+        voice
+            .events_at(index)
+            .iter()
+            .find(|placed| placed.offset() == offset && placed.event().grace().is_none())
+            .map(|placed| placed.event().id())
+    }
+
     /// The placement of a command entering an event at the caret (home staff, no tuplet). O(1).
     #[must_use]
     pub const fn placement(&self) -> Placement {

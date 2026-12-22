@@ -36,7 +36,9 @@ use std::cell::{Ref, RefCell};
 
 use std::num::NonZeroU64;
 
-use orchestra_core_model::{BarCell, ChangeSet, Document, IdSet, Selected, Selection};
+use orchestra_core_model::{
+    BarCell, Caret, ChangeSet, Document, IdSet, NoteValue, Selected, Selection,
+};
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
 use orchestra_notation_layout::hit::hit;
@@ -45,6 +47,8 @@ use orchestra_notation_layout::page::{PageGeometry, PageUpdate, PageView};
 use orchestra_notation_layout::text::Words;
 use orchestra_text::Faces;
 use orchestra_ui::{Point, Rect, Size};
+
+use super::caret::CaretMark;
 
 /// The zoom's steps, per cent (NV3): the steps of the common browsers, trimmed to 25–400 %.
 /// Ascending; [`ACTUAL_SIZE`] is the index of 100 %.
@@ -196,6 +200,9 @@ pub struct ScoreState {
     description: String,
     /// What is drawn as selected (F2.21c2a, ADR-0063 SL4), derived from the window's selection.
     highlight: Highlight,
+    /// The note-input caret as it is drawn (F2.22a2a, ADR-0066 SI7), derived from the window's
+    /// caret and duration; `None` while note input is off.
+    caret: Option<CaretMark>,
 }
 
 /// What the view draws as selected (F2.21c2a, ADR-0063 SL4), derived from the window's
@@ -300,6 +307,7 @@ impl ScoreState {
             label: String::new(),
             description: String::new(),
             highlight: Highlight::default(),
+            caret: None,
         }
     }
 
@@ -442,6 +450,43 @@ impl ScoreState {
         let changed = fresh != self.highlight;
         self.highlight = fresh;
         changed
+    }
+
+    /// The bar (its index in the bar order) the note-input caret is drawn in, `None` while note
+    /// input is off (F2.22a2a): for the tests and the screenshots. O(1).
+    #[must_use]
+    pub fn caret_bar(&self) -> Option<usize> {
+        self.caret.as_ref().map(|mark| mark.bar)
+    }
+
+    /// The note-input caret as it is drawn, if note input is on (F2.22a2a). O(1).
+    #[must_use]
+    pub(super) const fn caret(&self) -> Option<&CaretMark> {
+        self.caret.as_ref()
+    }
+
+    /// Derives the drawn caret from the window's `caret` and the duration `value` of the next
+    /// entry (`None`: note input is off), and answers whether it changed, and the bars it was
+    /// and is in (to record their systems again).
+    ///
+    /// # Cost
+    /// [`CaretMark::new`]: O(log m + events of the caret's bar + notes of its event).
+    pub(super) fn set_caret(
+        &mut self,
+        doc: &Document,
+        caret: Option<&Caret>,
+        value: NoteValue,
+    ) -> Option<[Option<usize>; 2]> {
+        let fresh = caret.and_then(|c| CaretMark::new(doc, self.engraver.staves(), c, value));
+        if fresh == self.caret {
+            return None;
+        }
+        let bars = [
+            self.caret.as_ref().map(|m| m.bar),
+            fresh.as_ref().map(|m| m.bar),
+        ];
+        self.caret = fresh;
+        Some(bars)
     }
 
     /// Whether the view shows the score at concert pitch (the engraver's option): the screen

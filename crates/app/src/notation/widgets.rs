@@ -425,6 +425,35 @@ impl Widget<WindowMessage> for SystemWidget {
                 }
             }
         }
+        // The note-input caret on top of the music (F2.22a2a, ADR-0066 SI7), when its bar is in
+        // this system: a line across its staff and the duration above it, in `ink-selected`
+        // (choice J7). Its x is found among the bar's items now, so it follows every re-layout.
+        if let Some(mark) = state.caret()
+            && let Some(k) = mark.bar.checked_sub(system.system.first)
+            && let Some(bar) = row.bars.get(k)
+            && let Some(staff_top) = row.staff_tops.get(mark.staff)
+        {
+            let origin = Point::new(left + bar.x * space, line + staff_top * space);
+            let x = mark.x_in(bar);
+            let (x0, y0, x1, y1) = super::caret::CaretMark::line(x);
+            recorder.fill_rect(
+                Rect::new(
+                    origin.x + x0 * space,
+                    origin.y + y0 * space,
+                    origin.x + x1 * space,
+                    origin.y + y1 * space,
+                ),
+                ColorToken::InkSelected,
+            );
+            record_items(
+                recorder,
+                self.score.faces(),
+                &mark.items(x),
+                origin,
+                space,
+                ColorToken::InkSelected,
+            );
+        }
     }
 
     fn event(&mut self, cx: &mut EventCx<'_, WindowMessage>, event: &WidgetEvent<'_>) -> Handled {

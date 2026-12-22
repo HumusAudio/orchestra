@@ -63,6 +63,31 @@ action-notation-note-up = Select note or staff above
 action-notation-note-down = Select note or staff below
 action-notation-first = Go to beginning of score
 action-notation-last = Go to end of score
+# F2.22a2a (ADR-0066 SI4): the actions of note input. Glossary: note_input, note_input_actions,
+# note_value_names, pitch_names (the letters' notes; German B is H).
+action-notation-note-input = Toggle note input
+action-notation-duration-64th = Set duration: sixty-fourth note
+action-notation-duration-32nd = Set duration: thirty-second note
+action-notation-duration-16th = Set duration: sixteenth note
+action-notation-duration-eighth = Set duration: eighth note
+action-notation-duration-quarter = Set duration: quarter note
+action-notation-duration-half = Set duration: half note
+action-notation-duration-whole = Set duration: whole note
+action-notation-duration-breve = Set duration: double whole note
+action-notation-duration-longa = Set duration: longa
+action-notation-dot = Toggle duration dot
+action-notation-enter-a = Enter note A
+action-notation-enter-b = Enter note B
+action-notation-enter-c = Enter note C
+action-notation-enter-d = Enter note D
+action-notation-enter-e = Enter note E
+action-notation-enter-f = Enter note F
+action-notation-enter-g = Enter note G
+action-notation-enter-rest = Enter rest
+# F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
+# is the duration of the next entry, read as score-duration reads a note's value.
+score-note-input-on = Note input, { $duration }
+score-note-input-off = Note input off
 menu-help = Help
     .mnemonic = h
 menu-help-contents = User guide

@@ -56,6 +56,31 @@ action-notation-note-up = Seleccionar la nota o el pentagrama superior
 action-notation-note-down = Seleccionar la nota o el pentagrama inferior
 action-notation-first = Ir al comienzo de la partitura
 action-notation-last = Ir al final de la partitura
+# F2.22a2a (ADR-0066 SI4): the actions of note input. Glossary: note_input, note_input_actions,
+# note_value_names, pitch_names (the letters' notes; German B is H).
+action-notation-note-input = Activar/desactivar la introducción de notas
+action-notation-duration-64th = Establecer duración: semifusa
+action-notation-duration-32nd = Establecer duración: fusa
+action-notation-duration-16th = Establecer duración: semicorchea
+action-notation-duration-eighth = Establecer duración: corchea
+action-notation-duration-quarter = Establecer duración: negra
+action-notation-duration-half = Establecer duración: blanca
+action-notation-duration-whole = Establecer duración: redonda
+action-notation-duration-breve = Establecer duración: cuadrada
+action-notation-duration-longa = Establecer duración: longa
+action-notation-dot = Alternar puntillo
+action-notation-enter-a = Introducir nota la
+action-notation-enter-b = Introducir nota si
+action-notation-enter-c = Introducir nota do
+action-notation-enter-d = Introducir nota re
+action-notation-enter-e = Introducir nota mi
+action-notation-enter-f = Introducir nota fa
+action-notation-enter-g = Introducir nota sol
+action-notation-enter-rest = Introducir silencio
+# F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
+# is the duration of the next entry, read as score-duration reads a note's value.
+score-note-input-on = Introducción de notas, { $duration }
+score-note-input-off = Introducción de notas desactivada
 menu-help = Ayuda
     .mnemonic = u
 menu-help-contents = Guía del usuario

@@ -28,6 +28,12 @@
 //!   the first staff already selected: the key through the column, the move in the document
 //!   (`Selection::navigate`), what is drawn as selected derived again, the systems in sight
 //!   recorded again, the view asked to keep the selection in sight, the layout.
+//! - `note_entry` (F2.22a2a, ADR-0066): one letter typed in note input, the caret on the first
+//!   event of the first staff (a press of →, then N, outside the measured region): the key through
+//!   the notation view's context to its action, the pitch of the letter, the overwrite
+//!   (`Command::Overwrite`, one transaction with the rests it writes), the incremental re-layout,
+//!   the entered event selected and read, the caret moved and drawn, the systems in sight
+//!   recorded again, the layout. The whole path of one keystroke of step input.
 //!
 //! # Budget
 //! CLAUDE.md §5: from input to frame ≤ 50 ms, scrolling at 60 fps with the GPU and ≥ 30 fps with
@@ -264,6 +270,37 @@ fn arrow_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
     (window, list)
 }
 
+// `to_step`, then N: note input on, the caret on the selected first event; where `note_entry`
+// types a letter.
+fn to_entry(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = to_step(size);
+    window.input(&character('n'), &mut list);
+    window.layout(WINDOW, &mut list);
+    assert!(window.note_input().is_some());
+    (window, list)
+}
+
+// A press of the character key `c` without modifiers.
+fn character(c: char) -> InputEvent {
+    InputEvent::Key {
+        key: Key::Character(c.to_string()),
+        physical: PhysicalKey::Other,
+        state: ButtonState::Pressed,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    }
+}
+
+#[library_benchmark]
+#[bench::normal(to_entry(Size::Normal))]
+#[bench::heavy(to_entry(Size::Heavy))]
+fn note_entry(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&character('c')), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 #[library_benchmark]
 #[bench::normal(to_click(Size::Normal))]
 #[bench::heavy(to_click(Size::Heavy))]
@@ -305,7 +342,8 @@ library_benchmark_group!(
         zoom_step,
         click_note,
         select_range,
-        arrow_step
+        arrow_step,
+        note_entry
     ]
 );
 

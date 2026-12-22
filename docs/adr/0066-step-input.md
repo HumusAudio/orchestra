@@ -227,3 +227,39 @@ The same command will serve F2.22c to change the pitch of any selection.
 - Not in this step (F2.22c): ties while entering, the choice of a voice, double dots, tuplets
   while entering and overwriting a tuplet, the modified mark after an undo; the instruments of a new
   project (F2.22e).
+
+## Precisions J1–J12 (F2.22a2, owner's approval of 2026-12-22)
+
+The interface of step input, as the owner approved it before F2.22a2a:
+
+- **J1 — Two steps.** F2.22a2a: the mode, the caret, the durations, the dot, the letters, the rest,
+  Undo and Redo, the reading, the guides. F2.22a2b: the chords (Shift+letter, Alt+digit) and the
+  pitch (↑/↓, Primary+↑/↓).
+- **J2 — The keys act only in the mode.** The durations, the dot, the letters and the rest are
+  disabled while note input is off: a stray key writes nothing. (A duration acting on the selection
+  outside the mode is an edit: F2.22c.)
+- **J3 — Escape.** In the mode, Escape leaves it and keeps the selection; a second Escape clears it.
+- **J4 — ← and → in the mode** move the caret by a stop and select the event starting there, so the
+  screen reader reads it; at a gap, an empty bar or the end of the score nothing is selected.
+- **J5 — A click in the mode** selects as always, and the caret moves to the selection's cursor; so
+  does every other move of the selection (Primary+→…). An empty selection keeps the caret.
+- **J6 — Undo and Redo** of the Edit menu run the editor's history, enabled only when there is a
+  step; after an undo the view and the selection follow, and a caret whose place went starts again
+  at the selection.
+- **J7 — The caret's look** (a precision of SI7): the line and the duration's glyphs are drawn in
+  `ink-selected`, the score's selection colour, not in the interface's accent: `ink-selected` is
+  checked for contrast on both papers (ADR-0062), the accent never against the paper. The line
+  spans the staff with a space beyond each outer line; the duration (notehead, stem, flag, dots,
+  Bravura's glyphs at the small size) stands above it. The view scrolls to keep the caret's bar in
+  sight.
+- **J8 — Reading.** Entering: "Note input, quarter note"; leaving: "Note input off"; a new duration:
+  the duration alone. The entered event becomes the selection and is read as any selection.
+- **J9 — The starting duration** is the quarter note, kept while the window is open (also across
+  leaving and entering the mode), never saved. A digit drops the dot, as in MuseScore.
+- **J10 — No menu** for note input yet; its nineteen actions are in the Preferences → Keyboard.
+- **J11 — The check by hand** uses `cargo run -p orchestra-app --example empty-piano`, which writes
+  a project with an empty piano (`orchestra-test-scores::empty_piano`) until F2.22e brings the
+  instruments.
+- **J12 — Cost and tests.** The benchmark `note_entry` (`notation_view`) measures one keystroke,
+  key to recorded frame, on the normal and heavy scores; the window's tests drive N, the durations,
+  the letters, Escape, the arrows, Undo and Redo through real key presses, headless.

@@ -587,6 +587,29 @@ fn the_caret_walks_its_stops() {
     assert_eq!(at(1, d(1, 2)).after(doc, half).unwrap(), at(1, d(1, 1)));
     assert!(at(1, d(1, 1)).is_valid(doc));
     assert!(!at(1, d(5, 4)).is_valid(doc));
+
+    // The event under the caret (F2.22a2a): the half note at 0; nothing at the gap, in the empty
+    // bar or at the end of the score (no bar after it).
+    let half_id = doc.voice(s.voice).unwrap().1.events_at(BarIndex::new(0))[0]
+        .event()
+        .id();
+    assert_eq!(at(0, Duration::ZERO).event(doc), Some(half_id));
+    assert_eq!(at(0, d(1, 2)).event(doc), None);
+    assert_eq!(at(1, Duration::ZERO).event(doc), None);
+    assert_eq!(at(1, d(1, 1)).event(doc), None);
+    // An entry at the end of the score adds a bar: the caret it started from names the entered
+    // event, at the new bar's start.
+    let end = at(1, d(1, 1));
+    s.overwrite(1, d(1, 1), chord(v(BaseValue::Quarter), p(Step::E, 5)));
+    let entered = s
+        .doc()
+        .voice(s.voice)
+        .unwrap()
+        .1
+        .events_at(BarIndex::new(2))[0]
+        .event()
+        .id();
+    assert_eq!(end.event(s.doc()), Some(entered));
 }
 
 // ------------------------------------------------------------------------------------------------

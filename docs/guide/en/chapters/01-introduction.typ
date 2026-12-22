@@ -160,6 +160,51 @@ and what they belong to.
 A key change of the whole score is read at concert pitch, as it is stored. Tempo marks, voltas,
 repeat signs and jumps cannot be clicked yet; when they can, they will be read too.
 
+== Writing notes
+
+Orchestra writes notes from the keyboard, one after the other, as most notation programs do. Click
+the note or the bar where you want to start (or nothing, to start at the first bar you can see),
+then press *N*: you are now in _note input_. A blue line appears across the staff, just before the
+note or rest that the next note will replace, and above it the current duration, drawn small. Then:
+
+- *1* to *9* choose the duration: *4* an eighth note, *5* a quarter note, *6* a half note, *7* a
+  whole note; *3*, *2*, *1* the shorter ones (sixteenth, thirty-second, sixty-fourth) and *8*, *9*
+  the longer ones (double whole note, longa). You start with a quarter note.
+- *.* (the full stop) adds a dot to the duration, or takes it away; choosing another duration takes
+  it away too.
+- *A* to *G* write that note. Orchestra picks the octave closest to the note before (on a new staff,
+  closest to the middle of the staff), and the sharps or flats of the key signature. On a
+  transposing instrument you type the notes as written on its staff.
+- *0* writes a rest.
+- *←* and *→* move the blue line from one note or rest to the next, without writing anything.
+- *Escape*, or *N* again, ends note input. What you selected stays selected; press Escape once more
+  to select nothing.
+
+Each note replaces what was there, and the rest of the bar is filled with rests grouped by the
+beats of the time signature, as an engraver would write them: in 4/4 a quarter note on beat 1 is
+followed by a quarter rest and a half rest. A note longer than what is left of the bar goes on into
+the next bar, tied; at the end of the score new bars are added. The note you just wrote is selected,
+so a screen reader says it, and the line moves on after it.
+
+#screenshot(
+  "/dist/screenshots/score-window-note-input.png",
+  [Note input: three eighth notes typed with 4, D, E, F. The last one is selected, and the blue
+    line stands where the next note will go, with an eighth note above it.],
+)
+
+*Ctrl+Z* (⌘Z on macOS) undoes the last note, one at a time, and *Ctrl+Shift+Z* (and Ctrl+Y on
+Windows) writes it again; *Edit → Undo* and *Edit → Redo* do the same. The keys of note input do
+nothing outside it, so a key pressed by mistake never writes a note. With a screen reader running
+you hear _Note input, quarter note_ when it starts, the duration each time you change it, each note
+you write, and _Note input off_ at the end. Every key can be changed in *Preferences → Keyboard*,
+where these commands are listed with the others.
+
+#tip("Tip")[
+  A new project has no instruments yet: adding them comes with the next preview, and with it note
+  input on a score you start from scratch. Until then note input works in a project that already
+  has instruments.
+]
+
 == Light and dark appearance
 
 Orchestra has a light and a dark appearance. By default it follows the setting of your operating
@@ -205,6 +250,8 @@ Linux and Windows they use Ctrl, on macOS ⌘. These already work:
 - In a text box, *Ctrl+Z* undoes your typing, *Ctrl+Shift+Z* (and Ctrl+Y on Windows) redoes it,
   and *Ctrl+X*, *Ctrl+C*, *Ctrl+V* and *Ctrl+A* cut, copy, paste and select all. While you are
   typing in a box, Undo only undoes what you typed there, never a change to your project.
+- In the score, *Ctrl+Z* and *Ctrl+Shift+Z* undo and redo your changes to the project, such as
+  the notes you write (see _Writing notes_).
 
 The shortcuts follow the letters printed on your keys, whatever your keyboard layout. With a
 layout that does not write Latin letters, such as Russian or Greek, they use the key in the place
@@ -470,9 +517,9 @@ when it starts, and works without automatic saving:
 
 This preview edition covers the foundations of Orchestra that exist today: the window, the menus,
 the dialogs, projects that are opened, saved and recovered after a crash, the Preferences and
-their themes, languages and shortcuts. The main window still has an empty area where the score
-will be: the notation view, the DAW view and the video arrive with the next phases, and each chapter
-will grow with them. Every picture in this guide is made by Orchestra itself, so it always shows the
+their themes, languages and shortcuts, the score on its pages, selecting in it, and writing notes
+from the keyboard. The DAW view and the video arrive with the next phases, and each chapter will
+grow with them. Every picture in this guide is made by Orchestra itself, so it always shows the
 program as it is.
 
 #tip("Tip")[

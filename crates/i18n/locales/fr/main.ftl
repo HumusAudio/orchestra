@@ -56,6 +56,31 @@ action-notation-note-up = Sélectionner la note ou la portée supérieure
 action-notation-note-down = Sélectionner la note ou la portée inférieure
 action-notation-first = Aller au début de la partition
 action-notation-last = Aller à la fin de la partition
+# F2.22a2a (ADR-0066 SI4): the actions of note input. Glossary: note_input, note_input_actions,
+# note_value_names, pitch_names (the letters' notes; German B is H).
+action-notation-note-input = Activer / Désactiver la saisie des notes
+action-notation-duration-64th = Choix de la durée : quadruple croche
+action-notation-duration-32nd = Choix de la durée : triple croche
+action-notation-duration-16th = Choix de la durée : double croche
+action-notation-duration-eighth = Choix de la durée : croche
+action-notation-duration-quarter = Choix de la durée : noire
+action-notation-duration-half = Choix de la durée : blanche
+action-notation-duration-whole = Choix de la durée : ronde
+action-notation-duration-breve = Choix de la durée : carrée
+action-notation-duration-longa = Choix de la durée : longue
+action-notation-dot = Ajouter / Supprimer le point d'augmentation
+action-notation-enter-a = Saisir la note la
+action-notation-enter-b = Saisir la note si
+action-notation-enter-c = Saisir la note do
+action-notation-enter-d = Saisir la note ré
+action-notation-enter-e = Saisir la note mi
+action-notation-enter-f = Saisir la note fa
+action-notation-enter-g = Saisir la note sol
+action-notation-enter-rest = Saisir un silence
+# F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
+# is the duration of the next entry, read as score-duration reads a note's value.
+score-note-input-on = Saisie des notes, { $duration }
+score-note-input-off = Saisie des notes désactivée
 menu-help = Aide
     .mnemonic = d
 menu-help-contents = Guide de l'utilisateur

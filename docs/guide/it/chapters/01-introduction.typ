@@ -172,6 +172,55 @@ Un cambio di armatura di tutta la partitura si legge in suoni reali, come è mem
 indicazioni di tempo, le volte, i segni di ripetizione e i salti non si possono ancora cliccare;
 quando si potrà, verranno letti anche loro.
 
+== Scrivere le note
+
+Orchestra scrive le note dalla tastiera, una dopo l'altra, come fa la maggior parte dei programmi di
+notazione. Fai clic sulla nota o sulla battuta da cui vuoi cominciare (o su niente, per cominciare
+dalla prima battuta che vedi), poi premi *N*: sei nell'_inserimento note_. Compare una linea blu
+attraverso il rigo, subito prima della nota o della pausa che la prossima nota sostituirà, e sopra
+di essa la durata corrente, disegnata in piccolo. Poi:
+
+- da *1* a *9* scegli la durata: *4* una croma, *5* una semiminima, *6* una minima, *7* una
+  semibreve; *3*, *2*, *1* quelle più brevi (semicroma, biscroma, semibiscroma) e *8*, *9* quelle
+  più lunghe (breve, lunga). Si comincia con la semiminima.
+- *.* (il punto) aggiunge il punto di valore alla durata, o lo toglie; anche scegliere un'altra
+  durata lo toglie.
+- da *A* a *G* scrivi quella nota (A = La, B = Si, C = Do, D = Re, E = Mi, F = Fa, G = Sol).
+  Orchestra sceglie l'ottava più vicina alla nota precedente (su un rigo nuovo, la più vicina al
+  centro del rigo) e i diesis o i bemolle dell'armatura di chiave. Su uno strumento traspositore
+  scrivi le note come sono scritte sul suo rigo.
+- *0* scrive una pausa.
+- *←* e *→* spostano la linea blu da una nota o pausa alla successiva, senza scrivere niente.
+- *Esc*, o di nuovo *N*, chiude l'inserimento note. Quello che hai selezionato resta selezionato;
+  premi ancora Esc per non selezionare niente.
+
+Ogni nota sostituisce quello che c'era, e il resto della battuta si riempie di pause raggruppate
+secondo i movimenti del tempo, come le scriverebbe un copista: in 4/4 una semiminima sul primo
+movimento è seguita da una pausa di semiminima e da una pausa di minima. Una nota più lunga di
+quello che resta della battuta prosegue nella battuta seguente, legata; alla fine della partitura
+si aggiungono battute nuove. La nota che hai appena scritto è selezionata, così un lettore di
+schermo la legge, e la linea si sposta dopo di essa.
+
+#screenshot(
+  "/dist/screenshots/score-window-note-input.png",
+  [L'inserimento note: tre crome scritte con 4, D, E, F. L'ultima è selezionata, e la linea blu sta
+    dove andrà la prossima nota, con sopra una croma.],
+)
+
+*Ctrl+Z* (⌘Z su macOS) annulla l'ultima nota, una alla volta, e *Ctrl+Maiusc+Z* (e Ctrl+Y su
+Windows) la riscrive; *Modifica → Annulla* e *Modifica → Ripristina* fanno lo stesso. I tasti
+dell'inserimento note non fanno niente fuori da esso, così un tasto premuto per sbaglio non scrive
+mai una nota. Con un lettore di schermo attivo senti _Inserimento note, semiminima_ quando comincia,
+la durata ogni volta che la cambi, ogni nota che scrivi e _Inserimento note disattivato_ alla fine.
+Ogni tasto si può cambiare in *Preferenze → Tastiera*, dove questi comandi sono elencati con gli
+altri.
+
+#tip("Suggerimento")[
+  Un progetto nuovo non ha ancora strumenti: aggiungerli arriva con la prossima anteprima, e con
+  essa l'inserimento note in una partitura cominciata da zero. Fino ad allora l'inserimento note
+  funziona in un progetto che ha già degli strumenti.
+]
+
 == Aspetto chiaro e scuro
 
 Orchestra ha un aspetto chiaro e uno scuro. In modo predefinito segue l'impostazione del tuo
@@ -221,6 +270,8 @@ su Linux e Windows usano Ctrl, su macOS ⌘. Queste funzionano già:
   Windows) lo ripristina, e *Ctrl+X*, *Ctrl+C*, *Ctrl+V* e *Ctrl+A* tagliano, copiano, incollano e
   selezionano tutto. Mentre scrivi in una casella, Annulla annulla solo ciò che hai scritto lì,
   mai una modifica al progetto.
+- Nella partitura, *Ctrl+Z* e *Ctrl+Maiusc+Z* annullano e ripristinano le modifiche al progetto,
+  come le note che scrivi (vedi _Scrivere le note_).
 
 Le scorciatoie seguono le lettere stampate sui tasti, qualunque sia il layout della tua tastiera.
 Con un layout che non scrive lettere latine, come il russo o il greco, usano il tasto nella
@@ -499,9 +550,9 @@ dice all'avvio e lavora senza salvataggio automatico:
 
 Questa edizione di anteprima descrive le fondamenta di Orchestra che esistono oggi: la finestra, i
 menu, le finestre di dialogo, i progetti che si aprono, si salvano e si recuperano dopo un crash, le
-Preferenze con i temi, le lingue e le scorciatoie. La finestra principale ha ancora un'area vuota
-dove starà la partitura: la vista di notazione, la vista DAW e il video arrivano con le prossime
-fasi, e ogni capitolo crescerà con loro. Ogni immagine di questa guida è fatta da Orchestra stesso, così mostra
+Preferenze con i temi, le lingue e le scorciatoie, la partitura sulle sue pagine, la selezione e la
+scrittura delle note dalla tastiera. La vista DAW e il video arrivano con le prossime fasi, e ogni
+capitolo crescerà con loro. Ogni immagine di questa guida è fatta da Orchestra stesso, così mostra
 sempre il programma com'è.
 
 #tip("Suggerimento")[
