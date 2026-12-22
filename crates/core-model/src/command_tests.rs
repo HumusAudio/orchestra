@@ -1065,7 +1065,7 @@ fn deleting_the_first_bars() {
 
 /// One random command, built from the document as it is: `op` chooses the kind, `a` and `b` the
 /// objects and values.
-fn random_command(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
+pub(crate) fn random_command(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
     let bars = doc.bars().ids();
     let voices: Vec<VoiceId> = doc
         .instruments()
@@ -1197,7 +1197,7 @@ fn tempo(bpm: i64) -> Tempo {
 /// form markings, tuplets and per-bar data (part 2b), 2 on bar lengths (F1.11c), 1 on ottava
 /// lines (F2.19c2a), 1 on instrument groups (F2.20a2b1), 1 on forced breaks (F2.20a3b), 1 on the
 /// spacing (F2.20b1).
-const OPS: u8 = 27;
+pub(crate) const OPS: u8 = 27;
 
 /// Every mark and form marking of the document, in a stable order: what a random
 /// [`Command::ChangeMark`] or [`Command::RemoveMark`] picks from.
@@ -1677,7 +1677,7 @@ fn random_mark_command(doc: &Document, op: u8, a: usize, b: usize) -> Option<Com
 }
 
 /// The errors a random command may meet: refusals of the commands, never a bug of the model.
-fn expected_refusal(error: CommandError) -> bool {
+pub(crate) fn expected_refusal(error: CommandError) -> bool {
     !matches!(
         error,
         CommandError::Rollback { .. }

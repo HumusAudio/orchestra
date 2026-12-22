@@ -2999,6 +2999,79 @@ bars and grace notes and at the ends, bars and empty bars, Primary+Home and End,
 then the staff below, the extensions by events, staves and bars, a range collapsing, an object
 without a cursor.
 
+#### Step input in the model (`step_input`, F2.22a1)
+
+**What it is** (ADR-0066). Everything step input needs that can be decided without a window: where
+the next note goes (the **caret**), which pitch a letter means, which rests fill a bar, and the two
+commands the keys will send. The keys themselves, the caret drawn on the page and Undo/Redo in the
+menu come with F2.22a2; this part is the model, tested on its own.
+
+```rust
+// Where the next event goes (view state, never saved).
+pub struct Caret { pub voice: VoiceId, pub bar: BarId, pub offset: Duration }
+
+let caret = Caret::start(&doc, &selection, in_sight)?;          // from the selection
+let pitch = caret.letter(&doc, Step::E)?;                         // the key E, at concert pitch
+editor.execute(&Command::Overwrite(NewEvent { at: caret.placement(), body }))?;
+let caret = caret.after(editor.document(), value)?;              // past what was entered
+editor.execute(&Command::ShiftPitch { notes, shift: PitchShift::SemitoneUp })?; // ↑
+```
+
+**The caret** (SI1). A plain value, like the selection: it lives in the view, never in the
+document or the history. `Caret::start` puts it at the selection's cursor (a selected note's chord,
+a range's first bar on its anchor's staff, or the first bar in sight on the first staff with nothing
+selected). It only stands on **stops**: the start of an event of its voice, the start of a gap, the
+start of an empty bar, and the end of the score. `step` moves to the previous or next stop (every
+bar has one, so one bar is always enough), `after` moves past an entry (into the next bar on a
+barline), `is_valid` tells the view that an undo took its bar away.
+
+**Overwriting** (`Command::Overwrite`, SI2). The command ADR-0026 V2 left for this step: "delete
+the range, then enter". It refuses a caret inside an event (`InsideEvent`) and over a tuplet note
+(`OverwritesTuplet`, until F2.22c); adds bars at the end of the score when the note needs them,
+each with a whole-bar rest in the first voice of every staff; deletes the events of the voice that
+start under the new one (an event that starts under it and lasts longer goes whole, the music after
+it does not move); enters the note (a tie chain across barlines, as `EnterEvent`); and fills the
+rest of its last bar with rests. A grace chord, or an event inside a tuplet, is entered into free
+space as `EnterEvent` does. One command, one step of undo.
+
+**The rests** (SI3). Written out as events, so they can be selected, read aloud and deleted like
+any other: a whole bar is one whole-bar rest; a free bar takes the longest values first; otherwise
+the gap is cut by the beats of `MeterMap` (ADR-0019). A part of a beat takes plain values that
+start on a multiple of themselves (a sixteenth, then an eighth, after a sixteenth note); one whole
+beat is one rest (a dotted quarter in 6/8); several whole beats are joined only when the joined rest
+starts on a multiple of its own length, counted from the bar's start: a half rest on beat 3 of 4/4,
+never on beat 2 (Gould). The private function `rest_values` does the arithmetic, `fill_rests` writes
+the events.
+
+**A letter's pitch** (SI5). `Caret::letter` answers the pitch a key A–G enters, at concert pitch:
+the alteration of the key signature the part shows (F is F♯ in G major), the octave nearest the
+previous note of the voice (within a fourth), or the clef's middle line for a first note, and the
+instrument's transposition (a B♭ clarinet's written D is a concert C). `note_above` (Shift+letter)
+and `interval_above` (Alt+2…9) add to a chord above its highest note. The clef's middle line comes
+from `Clef::bottom_line_index`, which used to be copied twice in the engraver
+(`notation-layout`'s `cell` and `primitive`): there is now one function, in the model.
+
+**A semitone, an octave** (`Command::ShiftPitch`, SI6). ↑ and ↓ will send it. On the written
+pitch: the note of the key that sounds the target if there is one (A up in F major is B♭),
+otherwise up raises the key's note below (C up is C♯) and down lowers the key's note above (D down
+is D♭); an octave keeps the spelling. A tie chain moves whole, once even when several of its notes
+are listed.
+
+**Cost.** Each command touches the cells under the note and the gap after it. The benchmark
+`overwrite_note` (in `benches/editor.rs`, 64 quarter notes written over music at the start of bars)
+measures about 1.5 million instructions for the batch on the heavy score: about 24 000 for one key
+press, some 0.02 ms, against the budget of 1 ms.
+
+**Tests** (`step_input_tests.rs`): the rests in 4/4, 3/4, 6/8, 12/8, 5/8 (2+3), a pickup and a free
+bar; overwriting shorter and longer events, across a barline, at the end of the score (bars added,
+undone in one step), the refusals and the tuplet case; the caret's start, stops and moves; letters
+near the previous note and the clef, in a key, on a B♭ clarinet; notes and intervals added to a
+chord; semitones in C and F major, octaves, a tie chain moved once; and a property test that mixes
+random overwrites and shifts with the random commands of `command_tests` on the rich document
+(valid after each command, unchanged after a refusal, do–undo–redo exact, the original back after
+undoing everything). To share them, `random_command`, `OPS` and `expected_refusal` of
+`command_tests.rs` are now `pub(crate)`: both property tests draw from the same random commands.
+
 ### orchestra-text
 
 The crate every other crate goes through to put letters and musical symbols on the screen

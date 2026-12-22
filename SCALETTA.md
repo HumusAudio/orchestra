@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.58, approvata dal proprietario il 2026-12-21.**
+> **Stato di questo documento: v1.60, approvata dal proprietario il 2026-12-22.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1320,7 +1320,11 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.21c2b1 | **Selezione dalla tastiera** (frecce e Maiusc come tasti fissi della partitura; 8 azioni configurabili del contesto `notation` con Primario/Alt; la vista segue la selezione; anello di fuoco solo da tastiera; ADR-0064) | ✅ PR #171 | 1 |
 | F2.21c2b2a | **Lettura della selezione: note, accordi, pause, intervalli** (nodo live accanto alla vista, una frase per cambio di selezione e a Tab, altezza scritta, battuta e movimento, nelle 6 lingue; ADR-0065) | ✅ PR #172 | 1–1,5 |
 | F2.21c2b2b | **Lettura degli altri oggetti** (cambi di chiave e di armatura, armature proprie, dinamiche, forcelle, legature di portamento, linee d'ottava, parentesi dei gruppi, stanghette: cosa, dove, di chi; `Document::object`; ADR-0065 RD9) | ✅ PR #173 | 0,5–1 |
-| F2.22 | **Inserimento note da tastiera** (step input) e modifica → comandi, undo/redo | ⬜ | 3 |
+| F2.22a1 | **Step input nel modello**: cursore d'inserimento con le sue fermate, sovrascrittura (`Command::Overwrite`) con le pause scritte per movimenti e le battute aggiunte in fondo, altezza delle lettere vicino alla nota precedente, semitono e ottava (`Command::ShiftPitch`); ADR-0066 | ✅ PR #174 | 1 |
+| F2.22a2 | **Step input nell'interfaccia**: modalità N ed Esc, azioni del contesto `notation` con i tasti di MuseScore, cursore disegnato con la durata corrente, Annulla/Ripeti collegati all'editor, testi nelle 6 lingue, screenshot, guide | ⬜ | 1–1,5 |
+| F2.22c | **Modifica**: cancellare, cambiare altezza e durata della selezione, legature di valore durante l'inserimento, scelta della voce, doppio punto, gruppi irregolari in inserimento e sovrascritti, direzione dei gambi, riselezione dopo un annulla, segno di modifica dopo un annulla | ⬜ | 1–2 |
+| F2.22d | **Comandi composti e residui**: interruzioni da tastiera e da menu, 8va lasciando le note dove sono, svuotare le battute e ripetizione di battuta, ritrascrivere dopo un cambio d'armatura, gruppi irregolari in valori normali, prova a mano del salvataggio automatico che fallisce | ⬜ | 1 |
+| F2.22e | **Strumenti**: aggiungere e togliere strumenti da un piccolo elenco (pianoforte, voce, archi, legni…); un progetto nuovo non ne ha, e M2B ne ha bisogno | ⬜ | 1–1,5 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi | ⬜ | 1–2 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU | ⬜ | 1 |
 | F2.24 | **Chiusura fase**: guide, documentazione, PR | ⬜ | 1–2 |
@@ -1707,6 +1711,12 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 - **F2.22** Da F2.19c2a (ADR-0024 §14): "aggiungi 8va lasciando le note scritte dove sono" (come si
   aspetta chi viene da Sibelius) è la composizione di due comandi esistenti in una transazione: la
   linea e lo spostamento delle note delle sue ottave.
+- **F2.22c** Da F2.22a1 (ADR-0066, I1–I12 approvate il 2026-12-22): `Command::Overwrite` rifiuta di
+  sovrascrivere le note di un gruppo irregolare (`OverwritesTuplet`) e dentro un gruppo inserisce
+  solo nello spazio libero; le pause scritte seguono ADR-0066 SI3 (in 6/8 una croma lascia due
+  pause di croma, non una semiminima: da rivedere con le fonti se serve); la nota di riferimento di
+  una lettera è la più bassa dell'accordo precedente. `Command::InsertBars` resta senza pause
+  (ADR-0026 §6): l'azione "inserisci battute" dell'interfaccia le aggiungerà come comando composto.
 - **F2.22b** Requisito del proprietario (2026-10-31, ADR-0019): quando si inserisce un metro misto
   (5/8, 7/8, 11/8…) l'interfaccia chiede **subito** quale raggruppamento usare, elencando le
   opzioni (5/8: 2+3, 3+2 o tenere 5; 7/8: 2+2+3, 3+2+2, 2+3+2 o tenere 7; ecc.), e ricorda che
@@ -2075,3 +2085,5 @@ raccomandato.
 | 2026-12-20 | 1.56 | F2.21c2b diviso in F2.21c2b1 e F2.21c2b2; F2.21c2b1 fatto (PR #171; R1–R11 approvate, R5 rivista per ADR-0048 AM8; ADR-0064 con le due scelte: Maiusc+↑/↓ scorre senza selezione, ←/→ su un intervallo lo riducono sul rigo dell'ancora; precisazioni di ADR-0045, ADR-0048, ADR-0061); nota R10 in F2.21c2b2; prossimo passo F2.21c2b2 | proprietario |
 | 2026-12-21 | 1.57 | F2.21c2b2 diviso in F2.21c2b2a e F2.21c2b2b; F2.21c2b2a fatto (PR #172; E1–E10 approvate; ADR-0065 accettato con le precisazioni di ADR-0061 NV6 e ADR-0045 WA5; scostamenti confermati: ruolo `Status`, l'ultimo oggetto scelto, l'ottava non cambia l'altezza letta; regressione di `select_range` +9 % accettata); nota in F2.21c2b2b; prossimo passo F2.21c2b2b | proprietario |
 | 2026-12-21 | 1.58 | F2.21c2b2b fatto (PR #173; G1–G9 come raccomandate; precisazione RD9 di ADR-0065 accettata; scostamenti confermati: `Document::object` è una scansione e non una ricerca binaria, l'armatura della partitura in suoni reali, la fine a fine battuta letta con la sola battuta); nota in F2.22 (gli oggetti non ancora cliccabili); prossimo passo F2.22 | proprietario |
+| 2026-12-22 | 1.59 | F2.22 diviso in F2.22a (step input), F2.22c (modifica), F2.22d (comandi composti e residui) e nuovo F2.22e (strumenti: un progetto nuovo non ne ha, M2B ne ha bisogno); F2.22a diviso in F2.22a1 (modello) e F2.22a2 (interfaccia); scelte I1–I12 approvate come raccomandate (ADR-0066); nota in F2.22c; prossimo passo F2.22a1 | proprietario |
+| 2026-12-22 | 1.60 | F2.22a1 fatto (PR #174; ADR-0066 accettato: cursore d'inserimento, `Command::Overwrite` con le pause scritte per movimenti e le battute aggiunte in fondo, altezza delle lettere, `Command::ShiftPitch`; ADR-0026 §6 invariato, le pause dal comando composto); prossimo passo F2.22a2 | proprietario |

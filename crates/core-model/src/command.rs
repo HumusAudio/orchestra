@@ -73,6 +73,7 @@ use crate::marks::{Mark, ScorePoint, point_key};
 use crate::meter_command::{self, MeterMode};
 use crate::pitch::Pitch;
 use crate::spacing::{self, Spacing, SpacingFactor};
+use crate::step_input::{self, PitchShift};
 use crate::tempo_mark::{Metronome, TempoMark, TempoMarkChange};
 use crate::tolerance::Tolerance;
 use crate::validate::Violation;
@@ -280,6 +281,23 @@ pub enum Command {
         /// The factor, or `None` for the global spacing alone.
         factor: Option<SpacingFactor>,
     },
+    /// Step input's entry (ADR-0066 SI2): the composed command of ADR-0026 V2, "delete the range,
+    /// then enter". Adds the bars it needs at the end of the score (ADR-0026 W3), each with a
+    /// whole-bar rest on every staff; deletes the events of the voice that start inside the new
+    /// event's span; enters the event (a tie chain across barlines); fills the rest of its last
+    /// bar with rests grouped by the beats (ADR-0066 SI3). One step of undo. A grace chord or an
+    /// event inside a tuplet is entered as [`Command::EnterEvent`] does. Refused inside an event
+    /// ([`DocumentError::InsideEvent`]) and over a tuplet ([`DocumentError::OverwritesTuplet`]).
+    Overwrite(NewEvent),
+    /// Moves notes a semitone or an octave up or down (ADR-0066 SI6), spelled by the written key
+    /// of each note's part; a tie chain moves whole (ADR-0026 W2), once even if several of its
+    /// notes are listed. One step of undo.
+    ShiftPitch {
+        /// The notes, in any order.
+        notes: Vec<NoteId>,
+        /// How they move.
+        shift: PitchShift,
+    },
 }
 
 /// A new event: where it goes and what it is (the input of [`Command::EnterEvent`]).
@@ -422,6 +440,8 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         Command::SetBreak { bar, kind } => breaks::set_break(tx, *bar, *kind),
         Command::SetSpacing(value) => spacing::set_spacing(tx, *value),
         Command::SetBarSpacing { bars, factor } => spacing::set_bar_spacing(tx, bars, *factor),
+        Command::Overwrite(new) => step_input::overwrite(tx, new),
+        Command::ShiftPitch { notes, shift } => step_input::shift_pitch(tx, notes, *shift),
     }
 }
 
@@ -487,7 +507,7 @@ fn palette() -> Result<[(NoteValue, Duration); 42], DocumentError> {
 /// # Errors
 /// [`DocumentError::NotWritable`] if the length is not a sum of such values (a third of a beat
 /// left after a tuplet) or would need more than [`MAX_VALUES_PER_PART`] of them.
-fn written_values(length: Duration) -> Result<Vec<NoteValue>, DocumentError> {
+pub(crate) fn written_values(length: Duration) -> Result<Vec<NoteValue>, DocumentError> {
     let palette = palette()?;
     let mut left = length;
     let mut values = Vec::new();
@@ -634,7 +654,7 @@ pub(crate) fn replace_event(
 ///
 /// # Complexity
 /// O(voices + staves) to resolve, O(events × (k + noteheads)) to insert, k events per chunk.
-fn enter_event(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), CommandError> {
+pub(crate) fn enter_event(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), CommandError> {
     let at = new.at;
     let doc = tx.document();
     let (instrument, voice) = doc
@@ -1333,7 +1353,11 @@ fn set_tie(tx: &mut Transaction<'_>, note: NoteId, tie: Tie) -> Result<(), Comma
 /// is followed forward through each [`Tie::To`] and backward through the tie index, so that it is
 /// found from any of its noteheads. Each event of the chain is replaced once, its chord sorted
 /// again. O(chain × (voices + k + noteheads)).
-fn change_pitch(tx: &mut Transaction<'_>, note: NoteId, pitch: Pitch) -> Result<(), CommandError> {
+pub(crate) fn change_pitch(
+    tx: &mut Transaction<'_>,
+    note: NoteId,
+    pitch: Pitch,
+) -> Result<(), CommandError> {
     let doc = tx.document();
     if doc.note(note).is_none() {
         return Err(DocumentError::UnknownNote(note).into());
@@ -1423,7 +1447,11 @@ fn change_pitch(tx: &mut Transaction<'_>, note: NoteId, pitch: Pitch) -> Result<
 /// # Complexity
 /// O(r + f) for the r bar repeats and the f form markings, then the edit: O(B × V) pointer moves
 /// and the meter map rebuild.
-fn insert_bars(tx: &mut Transaction<'_>, at: BarIndex, count: u32) -> Result<(), CommandError> {
+pub(crate) fn insert_bars(
+    tx: &mut Transaction<'_>,
+    at: BarIndex,
+    count: u32,
+) -> Result<(), CommandError> {
     if count == 0 {
         return Ok(());
     }

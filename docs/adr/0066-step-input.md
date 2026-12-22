@@ -1,0 +1,229 @@
+# ADR-0066 — Step input: a caret, overwriting, rests written out, keys of MuseScore
+
+- **Status:** Accepted (owner, 2026-12-22; SCALETTA F2.22a1, PR #174; choices I1–I12 of the analysis of F2.22a approved by the
+  owner on 2026-12-22, all as recommended, with the split of F2.22 into F2.22a1, F2.22a2, F2.22c,
+  F2.22d and the new step F2.22e).
+- **Date:** 2026-12-22
+- **Refines:** ADR-0026 V2 (overwriting as a composed command), W3 (step input adds the bars it
+  needs), §6 (new bars stay empty; the rests are the composed command's), §3 (the caret is view
+  state, like the selection); ADR-0024 §2 (whole-bar rests); ADR-0048 AM3, AM5 (plain letters and
+  digits in the `notation` context); ADR-0064 KS2 (↑ and ↓ given to the pitch), KS3 (the voice of a
+  staff).
+- **Amends:** nothing.
+
+## Context
+
+Since F2.21 the score can be seen, scrolled, selected and read from the keyboard, but not changed:
+the editor of ADR-0026 exists, and `MainWindow::execute` runs a command and makes the view follow
+it, but no key reaches it. F2.22 lets the user write music from the keyboard ("step input", the
+heart of milestone M2B).
+
+Constraints already fixed by Accepted ADRs:
+
+- An event is entered **only into free space** (ADR-0026 V2): writing over existing music is "a
+  composed command of F2.22: delete the range, then enter". An event that would reach past the last
+  bar is refused, and "step input may add bars and enter the note in one transaction" (W3). An
+  event across a barline becomes a tie chain (V3).
+- New bars are **empty** (ADR-0026 §6), and a voice may have **gaps** (ADR-0024 §1): today an empty
+  bar or a gap is drawn as nothing, so one quarter note in an empty 4/4 bar would stand alone.
+- Commands are **data**, one transaction is one step of undo, the selection is view state outside
+  the history (ADR-0026 §1–§3, ADR-0063).
+- A context's shortcut covers a global one while the focus is in its view (ADR-0048 AM3): that is
+  how plain letters reach the score. Digits match by their place on the digit row (AM5 (ii)), so
+  AZERTY users get the durations without Shift. Arrows, Enter, Escape and Tab stay fixed keys
+  (AM8); ADR-0064 KS2 leaves ↑ and ↓ for "the pitch of the selected notes".
+- Pitches are stored at **concert pitch**, spelled (ADR-0023); the clef never changes a pitch.
+
+### Sources checked (2026-12-22)
+
+- **MuseScore Studio** enters note input with N; 1–9 choose the duration (5 is the quarter note),
+  A–G enter a pitch, 0 a rest, the full stop adds a dot; ↑ and ↓ move the last note by a semitone,
+  Ctrl+↑/↓ by an octave; Shift+letter adds a note to the chord, Alt+digit an interval above; notes
+  **overwrite** what is there and the rest of a bar is always filled with **rests**
+  ([handbook 4](https://musescore.org/en/handbook/4/entering-notes-and-rests),
+  [handbook 3](https://handbook.musescore.org/3/basics/note-input)).
+- **Dorico** starts note input with Shift+N at a **caret**; 6 is the quarter note, 5 the eighth,
+  7 the half; the comma toggles rests; notes overwrite by default (Insert mode pushes the music);
+  rests are **implicit**, computed by the program, and "Dorico will create the appropriate rests
+  for you"
+  ([durations](https://www.steinberg.help/r/dorico-pro/5.1/en/dorico/topics/write_mode/write_mode_durations/write_mode_duration_selecting_t.html),
+  [inputting notes](https://www.steinberg.help/r/dorico-pro/5.1/en/dorico/topics/write_mode/write_mode_note_input/write_mode_note_input_inputting_notes_t.html),
+  [rests](https://steinberg.help/dorico/v4/en/dorico/topics/write_mode/write_mode_note_input/write_mode_rests_inputting_t.html)).
+- **Gould**, *Behind Bars*, rests: a rest shows the beat; in 4/4 a half rest starts on beat 1 or
+  3, never on beat 2; in 3/4 beats 2 and 3 are two quarter rests; in compound time a beat's rest is
+  dotted; a part of a beat is filled with the smaller values first, so the larger one falls on the
+  stronger subdivision.
+
+What the sources show: both programs overwrite and add the bars they need; they differ on how the
+rest of a bar is shown. MuseScore writes the rests into the score; Dorico derives them.
+
+## Decision
+
+### SI1 — A note-input mode with a caret (I1)
+
+Step input is a **mode** of the notation view, entered with **N** (an action of the `notation`
+context, changeable) and left with **Escape**. In the mode a **caret** says where the next event
+goes: a voice, a bar and an offset in the bar (`Caret` in `orchestra-core-model`, module
+`step_input`). The caret is **view state**, like the selection (ADR-0026 §3, ADR-0063): it is not
+in the document, not in the history and not saved.
+
+- **Where it starts.** At the selection's cursor (ADR-0064 KS3): a selected event's (or note's)
+  voice, bar and offset; a range's first bar on its anchor's staff, at offset 0; with nothing
+  selected, the first bar in sight on the first staff, at offset 0. On a staff the voice is the
+  instrument's first voice whose home staff it is (KS3).
+- **Where it can stand** (its **stops**, I10): the start of a non-grace event of its voice; the
+  start of a gap (the end of an event that no other event follows at once, inside its bar); offset
+  0 of a bar where the voice has no event; and the **end of the score** (the last bar's end), where
+  the next event adds bars. ← and → move to the previous and next stop.
+- **After an entry** it moves to the end of what was entered (into the next bar when that end is
+  the bar's end, except at the end of the score).
+- Inside a tuplet the caret does not stand in this step: tuplets are entered in F2.22c.
+
+### SI2 — Overwriting: `Command::Overwrite` (I2, I8)
+
+`Command::Overwrite(NewEvent)` is the composed command of ADR-0026 V2, one transaction, one step of
+undo. For a chord (not a grace chord) or a rest of a written value, outside any tuplet:
+
+1. **Refused** when the caret stands inside an event of its voice (`DocumentError::InsideEvent`):
+   the caret's stops make this impossible from the interface, the command checks it anyway.
+2. **Bars added at the end** when the event reaches past the last bar (W3): as many as needed, one
+   `InsertBars` each, taking the last bar's meter (ADR-0026 §6). Each new bar gets a whole-bar rest
+   (SI3) in the first voice of every staff, so that no instrument shows a bar of nothing. A free bar
+   still grows instead (ADR-0026 V5).
+3. **What is overwritten** is every non-grace event of the voice that **starts** inside the new
+   event's span, with its grace notes, slurs and ties (`delete_events`, ADR-0026 V6). An event that
+   starts inside and ends past the span is removed whole; the music after the span is not moved. A
+   tuplet member inside the span refuses the command (`DocumentError::OverwritesTuplet`) until
+   F2.22c decides how tuplets are overwritten.
+4. **The event is entered** with `EnterEvent`: across barlines a tie chain (V3).
+5. **The rest of its last bar** is filled with rests (SI3): from the event's end to the next event
+   of the voice in that bar, or to the bar's end.
+
+### SI3 — Rests written out, grouped by the beats (I3)
+
+The rests step input needs are **events of the document** (MuseScore's way, option B of I3): they
+have IDs, so they can be selected, read by the screen reader, deleted and played as silence, and
+the engraver draws them as it draws every rest. Nothing is derived twice: the engraver shows only
+what the document holds (ADR-0003).
+
+A gap from offset *a* to offset *b* of a bar is written as:
+
+- one **whole-bar rest** (`RestValue::WholeBar`) when it is the whole bar and the voice has no
+  other event in it;
+- in a **free bar**, the written values of the gap, longest first (ADR-0026 V3's palette);
+- otherwise, beat by beat (`MeterMap::beat_of`, `beat_length`: the counting of ADR-0019):
+  - **a part of a beat** is filled with plain values aligned to the beat: at each point the
+    longest plain value that starts on a multiple of itself (counted from the beat's start) and
+    fits, so a sixteenth then an eighth after a sixteenth note (Gould);
+  - **one whole beat** is one rest when one written value (with at most one dot) has its length,
+    otherwise it is filled as a part of a beat;
+  - **whole beats** are joined into one rest when the joined length is one written value (with at
+    most one dot) and starts, counted from the bar's nominal start, on a multiple of itself: in 4/4
+    beats 3–4 are a half rest, beats 2–4 a quarter and a half; in 3/4 beats 2–3 two quarters; in
+    12/8 beats 3–4 a dotted half; in 6/8 one beat a dotted quarter;
+  - a length no value can write (a third of a beat after a tuplet) is refused with
+    `DocumentError::NotWritable`, and with it the command.
+
+`Command::InsertBars` keeps making empty bars (ADR-0026 §6 is unchanged): the whole-bar rests are
+added by the composed commands that need them (SI2 step 2 here; the interface's "insert bars" in a
+later step).
+
+### SI4 — The keys (I4, I6, I7)
+
+Actions of the `notation` context (ADR-0048), shown and changeable in the Preferences, in no menu
+until the Note input menu exists; the same defaults on the three platforms (Primary is Ctrl or ⌘):
+
+| Keys | Action |
+|---|---|
+| N | Enter or leave note input |
+| 1–9 | Duration: 1 = 64th, 2 = 32nd, 3 = 16th, 4 = eighth, 5 = quarter, 6 = half, 7 = whole, 8 = breve, 9 = longa |
+| . (full stop) | Add or remove a dot to the duration |
+| A–G | Enter that note |
+| 0 | Enter a rest of the duration |
+| Shift+A–G | Add that note to the chord just entered, above it |
+| Alt+2 … Alt+9 | Add the interval of a second … ninth above the chord's highest note |
+| ↑ / ↓ (fixed, ADR-0064 KS2) | The selected notes a semitone up / down |
+| Primary+↑ / Primary+↓ | The selected notes an octave up / down |
+| ← / → (fixed) | In note input, the caret to the previous / next stop |
+| Escape (fixed) | Leave note input |
+
+The entered event becomes the **selection** (its chord), so ↑ and ↓ change it at once and the screen
+reader reads it (ADR-0065). Alt+digit does not touch the menus' keys (AM8 keeps Alt+letter).
+
+### SI5 — The pitch of a letter (I5)
+
+A letter names a **written** step, as the page shows it:
+
+- the **alteration** is the one of the key signature the instrument's part shows at the caret
+  (`Document::written_key_at`; natural without a signature);
+- the **octave** puts the note nearest to the **previous note** of the voice before the caret (its
+  chord's lowest note, as written), within a fourth: seven steps leave exactly one choice. With no
+  previous note it is the octave nearest to the **middle line** of the clef in force at the caret;
+- the written pitch is turned into concert pitch by the instrument's transposition (ADR-0023 §7)
+  for the document.
+
+Shift+letter adds the nearest note of that step **strictly above** the chord's highest note (an
+octave above when it is the same step). Alt+*n* adds the diatonic interval *n* above the highest
+note in the written key; an octave (Alt+8) keeps the highest note's alteration.
+
+### SI6 — A semitone and an octave: `Command::ShiftPitch` (I6)
+
+`Command::ShiftPitch { notes, shift }` moves notes by a semitone or an octave, up or down, in one
+transaction:
+
+- **semitone**, on the written pitch: if a note of the written key sounds the target, it is that
+  note (A up in F major is B♭); otherwise up raises the note a semitone below (C up in C major is
+  C♯) and down lowers the note a semitone above (D down is D♭). A microtonal alteration keeps its
+  step and moves its alteration by a semitone;
+- **octave**: the same spelling an octave away;
+- a tie chain moves whole (ADR-0026 W2), once even when several of its notes are listed.
+
+The same command will serve F2.22c to change the pitch of any selection.
+
+### SI7 — Undo, reading, cost (I9, I11)
+
+- Every entered note, rest, added chord note and pitch change is **one step of undo**.
+- The caret is drawn by the view (F2.22a2): a vertical line in the accent colour across the staff,
+  with the current duration's Bravura glyph above it.
+- **Cost.** An overwrite touches the cells of the event's span and the gap after it: O(events of
+  those cells + the rests written) plus the edits and the local check, as `EnterEvent`; the bars
+  added are the cost of `InsertBars`. Measured by the benchmark `overwrite_note` (normal and heavy
+  scores), against the budget of one keystroke (≤ 1 ms on the reference laptop, ADR-0026 §8).
+
+### SI8 — Tests
+
+- Cases: overwriting a longer and a shorter event, a whole-bar rest, a gap, an empty bar, across
+  barlines with ties, at the end of the score (bars added with whole-bar rests on every staff), in
+  a free bar, inside an event (refused), over a tuplet (refused); the rests of SI3 in 4/4, 3/4, 6/8,
+  12/8, 5/8 (2+3), partial beats and a pickup; the letters' octaves and alterations with
+  transposing instruments and every clef; the semitone spellings of SI6 in sharp and flat keys,
+  tie chains, octaves.
+- Property tests on random documents and random sequences of `Overwrite` and `ShiftPitch`:
+  `validate` passes after each command, undo gives back the document, redo the same document again.
+- The caret's stops and its moves, without an interface.
+
+## Rejected alternatives
+
+- **Implicit rests** (Dorico, option A of I3): no data, but rests without IDs could not be selected,
+  read or deleted with the tools of ADR-0063 and ADR-0065, and the engraver would need a second
+  source of what a voice holds.
+- **Inserting instead of overwriting** as the default: the programs agree on overwriting; insertion
+  that pushes the music on is a later mode.
+- **Dorico's keys** (6 for the quarter note, comma for rests): equally good, less common among the
+  free programs most users come from; every key can be changed.
+- **Step input without a mode** (Sibelius: letters act on the selection): the letters would act
+  whenever the score has the focus, and a stray key would write a note.
+- **Rests added by `InsertBars`**: it would change ADR-0026 §6, which keeps the bar commands
+  primitive; the composed commands add them where the user expects them.
+
+## Consequences
+
+- `orchestra-core-model` gains the module `step_input` (`Caret`, the pitch of a letter, the stops)
+  and the commands `Command::Overwrite` and `Command::ShiftPitch`, with the errors
+  `DocumentError::InsideEvent` and `DocumentError::OverwritesTuplet`; `Clef::bottom_line_index`
+  moves from the engraver to the model, which now needs it too (one function, two readers).
+- F2.22a2 writes the interface: the actions and their texts in six languages, the caret's drawing,
+  Undo and Redo of the Edit menu wired to the editor, screenshots and the guides.
+- Not in this step (F2.22c): ties while entering, the choice of a voice, double dots, tuplets
+  while entering and overwriting a tuplet, the modified mark after an undo; the instruments of a new
+  project (F2.22e).

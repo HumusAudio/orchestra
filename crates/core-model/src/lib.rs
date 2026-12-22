@@ -151,6 +151,9 @@ mod slur;
 mod spacing;
 #[cfg(test)]
 mod spacing_tests;
+mod step_input;
+#[cfg(test)]
+mod step_input_tests;
 mod tempo_mark;
 #[cfg(test)]
 mod test_util;
@@ -210,6 +213,7 @@ pub use spacing::{
     MAX_CONTRAST, MAX_FACTOR, MAX_PADDING, MIN_CONTRAST, MIN_FACTOR, MIN_PADDING, Spacing,
     SpacingFactor,
 };
+pub use step_input::{Caret, PitchShift, interval_above, note_above};
 pub use tempo_mark::{GradualMark, Metronome, TempoMark, TempoMarkChange};
 pub use tolerance::{Tolerance, ToleranceSettings};
 pub use validate::Violation;
