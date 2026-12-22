@@ -1,6 +1,6 @@
 # ADR-0066 — Step input: a caret, overwriting, rests written out, keys of MuseScore
 
-- **Status:** Proposed (SCALETTA F2.22a1; choices I1–I12 of the analysis of F2.22a approved by the
+- **Status:** Accepted (owner, 2026-12-22; SCALETTA F2.22a1, PR #174; choices I1–I12 of the analysis of F2.22a approved by the
   owner on 2026-12-22, all as recommended, with the split of F2.22 into F2.22a1, F2.22a2, F2.22c,
   F2.22d and the new step F2.22e).
 - **Date:** 2026-12-22
