@@ -25,13 +25,14 @@
 //! score's **fixed keys** (ADR-0048 AM8: the arrows and Shift+arrows are never actions) and sends
 //! the window a [`WindowMessage::ScoreMove`]: ← and → move the selection by an event, Shift+← and
 //! Shift+→ extend it by one, Shift+↑ and Shift+↓ extend a range to the staff above or below.
-//! Every other key bubbles: ↑, ↓, Page Up, Page Down, Home and End reach the scroll area, which
+//! With notes selected, ↑ and ↓ alone move them a semitone ([`WindowMessage::ScorePitch`],
+//! F2.22a2b). Every other key bubbles: ↑ and ↓ without notes, Page Up, Page Down, Home and End reach the scroll area, which
 //! scrolls; Escape reaches the score area; the combinations with Primary or Alt reach the
 //! actions of the notation view's context.
 
 use std::rc::Rc;
 
-use orchestra_core_model::{Direction, Move};
+use orchestra_core_model::{Direction, Move, PitchShift};
 use orchestra_ui::{
     AccessInfo, AccessRole, ButtonState, ColorToken, Constraints, EventCx, Handled, Key, LayoutCx,
     Modifiers, NamedKey, Point, PointerButton, RecordCx, Recorder, Rect, Size, StrokeStyle,
@@ -188,6 +189,23 @@ impl Widget<WindowMessage> for PageColumn {
                 .score
                 .read()
                 .is_some_and(|state| !state.highlight().is_empty());
+            // ↑ and ↓ alone with notes selected move them a semitone (F2.22a2b, ADR-0066 SI4,
+            // precision K1), in and out of note input; without notes they bubble and scroll.
+            let pitched = self
+                .score
+                .read()
+                .is_some_and(|state| state.highlight().pitched());
+            if pitched && modifiers == Modifiers::default() {
+                let shift = match *key {
+                    NamedKey::ArrowUp => Some(PitchShift::SemitoneUp),
+                    NamedKey::ArrowDown => Some(PitchShift::SemitoneDown),
+                    _ => None,
+                };
+                if let Some(shift) = shift {
+                    cx.emit(WindowMessage::ScorePitch(shift));
+                    return Handled::Yes;
+                }
+            }
             return match score_move(*key, modifiers, selected) {
                 Some(step) => {
                     cx.emit(WindowMessage::ScoreMove(step));

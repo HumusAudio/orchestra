@@ -77,6 +77,24 @@ action-notation-enter-e = Saisir la note mi
 action-notation-enter-f = Saisir la note fa
 action-notation-enter-g = Saisir la note sol
 action-notation-enter-rest = Saisir un silence
+# F2.22a2b (ADR-0066 SI4): chords and pitch. Glossary: chord_pitch_actions, pitch_names (German B is H).
+action-notation-add-a = Ajouter la note la à l'accord
+action-notation-add-b = Ajouter la note si à l'accord
+action-notation-add-c = Ajouter la note do à l'accord
+action-notation-add-d = Ajouter la note ré à l'accord
+action-notation-add-e = Ajouter la note mi à l'accord
+action-notation-add-f = Ajouter la note fa à l'accord
+action-notation-add-g = Ajouter la note sol à l'accord
+action-notation-interval-2 = Saisir un intervalle : seconde au-dessus
+action-notation-interval-3 = Saisir un intervalle : tierce au-dessus
+action-notation-interval-4 = Saisir un intervalle : quarte au-dessus
+action-notation-interval-5 = Saisir un intervalle : quinte au-dessus
+action-notation-interval-6 = Saisir un intervalle : sixte au-dessus
+action-notation-interval-7 = Saisir un intervalle : septième au-dessus
+action-notation-interval-8 = Saisir un intervalle : octave au-dessus
+action-notation-interval-9 = Saisir un intervalle : neuvième au-dessus
+action-notation-octave-up = Monter d'une octave
+action-notation-octave-down = Descendre d'une octave
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.
 score-note-input-on = Saisie des notes, { $duration }

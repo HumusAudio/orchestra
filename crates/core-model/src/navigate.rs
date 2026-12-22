@@ -28,6 +28,8 @@
 //! bar) to find an event in its chunk: nothing near a frame's budget, and done once per key press.
 //! The list of staves is the only allocation.
 
+use std::ops::ControlFlow;
+
 use crate::document::{Document, Voice};
 use crate::id::{EventId, NoteId, StaffId, VoiceId};
 use crate::selection::{BarCell, BarRange, Selected, Selection};
@@ -334,6 +336,103 @@ impl Selection {
     }
 }
 
+impl Selection {
+    /// The notes the selection names, for the commands that act on notes (F2.22a2b, ADR-0066 SI4
+    /// and precisions K1–K2: ↑ and ↓ move the selected notes): a selected note; every note of a
+    /// selected chord; in a range, every note of every chord (grace chords included) placed on
+    /// its staves, in every voice, in its bars. Rests and other objects name none. In selection
+    /// order, then score order; a note named twice (a note and its chord) appears twice, which
+    /// [`crate::Command::ShiftPitch`] tolerates (it moves each tie chain once).
+    ///
+    /// # Complexity
+    /// O(selected objects × notes per chord); for a range, O(staves) to order them plus
+    /// O(events of every voice in the range's bars).
+    #[must_use]
+    pub fn notes(&self, doc: &Document) -> Vec<NoteId> {
+        let mut out = Vec::new();
+        // Never breaks: every note is collected.
+        let _ = self.visit_notes(doc, &mut |note| {
+            out.push(note);
+            ControlFlow::Continue(())
+        });
+        out
+    }
+
+    /// Whether the selection names at least one note ([`Self::notes`]): then ↑ and ↓ move its
+    /// notes, otherwise they scroll (precision K1). Stops at the first note found.
+    #[must_use]
+    pub fn has_notes(&self, doc: &Document) -> bool {
+        self.visit_notes(doc, &mut |_| ControlFlow::Break(()))
+            .is_break()
+    }
+
+    /// Calls `f` on each note of [`Self::notes`], in its order, until `f` breaks; answers whether
+    /// it broke.
+    fn visit_notes(
+        &self,
+        doc: &Document,
+        f: &mut dyn FnMut(NoteId) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let chord_notes = |id: EventId, f: &mut dyn FnMut(NoteId) -> ControlFlow<()>| {
+            if let Some(chord) = doc.event(id).and_then(|e| e.event().chord()) {
+                for note in chord.notes() {
+                    f(note.id())?;
+                }
+            }
+            ControlFlow::Continue(())
+        };
+        for object in self.objects() {
+            match *object {
+                Selected::Note(id) => {
+                    if doc.note(id).is_some() {
+                        f(id)?;
+                    }
+                }
+                Selected::Event(id) => chord_notes(id, f)?,
+                // A slur, a dynamic, another drawn object: no notes of its own.
+                Selected::Object(_) => {}
+            }
+        }
+        let Some(range) = self.range() else {
+            return ControlFlow::Continue(());
+        };
+        let order = staves(doc);
+        let position = |staff: StaffId| order.iter().position(|s| *s == staff);
+        let (Some(a), Some(b), Some((from, to))) = (
+            position(range.anchor.staff),
+            position(range.focus.staff),
+            bar_span(doc, range),
+        ) else {
+            return ControlFlow::Continue(());
+        };
+        let wanted = order.get(a.min(b)..=a.max(b)).unwrap_or(&[]);
+        for track in doc.tracks() {
+            let instrument = track.instrument();
+            // Only instruments with a staff in the range: the others have nothing to give.
+            if !instrument.staves().iter().any(|s| wanted.contains(&s.id())) {
+                continue;
+            }
+            for voice in instrument.voices() {
+                for index in from.get()..=to.get() {
+                    for placed in voice.events_at(BarIndex::new(index)) {
+                        let event = placed.event();
+                        // The staff the event is drawn on (a cross-staff chord counts there).
+                        if !wanted.contains(&event.staff()) {
+                            continue;
+                        }
+                        if let Some(chord) = event.chord() {
+                            for note in chord.notes() {
+                                f(note.id())?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        ControlFlow::Continue(())
+    }
+}
+
 /// The staves in score order: tracks, then each instrument's staves top to bottom (the engraver's
 /// order, `Engraver::staves`). O(staves), one allocation.
 fn staves(doc: &Document) -> Vec<StaffId> {
@@ -580,6 +679,37 @@ mod tests {
         let left = events(&doc, 0, 1, 0)[0];
         let top = *notes(&doc, left).last().unwrap();
         assert_eq!(selection, Selection::Objects(vec![Selected::Note(top)]));
+    }
+
+    /// The notes a selection names (F2.22a2b, precision K2): a note, a chord's notes, and in a
+    /// range every chord's notes of its staves and bars; a rest names none.
+    #[test]
+    fn a_selection_names_its_notes() {
+        let doc = rich();
+        let chord = events(&doc, 0, 0, 0)[0];
+        let chord_notes = notes(&doc, chord);
+        assert_eq!(event(chord).notes(&doc), chord_notes);
+        assert!(event(chord).has_notes(&doc));
+        let single = Selection::Objects(vec![Selected::Note(chord_notes[1])]);
+        assert_eq!(single.notes(&doc), [chord_notes[1]]);
+        assert!(!Selection::default().has_notes(&doc));
+        // A range of bar 0 on the first staff: the notes of every chord there, in every voice of
+        // that staff, the first chord's among them.
+        let mut range = Selection::default();
+        range.select_bar(cell(&doc, 0, 0));
+        let in_range = range.notes(&doc);
+        assert!(chord_notes.iter().all(|n| in_range.contains(n)));
+        let expected: usize = doc.tracks()[0]
+            .instrument()
+            .voices()
+            .iter()
+            .flat_map(|v| v.events_at(BarIndex::new(0)))
+            .filter(|p| p.event().staff() == staves(&doc)[0])
+            .filter_map(|p| p.event().chord())
+            .map(|c| c.notes().count())
+            .sum();
+        assert_eq!(in_range.len(), expected);
+        assert!(range.has_notes(&doc));
     }
 
     /// Shift+→ adds the next event, Shift+← takes it back; Shift+↓ and Primary+Shift+→ make a

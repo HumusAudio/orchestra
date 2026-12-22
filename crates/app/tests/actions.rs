@@ -29,6 +29,38 @@ fn ch(modifiers: Modifiers, character: char) -> Shortcut {
     Shortcut::new(modifiers, ShortcutKey::Character(character)).unwrap()
 }
 
+/// The defaults of chords and pitch (F2.22a2b, ADR-0066 SI4, precision K1): Shift+letter,
+/// Alt+digit and Primary+↑/↓ in the notation view's context, on every platform.
+#[test]
+fn chords_and_pitch_have_their_keys() {
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    let alt = Modifiers {
+        alt: true,
+        ..Modifiers::default()
+    };
+    for platform in [Platform::Linux, Platform::Windows, Platform::MacOs] {
+        let (registry, ids) = registry(platform).unwrap();
+        let notation = registry.context("notation").unwrap();
+        assert_eq!(registry.lookup(notation, ch(shift, 'e')), Some(ids.add_e));
+        assert_eq!(
+            registry.lookup(notation, ch(alt, '3')),
+            Some(ids.interval_3)
+        );
+        assert_eq!(
+            registry.lookup(notation, ch(alt, '9')),
+            Some(ids.interval_9)
+        );
+        let up = Shortcut::new(PRIMARY, ShortcutKey::Named(NamedKey::ArrowUp)).unwrap();
+        assert_eq!(registry.lookup(notation, up), Some(ids.octave_up));
+        let down = Shortcut::new(PRIMARY, ShortcutKey::Named(NamedKey::ArrowDown)).unwrap();
+        assert_eq!(registry.lookup(notation, down), Some(ids.octave_down));
+        assert!(registry.spec(ids.interval_3).unwrap().repeatable, "K6");
+    }
+}
+
 #[test]
 fn the_registry_builds_on_every_platform_with_its_defaults() {
     for platform in [Platform::Linux, Platform::Windows, Platform::MacOs] {
@@ -102,6 +134,8 @@ fn the_registry_builds_on_every_platform_with_its_defaults() {
                 ids.save,
                 ids.save_as,
                 ids.note_input,
+                ids.octave_up,
+                ids.octave_down,
             ]
             .contains(&id);
             assert_eq!(enabled, expected, "{id:?}");

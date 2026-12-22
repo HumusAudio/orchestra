@@ -733,6 +733,25 @@ impl NotationView {
         changed
     }
 
+    /// Gives the screen reader the reading of `selection` as it is now, even when what is selected
+    /// did not change (F2.22a2b, precision K5): after an edit that kept the selection but changed
+    /// its objects (↑ moved a note), so the new pitch is heard. Nothing for an empty selection.
+    /// O(the reading).
+    pub fn read_selection(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        doc: &Document,
+        selection: &Selection,
+        localizer: Option<&Localizer>,
+    ) {
+        if selection.is_empty() {
+            return;
+        }
+        let concert = self.score.read().is_some_and(|state| state.concert_pitch());
+        let text = localizer.and_then(|l| reading::describe(doc, selection, concert, l));
+        self.announce(ui, text);
+    }
+
     /// Shows the note-input caret (F2.22a2a, ADR-0066 SI7): `caret` with `value`, the duration of
     /// the next entry, or no caret (`None`: note input is off). The systems of the bars the caret
     /// leaves and enters are recorded again; when it moved, the view scrolls, as little as

@@ -263,3 +263,29 @@ The interface of step input, as the owner approved it before F2.22a2a:
 - **J12 — Cost and tests.** The benchmark `note_entry` (`notation_view`) measures one keystroke,
   key to recorded frame, on the normal and heavy scores; the window's tests drive N, the durations,
   the letters, Escape, the arrows, Undo and Redo through real key presses, headless.
+
+## Precisions K1–K8 (F2.22a2b, owner's approval of 2026-12-22)
+
+The analysis of F2.22a2b (chords and pitch in the window) settled what SI4 left open. Approved as
+recommended; none changes a decision above.
+
+- **K1 — Where ↑/↓ and Primary+↑/↓ work.** Everywhere, in and out of note input, whenever the
+  selection names notes (a note, a chord, a range with chords), as in MuseScore. Without notes ↑
+  and ↓ scroll the view as before. ↑ and ↓ stay fixed keys (ADR-0048 AM8), taken by the score's
+  column only with notes selected; Primary+↑/↓ are the actions `octave_up`, `octave_down`.
+- **K2 — A range of bars.** ↑/↓ move every note of every chord of the range, on all its staves and
+  in all their voices.
+- **K3 — The chord of Shift+letter and Alt+digit.** The selection's cursor: its last object, a
+  chord or a note of one; after an entry that is the note just written. With a rest, nothing or
+  another object selected, nothing happens. Only in note input, as the letters (J2).
+- **K4 — After an addition** the added note alone is selected, as in MuseScore (so ↑/↓ move only
+  it, and the reader says "E5, note 2 of 2"); the caret does not move.
+- **K5 — Reading.** After any edit the selection is read again even when it is the same objects,
+  so the new pitch after ↑ is heard.
+- **K6 — Repetition.** ↑/↓, Primary+↑/↓, Shift+letter and Alt+digit repeat while the key is held.
+- **K7 — Names**, modelled on MuseScore Studio's catalogues: "Add note A to chord", "Enter
+  interval: third above", "Move up an octave", "Move down an octave", in six languages.
+- **K8 — Cost and tests.** The benchmark `pitch_step` (`notation_view`) measures one ↑ on a
+  selected chord, key to recorded frame; the window's tests drive chords, intervals, semitones with
+  the key's spelling, octaves, a range, the reading and Undo through real key presses; screenshot
+  `score-window-chord`.

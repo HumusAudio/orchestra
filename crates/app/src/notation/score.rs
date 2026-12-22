@@ -224,6 +224,9 @@ pub(super) struct Highlight {
     /// How many objects are selected (the selection's own count, not the widened set's): for the
     /// accessibility description.
     objects: usize,
+    /// Whether the selection names notes (F2.22a2b, precision K1): then ↑ and ↓ move them, and
+    /// the score's widget takes those keys instead of letting the scroll area scroll.
+    pitched: bool,
 }
 
 /// A selected range as the view draws it: inclusive spans of the staves (indices into the
@@ -259,6 +262,12 @@ impl Highlight {
     #[must_use]
     pub(super) const fn objects(&self) -> usize {
         self.objects
+    }
+
+    /// Whether the selection names notes (↑ and ↓ move them). O(1).
+    #[must_use]
+    pub(super) const fn pitched(&self) -> bool {
+        self.pitched
     }
 }
 
@@ -415,6 +424,8 @@ impl ScoreState {
     pub(super) fn set_highlight(&mut self, doc: &Document, selection: &Selection) -> bool {
         let mut fresh = Highlight {
             objects: selection.objects().len(),
+            // Stops at the first note: O(1) for a note or a chord, a range's scan otherwise.
+            pitched: selection.has_notes(doc),
             ..Highlight::default()
         };
         for object in selection.objects() {

@@ -129,8 +129,9 @@ selezione, e nessun anello viene disegnato). Poi:
 - *Ctrl+Inizio* e *Ctrl+Fine* (⌘) vanno alla prima o all'ultima nota del rigo.
 - *Esc* non seleziona nulla.
 
-La vista scorre da sola perché ciò che hai selezionato resti in vista. ↑ e ↓ da sole continuano a
-scorrere la partitura. Le scorciatoie con Ctrl o Alt sono comandi: puoi cambiarle in *Preferenze →
+La vista scorre da sola perché ciò che hai selezionato resti in vista. ↑ e ↓ da sole fanno
+scorrere la partitura, a meno che siano selezionate delle note: allora le spostano (vedi _Accordi e
+altezza_ più avanti). Le scorciatoie con Ctrl o Alt sono comandi: puoi cambiarle in *Preferenze →
 Tastiera*, dove sono elencate con le altre; le frecce semplici e Maiusc+frecce non si possono
 cambiare.
 
@@ -214,6 +215,33 @@ mai una nota. Con un lettore di schermo attivo senti _Inserimento note, semimini
 la durata ogni volta che la cambi, ogni nota che scrivi e _Inserimento note disattivato_ alla fine.
 Ogni tasto si può cambiare in *Preferenze → Tastiera*, dove questi comandi sono elencati con gli
 altri.
+
+=== Accordi e altezza
+
+Per fare un accordo scrivi la nota più grave, poi aggiungi le altre sopra di essa mentre sei ancora
+nell'inserimento note:
+
+- *Maiusc+A* … *Maiusc+G* aggiungono quella nota sopra l'accordo appena scritto, la più vicina sopra
+  la sua nota più acuta: dopo un Do, Maiusc+E aggiunge il Mi sopra di esso.
+- *Alt+2* … *Alt+9* (da ⌥2 a ⌥9 su macOS) aggiungono un intervallo sopra la nota più acuta
+  dell'accordo: *Alt+3* una terza, *Alt+5* una quinta, *Alt+8* un'ottava, fino ad *Alt+9*, una nona.
+  L'intervallo segue l'armatura di chiave: in Do maggiore una terza sopra il Mi è il Sol.
+
+La nota che aggiungi è selezionata, così la prossima va sopra di essa, e la linea blu resta dov'era:
+la lettera seguente scrive un accordo nuovo dopo questo.
+
+#screenshot(
+  "/dist/screenshots/score-window-chord.png",
+  [Un accordo costruito con 5, C, Maiusc+E e Alt+3: Do, Mi e il Sol sopra di loro. Il Sol, aggiunto
+    per ultimo, è selezionato.],
+)
+
+*↑* e *↓* spostano le note selezionate di un semitono su o giù, e *Ctrl+↑* e *Ctrl+↓* (⌘↑ e ⌘↓ su
+macOS) di un'ottava. Funzionano dentro e fuori dall'inserimento note, su una nota, un accordo intero
+o le battute selezionate (tutte le note che contengono). Salendo Orchestra scrive diesis, scendendo
+bemolle, a meno che l'armatura di chiave non abbia già la nota. Senza niente selezionato, o con solo
+pause, *↑* e *↓* fanno scorrere la partitura come prima. Con un lettore di schermo senti ogni volta
+la nuova altezza.
 
 #tip("Suggerimento")[
   Un progetto nuovo non ha ancora strumenti: aggiungerli arriva con la prossima anteprima, e con
@@ -551,7 +579,7 @@ dice all'avvio e lavora senza salvataggio automatico:
 Questa edizione di anteprima descrive le fondamenta di Orchestra che esistono oggi: la finestra, i
 menu, le finestre di dialogo, i progetti che si aprono, si salvano e si recuperano dopo un crash, le
 Preferenze con i temi, le lingue e le scorciatoie, la partitura sulle sue pagine, la selezione e la
-scrittura delle note dalla tastiera. La vista DAW e il video arrivano con le prossime fasi, e ogni
+scrittura delle note e degli accordi dalla tastiera. La vista DAW e il video arrivano con le prossime fasi, e ogni
 capitolo crescerà con loro. Ogni immagine di questa guida è fatta da Orchestra stesso, così mostra
 sempre il programma com'è.
 
