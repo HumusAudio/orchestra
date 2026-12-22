@@ -22,6 +22,8 @@
 //! | A–G, 0 | disabled | a note or a rest of the duration at the caret, then the caret after it |
 //! | ← → | the selection by an event | the caret by a stop, the event there selected |
 //! | Escape | clears the selection | note input off, the selection kept (J3) |
+//! | Shift+A–G, Alt+2–9 | disabled | a note or an interval above the selected chord, the added note selected (F2.22a2b, K3–K4) |
+//! | ↑ ↓, Primary+↑ ↓ | the selected notes a semitone, an octave (K1); without notes ↑ ↓ scroll | the same |
 //! | Primary+Z, Primary+Shift+Z | undo, redo (J6) | the same; the caret starts again if its place went |
 //!
 //! The durations, the dot, the letters and the rest are **disabled** while note input is off
@@ -47,8 +49,8 @@
 
 use orchestra_core_model::Command;
 use orchestra_core_model::{
-    BaseValue, Caret, ChangeSet, CommandError, Move, NewBody, NewEvent, NoteValue, RestValue,
-    Selected, Step,
+    BaseValue, Caret, ChangeSet, CommandError, EventChange, EventId, Move, NewBody, NewEvent,
+    NoteValue, Pitch, PitchShift, RestValue, Selected, Step, interval_above, note_above,
 };
 use orchestra_core_time::BarIndex;
 use orchestra_invariant::ok_or_bug;
@@ -98,6 +100,13 @@ pub(super) enum InputStep {
     Note(Step),
     /// 0: a rest at the caret.
     Rest,
+    /// Shift+letter (F2.22a2b): a note of that step above the selected chord.
+    AddNote(Step),
+    /// Alt+digit (F2.22a2b): the interval of that number (2 = a second … 9 = a ninth) above the
+    /// selected chord's highest note.
+    Interval(u8),
+    /// ↑, ↓, Primary+↑, Primary+↓ (F2.22a2b): the selected notes a semitone or an octave.
+    Shift(PitchShift),
     /// *Undo* (Primary+Z).
     Undo,
     /// *Redo* (Primary+Shift+Z; Ctrl+Y on Windows too).
@@ -119,7 +128,7 @@ pub(super) enum ScoreInput {
 }
 
 /// The step of note input the action `id` asks for, if it is one (F2.22a2a). O(1) per action of
-/// the list (21 comparisons at most).
+/// the list (38 comparisons at most).
 pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
     let durations = [
         (ids.duration_64th, BaseValue::SixtyFourth),
@@ -141,6 +150,37 @@ pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
         (ids.enter_f, Step::F),
         (ids.enter_g, Step::G),
     ];
+    let added = [
+        (ids.add_a, Step::A),
+        (ids.add_b, Step::B),
+        (ids.add_c, Step::C),
+        (ids.add_d, Step::D),
+        (ids.add_e, Step::E),
+        (ids.add_f, Step::F),
+        (ids.add_g, Step::G),
+    ];
+    let intervals = [
+        (ids.interval_2, 2),
+        (ids.interval_3, 3),
+        (ids.interval_4, 4),
+        (ids.interval_5, 5),
+        (ids.interval_6, 6),
+        (ids.interval_7, 7),
+        (ids.interval_8, 8),
+        (ids.interval_9, 9),
+    ];
+    if let Some(&(_, step)) = added.iter().find(|(a, _)| *a == id) {
+        return Some(InputStep::AddNote(step));
+    }
+    if let Some(&(_, number)) = intervals.iter().find(|(i, _)| *i == id) {
+        return Some(InputStep::Interval(number));
+    }
+    if id == ids.octave_up {
+        return Some(InputStep::Shift(PitchShift::OctaveUp));
+    }
+    if id == ids.octave_down {
+        return Some(InputStep::Shift(PitchShift::OctaveDown));
+    }
     if id == ids.note_input {
         Some(InputStep::Toggle)
     } else if id == ids.dot {
@@ -293,6 +333,19 @@ impl MainWindow {
                     list,
                 );
             }
+            InputStep::AddNote(step) => {
+                self.add_to_chord(
+                    |document, event| note_above(document, event, step).ok(),
+                    list,
+                );
+            }
+            InputStep::Interval(number) => {
+                self.add_to_chord(
+                    |document, event| interval_above(document, event, number).ok(),
+                    list,
+                );
+            }
+            InputStep::Shift(shift) => self.shift_pitch(shift, list),
             InputStep::Undo => self.undo_or_redo(true, list),
             InputStep::Redo => self.undo_or_redo(false, list),
         }
@@ -367,6 +420,75 @@ impl MainWindow {
         self.show_input();
     }
 
+    /// Adds to the selected chord the note `pitch` names from the document and the chord's event
+    /// (Shift+letter, Alt+digit; ADR-0066 SI4, precisions K3–K4): one
+    /// [`EventChange::AddNote`], one undo step; then the added note alone is selected, so ↑ and ↓
+    /// move it and the screen reader reads it ("E5, note 2 of 2"). The chord is the selection's
+    /// cursor: its last object, a chord or a note of one. With a rest, nothing or another object
+    /// selected, or a pitch out of range, nothing happens. The caret does not move: the chord
+    /// already ends where it stands.
+    fn add_to_chord(
+        &mut self,
+        pitch: impl FnOnce(&orchestra_core_model::Document, EventId) -> Option<Pitch>,
+        list: &mut DisplayList,
+    ) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let event = match self.selection.objects().last() {
+            Some(Selected::Event(id)) => *id,
+            Some(Selected::Note(id)) => match document.note(*id) {
+                Some((event, _)) => event.event().id(),
+                None => return,
+            },
+            _ => return,
+        };
+        let Some(pitch) = pitch(document, event) else {
+            return;
+        };
+        let command = Command::ChangeEvent {
+            event,
+            change: EventChange::AddNote(pitch),
+        };
+        if self.run_edit(&command, list).is_err() {
+            return;
+        }
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        // The added note: the chord's note of that pitch (a chord holds a pitch once).
+        let added = document
+            .event(event)
+            .and_then(|e| e.event().chord())
+            .and_then(|chord| chord.notes().find(|n| n.pitch() == pitch))
+            .map(orchestra_core_model::Note::id);
+        if let Some(note) = added {
+            self.selection.select_only(Selected::Note(note));
+            self.show_selection_now();
+        }
+        self.show_input();
+    }
+
+    /// Moves the selected notes by `shift` (↑, ↓, Primary+↑, Primary+↓; ADR-0066 SI4, SI6,
+    /// precisions K1–K2): every note the selection names ([`orchestra_core_model::Selection::notes`]: notes, chords, a
+    /// range's chords), in or out of note input, as one [`Command::ShiftPitch`] (one undo step).
+    /// The selection keeps the same notes, and is read again with their new pitches (K5, done by
+    /// `follow_edit`). Nothing without notes; a refusal (a pitch out of range) changes nothing.
+    pub(super) fn shift_pitch(&mut self, shift: PitchShift, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let notes = self.selection.notes(flow.project().editor().document());
+        if notes.is_empty() {
+            return;
+        }
+        let _ = self.run_edit(&Command::ShiftPitch { notes, shift }, list);
+        // The caret's drawing may lean on the moved noteheads: shown again.
+        self.show_input();
+    }
+
     /// Undoes (`undo`) or redoes the last step of the editor (choice J6) and makes everything
     /// follow, as after any edit; a caret whose place went (an undo removed its bar) starts again
     /// at the selection. Nothing when there is nothing to undo or redo.
@@ -426,12 +548,22 @@ impl MainWindow {
                     self.localizer.as_deref(),
                 );
                 // Shown again even when nothing was pruned: an edited chord may have other notes.
-                let _ = notation.show_selection(
+                let changed = notation.show_selection(
                     &mut self.ui,
                     document,
                     &self.selection,
                     self.localizer.as_deref(),
                 );
+                // The same objects selected, but the edit may have changed them (↑ moved a note):
+                // the screen reader hears them again (precision K5 of F2.22a2b).
+                if !changed {
+                    notation.read_selection(
+                        &mut self.ui,
+                        document,
+                        &self.selection,
+                        self.localizer.as_deref(),
+                    );
+                }
             }
         }
         self.refresh_title();
@@ -539,6 +671,21 @@ impl MainWindow {
             ids.enter_f,
             ids.enter_g,
             ids.enter_rest,
+            ids.add_a,
+            ids.add_b,
+            ids.add_c,
+            ids.add_d,
+            ids.add_e,
+            ids.add_f,
+            ids.add_g,
+            ids.interval_2,
+            ids.interval_3,
+            ids.interval_4,
+            ids.interval_5,
+            ids.interval_6,
+            ids.interval_7,
+            ids.interval_8,
+            ids.interval_9,
         ];
         let state = |enabled: bool| ActionState {
             enabled,

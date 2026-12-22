@@ -346,6 +346,45 @@ action_table! {
     /// `notation.enter-rest`: enters a rest of the duration at the caret, 0.
     enter_rest => in_score(notation, "notation.enter-rest", "action-notation-enter-rest",
         ch(NONE, '0')?),
+    /// `notation.add-a` (F2.22a2b, ADR-0066 SI4, precision K3): adds an A above the selected
+    /// chord, Shift+A, in note input. Repeatable, as the letters.
+    add_a => in_score(notation, "notation.add-a", "action-notation-add-a", ch(SHIFT, 'a')?),
+    /// `notation.add-b`.
+    add_b => in_score(notation, "notation.add-b", "action-notation-add-b", ch(SHIFT, 'b')?),
+    /// `notation.add-c`.
+    add_c => in_score(notation, "notation.add-c", "action-notation-add-c", ch(SHIFT, 'c')?),
+    /// `notation.add-d`.
+    add_d => in_score(notation, "notation.add-d", "action-notation-add-d", ch(SHIFT, 'd')?),
+    /// `notation.add-e`.
+    add_e => in_score(notation, "notation.add-e", "action-notation-add-e", ch(SHIFT, 'e')?),
+    /// `notation.add-f`.
+    add_f => in_score(notation, "notation.add-f", "action-notation-add-f", ch(SHIFT, 'f')?),
+    /// `notation.add-g`.
+    add_g => in_score(notation, "notation.add-g", "action-notation-add-g", ch(SHIFT, 'g')?),
+    /// `notation.interval-2`: adds a second above the selected chord's highest note, Alt+2 (⌥2), in
+    /// note input. Alt+digit is no menu's mnemonic (those are Alt+letter, ADR-0048 AM8).
+    interval_2 => in_score(notation, "notation.interval-2", "action-notation-interval-2", ch(ALT, '2')?),
+    /// `notation.interval-3`: a third above, Alt+3.
+    interval_3 => in_score(notation, "notation.interval-3", "action-notation-interval-3", ch(ALT, '3')?),
+    /// `notation.interval-4`: a fourth above, Alt+4.
+    interval_4 => in_score(notation, "notation.interval-4", "action-notation-interval-4", ch(ALT, '4')?),
+    /// `notation.interval-5`: a fifth above, Alt+5.
+    interval_5 => in_score(notation, "notation.interval-5", "action-notation-interval-5", ch(ALT, '5')?),
+    /// `notation.interval-6`: a sixth above, Alt+6.
+    interval_6 => in_score(notation, "notation.interval-6", "action-notation-interval-6", ch(ALT, '6')?),
+    /// `notation.interval-7`: a seventh above, Alt+7.
+    interval_7 => in_score(notation, "notation.interval-7", "action-notation-interval-7", ch(ALT, '7')?),
+    /// `notation.interval-8`: a octave above, Alt+8.
+    interval_8 => in_score(notation, "notation.interval-8", "action-notation-interval-8", ch(ALT, '8')?),
+    /// `notation.interval-9`: a ninth above, Alt+9.
+    interval_9 => in_score(notation, "notation.interval-9", "action-notation-interval-9", ch(ALT, '9')?),
+    /// `notation.octave-up` (precision K1): the selected notes an octave up, Primary+↑, in and out
+    /// of note input; repeatable.
+    octave_up => in_score(notation, "notation.octave-up", "action-notation-octave-up",
+        arrow(PRIMARY, NamedKey::ArrowUp)?),
+    /// `notation.octave-down`: an octave down, Primary+↓.
+    octave_down => in_score(notation, "notation.octave-down", "action-notation-octave-down",
+        arrow(PRIMARY, NamedKey::ArrowDown)?),
 }
 /// Why the program's registry could not be built: its own tables are wrong (the tests of this
 /// crate build it for the three platforms, so this never reaches a user).
@@ -398,6 +437,12 @@ const PRIMARY: Modifiers = Modifiers {
 const PRIMARY_SHIFT: Modifiers = Modifiers {
     shift: true,
     ..PRIMARY
+};
+
+/// Shift alone (F2.22a2b: Shift+letter adds a note to a chord).
+const SHIFT: Modifiers = Modifiers {
+    shift: true,
+    ..NONE
 };
 
 /// *Alt* (⌥ on macOS).
@@ -520,6 +565,8 @@ pub fn registry(platform: Platform) -> Result<(Registry, ActionIds), ActionsErro
         ids.note_down,
         ids.first_event,
         ids.last_event,
+        ids.octave_up,
+        ids.octave_down,
         ids.quit,
         ids.full_screen,
         ids.zoom_in,

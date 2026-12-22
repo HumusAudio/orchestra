@@ -34,6 +34,11 @@
 //!   (`Command::Overwrite`, one transaction with the rests it writes), the incremental re-layout,
 //!   the entered event selected and read, the caret moved and drawn, the systems in sight
 //!   recorded again, the layout. The whole path of one keystroke of step input.
+//! - `pitch_step` (F2.22a2b, ADR-0066 SI4): one press of ↑ in the focused score, the first event
+//!   of the first staff selected (a chord, after a press of → outside the measured region): the
+//!   key through the column, the selection's notes, the shift (`Command::ShiftPitch`, the spelling
+//!   by the key), the incremental re-layout, the selection read again with the new pitch, the
+//!   systems in sight recorded again, the layout.
 //!
 //! # Budget
 //! CLAUDE.md §5: from input to frame ≤ 50 ms, scrolling at 60 fps with the GPU and ≥ 30 fps with
@@ -301,6 +306,36 @@ fn note_entry(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
     (window, list)
 }
 
+// A press of ↑ without modifiers: with notes selected, a semitone up (precision K1).
+fn up() -> InputEvent {
+    InputEvent::Key {
+        key: Key::Named(NamedKey::ArrowUp),
+        physical: PhysicalKey::Other,
+        state: ButtonState::Pressed,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    }
+}
+
+#[library_benchmark]
+#[bench::normal(to_pitched(Size::Normal))]
+#[bench::heavy(to_pitched(Size::Heavy))]
+fn pitch_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&up()), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+// `to_step`, checked to have notes selected (the reference score opens on a chord), so ↑ moves
+// them instead of scrolling: otherwise the benchmark would measure the wrong path.
+fn to_pitched(size: Size) -> (MainWindow, DisplayList) {
+    let (window, list) = to_step(size);
+    let document = window.project().unwrap().project().editor().document();
+    assert!(window.selection().has_notes(document));
+    (window, list)
+}
+
 #[library_benchmark]
 #[bench::normal(to_click(Size::Normal))]
 #[bench::heavy(to_click(Size::Heavy))]
@@ -343,7 +378,8 @@ library_benchmark_group!(
         click_note,
         select_range,
         arrow_step,
-        note_entry
+        note_entry,
+        pitch_step
     ]
 );
 

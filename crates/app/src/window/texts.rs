@@ -48,6 +48,9 @@ pub enum WindowMessage {
     /// Escape in the view (F2.22a2a, choice J3): it leaves note input when note input is on, and
     /// clears the selection otherwise (ADR-0063 SL2), so a second Escape clears it.
     ScoreEscape,
+    /// ↑ or ↓ in the view with notes selected (F2.22a2b, precision K1): the selected notes a
+    /// semitone up or down. Without notes the keys scroll, and this never comes.
+    ScorePitch(orchestra_core_model::PitchShift),
     /// A fixed key of the score (an arrow, Shift+arrow) moved the selection (F2.21c2b1, ADR-0064
     /// KS2); the actions with Primary or Alt come as [`WindowMessage::Action`].
     ScoreMove(Move),

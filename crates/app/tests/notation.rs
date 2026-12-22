@@ -838,7 +838,15 @@ fn tab_focuses_the_score_and_the_arrows_walk_the_first_staff() {
         Modifiers::default(),
     );
     assert_eq!(window.selection().objects(), &[Selected::Event(events[1])]);
-    // ↓ scrolls, and leaves the selection alone.
+    // With nothing selected, ↓ scrolls (with notes selected it would move them a semitone,
+    // F2.22a2b precision K1: tests/note_input.rs).
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    assert!(window.selection().is_empty());
     let before = offset(&window);
     key(
         &mut window,
@@ -847,7 +855,7 @@ fn tab_focuses_the_score_and_the_arrows_walk_the_first_staff() {
         Modifiers::default(),
     );
     assert!(offset(&window).y > before.y);
-    assert_eq!(window.selection().objects(), &[Selected::Event(events[1])]);
+    assert!(window.selection().is_empty());
 }
 
 #[test]

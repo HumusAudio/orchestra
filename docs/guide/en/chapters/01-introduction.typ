@@ -120,8 +120,8 @@ ring is drawn). Then:
 - *Ctrl+Home* and *Ctrl+End* (⌘) go to the first or the last note of the staff.
 - *Escape* selects nothing.
 
-The view scrolls by itself so that what you selected stays in sight. ↑ and ↓ alone still scroll the
-score. The shortcuts with Ctrl or Alt are commands: you can change them in *Preferences → Keyboard*,
+The view scrolls by itself so that what you selected stays in sight. ↑ and ↓ alone scroll the
+score, unless notes are selected: then they move them (see _Chords and pitch_ below). The shortcuts with Ctrl or Alt are commands: you can change them in *Preferences → Keyboard*,
 where they are listed with the others; the plain arrows and Shift+arrows cannot be changed.
 
 === Hearing the selection
@@ -198,6 +198,32 @@ nothing outside it, so a key pressed by mistake never writes a note. With a scre
 you hear _Note input, quarter note_ when it starts, the duration each time you change it, each note
 you write, and _Note input off_ at the end. Every key can be changed in *Preferences → Keyboard*,
 where these commands are listed with the others.
+
+=== Chords and pitch
+
+To make a chord, write its lowest note, then add the others above it while you are still in note
+input:
+
+- *Shift+A* to *Shift+G* add that note above the chord you just wrote, the nearest one above its
+  highest note: after a C, Shift+E adds the E above it.
+- *Alt+2* to *Alt+9* (⌥2 to ⌥9 on macOS) add an interval above the chord's highest note: *Alt+3* a
+  third, *Alt+5* a fifth, *Alt+8* an octave, up to *Alt+9*, a ninth. The interval follows the key
+  signature: in C major a third above E is G.
+
+The note you add is selected, so the next one goes above it, and the blue line stays where it was:
+the next letter writes a new chord after this one.
+
+#screenshot(
+  "/dist/screenshots/score-window-chord.png",
+  [A chord built with 5, C, Shift+E and Alt+3: C, E and the G above them. The G, added last, is
+    selected.],
+)
+
+*↑* and *↓* move the selected notes a semitone up or down, and *Ctrl+↑* and *Ctrl+↓* (⌘↑ and ⌘↓ on
+macOS) an octave. They work in and out of note input, on a note, a whole chord or the bars you
+selected (every note in them). Going up Orchestra writes sharps, going down flats, unless the key
+signature already has the note. With nothing selected, or only rests, *↑* and *↓* scroll the score
+as before. With a screen reader you hear the new pitch each time.
 
 #tip("Tip")[
   A new project has no instruments yet: adding them comes with the next preview, and with it note
@@ -517,7 +543,7 @@ when it starts, and works without automatic saving:
 
 This preview edition covers the foundations of Orchestra that exist today: the window, the menus,
 the dialogs, projects that are opened, saved and recovered after a crash, the Preferences and
-their themes, languages and shortcuts, the score on its pages, selecting in it, and writing notes
+their themes, languages and shortcuts, the score on its pages, selecting in it, and writing notes and chords
 from the keyboard. The DAW view and the video arrive with the next phases, and each chapter will
 grow with them. Every picture in this guide is made by Orchestra itself, so it always shows the
 program as it is.

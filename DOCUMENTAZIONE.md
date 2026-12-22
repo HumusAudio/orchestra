@@ -3214,6 +3214,29 @@ attraverso battute e acciaccature e alle estremità, le battute e quelle vuote, 
 Fine, le note dell'accordo e poi il rigo sotto, le estensioni per eventi, righi e battute, un
 intervallo che si riduce, un oggetto senza cursore.
 
+**Le note di una selezione** (`Selection::notes`, `Selection::has_notes`, F2.22a2b). I comandi che
+agiscono sulle note (↑ e ↓, ADR-0066 SI4) hanno bisogno delle note che una selezione nomina: una
+nota selezionata; tutte le note di un accordo selezionato; e in un intervallo, tutte le note di
+tutti gli accordi (acciaccature comprese) disegnati sui suoi righi, in ogni voce, nelle sue battute.
+Le pause e gli altri oggetti non ne nominano. `notes` le raccoglie; `has_notes` si ferma alla prima,
+così la vista può chiedere con poca spesa se ↑ sposta delle note o fa scorrere. Entrambe percorrono
+la selezione una volta sola con una `visit_notes` privata, che chiama una chiusura e si ferma quando
+questa restituisce `ControlFlow::Break`:
+
+```rust
+for object in self.objects() {
+    match *object {
+        Selected::Note(id) => if doc.note(id).is_some() { f(id)?; },
+        Selected::Event(id) => chord_notes(id, f)?,
+        _ => {}
+    }
+}
+```
+
+Una nota nominata due volte (una nota e il suo stesso accordo) compare due volte:
+`Command::ShiftPitch` sposta comunque ogni catena di legature una volta sola. Costo: O(oggetti
+selezionati × note di un accordo), o per un intervallo O(righi) più gli eventi delle sue battute.
+
 #### L'inserimento passo passo nel modello (`step_input`, F2.22a1)
 
 **Che cos'è** (ADR-0066). Tutto ciò che serve allo step input e che si può decidere senza una
@@ -10874,6 +10897,77 @@ N ed Esc con quello che dice il lettore, gli inserimenti con le pause che scrivo
 punto, i tasti disattivati fuori dalla modalità, le fermate delle frecce, Annulla e Ripristina con
 i loro stati, e un documento nuovo che chiude l'inserimento note. `caret.rs` verifica i glifi e la
 posizione della linea; `core-model` verifica `Caret::event`.
+
+#### Accordi e altezza nella finestra (`notation`, `window`, F2.22a2b)
+
+**Cosa vede l'utente** (ADR-0066 SI4, precisazioni K1–K8). Nell'inserimento note **Maiusc+A–G**
+aggiungono quella nota sopra l'accordo appena scritto (la più vicina sopra la sua nota più acuta) e
+**Alt+2–9** aggiungono un intervallo sopra la sua nota più acuta, dalla seconda alla nona, con la
+grafia dell'armatura. La nota aggiunta resta selezionata da sola, così la successiva va sopra di
+essa, e il cursore non si muove: la lettera seguente comincia un accordo nuovo. **↑/↓** spostano le
+note selezionate di un semitono e **Primario+↑/↓** di un'ottava, dentro e fuori dall'inserimento
+note, su una nota, un accordo o tutte le note di un intervallo di battute. Senza note selezionate ↑
+e ↓ fanno scorrere, come prima. Ogni modifica è un passo di annullamento, e il lettore di schermo
+legge di nuovo la selezione.
+
+**Diciassette azioni** (`actions.rs`): `add_a` … `add_g` (Maiusc+lettera), `interval_2` …
+`interval_9` (Alt+cifra: nessun menu usa Alt+cifra, le sue lettere sottolineate sono Alt+lettera)
+e `octave_up`, `octave_down` (Primario+↑/↓). Si ripetono tutte tenendo premuto il tasto (K6). Le
+ottave sono abilitate fin dall'inizio, come gli spostamenti della selezione; i tasti degli accordi
+solo nell'inserimento note, come le lettere (J2), grazie a `sync_edit_actions`. ↑ e ↓ da sole non
+sono azioni: sono tasti fissi (ADR-0048 AM8), presi dalla colonna della partitura solo quando la
+selezione nomina delle note. L'evidenziazione di `ScoreState` tiene un indicatore `pitched`,
+calcolato con `Selection::has_notes` ogni volta che la selezione viene mostrata, e la colonna lo
+legge:
+
+```rust
+if pitched && modifiers == Modifiers::default() {
+    let shift = match *key {
+        NamedKey::ArrowUp => Some(PitchShift::SemitoneUp),
+        NamedKey::ArrowDown => Some(PitchShift::SemitoneDown),
+        _ => None,
+    };
+    // … cx.emit(WindowMessage::ScorePitch(shift)) and the key is handled.
+}
+```
+
+La finestra mette `ScorePitch` in coda come `InputStep::Shift`, insieme agli altri input,
+nell'ordine di battitura.
+
+**Aggiungere a un accordo** (`window/note_input.rs`, `add_to_chord`). L'accordo è il cursore della
+selezione: il suo ultimo oggetto, un evento o una sua nota (K3); una pausa, niente o un altro
+oggetto lasciano il tasto senza effetto. L'altezza viene da `note_above` o `interval_above` del
+modello, poi un `Command::ChangeEvent` con `EventChange::AddNote` passa per `run_edit`; la nota di
+quell'altezza viene poi cercata nell'accordo e selezionata da sola (K4).
+
+**Spostare l'altezza** (`shift_pitch`). `Selection::notes` elenca le note, e un solo
+`Command::ShiftPitch` le sposta tutte (il modello le scrive secondo l'armatura e tiene intere le
+catene di legature). Un'altezza fuori estensione viene rifiutata e non cambia niente.
+
+**Leggere di nuovo** (K5). Dopo ↑ la selezione è la stessa, quindi `show_selection` non segnala
+cambiamenti e il lettore restava zitto. Ora `follow_edit` chiama la nuova
+`NotationView::read_selection` quando non è cambiato niente, così la nuova altezza si sente dopo
+ogni modifica.
+
+**Testi.** 17 nomi in sei lingue, sul modello dei cataloghi di MuseScore Studio: "Aggiungi la nota
+La all'accordo", "Inserisci intervallo: terza superiore", "Alza di un'ottava" (voce del glossario
+`chord_pitch_actions`; il tedesco chiama H la nota del tasto B).
+
+**Costo.** Il benchmark `pitch_step` misura un ↑ sul primo accordo selezionato, dal tasto al
+fotogramma registrato: circa 2,1 milioni di istruzioni sulla partitura normale e 6,1 milioni su
+quella pesante, circa 1,4 e 4 ms sul portatile di riferimento, entro i 16 ms di un re-layout. Gli
+altri benchmark non si sono mossi (meno dello 0,4 %).
+
+**Screenshot.** `score-window-chord`: N, 5, C, Maiusc+E, Alt+3 battuti dopo un clic, la triade di
+Do maggiore con il Sol selezionato. Le scene dell'inserimento note ora condividono `record_typed`,
+che preme un elenco di caratteri con i loro modificatori. La sezione *Accordi e altezza* delle guide
+lo mostra.
+
+**Test.** `tests/note_input.rs` ne aggiunge tre: un accordo costruito con Maiusc+lettera e
+Alt+cifra, la nota aggiunta selezionata e letta, un solo passo di annullamento, niente su una pausa;
+↑, ↓ e Primario+↑/↓ dentro e fuori dall'inserimento note con la lettura e la grafia
+dell'armatura, e ↑ che fa scorrere senza niente di selezionato; ↑ su un intervallo di battute che
+sposta tutte le sue note. I test di `navigate` coprono `Selection::notes`.
 
 #### Gli screenshot
 

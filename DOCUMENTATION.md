@@ -2999,6 +2999,28 @@ bars and grace notes and at the ends, bars and empty bars, Primary+Home and End,
 then the staff below, the extensions by events, staves and bars, a range collapsing, an object
 without a cursor.
 
+**The notes of a selection** (`Selection::notes`, `Selection::has_notes`, F2.22a2b). The commands
+that act on notes (↑ and ↓, ADR-0066 SI4) need the notes a selection names: a selected note; every
+note of a selected chord; and in a range, every note of every chord (grace chords included) drawn
+on its staves, in every voice, in its bars. Rests and the other objects name none. `notes`
+collects them; `has_notes` stops at the first one, so the view can ask cheaply whether ↑ moves
+notes or scrolls. Both walk the selection once through a private `visit_notes` that calls a
+closure and stops when it returns `ControlFlow::Break`:
+
+```rust
+for object in self.objects() {
+    match *object {
+        Selected::Note(id) => if doc.note(id).is_some() { f(id)?; },
+        Selected::Event(id) => chord_notes(id, f)?,
+        _ => {}
+    }
+}
+```
+
+A note named twice (a note and its own chord) appears twice: `Command::ShiftPitch` moves each tie
+chain once anyway. Cost: O(selected objects × notes of a chord), or for a range O(staves) plus the
+events of its bars.
+
 #### Step input in the model (`step_input`, F2.22a1)
 
 **What it is** (ADR-0066). Everything step input needs that can be decided without a window: where
@@ -10170,6 +10192,70 @@ and Escape with what the reader says, the entries with the rests they write, the
 the dot, the keys disabled out of the mode, the arrows' stops, Undo and Redo with their states,
 and a new document ending note input. `caret.rs` tests the glyphs and the line's place;
 `core-model` tests `Caret::event`.
+
+#### Chords and pitch in the window (`notation`, `window`, F2.22a2b)
+
+**What the user sees** (ADR-0066 SI4, precisions K1–K8). In note input, **Shift+A–G** add that
+note above the chord just written (the nearest one above its highest note) and **Alt+2–9** add an
+interval above its highest note, a second to a ninth, spelled by the key. The added note alone is
+selected, so the next one goes above it, and the caret stays: the next letter starts a new chord.
+**↑/↓** move the selected notes a semitone and **Primary+↑/↓** an octave, in and out of note
+input, on a note, a chord or every note of a range of bars. Without notes selected ↑ and ↓ scroll,
+as before. Each change is one undo step, and the screen reader reads the selection again.
+
+**Seventeen actions** (`actions.rs`): `add_a` … `add_g` (Shift+letter), `interval_2` …
+`interval_9` (Alt+digit: no menu uses Alt+digit, its mnemonics are Alt+letters) and `octave_up`,
+`octave_down` (Primary+↑/↓). All repeat while the key is held (K6). The octaves are enabled from
+the start, as the selection moves; the chord keys only in note input, as the letters (J2), by
+`sync_edit_actions`. ↑ and ↓ alone are not actions: they are fixed keys (ADR-0048 AM8), taken by
+the score's column only when the selection names notes. `ScoreState`'s highlight keeps a
+`pitched` flag, computed with `Selection::has_notes` whenever the selection is shown, and the
+column reads it:
+
+```rust
+if pitched && modifiers == Modifiers::default() {
+    let shift = match *key {
+        NamedKey::ArrowUp => Some(PitchShift::SemitoneUp),
+        NamedKey::ArrowDown => Some(PitchShift::SemitoneDown),
+        _ => None,
+    };
+    // … cx.emit(WindowMessage::ScorePitch(shift)) and the key is handled.
+}
+```
+
+The window queues `ScorePitch` as `InputStep::Shift`, with the other inputs, in typing order.
+
+**Adding to a chord** (`window/note_input.rs`, `add_to_chord`). The chord is the selection's
+cursor: its last object, an event or a note of one (K3); a rest, nothing or another object leave
+the key without effect. The pitch comes from the model's `note_above` or `interval_above`, then
+one `Command::ChangeEvent` with `EventChange::AddNote` runs through `run_edit`; the note of that
+pitch is then found in the chord and selected alone (K4).
+
+**Moving the pitch** (`shift_pitch`). `Selection::notes` lists the notes, and one
+`Command::ShiftPitch` moves them all (the model spells them by the key and keeps tie chains
+whole). A pitch out of range is refused and nothing changes.
+
+**Reading again** (K5). The selection is the same after ↑, so `show_selection` reports no
+change and the reader used to stay silent. `follow_edit` now calls the new
+`NotationView::read_selection` when nothing changed, so the new pitch is heard after every edit.
+
+**Texts.** 17 names in six languages, modelled on MuseScore Studio's catalogues: "Add note A to
+chord", "Enter interval: third above", "Move up an octave" (glossary entry
+`chord_pitch_actions`; German names the B key's note H).
+
+**Cost.** The benchmark `pitch_step` measures one ↑ on the selected first chord, from the key to
+the recorded frame: about 2.1 million instructions on the normal score and 6.1 million on the
+heavy one, about 1.4 and 4 ms on the reference laptop, within the 16 ms of a re-layout. The
+other benchmarks did not move (under 0.4 %).
+
+**Screenshot.** `score-window-chord`: N, 5, C, Shift+E, Alt+3 typed after a click, the C major
+triad with its G selected. The scenes of note input now share `record_typed`, which presses a
+list of characters with their modifiers. The guides' *Chords and pitch* section shows it.
+
+**Tests.** `tests/note_input.rs` adds three: a chord built with Shift+letter and Alt+digit, the
+added note selected and read, one undo step, nothing on a rest; ↑, ↓ and Primary+↑/↓ in and out
+of note input with the reading and the key's spelling, and ↑ scrolling with nothing selected; ↑
+on a range of bars moving every note in it. `navigate`'s tests cover `Selection::notes`.
 
 #### The screenshots
 

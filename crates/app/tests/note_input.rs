@@ -381,3 +381,190 @@ fn a_new_document_ends_note_input() {
     assert!(!enabled(&window, ids.undo));
     assert!(!enabled(&window, ids.enter_c));
 }
+
+// ------------------------------------------------------------------------------------------------
+// Chords and pitch (F2.22a2b, ADR-0066 SI4–SI6, precisions K1–K8)
+// ------------------------------------------------------------------------------------------------
+
+/// Shift alone.
+const SHIFT: Modifiers = Modifiers {
+    shift: true,
+    primary: false,
+    secondary: false,
+    alt: false,
+};
+
+/// Alt alone.
+const ALT: Modifiers = Modifiers {
+    alt: true,
+    primary: false,
+    secondary: false,
+    shift: false,
+};
+
+/// Presses the character key `c` with `modifiers`, then lays out.
+fn chord_key(window: &mut MainWindow, list: &mut DisplayList, c: char, modifiers: Modifiers) {
+    press(window, list, &Key::Character(c.to_string()), modifiers);
+    window.layout(WINDOW, list);
+}
+
+/// The pitches of the chord of the treble voice's event `nth` in bar `bar`, lowest first, as
+/// "C5", "C#5", "Bb4".
+fn chord_pitches(window: &MainWindow, bar: u32, nth: usize) -> Vec<String> {
+    let doc = document(window);
+    let voice = &doc.tracks()[0].instrument().voices()[0];
+    let placed = &voice.events_at(BarIndex::new(bar))[nth];
+    placed
+        .event()
+        .chord()
+        .unwrap()
+        .notes()
+        .map(|note| {
+            let p = note.pitch();
+            let semitones = p.alteration().semitones();
+            let sign = match semitones.numerator().signum() * semitones.denominator().signum() {
+                1 => "#".repeat(usize::try_from(semitones.numerator().abs()).unwrap()),
+                -1 => "b".repeat(usize::try_from(semitones.numerator().abs()).unwrap()),
+                _ => String::new(),
+            };
+            format!("{:?}{sign}{}", p.step(), p.octave())
+        })
+        .collect()
+}
+
+#[test]
+fn shift_letters_and_alt_digits_build_a_chord() {
+    // SI4, K3, K4: Shift+letter adds the nearest note of that step above the chord, Alt+digit the
+    // interval above its highest note; the added note alone is selected and read; each is one
+    // undo step; the caret does not move.
+    let (mut window, mut list) = window();
+    let ids = window.actions().unwrap();
+    assert!(
+        !enabled(&window, ids.add_e),
+        "J2: disabled out of note input"
+    );
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'c');
+    let caret = *window.note_input().unwrap();
+    chord_key(&mut window, &mut list, 'e', SHIFT);
+    assert_eq!(chord_pitches(&window, 0, 0), ["C5", "E5"]);
+    let reading = window.notation().unwrap().reading().unwrap();
+    assert!(reading.starts_with("E5, note 2 of 2"), "{reading}");
+    assert!(matches!(window.selection().objects(), [Selected::Note(_)]));
+    assert_eq!(window.note_input(), Some(&caret));
+    // A third above E5: G5.
+    chord_key(&mut window, &mut list, '3', ALT);
+    assert_eq!(chord_pitches(&window, 0, 0), ["C5", "E5", "G5"]);
+    // One undo takes back the G only.
+    press(&mut window, &mut list, &Key::Character("z".into()), PRIMARY);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(chord_pitches(&window, 0, 0), ["C5", "E5"]);
+    // On a rest nothing happens: → moves the caret onto the quarter rest, which is selected.
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    let before = document(&window).clone();
+    chord_key(&mut window, &mut list, 'g', SHIFT);
+    chord_key(&mut window, &mut list, '5', ALT);
+    assert!(document(&window).same_content(&before));
+}
+
+#[test]
+fn the_arrows_move_the_selected_notes_and_the_reader_hears_them() {
+    // SI6, K1, K5: ↑ and ↓ move the selected notes a semitone (spelled by the key: sharps up in C
+    // major), Primary+↑/↓ an octave, in and out of note input; the new pitch is read; without
+    // notes selected ↑ and ↓ change nothing in the document.
+    let (mut window, mut list) = window();
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'c');
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowUp,
+        Modifiers::default(),
+    );
+    assert_eq!(chord_pitches(&window, 0, 0), ["C#5"]);
+    let reading = window.notation().unwrap().reading().unwrap();
+    assert!(reading.starts_with("C sharp 5"), "{reading}");
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowDown,
+        Modifiers::default(),
+    );
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowDown,
+        Modifiers::default(),
+    );
+    assert_eq!(chord_pitches(&window, 0, 0), ["B4"]);
+    key(&mut window, &mut list, NamedKey::ArrowUp, PRIMARY);
+    assert_eq!(chord_pitches(&window, 0, 0), ["B5"]);
+    // Out of note input, the selection kept: the same keys.
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    assert!(window.note_input().is_none());
+    key(&mut window, &mut list, NamedKey::ArrowDown, PRIMARY);
+    assert_eq!(chord_pitches(&window, 0, 0), ["B4"]);
+    // Nothing selected: ↑ only scrolls.
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    let before = document(&window).clone();
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowUp,
+        Modifiers::default(),
+    );
+    assert!(document(&window).same_content(&before));
+}
+
+#[test]
+fn the_arrows_move_every_note_of_a_range() {
+    // K2: with a range selected, ↑ moves every note of its cells.
+    let (mut window, mut list) = window();
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'c');
+    type_key(&mut window, &mut list, 'd');
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    // → selects the first event; Shift+↓ makes a range of bar 0 on both staves.
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    key(&mut window, &mut list, NamedKey::ArrowDown, SHIFT);
+    assert!(window.selection().range().is_some());
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowUp,
+        Modifiers::default(),
+    );
+    assert_eq!(chord_pitches(&window, 0, 0), ["C#5"]);
+    assert_eq!(chord_pitches(&window, 0, 1), ["D#5"]);
+}

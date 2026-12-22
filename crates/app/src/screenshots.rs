@@ -217,6 +217,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_note_input),
     },
     Scene {
+        name: "score-window-chord",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_chord),
+    },
+    Scene {
         name: "context-menu",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1154,6 +1160,48 @@ fn record_score_window_range(bounds: Rect, list: &mut DisplayList, context: &Sce
 /// The caret stands after the entered notes with the eighth above it, the last note selected.
 /// The guides' *Writing notes* section shows it.
 fn record_score_window_note_input(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let keys = [
+        ('n', plain),
+        ('4', plain),
+        ('d', plain),
+        ('e', plain),
+        ('f', plain),
+    ];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// A chord built in note input (F2.22a2b, ADR-0066 SI4): `score-window`, a click on the second
+/// bar's first chord, N, 5 (quarters), C, then Shift+E (an E above it) and Alt+3 (a third above
+/// the E: G), as a user builds a C major triad. The added G is selected, the caret after the
+/// chord. The guides' *Chords and pitch* section shows it.
+fn record_score_window_chord(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let shift = Modifiers {
+        shift: true,
+        ..plain
+    };
+    let alt = Modifiers { alt: true, ..plain };
+    let keys = [
+        ('n', plain),
+        ('5', plain),
+        ('c', plain),
+        ('e', shift),
+        ('3', alt),
+    ];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// `score-window`, a click on the second bar's first chord, the focus in the score (the notation
+/// view's actions work while it is there, ADR-0048 AM3, as after the click a user makes), then
+/// `keys` pressed and released in turn, each a character with its modifiers, with a layout after
+/// each as the event loop does. Shared by the scenes of note input.
+fn record_typed(
+    bounds: Rect,
+    list: &mut DisplayList,
+    context: &SceneContext,
+    keys: &[(char, Modifiers)],
+) {
     let mut window = score_window(bounds, list, context);
     if let Some((cell, _, chords)) = selection_picks(&window)
         && let Some(&chord) = chords.first()
@@ -1167,12 +1215,10 @@ fn record_score_window_note_input(bounds: Rect, list: &mut DisplayList, context:
             extend: false,
         });
     }
-    // The notation view's actions work while the focus is in the score (ADR-0048 AM3), as after
-    // the click a user makes.
     if let Some(column) = window.notation().map(crate::NotationView::column) {
         let _ = window.ui_mut().set_focus(Some(column), list);
     }
-    for c in ['n', '4', 'd', 'e', 'f'] {
+    for &(c, modifiers) in keys {
         for state in [ButtonState::Pressed, ButtonState::Released] {
             window.input(
                 &InputEvent::Key {
@@ -1180,7 +1226,7 @@ fn record_score_window_note_input(bounds: Rect, list: &mut DisplayList, context:
                     physical: orchestra_ui::PhysicalKey::Other,
                     state,
                     repeat: false,
-                    modifiers: Modifiers::default(),
+                    modifiers,
                 },
                 list,
             );

@@ -77,6 +77,24 @@ action-notation-enter-e = Note E eingeben
 action-notation-enter-f = Note F eingeben
 action-notation-enter-g = Note G eingeben
 action-notation-enter-rest = Pause eingeben
+# F2.22a2b (ADR-0066 SI4): chords and pitch. Glossary: chord_pitch_actions, pitch_names (German B is H).
+action-notation-add-a = Note A zu Akkord hinzufügen
+action-notation-add-b = Note H zu Akkord hinzufügen
+action-notation-add-c = Note C zu Akkord hinzufügen
+action-notation-add-d = Note D zu Akkord hinzufügen
+action-notation-add-e = Note E zu Akkord hinzufügen
+action-notation-add-f = Note F zu Akkord hinzufügen
+action-notation-add-g = Note G zu Akkord hinzufügen
+action-notation-interval-2 = Intervall eingeben: Sekunde darüber
+action-notation-interval-3 = Intervall eingeben: Terz darüber
+action-notation-interval-4 = Intervall eingeben: Quarte darüber
+action-notation-interval-5 = Intervall eingeben: Quinte darüber
+action-notation-interval-6 = Intervall eingeben: Sexte darüber
+action-notation-interval-7 = Intervall eingeben: Septime darüber
+action-notation-interval-8 = Intervall eingeben: Oktave darüber
+action-notation-interval-9 = Intervall eingeben: None darüber
+action-notation-octave-up = Eine Oktave nach oben
+action-notation-octave-down = Eine Oktave nach unten
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.
 score-note-input-on = Noteneingabe, { $duration }
