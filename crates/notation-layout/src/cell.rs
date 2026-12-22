@@ -92,7 +92,7 @@ use std::num::NonZeroU64;
 use std::ops::Range;
 
 use orchestra_core_model::{
-    Alteration, BaseValue, Clef, ClefSign, Document, EventBody, GraceAttach, Instrument, Interval,
+    Alteration, BaseValue, Clef, Document, EventBody, GraceAttach, Instrument, Interval,
     KeySignature, Pitch, RestValue, StaffId, Step, Tie, TupletId, TupletNumber,
 };
 use orchestra_core_time::{BarIndex, BarPosition, Duration, Meter, Rational};
@@ -546,17 +546,6 @@ pub fn context(
 // Small helpers
 // =================================================================================================
 
-/// The diatonic index of the note on the clef's bottom line (see `primitive`); the staff
-/// position of a pitch is its diatonic index minus this.
-fn bottom_line_index(clef: Clef) -> i64 {
-    let reference = match clef.sign() {
-        ClefSign::G => 32,
-        ClefSign::F => 24,
-        ClefSign::C | ClefSign::Percussion => 28,
-    };
-    reference - 2 * (i64::from(clef.line()) - 1) + 7 * i64::from(clef.octave())
-}
-
 /// The glyph of an accidental, or `None` for a microtonal alteration (not drawn yet).
 fn accidental_glyph(alteration: Alteration) -> Option<Glyph> {
     let semitones = alteration.semitones();
@@ -1001,7 +990,7 @@ fn stem_up(positions: impl Iterator<Item = i64>) -> bool {
 
 /// The staff position of a pitch on a clef: half staff spaces above the bottom line.
 fn position(pitch: Pitch, clef: Clef) -> i64 {
-    pitch.diatonic_index() - bottom_line_index(clef)
+    pitch.diatonic_index() - clef.bottom_line_index()
 }
 
 /// The y (staff spaces downwards from the top line) of a staff position.

@@ -1,0 +1,916 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Tests of step input in the model (SCALETTA F2.22a1, ADR-0066 SI8): the rests written by the
+//! beats, the overwrite command, the caret, the pitch of a letter, the semitone and the octave, and
+//! a property test that mixes the new commands with the random commands of `command_tests`.
+//!
+//! The cases build small documents with [`score`]: one instrument written into (its first voice)
+//! and a second one, so that the bars added at the end of the score can be seen getting their
+//! whole-bar rests on every staff. A cell is shown as a list of short strings ([`show`]), so that
+//! a failing assertion reads like music: `"1/4 r4"` is a quarter rest on the second beat.
+
+use orchestra_core_time::{
+    BarIndex, BarKind, Duration, IrregularBar, Meter, MeterChange, MeterMap, Rational, Tempo,
+};
+use proptest::prelude::*;
+
+use crate::command::{Command, NewBody, NewEvent};
+use crate::command_tests::{OPS, expected_refusal, random_command};
+use crate::document::{Document, DocumentBuilder, DocumentError, Placement};
+use crate::editor::{CommandError, Editor};
+use crate::editor_tests::{assert_consistent, rich};
+use crate::event::{BaseValue, EventBody, NoteValue, RestValue, Tuplet};
+use crate::id::{BarId, EventId, NoteId, VoiceId};
+use crate::marks::Clef;
+use crate::navigate::Direction;
+use crate::pitch::{Alteration, Interval, Key, Mode, Pitch, Step};
+use crate::selection::{Selected, Selection};
+use crate::step_input::{Caret, PitchShift, interval_above, note_above};
+use crate::tempo_mark::{Metronome, TempoMark};
+use crate::test_util::d;
+
+/// A small document for the cases.
+struct Score {
+    /// The editor holding it.
+    editor: Editor,
+    /// The first voice of the instrument written into.
+    voice: VoiceId,
+    /// The first voice of the second instrument.
+    other: VoiceId,
+}
+
+impl Score {
+    /// The document.
+    fn doc(&self) -> &Document {
+        self.editor.document()
+    }
+
+    /// The ID of bar `i`.
+    fn bar(&self, i: u32) -> BarId {
+        self.doc().bars().id_at(BarIndex::new(i)).unwrap()
+    }
+
+    /// Overwrites at bar `bar`, offset `offset` of the written voice; panics on a refusal, checks
+    /// the whole document afterwards.
+    fn overwrite(&mut self, bar: u32, offset: Duration, body: NewBody) {
+        let command = Command::Overwrite(NewEvent {
+            at: Placement::new(self.voice, self.bar(bar), offset),
+            body,
+        });
+        self.editor.execute(&command).unwrap();
+        self.doc().validate().unwrap();
+        assert_consistent(self.doc());
+    }
+
+    /// The refusal of an overwrite, and the document unchanged by it.
+    fn refused(&mut self, bar: u32, offset: Duration, body: NewBody) -> CommandError {
+        let before = self.doc().clone();
+        let command = Command::Overwrite(NewEvent {
+            at: Placement::new(self.voice, self.bar(bar), offset),
+            body,
+        });
+        let error = self.editor.execute(&command).unwrap_err();
+        assert!(self.doc().same_content(&before));
+        error
+    }
+
+    /// The written voice's bar `bar`, shown.
+    fn show(&self, bar: u32) -> Vec<String> {
+        show(self.doc(), self.voice, self.bar(bar))
+    }
+}
+
+/// A tempo of `bpm` quarter notes a minute.
+fn tempo(bpm: i64) -> Tempo {
+    Tempo::new(d(1, 4), Rational::from_integer(bpm).unwrap()).unwrap()
+}
+
+/// A document of `bars` bars of `meter` (bar 0 made `first` if given) in the key of `fifths`
+/// major, with an instrument of `transposition` on `clef` and a second one on a treble clef.
+fn score_with(
+    meter: Meter,
+    first: Option<IrregularBar>,
+    bars: usize,
+    fifths: i8,
+    transposition: Interval,
+    clef: Clef,
+) -> Score {
+    let mut meters = MeterMap::new(MeterChange::new(meter)).unwrap();
+    if let Some(first) = first {
+        meters.set_irregular_bar(BarIndex::new(0), first).unwrap();
+    }
+    let initial = TempoMark::immediate(None, Metronome::shown(tempo(100))).unwrap();
+    let mut b = DocumentBuilder::new(
+        meters,
+        initial,
+        Key::traditional(fifths, Mode::Major).unwrap(),
+    )
+    .unwrap();
+    for _ in 0..bars {
+        b.add_bar().unwrap();
+    }
+    let unison = Interval::new(0, Rational::ZERO);
+    let main = b
+        .add_instrument_track("Main", transposition, &[clef])
+        .unwrap();
+    let second = b
+        .add_instrument_track("Second", unison, &[Clef::TREBLE])
+        .unwrap();
+    let voice = b.document().track(main).unwrap().instrument().voices()[0].id();
+    let other = b.document().track(second).unwrap().instrument().voices()[0].id();
+    Score {
+        editor: Editor::new(b.build().unwrap()),
+        voice,
+        other,
+    }
+}
+
+/// [`score_with`] in C major, concert pitch, treble clef, no irregular bar.
+fn score(meter: Meter, bars: usize) -> Score {
+    score_with(
+        meter,
+        None,
+        bars,
+        0,
+        Interval::new(0, Rational::ZERO),
+        Clef::TREBLE,
+    )
+}
+
+/// The meter `top/bottom` (a list of groups for an additive one).
+fn meter(top: &[u8], bottom: u16) -> Meter {
+    Meter::new(top, bottom).unwrap()
+}
+
+/// A chord of one note of `value`.
+fn chord(value: NoteValue, pitch: Pitch) -> NewBody {
+    NewBody::Chord {
+        value,
+        pitches: vec![pitch],
+        grace: None,
+    }
+}
+
+/// A rest of `value`.
+fn rest(value: NoteValue) -> NewBody {
+    NewBody::Rest(RestValue::Value(value))
+}
+
+/// The plain value of `base`.
+const fn v(base: BaseValue) -> NoteValue {
+    NoteValue::plain(base)
+}
+
+/// The value of `base` with one dot.
+fn dotted(base: BaseValue) -> NoteValue {
+    NoteValue::new(base, 1).unwrap()
+}
+
+/// The natural note `step` in octave `octave`.
+const fn p(step: Step, octave: i8) -> Pitch {
+    Pitch::new(step, Alteration::NATURAL, octave)
+}
+
+/// A note with a chromatic alteration of `semitones`.
+fn pa(step: Step, semitones: i64, octave: i8) -> Pitch {
+    Pitch::new(step, Alteration::chromatic(semitones).unwrap(), octave)
+}
+
+/// A value written short: `4` for a quarter, `4.` for a dotted quarter.
+fn value_text(value: NoteValue) -> String {
+    let base = match value.base() {
+        BaseValue::Maxima => "maxima",
+        BaseValue::Longa => "longa",
+        BaseValue::Breve => "breve",
+        BaseValue::Whole => "1",
+        BaseValue::Half => "2",
+        BaseValue::Quarter => "4",
+        BaseValue::Eighth => "8",
+        BaseValue::Sixteenth => "16",
+        BaseValue::ThirtySecond => "32",
+        BaseValue::SixtyFourth => "64",
+        _ => "short",
+    };
+    format!("{base}{}", ".".repeat(usize::from(value.dots())))
+}
+
+/// A pitch written short: `C#4`, `Bb3`.
+fn pitch_text(pitch: Pitch) -> String {
+    let accidental = match pitch.alteration().semitones().numerator() {
+        2 => "##",
+        1 => "#",
+        -1 => "b",
+        -2 => "bb",
+        _ => "",
+    };
+    format!("{:?}{accidental}{}", pitch.step(), pitch.octave())
+}
+
+/// The events of `voice` in `bar`, each as "offset what": `"0 C4 4~"` (a quarter C4 tied on),
+/// `"1/4 r4"` (a quarter rest), `"0 R"` (a whole-bar rest).
+fn show(doc: &Document, voice: VoiceId, bar: BarId) -> Vec<String> {
+    doc.events(voice, bar)
+        .unwrap()
+        .iter()
+        .map(|placed| {
+            let offset = placed.offset().as_rational();
+            let at = if offset.is_zero() {
+                "0".to_owned()
+            } else {
+                format!("{}/{}", offset.numerator(), offset.denominator())
+            };
+            let what = match placed.event().body() {
+                EventBody::Rest(rest) => match rest.value() {
+                    RestValue::WholeBar => "R".to_owned(),
+                    RestValue::Value(value) => format!("r{}", value_text(value)),
+                },
+                EventBody::Chord(chord) => {
+                    let notes: Vec<String> = chord.notes().map(|n| pitch_text(n.pitch())).collect();
+                    let tied = chord
+                        .notes()
+                        .any(|n| matches!(n.tie(), crate::event::Tie::To(_)));
+                    format!(
+                        "{} {}{}",
+                        notes.join("+"),
+                        value_text(chord.value()),
+                        if tied { "~" } else { "" }
+                    )
+                }
+            };
+            format!("{at} {what}")
+        })
+        .collect()
+}
+
+/// `show` written as literals.
+fn cell(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| (*s).to_owned()).collect()
+}
+
+// ------------------------------------------------------------------------------------------------
+// The rests (ADR-0066 SI3)
+// ------------------------------------------------------------------------------------------------
+
+/// 4/4: a quarter on beat 1 leaves a quarter rest on beat 2 and a half rest on beat 3 (never a
+/// half on beat 2); a sixteenth leaves a sixteenth, an eighth, a quarter and a half.
+#[test]
+fn rests_in_four_four() {
+    let mut s = score(meter(&[4], 4), 2);
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Quarter), p(Step::C, 5)),
+    );
+    assert_eq!(s.show(0), cell(&["0 C5 4", "1/4 r4", "1/2 r2"]));
+    s.overwrite(
+        1,
+        Duration::ZERO,
+        chord(v(BaseValue::Sixteenth), p(Step::D, 5)),
+    );
+    assert_eq!(
+        s.show(1),
+        cell(&["0 D5 16", "1/16 r16", "1/8 r8", "1/4 r4", "1/2 r2"])
+    );
+}
+
+/// 3/4: beats 2 and 3 are two quarter rests; 6/8: an eighth leaves two eighths, then a dotted
+/// quarter for the second beat; 12/8: a dotted half leaves a dotted half (beats 3–4 joined).
+#[test]
+fn rests_in_three_four_and_compound_time() {
+    let mut s = score(meter(&[3], 4), 1);
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Quarter), p(Step::C, 5)),
+    );
+    assert_eq!(s.show(0), cell(&["0 C5 4", "1/4 r4", "1/2 r4"]));
+
+    let mut s = score(meter(&[6], 8), 1);
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Eighth), p(Step::C, 5)),
+    );
+    assert_eq!(s.show(0), cell(&["0 C5 8", "1/8 r8", "1/4 r8", "3/8 r4."]));
+
+    let mut s = score(meter(&[12], 8), 1);
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(dotted(BaseValue::Half), p(Step::C, 5)),
+    );
+    assert_eq!(s.show(0), cell(&["0 C5 2.", "3/4 r2."]));
+}
+
+/// 5/8 counted 2+3: after an eighth, an eighth rest ends the first beat and a dotted quarter is
+/// the second (one beat is one rest even off the bar's halves).
+#[test]
+fn rests_in_an_additive_meter() {
+    let mut s = score(meter(&[2, 3], 8), 1);
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Eighth), p(Step::C, 5)),
+    );
+    assert_eq!(s.show(0), cell(&["0 C5 8", "1/8 r8", "1/4 r4."]));
+}
+
+/// A quarter-note pickup in 4/4: an eighth leaves an eighth rest; a free bar is filled with the
+/// longest values first (seven eighths are one double-dotted half, ADR-0026 V3's palette).
+#[test]
+fn rests_in_a_pickup_and_a_free_bar() {
+    let pickup = IrregularBar {
+        length: d(1, 4),
+        kind: BarKind::AlignEnd,
+    };
+    let mut s = score_with(
+        meter(&[4], 4),
+        Some(pickup),
+        2,
+        0,
+        Interval::new(0, Rational::ZERO),
+        Clef::TREBLE,
+    );
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Eighth), p(Step::G, 4)),
+    );
+    assert_eq!(s.show(0), cell(&["0 G4 8", "1/8 r8"]));
+
+    let free = IrregularBar {
+        length: d(1, 1),
+        kind: BarKind::Free,
+    };
+    let mut s = score_with(
+        meter(&[4], 4),
+        Some(free),
+        2,
+        0,
+        Interval::new(0, Rational::ZERO),
+        Clef::TREBLE,
+    );
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Eighth), p(Step::G, 4)),
+    );
+    assert_eq!(s.show(0), cell(&["0 G4 8", "1/8 r2.."]));
+}
+
+// ------------------------------------------------------------------------------------------------
+// Overwriting (ADR-0066 SI2)
+// ------------------------------------------------------------------------------------------------
+
+/// A short note over a long one removes it whole and writes rests after; a long note over short
+/// ones removes every event starting inside it; a rest overwrites like a note.
+#[test]
+fn overwriting_shorter_and_longer() {
+    let mut s = score(meter(&[4], 4), 2);
+    s.overwrite(0, Duration::ZERO, chord(v(BaseValue::Whole), p(Step::C, 5)));
+    assert_eq!(s.show(0), cell(&["0 C5 1"]));
+    s.overwrite(0, Duration::ZERO, chord(v(BaseValue::Half), p(Step::E, 5)));
+    assert_eq!(s.show(0), cell(&["0 E5 2", "1/2 r2"]));
+    s.overwrite(0, d(1, 2), chord(v(BaseValue::Quarter), p(Step::F, 5)));
+    assert_eq!(s.show(0), cell(&["0 E5 2", "1/2 F5 4", "3/4 r4"]));
+    // A dotted half from the start removes the half and the quarter, leaves the last rest.
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(dotted(BaseValue::Half), p(Step::G, 5)),
+    );
+    assert_eq!(s.show(0), cell(&["0 G5 2.", "3/4 r4"]));
+    s.overwrite(0, Duration::ZERO, rest(v(BaseValue::Quarter)));
+    assert_eq!(s.show(0), cell(&["0 r4", "1/4 r4", "1/2 r4", "3/4 r4"]));
+}
+
+/// A note across a barline is a tie chain; the next bar's whole-bar rest gives way to it and its
+/// rest of the bar is written.
+#[test]
+fn overwriting_across_a_barline() {
+    let mut s = score(meter(&[4], 4), 2);
+    s.overwrite(1, Duration::ZERO, rest(v(BaseValue::Whole)));
+    s.overwrite(1, Duration::ZERO, NewBody::Rest(RestValue::WholeBar));
+    assert_eq!(s.show(1), cell(&["0 R"]));
+    s.overwrite(0, d(3, 4), chord(v(BaseValue::Half), p(Step::A, 4)));
+    assert_eq!(s.show(0), cell(&["3/4 A4 4~"]));
+    assert_eq!(s.show(1), cell(&["0 A4 4", "1/4 r4", "1/2 r2"]));
+}
+
+/// At the end of the score, bars are added: the caret at the last bar's end writes into a new bar,
+/// and every staff's first voice gets a whole-bar rest in it; a note longer than what is left adds
+/// bars and ties across them. One undo takes it all back.
+#[test]
+fn overwriting_at_the_end_adds_bars() {
+    let mut s = score(meter(&[4], 4), 1);
+    let original = s.doc().clone();
+    s.overwrite(0, d(1, 1), chord(v(BaseValue::Quarter), p(Step::C, 5)));
+    assert_eq!(s.doc().bars().len(), 2);
+    assert_eq!(s.show(1), cell(&["0 C5 4", "1/4 r4", "1/2 r2"]));
+    assert_eq!(show(s.doc(), s.other, s.bar(1)), cell(&["0 R"]));
+    s.editor.undo().unwrap().unwrap();
+    assert!(s.doc().same_content(&original));
+
+    // A breve from beat 3 of the only bar: two bars added, a chain of three parts.
+    s.overwrite(0, d(1, 2), chord(v(BaseValue::Breve), p(Step::D, 5)));
+    assert_eq!(s.doc().bars().len(), 3);
+    assert_eq!(s.show(0), cell(&["1/2 D5 2~"]));
+    assert_eq!(s.show(1), cell(&["0 D5 1~"]));
+    assert_eq!(s.show(2), cell(&["0 D5 2", "1/2 r2"]));
+    assert_eq!(show(s.doc(), s.other, s.bar(2)), cell(&["0 R"]));
+}
+
+/// The refusals: inside an event, over a tuplet; a grace chord is entered as `EnterEvent` does.
+#[test]
+fn overwriting_refusals() {
+    let mut s = score(meter(&[4], 4), 1);
+    s.overwrite(0, Duration::ZERO, chord(v(BaseValue::Half), p(Step::C, 5)));
+    let inside = s.refused(0, d(1, 4), chord(v(BaseValue::Quarter), p(Step::D, 5)));
+    assert!(matches!(
+        inside,
+        CommandError::Document(DocumentError::InsideEvent(_))
+    ));
+
+    // The rich document's right hand has a triplet in bar 1.
+    let mut editor = Editor::new(rich());
+    let doc = editor.document();
+    let rh = doc.tracks()[0].instrument().voices()[0].id();
+    let bar = doc.bars().id_at(BarIndex::new(1)).unwrap();
+    let before = doc.clone();
+    let error = editor
+        .execute(&Command::Overwrite(NewEvent {
+            at: Placement::new(rh, bar, Duration::ZERO),
+            body: chord(v(BaseValue::Quarter), p(Step::C, 5)),
+        }))
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        CommandError::Document(DocumentError::OverwritesTuplet(_))
+    ));
+    assert!(editor.document().same_content(&before));
+}
+
+/// Inside a tuplet the command enters into free space, as `EnterEvent`: an empty triplet gets its
+/// first note, and nothing is overwritten or filled.
+#[test]
+fn overwriting_inside_a_tuplet_enters() {
+    let mut s = score(meter(&[4], 4), 1);
+    let tuplet = Tuplet::new(3, 2, v(BaseValue::Eighth)).unwrap();
+    let changes = s
+        .editor
+        .execute(&Command::AddTuplet {
+            voice: s.voice,
+            tuplet,
+            parent: None,
+        })
+        .unwrap();
+    // The new tuplet is the one object the command inserted.
+    let id = changes
+        .inserted()
+        .iter()
+        .find_map(|object| match object {
+            crate::edit::ObjectRef::Tuplet(id) => Some(*id),
+            _ => None,
+        })
+        .unwrap();
+    let command = Command::Overwrite(NewEvent {
+        at: Placement::new(s.voice, s.bar(0), Duration::ZERO).in_tuplet(id),
+        body: chord(v(BaseValue::Eighth), p(Step::C, 5)),
+    });
+    s.editor.execute(&command).unwrap();
+    assert_eq!(s.show(0), cell(&["0 C5 8"]));
+}
+
+// ------------------------------------------------------------------------------------------------
+// The caret (ADR-0066 SI1)
+// ------------------------------------------------------------------------------------------------
+
+/// Where the caret starts: a selected event, a note, a range, nothing.
+#[test]
+fn the_caret_starts_at_the_selection() {
+    let doc = rich();
+    let rh = doc.tracks()[0].instrument().voices()[0].id();
+    let bar0 = doc.bars().id_at(BarIndex::new(0)).unwrap();
+    let third: EventId = doc.events(rh, bar0).unwrap()[3].event().id();
+    let event = Caret::start(
+        &doc,
+        &Selection::Objects(vec![Selected::Event(third)]),
+        None,
+    );
+    assert_eq!(
+        event,
+        Some(Caret {
+            voice: rh,
+            bar: bar0,
+            offset: d(1, 4),
+        })
+    );
+    // From nothing: the first bar in sight, the first staff's first voice.
+    let bar3 = doc.bars().id_at(BarIndex::new(3)).unwrap();
+    let nothing = Caret::start(&doc, &Selection::default(), Some(BarIndex::new(3)));
+    assert_eq!(
+        nothing,
+        Some(Caret {
+            voice: rh,
+            bar: bar3,
+            offset: Duration::ZERO,
+        })
+    );
+    // A range on the left hand's staff: its voice (the second of the piano).
+    let lh = doc.tracks()[0].instrument().voices()[1].id();
+    let lh_staff = doc.tracks()[0].instrument().staves()[1].id();
+    let mut range = Selection::default();
+    range.select_bar(crate::selection::BarCell {
+        staff: lh_staff,
+        bar: bar3,
+    });
+    range.extend_to(crate::selection::BarCell {
+        staff: lh_staff,
+        bar: bar0,
+    });
+    assert_eq!(
+        Caret::start(&doc, &range, None),
+        Some(Caret {
+            voice: lh,
+            bar: bar0,
+            offset: Duration::ZERO,
+        })
+    );
+}
+
+/// The stops: event starts, gap starts, an empty bar's start, the end of the score; `after`
+/// moves past an entry, into the next bar on a barline, staying at the score's end.
+#[test]
+fn the_caret_walks_its_stops() {
+    let mut s = score(meter(&[4], 4), 2);
+    // Bar 0: a half note at 0, then a gap (nothing written after it by hand).
+    let command = Command::EnterEvent(NewEvent {
+        at: Placement::new(s.voice, s.bar(0), Duration::ZERO),
+        body: chord(v(BaseValue::Half), p(Step::C, 5)),
+    });
+    s.editor.execute(&command).unwrap();
+    let doc = s.doc();
+    let at = |bar: u32, offset: Duration| Caret {
+        voice: s.voice,
+        bar: s.bar(bar),
+        offset,
+    };
+    let mut caret = at(0, Duration::ZERO);
+    let mut walked = vec![caret];
+    while let Some(next) = caret.step(doc, Direction::Next) {
+        walked.push(next);
+        caret = next;
+    }
+    // Bar 0: the half and the gap after it; bar 1 (empty): its start, then the score's end.
+    assert_eq!(
+        walked,
+        vec![
+            at(0, Duration::ZERO),
+            at(0, d(1, 2)),
+            at(1, Duration::ZERO),
+            at(1, d(1, 1)),
+        ]
+    );
+    let mut back = vec![caret];
+    while let Some(previous) = caret.step(doc, Direction::Previous) {
+        back.push(previous);
+        caret = previous;
+    }
+    back.reverse();
+    assert_eq!(back, walked);
+
+    let half = v(BaseValue::Half);
+    assert_eq!(
+        at(0, d(1, 2)).after(doc, half).unwrap(),
+        at(1, Duration::ZERO)
+    );
+    assert_eq!(at(1, d(1, 2)).after(doc, half).unwrap(), at(1, d(1, 1)));
+    assert!(at(1, d(1, 1)).is_valid(doc));
+    assert!(!at(1, d(5, 4)).is_valid(doc));
+}
+
+// ------------------------------------------------------------------------------------------------
+// The pitch of a letter (ADR-0066 SI5)
+// ------------------------------------------------------------------------------------------------
+
+/// The first note goes near the clef's middle line; the next ones near the previous note, within
+/// a fourth; the key's alteration is taken.
+#[test]
+fn a_letter_takes_the_nearest_octave_and_the_key() {
+    // G major, treble clef: the middle line is B4.
+    let mut s = score_with(
+        meter(&[4], 4),
+        None,
+        1,
+        1,
+        Interval::new(0, Rational::ZERO),
+        Clef::TREBLE,
+    );
+    let caret = Caret {
+        voice: s.voice,
+        bar: s.bar(0),
+        offset: Duration::ZERO,
+    };
+    assert_eq!(caret.letter(s.doc(), Step::E).unwrap(), p(Step::E, 5));
+    assert_eq!(caret.letter(s.doc(), Step::F).unwrap(), pa(Step::F, 1, 4));
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Quarter), p(Step::G, 4)),
+    );
+    let next = caret.after(s.doc(), v(BaseValue::Quarter)).unwrap();
+    // From G4: C up a fourth to C5, D down a fourth to D4.
+    assert_eq!(next.letter(s.doc(), Step::C).unwrap(), p(Step::C, 5));
+    assert_eq!(next.letter(s.doc(), Step::D).unwrap(), p(Step::D, 4));
+
+    // Bass clef: the middle line is D3.
+    let s = score_with(
+        meter(&[4], 4),
+        None,
+        1,
+        0,
+        Interval::new(0, Rational::ZERO),
+        Clef::BASS,
+    );
+    let caret = Caret {
+        voice: s.voice,
+        bar: s.bar(0),
+        offset: Duration::ZERO,
+    };
+    assert_eq!(caret.letter(s.doc(), Step::A).unwrap(), p(Step::A, 2));
+}
+
+/// A B♭ clarinet: the letter is the written note (D written in E major's part for a D major
+/// concert key… here C major concert, D major written), stored at concert pitch a tone lower.
+#[test]
+fn a_letter_is_written_pitch_on_a_transposing_instrument() {
+    let clarinet = Interval::new(-1, Rational::from_integer(-2).unwrap());
+    let s = score_with(meter(&[4], 4), None, 1, 0, clarinet, Clef::TREBLE);
+    let caret = Caret {
+        voice: s.voice,
+        bar: s.bar(0),
+        offset: Duration::ZERO,
+    };
+    // Written D major: F is F♯ written, E concert; D written is C concert.
+    assert_eq!(caret.letter(s.doc(), Step::D).unwrap(), p(Step::C, 5));
+    assert_eq!(caret.letter(s.doc(), Step::F).unwrap(), p(Step::E, 4));
+}
+
+/// Shift+letter adds above the highest note; Alt+number an interval above it, the octave keeping
+/// its alteration.
+#[test]
+fn notes_added_above_a_chord() {
+    let mut s = score_with(
+        meter(&[4], 4),
+        None,
+        1,
+        2,
+        Interval::new(0, Rational::ZERO),
+        Clef::TREBLE,
+    );
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Quarter), pa(Step::F, 1, 4)),
+    );
+    let event = s.doc().events(s.voice, s.bar(0)).unwrap()[0].event().id();
+    // D major: the next A above F♯4 is A4; the next F is F♯5.
+    assert_eq!(note_above(s.doc(), event, Step::A).unwrap(), p(Step::A, 4));
+    assert_eq!(
+        note_above(s.doc(), event, Step::F).unwrap(),
+        pa(Step::F, 1, 5)
+    );
+    // A third above F♯4 is A4; a sixth D5; an octave F♯5; a ninth G5.
+    assert_eq!(interval_above(s.doc(), event, 3).unwrap(), p(Step::A, 4));
+    assert_eq!(interval_above(s.doc(), event, 6).unwrap(), p(Step::D, 5));
+    assert_eq!(
+        interval_above(s.doc(), event, 8).unwrap(),
+        pa(Step::F, 1, 5)
+    );
+    assert_eq!(interval_above(s.doc(), event, 9).unwrap(), p(Step::G, 5));
+    assert!(interval_above(s.doc(), event, 1).is_err());
+    assert!(interval_above(s.doc(), event, 10).is_err());
+}
+
+// ------------------------------------------------------------------------------------------------
+// A semitone, an octave (ADR-0066 SI6)
+// ------------------------------------------------------------------------------------------------
+
+/// The first note of the written voice in bar 0.
+fn first_note(s: &Score) -> NoteId {
+    s.doc().events(s.voice, s.bar(0)).unwrap()[0]
+        .event()
+        .chord()
+        .unwrap()
+        .notes()
+        .next()
+        .unwrap()
+        .id()
+}
+
+/// Shifts the first note of bar 0 and answers its new pitch.
+fn shift(s: &mut Score, shift: PitchShift) -> Pitch {
+    let note = first_note(s);
+    s.editor
+        .execute(&Command::ShiftPitch {
+            notes: vec![note],
+            shift,
+        })
+        .unwrap();
+    s.doc().validate().unwrap();
+    s.doc().note(note).unwrap().1.pitch()
+}
+
+/// In C major: C up is C♯, then D; D down is D♭; E up is F; the octave keeps the spelling.
+/// In F major: A up is B♭.
+#[test]
+fn semitones_are_spelled_by_the_key() {
+    let mut s = score(meter(&[4], 4), 1);
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Quarter), p(Step::C, 5)),
+    );
+    assert_eq!(shift(&mut s, PitchShift::SemitoneUp), pa(Step::C, 1, 5));
+    assert_eq!(shift(&mut s, PitchShift::SemitoneUp), p(Step::D, 5));
+    assert_eq!(shift(&mut s, PitchShift::SemitoneDown), pa(Step::D, -1, 5));
+    assert_eq!(shift(&mut s, PitchShift::OctaveDown), pa(Step::D, -1, 4));
+    assert_eq!(shift(&mut s, PitchShift::OctaveUp), pa(Step::D, -1, 5));
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Quarter), p(Step::E, 5)),
+    );
+    assert_eq!(shift(&mut s, PitchShift::SemitoneUp), p(Step::F, 5));
+
+    let mut s = score_with(
+        meter(&[4], 4),
+        None,
+        1,
+        -1,
+        Interval::new(0, Rational::ZERO),
+        Clef::TREBLE,
+    );
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Quarter), p(Step::A, 4)),
+    );
+    assert_eq!(shift(&mut s, PitchShift::SemitoneUp), pa(Step::B, -1, 4));
+    assert_eq!(shift(&mut s, PitchShift::SemitoneUp), p(Step::B, 4));
+}
+
+/// A tie chain moves whole, and once even when two of its notes are listed.
+#[test]
+fn a_tie_chain_moves_once() {
+    let mut s = score(meter(&[4], 4), 2);
+    s.overwrite(0, d(3, 4), chord(v(BaseValue::Half), p(Step::C, 5)));
+    let tail = s.doc().events(s.voice, s.bar(1)).unwrap()[0]
+        .event()
+        .chord()
+        .unwrap()
+        .notes()
+        .next()
+        .unwrap()
+        .id();
+    let head = first_note(&s);
+    s.editor
+        .execute(&Command::ShiftPitch {
+            notes: vec![head, tail],
+            shift: PitchShift::SemitoneUp,
+        })
+        .unwrap();
+    s.doc().validate().unwrap();
+    assert_eq!(s.doc().note(head).unwrap().1.pitch(), pa(Step::C, 1, 5));
+    assert_eq!(s.doc().note(tail).unwrap().1.pitch(), pa(Step::C, 1, 5));
+}
+
+// ------------------------------------------------------------------------------------------------
+// Property test (ADR-0066 SI8)
+// ------------------------------------------------------------------------------------------------
+
+/// A random step-input command on `doc`: an overwrite at one of the caret's stops of a random
+/// voice (a note, a chord or a rest of a random value), or a semitone or octave shift of random
+/// notes. `None` when the document offers nothing to act on.
+fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
+    let voices: Vec<VoiceId> = doc
+        .tracks()
+        .iter()
+        .flat_map(|t| {
+            t.instrument()
+                .voices()
+                .iter()
+                .map(crate::document::Voice::id)
+        })
+        .collect();
+    let voice = *voices.get(a % voices.len().max(1))?;
+    if op == 0 {
+        // Notes to shift: every note of the voice's first non-empty bar, a few of them.
+        let notes: Vec<NoteId> = doc
+            .bars()
+            .ids()
+            .iter()
+            .filter_map(|&bar| doc.events(voice, bar).ok())
+            .flatten()
+            .filter_map(|placed| placed.event().chord())
+            .flat_map(|chord| chord.notes().map(crate::event::Note::id))
+            .skip(b % 7)
+            .take(1 + b % 3)
+            .collect();
+        if notes.is_empty() {
+            return None;
+        }
+        let shift = [
+            PitchShift::SemitoneUp,
+            PitchShift::SemitoneDown,
+            PitchShift::OctaveUp,
+            PitchShift::OctaveDown,
+        ][b % 4];
+        return Some(Command::ShiftPitch { notes, shift });
+    }
+    // A caret walked from the start of a random bar to a random stop.
+    let bar = *doc.bars().ids().get(b % doc.bars().len().max(1))?;
+    let mut caret = Caret {
+        voice,
+        bar,
+        offset: Duration::ZERO,
+    };
+    for _ in 0..(a % 4) {
+        if let Some(next) = caret.step(doc, Direction::Next) {
+            caret = next;
+        }
+    }
+    let base = [
+        BaseValue::Whole,
+        BaseValue::Half,
+        BaseValue::Quarter,
+        BaseValue::Eighth,
+        BaseValue::Sixteenth,
+    ][b % 5];
+    let value = NoteValue::new(base, u8::try_from(a % 2).ok()?).ok()?;
+    let body = match op {
+        1 => NewBody::Rest(RestValue::Value(value)),
+        _ => NewBody::Chord {
+            value,
+            pitches: vec![
+                caret
+                    .letter(doc, Step::from_index(i64::try_from(a % 7).ok()?))
+                    .ok()?,
+            ],
+            grace: None,
+        },
+    };
+    Some(Command::Overwrite(NewEvent {
+        at: caret.placement(),
+        body,
+    }))
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(96))]
+
+    /// Random step-input commands mixed with the random commands of `command_tests` on the rich
+    /// document: valid after every command, unchanged after a refusal, do–undo–redo exact, back to
+    /// the original after undoing everything.
+    #[test]
+    fn step_input_keeps_the_document_valid(
+        steps in prop::collection::vec(
+            (0_u8..3, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            1..24,
+        ),
+    ) {
+        let mut editor = Editor::new(rich());
+        let original = editor.document().clone();
+        for (step_op, step, op, a, b, action) in steps {
+            let command = if step {
+                random_step(editor.document(), step_op, a, b)
+            } else {
+                random_command(editor.document(), op, a, b)
+            };
+            let Some(command) = command else { continue };
+            let before = editor.document().clone();
+            match editor.execute(&command) {
+                Ok(changes) => {
+                    let after = editor.document().clone();
+                    prop_assert!(
+                        after.validate().is_ok(),
+                        "{:?} left {:?}", command, after.validate()
+                    );
+                    assert_consistent(&after);
+                    if action == 0 && !changes.is_empty() {
+                        editor.undo().unwrap().unwrap();
+                        prop_assert!(editor.document().same_content(&before));
+                        editor.redo().unwrap().unwrap();
+                        prop_assert!(editor.document().same_content(&after));
+                    }
+                }
+                Err(error) => {
+                    prop_assert!(expected_refusal(error), "{:?}: {:?}", command, error);
+                    prop_assert!(editor.document().same_content(&before));
+                }
+            }
+        }
+        while editor.undo().unwrap().is_some() {}
+        prop_assert!(editor.document().same_content(&original));
+    }
+}

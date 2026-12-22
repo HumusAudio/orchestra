@@ -127,6 +127,34 @@ impl Clef {
     pub const fn octave(self) -> i8 {
         self.octave
     }
+
+    /// The diatonic index ([`Pitch::diatonic_index`](crate::Pitch::diatonic_index): 7 × octave +
+    /// step) of the note on the clef's **bottom line**: the G clef on line 2 has G4 (32) there,
+    /// so E4 (30) on line 1; the F clef on line 4 has F3 (24), so G2 (18) on line 1; the C clef
+    /// on line 3 has C4 (28), so F3 (24) on line 1. The octave shift moves the whole staff by
+    /// seven steps. The staff position of a pitch (0 on the bottom line, 1 in the first space…)
+    /// is its diatonic index minus this; the middle line is this plus 4.
+    ///
+    /// # Why here
+    /// Three readers need the same answer: the engraver's noteheads and its key signatures
+    /// (`orchestra-notation-layout`), and step input, which puts a first note near the middle of
+    /// the staff (ADR-0066 SI5). They used to keep their own copies; one function keeps them from
+    /// disagreeing.
+    ///
+    /// The percussion clef has no pitch: it answers the C clef's value, which any caller may use
+    /// as "the middle of the staff" (a key signature is never drawn on it).
+    ///
+    /// O(1); cannot overflow (line ≤ 5, |octave| ≤ 2).
+    #[must_use]
+    pub const fn bottom_line_index(self) -> i64 {
+        let reference = match self.sign {
+            ClefSign::G => 32,
+            ClefSign::F => 24,
+            ClefSign::C | ClefSign::Percussion => 28,
+        };
+        // Each line below the clef's own line is two diatonic steps lower (a line and a space).
+        reference - 2 * (self.line as i64 - 1) + 7 * self.octave as i64
+    }
 }
 
 // ------------------------------------------------------------------------------------------------

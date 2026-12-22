@@ -11,6 +11,11 @@
 //! tempo map derived again.
 //!
 //! - `enter_note`: a quarter note entered into free space, its own transaction (step input).
+//! - `overwrite_note` (F2.22a1, ADR-0066 SI2): step input's entry, a quarter note written over
+//!   the music at the start of a bar of the first instrument's first voice, its own transaction:
+//!   the events starting under it deleted, the note entered, the rest of its beat and bar written
+//!   as rests grouped by the beats (ADR-0066 SI3), the local check. Budget: one keystroke, ≤ 1 ms
+//!   on the reference laptop (ADR-0026 §8).
 //! - `add_dynamic`: a dynamic added, its own transaction (the commonest mark command).
 //! - `add_ottava` (F2.19c2a, ADR-0024 §14): an ottava line added over the first beats of a bar of
 //!   the editing staff, its own transaction: the edit's sorted insertion, the local check of rule
@@ -214,6 +219,44 @@ fn dragged(size: Size) -> (Editor, EventId) {
 #[bench::normal(notes(Size::Normal))]
 #[bench::heavy(notes(Size::Heavy))]
 fn enter_note(input: (Editor, Vec<Command>)) -> (Editor, Vec<Command>) {
+    let (mut editor, commands) = input;
+    for command in black_box(&commands) {
+        let _ = black_box(editor.execute(command));
+    }
+    (editor, commands)
+}
+
+// 64 quarter notes written over the music at the start of bars of the first instrument's first
+// voice (every 7th bar, see `spot`), with the editor: a bar's start is always a caret's stop.
+fn overwrites(size: Size) -> (Editor, Vec<Command>) {
+    let editor = editor(size);
+    let doc = editor.document();
+    let voice = doc.tracks()[0].instrument().voices()[0].id();
+    let commands: Vec<Command> = (0..BATCH)
+        .map(|i| {
+            let (bar, _) = spot(size, i);
+            Command::Overwrite(NewEvent {
+                at: Placement::new(
+                    voice,
+                    doc.bars().id_at(BarIndex::new(bar)).unwrap(),
+                    Duration::ZERO,
+                ),
+                body: NewBody::Chord {
+                    value: NoteValue::plain(BaseValue::Quarter),
+                    pitches: vec![Pitch::new(Step::D, Alteration::NATURAL, 5)],
+                    grace: None,
+                },
+            })
+        })
+        .collect();
+    all_succeed(&editor, &commands);
+    (editor, commands)
+}
+
+#[library_benchmark]
+#[bench::normal(overwrites(Size::Normal))]
+#[bench::heavy(overwrites(Size::Heavy))]
+fn overwrite_note(input: (Editor, Vec<Command>)) -> (Editor, Vec<Command>) {
     let (mut editor, commands) = input;
     for command in black_box(&commands) {
         let _ = black_box(editor.execute(command));
@@ -472,6 +515,7 @@ library_benchmark_group!(
     name = editor,
     benchmarks = [
         enter_note,
+        overwrite_note,
         add_dynamic,
         add_ottava,
         undo_paste,

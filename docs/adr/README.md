@@ -73,3 +73,4 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0063](0063-selection.md) | The selection: objects or a range of bars, by IDs, one per window | Accepted |
 | [0064](0064-keyboard-selection.md) | The selection from the keyboard: fixed keys in the score, actions with modifiers, a focus seen only from the keyboard | Accepted |
 | [0065](0065-reading-the-selection.md) | What the screen reader says about the selection: a live node, one sentence per change | Accepted |
+| [0066](0066-step-input.md) | Step input: a caret, overwriting, rests written out, keys of MuseScore | Proposed |

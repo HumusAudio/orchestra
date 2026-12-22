@@ -3214,6 +3214,86 @@ attraverso battute e acciaccature e alle estremità, le battute e quelle vuote, 
 Fine, le note dell'accordo e poi il rigo sotto, le estensioni per eventi, righi e battute, un
 intervallo che si riduce, un oggetto senza cursore.
 
+#### L'inserimento passo passo nel modello (`step_input`, F2.22a1)
+
+**Che cos'è** (ADR-0066). Tutto ciò che serve allo step input e che si può decidere senza una
+finestra: dove va la prossima nota (il **cursore d'inserimento**), quale altezza indica una
+lettera, quali pause riempiono una battuta, e i due comandi che i tasti manderanno. I tasti veri e
+propri, il cursore disegnato sulla pagina e Annulla/Ripeti nel menu arrivano con F2.22a2; questa
+parte è il modello, provato da solo.
+
+```rust
+// Where the next event goes (view state, never saved).
+pub struct Caret { pub voice: VoiceId, pub bar: BarId, pub offset: Duration }
+
+let caret = Caret::start(&doc, &selection, in_sight)?;          // from the selection
+let pitch = caret.letter(&doc, Step::E)?;                         // the key E, at concert pitch
+editor.execute(&Command::Overwrite(NewEvent { at: caret.placement(), body }))?;
+let caret = caret.after(editor.document(), value)?;              // past what was entered
+editor.execute(&Command::ShiftPitch { notes, shift: PitchShift::SemitoneUp })?; // ↑
+```
+
+**Il cursore d'inserimento** (SI1). Un valore semplice, come la selezione: vive nella vista, mai
+nel documento né nella cronologia. `Caret::start` lo mette al cursore della selezione (l'accordo
+di una nota selezionata, la prima battuta di un intervallo sul rigo dell'ancora, oppure, senza
+selezione, la prima battuta in vista sul primo rigo). Si ferma solo sulle **fermate**: l'inizio di
+un evento della sua voce, l'inizio di un buco, l'inizio di una battuta vuota e la fine della
+partitura. `step` va alla fermata precedente o successiva (ogni battuta ne ha una, quindi basta
+sempre una battuta), `after` va oltre ciò che è stato inserito (nella battuta dopo, se finisce su
+una stanghetta), `is_valid` dice alla vista che un annulla ha tolto la sua battuta.
+
+**Sovrascrivere** (`Command::Overwrite`, SI2). Il comando che ADR-0026 V2 lasciava a questo passo:
+"cancella l'intervallo, poi inserisci". Rifiuta un cursore dentro un evento (`InsideEvent`) e
+sopra una nota di un gruppo irregolare (`OverwritesTuplet`, fino a F2.22c); aggiunge battute in
+fondo alla partitura quando la nota ne ha bisogno, ognuna con una pausa di battuta intera nella
+prima voce di ogni rigo; cancella gli eventi della voce che cominciano sotto la nota nuova (un
+evento che comincia sotto e dura di più se ne va intero, la musica dopo non si sposta); inserisce
+la nota (una catena di legature di valore oltre la stanghetta, come `EnterEvent`); e riempie il
+resto della sua ultima battuta di pause. Un'acciaccatura, o un evento dentro un gruppo irregolare,
+si inserisce nello spazio libero come fa `EnterEvent`. Un comando, un passo di annullamento.
+
+**Le pause** (SI3). Scritte come eventi, così si selezionano, si leggono ad alta voce e si
+cancellano come tutto il resto: una battuta intera è una pausa di battuta intera; una battuta
+libera prende prima i valori più lunghi; altrimenti il buco si taglia secondo i movimenti di
+`MeterMap` (ADR-0019). Una parte di movimento prende valori semplici che cominciano su un multiplo
+di sé stessi (una semicroma, poi una croma, dopo una nota semicroma); un movimento intero è una
+pausa sola (una semiminima puntata in 6/8); più movimenti interi si uniscono solo quando la pausa
+unita comincia su un multiplo della propria lunghezza, contando dall'inizio della battuta: una
+pausa di minima sul terzo movimento del 4/4, mai sul secondo (Gould). La funzione privata
+`rest_values` fa i conti, `fill_rests` scrive gli eventi.
+
+**L'altezza di una lettera** (SI5). `Caret::letter` risponde l'altezza che inserisce un tasto A–G,
+in suoni reali: l'alterazione dell'armatura che mostra la parte (Fa è Fa♯ in Sol maggiore),
+l'ottava più vicina alla nota precedente della voce (entro una quarta), oppure alla linea centrale
+della chiave per la prima nota, e la trasposizione dello strumento (il Re scritto di un clarinetto
+in Si♭ è un Do reale). `note_above` (Maiusc+lettera) e `interval_above` (Alt+2…9) aggiungono a un
+accordo sopra la sua nota più alta. La linea centrale della chiave viene da
+`Clef::bottom_line_index`, che prima era copiata due volte nell'incisore (`cell` e `primitive` di
+`notation-layout`): ora c'è una sola funzione, nel modello.
+
+**Un semitono, un'ottava** (`Command::ShiftPitch`, SI6). ↑ e ↓ lo manderanno. Sull'altezza scritta:
+la nota della tonalità che suona il bersaglio, se c'è (La su in Fa maggiore è Si♭), altrimenti
+salendo si alza la nota della tonalità sotto (Do su è Do♯) e scendendo si abbassa quella sopra (Re
+giù è Re♭); l'ottava tiene la grafia. Una catena di legature di valore si sposta intera, una volta
+sola anche se ne sono elencate più note.
+
+**Costo.** Ogni comando tocca le celle sotto la nota e il buco dopo. Il benchmark `overwrite_note`
+(in `benches/editor.rs`, 64 semiminime scritte sopra la musica all'inizio delle battute) misura
+circa 1,5 milioni di istruzioni per il lotto sulla partitura pesante: circa 24 000 per pressione di
+tasto, intorno a 0,02 ms, contro un budget di 1 ms.
+
+**Test** (`step_input_tests.rs`): le pause in 4/4, 3/4, 6/8, 12/8, 5/8 (2+3), in una battuta in
+levare e in una battuta libera; la sovrascrittura di eventi più corti e più lunghi, oltre la
+stanghetta, in fondo alla partitura (battute aggiunte, annullate in un passo), i rifiuti e il caso
+del gruppo irregolare; l'inizio, le fermate e i movimenti del cursore; lettere vicino alla nota
+precedente e alla chiave, in una tonalità, su un clarinetto in Si♭; note e intervalli aggiunti a un
+accordo; semitoni in Do e Fa maggiore, ottave, una catena di legature spostata una volta; e un test
+a proprietà che mescola sovrascritture e spostamenti casuali con i comandi casuali di
+`command_tests` sul documento ricco (valido dopo ogni comando, invariato dopo un rifiuto,
+fai–annulla–ripeti esatto, l'originale ritrovato annullando tutto). Per condividerli, `random_command`, `OPS` ed
+`expected_refusal` di `command_tests.rs` ora sono `pub(crate)`: i due test a proprietà pescano dagli
+stessi comandi casuali.
+
 ### orchestra-text
 
 Il crate da cui passano tutti gli altri per mettere lettere e simboli musicali sullo schermo

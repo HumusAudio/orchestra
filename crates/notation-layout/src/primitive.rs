@@ -173,21 +173,6 @@ const FLATS: [i8; 7] = [4, 7, 3, 6, 2, 5, 1];
 /// the space above it, never a ledger line.
 const KEY_WINDOW: (i8, i8) = (-1, 9);
 
-/// The diatonic index (`Pitch::diatonic_index`: 7 × octave + step) of the note on a clef's
-/// bottom line: the G clef on line 2 has G4 (32) there, so E4 (30) on line 1; the F clef on
-/// line 4 has F3 (24), so G2 (18) on line 1; the C clef on line 3 has C4 (28), so F3 (24) on
-/// line 1. The octave shift moves the whole staff by seven steps.
-fn bottom_line_index(clef: Clef) -> i64 {
-    let (reference, line) = match clef.sign() {
-        ClefSign::G => (32, clef.line()),
-        ClefSign::F => (24, clef.line()),
-        // The percussion clef has no pitch; a key signature is never drawn on it (see
-        // `key_signature`), and any value would do.
-        ClefSign::C | ClefSign::Percussion => (28, clef.line()),
-    };
-    reference - 2 * (i64::from(line) - 1) + 7 * i64::from(clef.octave())
-}
-
 /// How far the overflow of `pattern + shift` falls outside [`KEY_WINDOW`], in staff positions (0
 /// when every accidental fits).
 fn overflow(pattern: [i8; 7], shift: i8) -> i8 {
@@ -219,7 +204,7 @@ fn overflow(pattern: [i8; 7], shift: i8) -> i8 {
 #[must_use]
 pub fn key_positions(clef: Clef) -> ([i8; 7], [i8; 7]) {
     // rem_euclid gives 0..7 also for clefs whose bottom line is above the treble one.
-    let shift = i8::try_from((30 - bottom_line_index(clef)).rem_euclid(7)).unwrap_or(0);
+    let shift = i8::try_from((30 - clef.bottom_line_index()).rem_euclid(7)).unwrap_or(0);
     // The first candidate that fits; if none does, the one that overflows least (the first of
     // equals). `min_by_key` returns the first minimum, so a fitting candidate (overflow 0) listed
     // earlier always wins over a later one.

@@ -198,6 +198,13 @@ pub enum DocumentError {
     MoveOfTupletNote,
     /// A DAW resize whose scale of the playback rules is zero or negative (ADR-0028 §11, U1).
     ScaleNotPositive,
+    /// Step input would write over the middle of this event: the caret stands after its start and
+    /// before its end (ADR-0066 SI2). The caret's stops never stand there; the command checks it
+    /// so that a caller with a stale caret cannot cut an event in two.
+    InsideEvent(EventId),
+    /// Step input would write over a note or rest of this tuplet (ADR-0066 SI2): how a tuplet is
+    /// overwritten is decided with the entry of tuplets (SCALETTA F2.22c).
+    OverwritesTuplet(TupletId),
     /// A position or a derived index disagreed with the content: a bug of the model, reported
     /// instead of panicking. Never expected. Build it with [`DocumentError::inconsistent`].
     Inconsistent {
@@ -375,6 +382,16 @@ impl fmt::Display for DocumentError {
             Self::ScaleNotPositive => {
                 f.write_str("the scale of the playback rules must be strictly positive")
             }
+            Self::InsideEvent(id) => write!(
+                f,
+                "step input cannot start inside event {}: it would cut the event in two",
+                id.get()
+            ),
+            Self::OverwritesTuplet(id) => write!(
+                f,
+                "step input cannot overwrite the notes of tuplet {} yet",
+                id.get()
+            ),
             Self::Inconsistent { at } => write!(
                 f,
                 "the document is inconsistent (a bug of the model, detected at {}:{})",
