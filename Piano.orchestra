@@ -1,0 +1,79 @@
+{
+  "orchestra_format": 5,
+  "written_by": "Orchestra 0.0.0",
+  "next_id": 24,
+  "document": {
+    "meter": {
+      "initial": {
+        "meter": "4/4"
+      }
+    },
+    "bars": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "tempo": {
+      "id": 1,
+      "change": {
+        "immediate": {
+          "unit": "1/4",
+          "bpm": "120",
+          "shown": false
+        }
+      }
+    },
+    "key": {
+      "fifths": 0,
+      "mode": "major"
+    },
+    "numbering": "continue"
+  },
+  "tracks": [
+    {
+      "id": 18,
+      "instrument": 19,
+      "name": "Piano",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 20,
+          "clef": "G2"
+        },
+        {
+          "id": 21,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 22,
+          "home_staff": 20
+        },
+        {
+          "id": 23,
+          "home_staff": 21
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "tolerance": "1/32"
+  }
+}
