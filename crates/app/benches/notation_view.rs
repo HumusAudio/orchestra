@@ -45,6 +45,12 @@
 //! - `duration_step` (F2.22c1, precision L2): one press of 6 (a half note) on the same chord out
 //!   of note input: `Command::ChangeDuration` (what it now covers overwritten, the rests after it),
 //!   the re-layout, the selection read again, the layout.
+//! - `voice_entry` (F2.22c2a, ADR-0066 precisions M1–M4): the first letter typed in the first voice
+//!   the first staff does not have yet (voice 2 or 3: the reference scores give a staff one or
+//!   two voices), chosen with Primary+Alt and its digit outside the measured region (the choice
+//!   alone changes nothing): the voice created in the same transaction as the overwrite, the rests before and
+//!   after the note, the incremental re-layout of a cell now holding two voices, the caret moved
+//!   into the new voice and drawn with its number, the layout.
 //!
 //! # Budget
 //! CLAUDE.md §5: from input to frame ≤ 50 ms, scrolling at 60 fps with the GPU and ≥ 30 fps with
@@ -395,6 +401,77 @@ fn delete_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
     (window, list)
 }
 
+// `to_entry`, then Primary+Alt and the digit of the first voice the first staff does not have
+// yet (the reference scores give it one or two voices), so the measured letter creates it.
+fn to_voice_entry(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = to_entry(size);
+    // The voices of the first instrument and how many of them live on its first voice's staff:
+    // the next rank is the one to create.
+    let (before, existing) = {
+        let voices = window
+            .project()
+            .unwrap()
+            .project()
+            .editor()
+            .document()
+            .tracks()[0]
+            .instrument()
+            .voices();
+        let staff = voices[0].home_staff();
+        (
+            voices.len(),
+            voices.iter().filter(|v| v.home_staff() == staff).count(),
+        )
+    };
+    // Voices 1-4 have keys: a staff with four voices already could not measure a creation.
+    assert!(existing < 4);
+    let digit = u8::try_from(existing + 1).unwrap();
+    window.input(
+        &InputEvent::Key {
+            key: Key::Character(char::from(b'0' + digit).to_string()),
+            physical: PhysicalKey::Digit(digit),
+            state: ButtonState::Pressed,
+            repeat: false,
+            modifiers: Modifiers {
+                primary: true,
+                alt: true,
+                ..Modifiers::default()
+            },
+        },
+        &mut list,
+    );
+    window.layout(WINDOW, &mut list);
+    let said = format!("Voice {digit}");
+    assert_eq!(
+        window.notation().unwrap().reading().as_deref(),
+        Some(said.as_str())
+    );
+    // Checked so the benchmark measures the creation, not an entry into an existing voice: the
+    // choice alone adds nothing to the document.
+    let after = window
+        .project()
+        .unwrap()
+        .project()
+        .editor()
+        .document()
+        .tracks()[0]
+        .instrument()
+        .voices()
+        .len();
+    assert_eq!(after, before);
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_voice_entry(Size::Normal))]
+#[bench::heavy(to_voice_entry(Size::Heavy))]
+fn voice_entry(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&character('c')), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 #[library_benchmark]
 #[bench::normal(to_pitched(Size::Normal))]
 #[bench::heavy(to_pitched(Size::Heavy))]
@@ -418,7 +495,8 @@ library_benchmark_group!(
         note_entry,
         pitch_step,
         delete_step,
-        duration_step
+        duration_step,
+        voice_entry
     ]
 );
 

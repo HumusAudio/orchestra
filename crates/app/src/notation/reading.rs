@@ -91,7 +91,10 @@ pub(crate) fn describe(
 /// What the screen reader says about note input (F2.22a2a, choice J8), in `localizer`'s
 /// language: entering it, "Note input, quarter note" (the duration of the next entry); leaving
 /// it, "Note input off"; a new duration while it is on (`InputNews::Duration`), the duration alone,
-/// "dotted eighth note", with the same words a note's value is read with (`score-duration`).
+/// "dotted eighth note", with the same words a note's value is read with (`score-duration`); a
+/// voice chosen (`InputNews::Voice`, F2.22c2a), "Voice 2". `voice` is the number of the voice the
+/// next entry goes into: entering note input in a voice other than the first says it too, "Note
+/// input, voice 2, quarter note" (precision M6).
 /// `None` if a message is missing (never: the catalogues' parity test checks every key).
 ///
 /// The entered notes need nothing here: each becomes the selection, which [`describe`] reads.
@@ -100,6 +103,7 @@ pub(crate) fn note_input(
     doc: &Document,
     news: InputNews,
     value: NoteValue,
+    voice: u8,
     localizer: &Localizer,
 ) -> Option<String> {
     let reader = Reader {
@@ -109,6 +113,14 @@ pub(crate) fn note_input(
     };
     let duration = || reader.duration("score-duration", value.base(), value.dots());
     match news {
+        // Entering note input in a voice other than the first says it (F2.22c2a, M6): the caret
+        // started at a selected note of voice 2, and the next letter writes there.
+        InputNews::On if voice > 1 => {
+            let mut args = FluentArgs::new();
+            args.set("duration", duration()?);
+            args.set("voice", u64::from(voice));
+            reader.format("score-note-input-on-voice", &args)
+        }
         InputNews::On => {
             let mut args = FluentArgs::new();
             args.set("duration", duration()?);
@@ -116,6 +128,11 @@ pub(crate) fn note_input(
         }
         InputNews::Off => reader.format("score-note-input-off", &FluentArgs::new()),
         InputNews::Duration => duration(),
+        InputNews::Voice => {
+            let mut args = FluentArgs::new();
+            args.set("voice", u64::from(voice));
+            reader.format("score-note-input-voice", &args)
+        }
     }
 }
 
@@ -142,6 +159,8 @@ pub(crate) enum InputNews {
     Off,
     /// The duration of the next entry changed (a digit, the dot).
     Duration,
+    /// The voice of the next entry was chosen (Primary+Alt+1–4, F2.22c2a, precision M6).
+    Voice,
 }
 
 /// The word Fluent selects on for a step (`$step`: c, d, e, f, g, a, b), shared by a pitch and a

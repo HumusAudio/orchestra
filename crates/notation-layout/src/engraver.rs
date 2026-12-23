@@ -564,6 +564,12 @@ impl Engraver {
     }
 
     /// Plans the cells whose events changed: every staff of the voice's instrument in that bar.
+    ///
+    /// A cell whose voice the document no longer has (F2.22c2a: an undo took away the events of
+    /// a voice created by note input, then the voice itself, ADR-0066 precision M2) cannot name
+    /// its instrument any more: that bar is engraved again on every staff, with its neighbours
+    /// (the removed events may have been in a tuplet across a barline). Rare and bounded: one
+    /// undo of the first note of a voice, O(staves) per such cell.
     fn mark_cells(
         &self,
         doc: &Document,
@@ -572,8 +578,20 @@ impl Engraver {
         plan: &mut Plan,
     ) {
         for (voice, bar) in change.cells() {
-            let (Some(&b), Some((instrument, voice_ref))) = (position.get(bar), doc.voice(*voice))
-            else {
+            let Some(&b) = position.get(bar) else {
+                continue;
+            };
+            let Some((instrument, voice_ref)) = doc.voice(*voice) else {
+                let around = [
+                    b.checked_sub(1),
+                    Some(b),
+                    b.checked_add(1).filter(|&n| n < self.bars.len()),
+                ];
+                for s in 0..self.staves.len() {
+                    for n in around.into_iter().flatten() {
+                        plan.dirty(s, n);
+                    }
+                }
                 continue;
             };
             // A tuplet across a barline shows no bracket (ADR-0056 R22): a cell's tuplets depend

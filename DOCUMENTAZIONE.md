@@ -3365,7 +3365,7 @@ write_parts(tx, voice, &event, &parts)?;
 **Due pezzi condivisi, non copiati.** `rewrite::write_parts`, la scrittura di un evento spezzato
 del cambio di metro (la prima parte tiene gli ID dell'evento, ogni testa legata alla parte
 seguente), ora riceve le parti con dei `BarId` veri invece di un indice della griglia, così il
-comando nuovo la chiama direttamente. `fill_after` è il passo 6 di `overwrite`, tirato fuori perché
+comando nuovo la chiama direttamente. `fill_after` è il passo 7 di `overwrite` (il 6 prima di F2.22c2a), tirato fuori perché
 entrambi i comandi riempiano allo stesso modo la fine dell'ultima battuta.
 
 **Test** (`step_input_tests.rs`): più corto e più lungo in una battuta con l'ID tenuto, una pausa
@@ -3373,6 +3373,69 @@ di battuta intera che riceve un valore, oltre la stanghetta con battute aggiunte
 membro di gruppo irregolare rifiutato, `+` che lega oltre la stanghetta, slega, e rifiuta senza un
 vicino di quell'altezza. Il test a proprietà ora mescola i due comandi con i comandi casuali di
 `command_tests`.
+
+#### Le voci nell'inserimento passo passo (`step_input`, `edit`, F2.22c2a)
+
+**Che cos'è** (precisazioni M1–M4 dell'ADR-0066, ADR-0026 §16). Fino a oggi le voci di un
+documento le creava solo il costruttore, e niente poteva aggiungerne una dopo. L'inserimento note
+ha bisogno di una seconda voce su un rigo nel momento in cui l'utente ci scrive, quindi la voce è
+diventata un oggetto del livello delle modifiche, e `step_input` ha guadagnato le funzioni che
+nominano, creano e usano le voci.
+
+**Una voce come oggetto.** `Object::Voice { id, home_staff }` e `ObjectRef::Voice(id)`. Inserirne
+una (`Document::place_voice`) **accoda** una voce vuota, un pezzo vuoto per battuta, allo strumento
+che possiede `home_staff`, e la registra nell'indice delle voci. Accodare conta: l'indice delle
+voci tiene la posizione di ogni voce nel suo strumento, e il motore di incisione ordina le voci di
+un rigo secondo quella posizione (gambi in su per la prima), quindi una voce messa altrove
+sposterebbe le altre. Toglierne una (`take_voice`) è rifiutato con il nuovo
+`DocumentError::VoiceNotRemovable` a meno che la voce sia l'**ultima** del suo strumento e
+**vuota**: nessun evento, nessun gruppo irregolare, nessuna dinamica, forcella o regola di passaggio
+che la nomini. Solo un annulla toglie una voce, e la trova sempre in quello stato, perché le
+modifiche che l'avevano riempita vengono annullate prima.
+
+```rust
+let last = v.checked_add(1) == Some(instrument.voices.len());
+let empty = voice.content.tuplets.is_empty()
+    && voice.content.chunks.iter().all(|c| c.events().is_empty());
+if !(last && empty && unnamed) {
+    return Err(DocumentError::VoiceNotRemovable(id));
+}
+```
+
+**Dare un nome a una voce.** `staff_voice(doc, staff, rank)` è la "voce `rank + 1`" di un rigo: la
+voce numero `rank` del suo strumento che ha quel rigo come casa. `voice_rank` fa l'inverso. La voce
+1 è quella disegnata con i gambi in su, come in MuseScore e Dorico.
+
+**Crearla con la prima nota.** `staff_voice_for_entry(tx, staff, rank)` gira dentro la transazione
+dell'inserimento: aggiunge voci vuote al rigo finché la voce `rank` esiste e ne restituisce l'ID.
+Non c'è un `Command` apposito, perché un comando non potrebbe restituire il nuovo ID alla
+finestra. Un solo annulla toglie poi insieme la nota, le sue pause e la voce.
+
+**Il punto d'inserimento in un'altra voce.** `Caret::in_voice(doc, voice)` tiene battuta e
+posizione del punto d'inserimento nella nuova voce; quando quel punto cade dentro un suo evento,
+torna all'inizio dell'evento, così l'inserimento successivo sovrascrive l'evento invece di essere
+rifiutato.
+
+**Pause prima della nota** (precisazione M4). `overwrite` ha un nuovo passo 5, `fill_before`: il
+vuoto della voce che finisce al punto d'inserimento, dentro la sua battuta, viene scritto con pause
+raggruppate per movimenti (SI3). La voce 2 inserita sul terzo movimento di una battuta in 4/4
+comincia con una pausa di minima. Nella voce 1 le fermate del punto d'inserimento lo rendono raro:
+un inserimento in una battuta lasciata vuota da *Inserisci battute*, lontano dal suo inizio. Tre
+test esistenti che inserivano a metà di una battuta vuota ora si aspettano quelle pause.
+
+**Chi la segue.** L'insieme delle modifiche elenca la voce in `inserted()` o `removed()`. Non
+disegna niente, quindi il piazzamento delle pagine la esclude dagli oggetti che fanno ripiazzare
+ogni sistema. Un annulla che toglie una voce riporta anche celle la cui voce non esiste più. Il
+motore di incisione (`mark_cells`) non può più risalire al loro strumento, quindi reincide quelle
+battute, e quelle ai lati, su ogni rigo. La riproduzione ricostruisce la sua esecuzione, come già
+faceva per una voce sconosciuta.
+
+**Test** (`step_input_tests.rs`): la prima nota della voce 2 la crea (pause prima e dopo, un
+annulla, il ripristino), la voce 3 crea le voci 2 e 3 (la voce 2 resta vuota, senza pause), il punto d'inserimento tiene il suo posto
+in un'altra voce, una voce con eventi o non ultima è rifiutata (e un doppio inserimento), un
+inserimento dentro un vuoto scrive le pause prima di sé. Il test di proprietà ora estrae anche
+inserimenti nelle voci 2–4 di righi a caso (`voice_entry`), con annulla e ripristino: in un giro
+97 su 99 sono riusciti, quindi non è vuoto.
 
 ### orchestra-text
 
@@ -11086,6 +11149,71 @@ pausa letta, l'annullamento che seleziona ciò che è tornato), cifre e punti fu
 note con il doppio punto dalla sua azione, `+` dentro e fuori dall'inserimento note con il rifiuto
 letto, e il segno di modifica dopo annulla e ripristina. Il test dell'annullamento ora controlla il
 nuovo posto del cursore.
+
+#### Le voci nella finestra (`window`, `notation`, F2.22c2a)
+
+**Che cosa vede l'utente** (precisazioni M1–M7 dell'ADR-0066). Nell'inserimento note
+**Ctrl+Alt+1** … **Ctrl+Alt+4** (⌘⌥ su macOS, i tasti di MuseScore) scelgono la voce in cui si
+scrive, e il lettore di schermo dice «Voce 2». Il punto d'inserimento tiene il suo posto nella
+musica. Una voce che il rigo non ha ancora viene creata dalla prima nota scritta: le pause
+riempiono i movimenti prima e il resto della battuta, i gambi della nuova voce vanno in giù. Una
+piccola cifra dopo la durata sul punto d'inserimento mostra la voce quando non è la prima. **Canc**
+su una pausa delle voci 2–4 la toglie e lascia un vuoto.
+
+**Quattro azioni** (`actions.rs`): `voice_1` … `voice_4` (`notation.voice-1` …), Primario+Alt e la
+cifra, nel contesto della notazione, attive solo nell'inserimento note, non ripetibili. La cifra è
+riconosciuta dal suo tasto nella fila dei numeri, così Alt Gr+2 (Windows legge Ctrl+Alt come il tasto Alt Gr), che su una
+tastiera tedesca scrive «²», sceglie comunque la voce 2: il test
+`altgr_digits_still_choose_the_voice` preme proprio quello.
+
+**Una voce ancora da creare** (`note_input.rs`). `PendingVoice { staff, rank }` è stato della
+vista come il punto d'inserimento. `choose_voice` sposta il punto d'inserimento in una voce che il
+rigo ha (`Caret::in_voice`), oppure lo lascia dov'è e ricorda la scelta. Ogni inserimento, lettere,
+pause e `+`, ora gira come una sola transazione attraverso `entry_caret`, che crea la voce quando
+ce n'è una in attesa e restituisce il punto d'inserimento dentro di essa:
+
+```rust
+let ran = self.run_transaction(list, |tx| {
+    entered = entry_caret(tx, caret, pending)?;
+    tx.execute(&Command::Overwrite(NewEvent {
+        at: entered.placement(),
+        body,
+    }))
+});
+```
+
+`after_entry` poi seleziona l'evento inserito e sposta il punto d'inserimento dopo di esso, nella
+nuova voce. La scelta viene lasciata cadere ogni volta che il punto d'inserimento riparte
+(inserimento note attivato, un clic, un annulla che ha tolto la sua voce, un nuovo documento).
+
+**Che cosa si disegna e si dice.** `CaretMark` guadagna `voice`, il numero disegnato dopo la durata
+con una cifra dei gruppi irregolari di Bravura quando non è 1. Senza un evento della sua voce al
+punto d'inserimento (una voce inserita a metà battuta), la linea ora sta prima degli eventi delle
+altre voci del rigo che cominciano lì (`staff_events_at`), invece che a una frazione della
+battuta. Anche `reading::note_input` riceve la voce: `InputNews::Voice` dice «Voce 2», e attivare
+l'inserimento note in una voce diversa dalla prima dice «Inserimento note, voce 2, semiminima».
+
+**Canc** lascia una pausa della voce 1, e di un gruppo irregolare, ma toglie una pausa delle voci
+2–4 (`voice_rank` > 0) con un semplice `DeleteEvent`.
+
+**Testi.** `action-notation-voice-1` … `4`, `score-note-input-on-voice`, `score-note-input-voice`
+nelle sei lingue (glossario `voice_actions`, sul modello di «Use voice 1» di MuseScore).
+
+**Costo.** Benchmark `voice_entry` (`notation_view`): la prima lettera scritta nella prima voce
+che il primo rigo non ha ancora (la 2 o la 3 dei punteggi di riferimento), dal tasto al fotogramma registrato, con la voce creata nella stessa transazione: circa 3,3 milioni di
+istruzioni sulla partitura normale e 8,4 milioni su quella pesante (circa 2,1 e 5,3 ms sul portatile di
+riferimento), il 2 % in più di una lettera in una voce esistente (`note_entry`), dentro i 16 ms di un
+nuovo layout. Gli altri benchmark si sono mossi meno dell'1 %.
+
+**Screenshot.** `score-window-voices`: N, 6, Ctrl+Alt+2, B, G dopo un clic (minime sotto le crome della prima
+voce: semiminime vicine all'accordo cliccato finivano in mezzo a esse), una seconda voce con i
+gambi in giù e il piccolo 2 sul punto d'inserimento. La sezione *Scrivere a più voci* delle guide
+lo mostra.
+
+**Test.** `tests/note_input.rs` ne aggiunge tre: la scelta della voce 2, la sua creazione con la
+prima lettera e un solo annulla, il ritorno alla voce 1 nello stesso punto; Canc su una pausa della
+voce 2; AltGr+2. I test della tastiera contano 69 azioni. `caret.rs` controlla la cifra dopo la
+durata.
 
 #### Gli screenshot
 

@@ -153,6 +153,10 @@ pub enum DocumentError {
     NotAMark(ObjectRef),
     /// A tuplet still used by an event or by a nested tuplet cannot be removed.
     TupletInUse(TupletId),
+    /// A voice can be removed only when it is the last voice of its instrument and holds nothing:
+    /// no event, no tuplet, no dynamic, hairpin or pass rule applying to it alone (F2.22c2a, ADR-0066
+    /// precision M2). Only an undo removes a voice, and it always finds it so.
+    VoiceNotRemovable(VoiceId),
     /// An event's exact place in its chunk would break the chunk's order (only an undo gives a
     /// place, and it always fits).
     PlaceOutOfOrder,
@@ -342,6 +346,11 @@ impl fmt::Display for DocumentError {
             }
             Self::NotAMark(o) => write!(f, "{o:?} is not a mark: it has commands of its own"),
             Self::TupletInUse(id) => write!(f, "tuplet {} is still in use", id.get()),
+            Self::VoiceNotRemovable(id) => write!(
+                f,
+                "voice {} is not the last of its instrument or is not empty",
+                id.get()
+            ),
             Self::PlaceOutOfOrder => f.write_str("that place would break the order of the chunk"),
             Self::BarSpanMismatch => {
                 f.write_str("the meter data of the new bars covers another number of bars")

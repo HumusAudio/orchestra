@@ -378,6 +378,22 @@ action_table! {
     interval_8 => in_score(notation, "notation.interval-8", "action-notation-interval-8", ch(ALT, '8')?),
     /// `notation.interval-9`: a ninth above, Alt+9.
     interval_9 => in_score(notation, "notation.interval-9", "action-notation-interval-9", ch(ALT, '9')?),
+    /// `notation.voice-1` (F2.22c2a, ADR-0066 precision M1): writes in the staff's first voice,
+    /// Primary+Alt+1 (Ctrl+Alt+1, ⌘⌥1 on macOS), MuseScore's key, in note input only. The digit
+    /// is matched by its key of the digit row whatever the layout produces (`ShortcutKey::Digit`,
+    /// AM5): on Windows Ctrl+Alt is the Alt Gr key, and Alt Gr+2 types "²" on a German keyboard,
+    /// which the fallback by position still reads as 2. Not repeatable: a voice is chosen once.
+    voice_1 => in_score_once(notation, "notation.voice-1", "action-notation-voice-1",
+        ch(PRIMARY_ALT, '1')?),
+    /// `notation.voice-2`: voice 2, Primary+Alt+2; created by the first note written in it (M2).
+    voice_2 => in_score_once(notation, "notation.voice-2", "action-notation-voice-2",
+        ch(PRIMARY_ALT, '2')?),
+    /// `notation.voice-3`: voice 3, Primary+Alt+3.
+    voice_3 => in_score_once(notation, "notation.voice-3", "action-notation-voice-3",
+        ch(PRIMARY_ALT, '3')?),
+    /// `notation.voice-4`: voice 4, Primary+Alt+4.
+    voice_4 => in_score_once(notation, "notation.voice-4", "action-notation-voice-4",
+        ch(PRIMARY_ALT, '4')?),
     /// `notation.octave-up` (precision K1): the selected notes an octave up, Primary+↑, in and out
     /// of note input; repeatable.
     octave_up => in_score(notation, "notation.octave-up", "action-notation-octave-up",
@@ -480,6 +496,12 @@ const SHIFT: Modifiers = Modifiers {
 
 /// *Alt* (⌥ on macOS).
 const ALT: Modifiers = Modifiers { alt: true, ..NONE };
+
+/// *Primary* and Alt (Ctrl+Alt; ⌘⌥ on macOS): the voices of note input (F2.22c2a).
+const PRIMARY_ALT: Modifiers = Modifiers {
+    alt: true,
+    ..PRIMARY
+};
 
 /// *Primary* and *Secondary* (⌃⌘ on macOS).
 const PRIMARY_SECONDARY: Modifiers = Modifiers {

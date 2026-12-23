@@ -229,6 +229,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_tie),
     },
     Scene {
+        name: "score-window-voices",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_voices),
+    },
+    Scene {
         name: "context-menu",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1205,6 +1211,30 @@ fn record_score_window_chord(bounds: Rect, list: &mut DisplayList, context: &Sce
 fn record_score_window_tie(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
     let plain = Modifiers::default();
     let keys = [('n', plain), ('5', plain), ('g', plain), ('+', plain)];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// A second voice written in note input (F2.22c2a, ADR-0066 precisions M1–M6): `score-window`, a
+/// click on the second bar's first chord, N, 6 (half notes), Primary+Alt+2 (voice 2, which the
+/// staff does not have yet), then B and G: the first letter creates voice 2, whose two half notes
+/// fill the bar under the first voice's eighths with their stems down, and the caret, now at the
+/// next bar, shows a small 2 after the half note. Half notes below the eighths keep the two voices
+/// apart on the picture; quarters near the clicked chord fell among the eighths. The guides'
+/// *Writing in several voices* section shows it.
+fn record_score_window_voices(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let voice = Modifiers {
+        primary: true,
+        alt: true,
+        ..plain
+    };
+    let keys = [
+        ('n', plain),
+        ('6', plain),
+        ('2', voice),
+        ('b', plain),
+        ('g', plain),
+    ];
     record_typed(bounds, list, context, &keys);
 }
 
