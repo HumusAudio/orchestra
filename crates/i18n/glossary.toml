@@ -2668,3 +2668,16 @@ es = "Eliminar, Alternar doble puntillo, Ligadura de prolongación, No es posibl
 sources = ["musescore-ui"]
 note = """The editing actions of F2.22c1 (ADR-0066 precisions L1–L7) and the refusals the screen reader says. MuseScore Studio's shipped catalogues (read 2026-12-22): 'Delete' (it 'Elimina', fr 'Supprimer', de 'Löschen', es 'Eliminar'); 'Tie' (it 'Legatura di valore', fr 'Liaison de prolongation', de 'Haltebogen', es 'Ligadura de prolongación', the glossary's 'tie'); 'Double augmentation dot' (it 'Doppio punto', fr 'Double pointée', de 'Doppelte Punktierung', es 'Doble puntillo'), worded as our single dot's toggle (action-notation-dot: it 'Attiva/disattiva…', fr 'Ajouter / Supprimer…', de '…umschalten', es 'Alternar…'). Mnemonics of Delete in the Edit menu: en d, it e, fr s, de s (L is Alles auswählen's), es l (e is Preferencias'), the word's first free letter (see menu_mnemonics). The refusals (score-refused, -tuplet, -tie) are short sentences of our own, with the glossary's tuplet and tie terms; review by native speakers welcome."""
 review = true
+
+[[term]]
+id = "voice_actions"
+category = "general"
+en-US = "Use voice 1, Voice 2, Note input, voice 2, quarter note"
+en-GB = "Use voice 1, Voice 2, Note input, voice 2, crotchet"
+it = "Usa la voce 1, Voce 2, Inserimento note, voce 2, semiminima"
+fr = "Utiliser la voix 1, Voix 2, Saisie des notes, voix 2, noire"
+de = "Stimme 1 verwenden, Stimme 2, Noteneingabe, Stimme 2, Viertelnote"
+es = "Usar la voz 1, Voz 2, Introducción de notas, voz 2, negra"
+sources = ["musescore-ui"]
+note = """The voice actions of note input (action-notation-voice-1…4, F2.22c2a, ADR-0066 precisions M1, M6) and what the screen reader says when a voice is chosen (score-note-input-voice) or note input starts in a voice other than the first (score-note-input-on-voice). MuseScore Studio's handbook lists the action as 'Use voice 1' (Ctrl+Alt+1, Cmd+Option+1 on macOS; handbook.musescore.org, 'All keyboard shortcuts', read 2026-12-23); its toolbar buttons are 'Voice 1'…'Voice 4'. The noun is this glossary's 'voice' (it 'voce', fr 'voix', de 'Stimme', es 'voz'); the verb follows our other actions: it 'Usa la voce 1' (imperative, as 'Inserisci'), fr 'Utiliser la voix 1' (infinitive, as 'Saisir'), de 'Stimme 1 verwenden' (verb last, as 'Note A eingeben'), es 'Usar la voz 1' (infinitive, as 'Introducir'). The spoken 'Voice 2' is capitalised as a sentence of its own; inside 'Note input, voice 2, …' it is lower case as score-reading-voice (de 'Stimme' always capitalised). The translations of MuseScore's 'Use voice' were not found in its shipped catalogues: review by native speakers welcome."""
+review = true

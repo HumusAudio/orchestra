@@ -183,6 +183,43 @@ impl Caret {
             .map(|placed| placed.event().id())
     }
 
+    /// The caret moved into `voice`, keeping its bar and offset (F2.22c2a, ADR-0066 precision
+    /// M3): a voice chosen with Primary+Alt+1–4 is written at the same place in the music. When
+    /// that place falls **inside** an event of the new voice, the caret moves back to the event's
+    /// start, so that an entry overwrites it rather than being refused
+    /// ([`DocumentError::InsideEvent`]). Grace chords take no room and are skipped.
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownVoice`], [`DocumentError::UnknownBar`]; the arithmetic's.
+    ///
+    /// # Complexity
+    /// O(k) for the k events of the caret's bar in `voice`.
+    pub fn in_voice(&self, doc: &Document, voice: VoiceId) -> Result<Self, DocumentError> {
+        let (_, found) = doc.voice(voice).ok_or(DocumentError::UnknownVoice(voice))?;
+        let index = doc
+            .bars()
+            .index_of(self.bar)
+            .ok_or(DocumentError::UnknownBar(self.bar))?;
+        let length = doc.meter_map().bar_length(index)?;
+        let mut offset = self.offset;
+        for placed in found.events_at(index) {
+            if placed.event().grace().is_some() {
+                continue;
+            }
+            let start = placed.offset();
+            let end = start.checked_add(found.metric_duration(placed.event(), length)?)?;
+            if start < offset && offset < end {
+                offset = start;
+                break;
+            }
+        }
+        Ok(Self {
+            voice,
+            bar: self.bar,
+            offset,
+        })
+    }
+
     /// The placement of a command entering an event at the caret (home staff, no tuplet). O(1).
     #[must_use]
     pub const fn placement(&self) -> Placement {
@@ -424,12 +461,83 @@ fn previous_note(
 /// The instrument's first voice whose home staff is `staff` (ADR-0064 KS3). O(staves + voices
 /// of the instrument).
 fn first_voice(doc: &Document, staff: StaffId) -> Option<VoiceId> {
+    staff_voice(doc, staff, 0)
+}
+
+/// The voice that the user calls "voice `rank + 1`" of `staff` (F2.22c2a, ADR-0066 precision M1):
+/// the `rank`-th voice (counted from 0) of the staff's instrument whose **home staff** is
+/// `staff`, in the instrument's order. `None` for an unknown staff, or when the staff has no such
+/// voice yet ([`staff_voice_for_entry`] creates it).
+///
+/// # Why "home staff" and the instrument's order
+/// A voice belongs to its instrument, not to a staff (ADR-0022 §2), so "voice 2 of the right
+/// hand" has to be counted among the voices that live there. The instrument's order is the order
+/// the engraver gives the stems in (the first and third voices up, ADR-0056 V2), so voice 1 is
+/// the one drawn with stems up, as in MuseScore and Dorico.
+///
+/// # Complexity
+/// O(staves + voices of the instrument).
+#[must_use]
+pub fn staff_voice(doc: &Document, staff: StaffId, rank: usize) -> Option<VoiceId> {
     let (instrument, _) = doc.staff(staff)?;
     instrument
         .voices()
         .iter()
-        .find(|voice| voice.home_staff() == staff)
+        .filter(|voice| voice.home_staff() == staff)
+        .nth(rank)
         .map(Voice::id)
+}
+
+/// The rank of `voice` on its home staff, counted from 0 (voice 1 is 0): the inverse of
+/// [`staff_voice`] (F2.22c2a). `None` for an unknown voice.
+///
+/// # Complexity
+/// O(voices of the instrument).
+#[must_use]
+pub fn voice_rank(doc: &Document, voice: VoiceId) -> Option<usize> {
+    let (instrument, found) = doc.voice(voice)?;
+    let staff = found.home_staff();
+    instrument
+        .voices()
+        .iter()
+        .filter(|v| v.home_staff() == staff)
+        .position(|v| v.id() == voice)
+}
+
+/// The voice `rank` of `staff` ([`staff_voice`]) for an entry inside the transaction `tx`,
+/// creating the voices the staff lacks up to it, empty, with `staff` as their home (F2.22c2a,
+/// ADR-0066 precision M2): the first note of voice 2 creates it in the same transaction, so one
+/// undo takes away the note and the voice. Asking for voice 3 of a staff with one voice creates
+/// voices 2 and 3; voice 2 stays empty, which draws and plays nothing.
+///
+/// # Errors
+/// [`DocumentError::UnknownStaff`]; [`DocumentError::TooManyVoices`] when the instrument has
+/// [`MAX_VOICES_PER_INSTRUMENT`](crate::MAX_VOICES_PER_INSTRUMENT) voices;
+/// [`DocumentError::IdsExhausted`].
+///
+/// # Complexity
+/// O(staves + voices of the instrument) for each voice checked, plus O(bars) for each voice
+/// added (its empty chunks). `rank` is at most 3 from the keys.
+pub fn staff_voice_for_entry(
+    tx: &mut Transaction<'_>,
+    staff: StaffId,
+    rank: usize,
+) -> Result<VoiceId, CommandError> {
+    loop {
+        if let Some(voice) = staff_voice(tx.document(), staff, rank) {
+            return Ok(voice);
+        }
+        if tx.document().staff(staff).is_none() {
+            return Err(DocumentError::UnknownStaff(staff).into());
+        }
+        // One more voice on the staff; the loop ends after at most `rank + 1` of them, because
+        // each pass adds one voice with this home staff or fails (too many voices).
+        let id = VoiceId::from_counter(tx.new_id()?);
+        tx.apply(Edit::Insert(Object::Voice {
+            id,
+            home_staff: staff,
+        }))?;
+    }
 }
 
 /// The caret's stops in bar `index` of `voice`, sorted (ADR-0066 SI1): the starts of its non-grace
@@ -737,8 +845,10 @@ pub(crate) fn fill_rests(
 /// 4. Every non-grace event of the voice that **starts** inside the event's span is deleted, with
 ///    its grace notes, slurs and ties (ADR-0026 V6); a tuplet member refuses the command
 ///    ([`DocumentError::OverwritesTuplet`]). A whole-bar rest is removed in the same way.
-/// 5. The event is entered (a tie chain across barlines, ADR-0026 V3).
-/// 6. The rest of its last bar, up to the voice's next event or the bar's end, is filled with
+/// 5. The gap of the voice before the caret in its bar, if any, is filled with rests (precision
+///    M4, [`fill_before`]): a voice entered in the middle of a bar starts with rests.
+/// 6. The event is entered (a tie chain across barlines, ADR-0026 V3).
+/// 7. The rest of its last bar, up to the voice's next event or the bar's end, is filled with
 ///    rests ([`fill_rests`]).
 ///
 /// # Complexity
@@ -816,7 +926,11 @@ pub(crate) fn overwrite(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), 
     let doomed = overwritten(tx.document(), at.voice, start, end, free.then_some(index))?;
     delete_events(tx, &doomed)?;
 
-    // Step 5: the event.
+    // Step 5 (precision M4): the gap of the voice before the caret, in its bar, written with
+    // rests, so that a voice entered in the middle of a bar does not start with nothing.
+    fill_before(tx, at)?;
+
+    // Step 6: the event.
     enter_event(
         tx,
         &NewEvent {
@@ -825,7 +939,7 @@ pub(crate) fn overwrite(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), 
         },
     )?;
 
-    // Step 6: the rest of the last bar. In a free bar the event's end is inside its (grown) bar.
+    // Step 7: the rest of the last bar. In a free bar the event's end is inside its (grown) bar.
     let last = if free {
         BarPosition {
             bar: index,
@@ -837,9 +951,53 @@ pub(crate) fn overwrite(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), 
     fill_after(tx, at.voice, last)
 }
 
+/// Fills with rests ([`fill_rests`]) the gap of the voice that ends at the caret `at`, inside its
+/// bar: from the end of the voice's last non-grace event before the caret (or from the bar's
+/// start, without one) to the caret (F2.22c2a, ADR-0066 precision M4). Nothing when the caret
+/// follows an event at once, or stands at the bar's start.
+///
+/// # Why
+/// The caret's stops (SI1) put it at the start of a gap, so in a voice that already has music
+/// this rarely does anything. It matters when the caret changes voice and keeps its place
+/// (precision M3): the second voice of a bar entered on beat 3 gets rests on beats 1–2, as in
+/// MuseScore, and the voice reads as a complete line.
+///
+/// # Errors
+/// The lookups', [`fill_rests`]'.
+///
+/// # Complexity
+/// O(events of the cell) + the rests written.
+fn fill_before(tx: &mut Transaction<'_>, at: Placement) -> Result<(), CommandError> {
+    if at.offset.is_zero() {
+        return Ok(());
+    }
+    let doc = tx.document();
+    let (_, found) = doc
+        .voice(at.voice)
+        .ok_or(DocumentError::UnknownVoice(at.voice))?;
+    let index = doc
+        .bars()
+        .index_of(at.bar)
+        .ok_or(DocumentError::UnknownBar(at.bar))?;
+    let bar_length = doc.meter_map().bar_length(index)?;
+    // The end of the music before the caret: the latest end of the events that start before it
+    // (step 2 already refused a caret inside one, so none ends after the caret).
+    let mut from = Duration::ZERO;
+    for placed in found.events_at(index) {
+        if placed.event().grace().is_some() || placed.offset() >= at.offset {
+            continue;
+        }
+        let end = placed
+            .offset()
+            .checked_add(found.metric_duration(placed.event(), bar_length)?)?;
+        from = from.max(end);
+    }
+    fill_rests(tx, at.voice, at.bar, from, at.offset)
+}
+
 /// Fills with rests ([`fill_rests`]) the space of `voice` from `last` (where an entered or
 /// lengthened event now ends) to the voice's next non-grace event in that bar, or to the bar's
-/// end: step 6 of [`overwrite`], shared with [`change_duration`]. Nothing when `last` is a
+/// end: step 7 of [`overwrite`], shared with [`change_duration`]. Nothing when `last` is a
 /// barline (offset zero, or the bar's end).
 ///
 /// # Errors

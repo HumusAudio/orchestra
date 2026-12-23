@@ -100,6 +100,11 @@ action-notation-octave-down = Eine Oktave nach unten
 # F2.22c1 (ADR-0066 L1–L7): the double dot, the tie, and what is said when an edit is refused. Glossary: editing_actions, tie.
 action-notation-double-dot = Doppelte Punktierung umschalten
 action-notation-tie = Haltebogen
+# F2.22c2a (ADR-0066 M1, M6): the voices of note input. Glossary: voice, voice_actions.
+action-notation-voice-1 = Stimme 1 verwenden
+action-notation-voice-2 = Stimme 2 verwenden
+action-notation-voice-3 = Stimme 3 verwenden
+action-notation-voice-4 = Stimme 4 verwenden
 score-refused = Hier nicht möglich
 score-refused-tuplet = N-tolen können noch nicht überschrieben werden
 score-refused-tie = Keine folgende Note gleicher Tonhöhe zum Binden
@@ -107,6 +112,10 @@ score-refused-tie = Keine folgende Note gleicher Tonhöhe zum Binden
 # is the duration of the next entry, read as score-duration reads a note's value.
 score-note-input-on = Noteneingabe, { $duration }
 score-note-input-off = Noteneingabe beendet
+# F2.22c2a (precision M6): note input entered in a voice other than the first, and a voice chosen;
+# $voice is its number (2 to 4 entering note input, 1 to 4 when chosen).
+score-note-input-on-voice = Noteneingabe, Stimme { $voice }, { $duration }
+score-note-input-voice = Stimme { $voice }
 menu-help = Hilfe
     .mnemonic = h
 menu-help-contents = Benutzerhandbuch

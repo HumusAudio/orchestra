@@ -476,9 +476,9 @@ impl ScoreState {
         self.caret.as_ref()
     }
 
-    /// Derives the drawn caret from the window's `caret` and the duration `value` of the next
-    /// entry (`None`: note input is off), and answers whether it changed, and the bars it was
-    /// and is in (to record their systems again).
+    /// Derives the drawn caret from the window's `caret`, the duration `value` of the next entry
+    /// and the number of the `voice` it goes into (`None`: note input is off), and answers
+    /// whether it changed, and the bars it was and is in (to record their systems again).
     ///
     /// # Cost
     /// [`CaretMark::new`]: O(log m + events of the caret's bar + notes of its event).
@@ -487,8 +487,10 @@ impl ScoreState {
         doc: &Document,
         caret: Option<&Caret>,
         value: NoteValue,
+        voice: u8,
     ) -> Option<[Option<usize>; 2]> {
-        let fresh = caret.and_then(|c| CaretMark::new(doc, self.engraver.staves(), c, value));
+        let fresh =
+            caret.and_then(|c| CaretMark::new(doc, self.engraver.staves(), c, value, voice));
         if fresh == self.caret {
             return None;
         }

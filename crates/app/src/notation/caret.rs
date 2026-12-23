@@ -35,7 +35,8 @@
 //! (the event under it), plus O(notes of its chord). Recording: O(items of one bar on one staff)
 //! to find the x, and at most five items for the duration.
 
-use orchestra_core_model::{BaseValue, Caret, Document, NoteValue, StaffId};
+use orchestra_core_model::{BaseValue, Caret, Document, EventId, NoteValue, StaffId};
+use orchestra_core_time::{BarIndex, Duration};
 use orchestra_notation_layout::item::{Item, ItemKind, SMALL_SCALE};
 use orchestra_notation_layout::line::PlacedBar;
 use orchestra_notation_layout::smufl::{Anchor, Glyph};
@@ -81,12 +82,17 @@ pub(crate) struct CaretMark {
     pub(crate) fraction: f32,
     /// The duration of the next entry, drawn above the line.
     pub(crate) value: NoteValue,
+    /// The voice the next entry goes into, as the user counts it (1 to 4 from the keys; F2.22c2a,
+    /// ADR-0066 precision M6): drawn as a small digit after the duration when it is not 1, so the
+    /// eye sees which voice it writes in without colours.
+    pub(crate) voice: u8,
 }
 
 impl CaretMark {
-    /// The mark of `caret` in `doc`, with `value` the duration of the next entry, or `None` for a
-    /// caret that does not point into the document or whose staff the engraver does not show
-    /// (`staves` is the engraver's list of staves, top to bottom).
+    /// The mark of `caret` in `doc`, with `value` the duration of the next entry and `voice` the
+    /// number of the voice it goes into (1 for the staff's first voice), or `None` for a caret
+    /// that does not point into the document or whose staff the engraver does not show (`staves`
+    /// is the engraver's list of staves, top to bottom).
     ///
     /// # Complexity
     /// See the module documentation.
@@ -95,21 +101,30 @@ impl CaretMark {
         staves: &[StaffId],
         caret: &Caret,
         value: NoteValue,
+        voice: u8,
     ) -> Option<Self> {
-        let (_, voice) = doc.voice(caret.voice)?;
-        let staff = staves.iter().position(|s| *s == voice.home_staff())?;
+        let home = voice_staff(doc, caret)?;
+        let staff = staves.iter().position(|s| *s == home)?;
         let index = doc.bars().index_of(caret.bar)?;
         let length = doc.meter_map().bar_length(index).ok()?;
         let bar = usize::try_from(index.get()).ok()?;
         // The event under the caret, only inside the bar: at the bar's end (the end of the
         // score) `Caret::event` would look into the next bar, but the line stands here.
         let mut targets = Vec::new();
-        if caret.offset < length
-            && let Some(id) = caret.event(doc)
-        {
-            targets.push(id.get());
-            if let Some(chord) = doc.event(id).and_then(|e| e.event().chord()) {
-                targets.extend(chord.notes().map(|note| note.id().get()));
+        if caret.offset < length {
+            // The caret's own voice first; without an event of it there (a voice entered in the
+            // middle of a bar, F2.22c2a, precision M3), the events of the staff's other voices
+            // that start at the caret, so the line stands at the music's column, not at a
+            // fraction of the bar.
+            let events: Vec<EventId> = match caret.event(doc) {
+                Some(id) => vec![id],
+                None => staff_events_at(doc, home, index, caret.offset),
+            };
+            for id in events {
+                targets.push(id.get());
+                if let Some(chord) = doc.event(id).and_then(|e| e.event().chord()) {
+                    targets.extend(chord.notes().map(|note| note.id().get()));
+                }
             }
         }
         // A bar has a positive length (the meter map refuses anything else), so the division is
@@ -126,6 +141,7 @@ impl CaretMark {
             targets,
             fraction,
             value,
+            voice,
         })
     }
 
@@ -196,6 +212,23 @@ impl CaretMark {
             ));
             dot_x += 0.45;
         }
+        // The voice's number after the duration (precision M6), a tuplet digit of Bravura: the
+        // score's own digits, small, readable at every zoom, centred on the notehead's height.
+        if self.voice > 1
+            && let Some(digit) = voice_digit(self.voice)
+        {
+            let flag_room = if flag(base).is_some() && has_stem(base) {
+                0.6
+            } else {
+                0.0
+            };
+            items.push(Item::small_glyph(
+                digit,
+                dot_x + flag_room + 0.15,
+                NOTEHEAD_Y + 0.5,
+                None,
+            ));
+        }
         items
     }
 
@@ -205,6 +238,53 @@ impl CaretMark {
         let half = LINE_WIDTH / 2.0;
         (x - half, -OVERHANG, x + half, STAFF_HEIGHT + OVERHANG)
     }
+}
+
+/// The staff the caret's voice is drawn on by default: its home staff. O(1) average.
+fn voice_staff(doc: &Document, caret: &Caret) -> Option<StaffId> {
+    doc.voice(caret.voice).map(|(_, voice)| voice.home_staff())
+}
+
+/// The non-grace events of every voice of `staff`'s instrument drawn on `staff` that start at
+/// `offset` of bar `index`: the column the caret stands at when its own voice has nothing there.
+///
+/// # Complexity
+/// O(events of the bar in the instrument's voices): a handful of voices, a bar each.
+fn staff_events_at(
+    doc: &Document,
+    staff: StaffId,
+    index: BarIndex,
+    offset: Duration,
+) -> Vec<EventId> {
+    let Some((instrument, _)) = doc.staff(staff) else {
+        return Vec::new();
+    };
+    instrument
+        .voices()
+        .iter()
+        .flat_map(|voice| voice.events_at(index))
+        .filter(|placed| {
+            placed.offset() == offset
+                && placed.event().grace().is_none()
+                && placed.event().staff() == staff
+        })
+        .map(|placed| placed.event().id())
+        .collect()
+}
+
+/// The tuplet digit of Bravura for a voice number from 2 to 9 (the keys reach 4). O(1).
+const fn voice_digit(voice: u8) -> Option<Glyph> {
+    Some(match voice {
+        2 => Glyph::Tuplet2,
+        3 => Glyph::Tuplet3,
+        4 => Glyph::Tuplet4,
+        5 => Glyph::Tuplet5,
+        6 => Glyph::Tuplet6,
+        7 => Glyph::Tuplet7,
+        8 => Glyph::Tuplet8,
+        9 => Glyph::Tuplet9,
+        _ => return None,
+    })
 }
 
 /// The notehead of `base`: the engraver's choice (a breve's for the breve and longer). O(1).
@@ -262,6 +342,7 @@ mod tests {
             targets: Vec::new(),
             fraction,
             value,
+            voice: 1,
         }
     }
 
@@ -296,6 +377,19 @@ mod tests {
         // Centred on the line: the notehead's middle is at x.
         let (left, _, right, _) = whole[0].bounds();
         assert!((f32::midpoint(left, right) - 5.0).abs() < 0.3);
+    }
+
+    /// A voice other than the first adds its number after the duration (precision M6); voice 1
+    /// adds nothing.
+    #[test]
+    fn the_voice_number_follows_the_duration() {
+        let mut quarter = mark(NoteValue::plain(BaseValue::Quarter), 0.0);
+        assert_eq!(quarter.items(5.0).len(), 2);
+        quarter.voice = 2;
+        let items = quarter.items(5.0);
+        assert_eq!(items.len(), 3);
+        // After the notehead, to its right.
+        assert!(items[2].bounds().0 > items[0].bounds().2);
     }
 
     /// The line stands before the leftmost glyph of the event under the caret, else at the

@@ -36,9 +36,9 @@
 //! edit can take away**. Undoing a transaction applies its inverses in reverse order; if inserting
 //! an object back could fail because of something a later edit of the same transaction removed,
 //! undo itself could fail. So an event checks that its voice, bar, staff and tuplet exist (bars
-//! are only removed when nothing refers to them, tuplets only when no event uses them, voices and
-//! staves are never removed), but a slur does not check that its events exist, nor a jump that
-//! its markers do.
+//! are only removed when nothing refers to them, tuplets only when no event uses them, a voice
+//! only when it is the last of its instrument and nothing refers to it, staves are never
+//! removed), but a slur does not check that its events exist, nor a jump that its markers do.
 //!
 //! # Sort orders that do not depend on history
 //! Where a list may hold several objects at one point (dynamics, hairpins, ottava lines, voltas,
@@ -59,7 +59,7 @@ use orchestra_core_time::{
 use crate::bar_repeat::{BarRepeat, PassRule};
 use crate::breaks::SystemBreak;
 use crate::change::{ChangeSet, OttavaReach};
-use crate::content::Chunk;
+use crate::content::{Chunk, VoiceContent};
 use crate::document::{
     Document, DocumentError, EventLocation, index_slur, index_tie, unindex_slur, unindex_tie,
 };
@@ -96,6 +96,9 @@ pub enum ObjectRef {
     /// A bar (only in change sets: bars are inserted and removed with [`Edit::InsertBars`] and
     /// [`Edit::RemoveBars`]).
     Bar(BarId),
+    /// A voice of an instrument (F2.22c2a, ADR-0066 precision M2): inserted only as the last voice
+    /// of its instrument, removed only when it is the last one and holds nothing.
+    Voice(VoiceId),
     /// An event (a chord or a rest) with its noteheads.
     Event(EventId),
     /// A tuplet of a voice.
@@ -174,6 +177,7 @@ impl ObjectRef {
     pub(crate) const fn raw_id(self) -> Option<u64> {
         match self {
             Self::Bar(id) => Some(id.get()),
+            Self::Voice(id) => Some(id.get()),
             Self::Event(id) => Some(id.get()),
             Self::Tuplet(id) => Some(id.get()),
             Self::Slur(id) => Some(id.get()),
@@ -304,6 +308,16 @@ pub enum Object {
         /// Its factor.
         factor: SpacingFactor,
     },
+    /// An empty voice, appended to the voices of the instrument that owns `home_staff`
+    /// (F2.22c2a, ADR-0066 precision M2). Its content is never carried: a voice is inserted
+    /// empty and removed only when empty, so the inverse of either edit needs nothing but these
+    /// two IDs.
+    Voice {
+        /// The voice's identity.
+        id: VoiceId,
+        /// The staff its events are drawn on by default, which also names its instrument.
+        home_staff: StaffId,
+    },
 }
 
 impl Object {
@@ -331,6 +345,7 @@ impl Object {
             Self::Group(group) => ObjectRef::Group(group.id()),
             Self::Break(b) => ObjectRef::Break(b.id()),
             Self::BarSpacing { bar, .. } => ObjectRef::BarSpacing(*bar),
+            Self::Voice { id, .. } => ObjectRef::Voice(*id),
         }
     }
 
@@ -766,6 +781,7 @@ impl Document {
             ObjectRef::BarRepeat(BarRepeatId::from_counter(raw)),
             ObjectRef::PassRule(PassRuleId::from_counter(raw)),
             ObjectRef::Break(BreakId::from_counter(raw)),
+            ObjectRef::Voice(VoiceId::from_counter(raw)),
         ];
         if let Some(found) = candidates.into_iter().find(|name| self.contains(*name)) {
             return Some(found);
@@ -797,6 +813,7 @@ impl Document {
     fn contains(&self, name: ObjectRef) -> bool {
         match name {
             ObjectRef::Bar(id) => self.bars.index_of(id).is_some(),
+            ObjectRef::Voice(id) => self.voice_index.contains_key(&id),
             ObjectRef::Event(id) => self.events.contains_key(&id),
             ObjectRef::Tuplet(id) => self
                 .instruments()
@@ -973,6 +990,7 @@ impl Document {
                 }
                 self.bar_spacing.insert(bar, factor);
             }
+            Object::Voice { id, home_staff } => self.place_voice(id, home_staff)?,
         }
         if let Some(instrument) = loudness {
             changes.dynamics(instrument);
@@ -1340,6 +1358,89 @@ impl Document {
         Ok(())
     }
 
+    /// Appends an empty voice `id` to the instrument owning `home_staff` (F2.22c2a, ADR-0066
+    /// precision M2), with one empty chunk per bar, and records it in the voice index. Part of
+    /// [`place_object`](Self::place_object).
+    ///
+    /// # Why only at the end, and only empty
+    /// The voice index (`Document::voice_index`) stores each voice's position in its instrument,
+    /// and the engraver orders the voices sharing a staff by that position (stems up for the
+    /// first, third…). Appending never moves a voice that already exists, so nothing derived
+    /// from the old positions goes stale; and an empty voice draws and plays nothing, so the edit
+    /// itself changes no cell. Its inverse, [`take_voice`](Self::take_voice), removes only the
+    /// last voice and only when empty: undo always meets the voice in that state, because the
+    /// edits that filled it are undone first.
+    ///
+    /// # Complexity
+    /// O(staves of the document) to find the instrument, O(bars) for the empty chunks (pointer
+    /// copies, one allocation), O(1) average for the index.
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownStaff`], [`DocumentError::TooManyVoices`]; on error nothing
+    /// changed.
+    fn place_voice(&mut self, id: VoiceId, home_staff: StaffId) -> Result<(), DocumentError> {
+        let (t, _) = self.position_of_staff(home_staff)?;
+        let bars = self.bars.len();
+        let voices = &mut self.track_at_mut(t)?.instrument.voices;
+        if voices.len() >= crate::document::MAX_VOICES_PER_INSTRUMENT {
+            return Err(DocumentError::TooManyVoices);
+        }
+        let v = voices.len();
+        voices.push(crate::document::Voice {
+            id,
+            home_staff,
+            content: VoiceContent::with_bars(bars),
+        });
+        self.voice_index.insert(id, (t, v));
+        Ok(())
+    }
+
+    /// Removes the voice `id`, the inverse of [`place_voice`](Self::place_voice), and returns it
+    /// as an [`Object::Voice`]. Part of [`remove_object`](Self::remove_object).
+    ///
+    /// Refused unless it is the **last** voice of its instrument (the positions of the others
+    /// must not move) and **empty**: no event in any chunk, no tuplet, and no dynamic, hairpin
+    /// or pass rule that applies to it alone, since those name it and inserting them back (an undo) checks that
+    /// it exists. That keeps the module's rule: what an insertion relies on is never taken away
+    /// by another edit.
+    ///
+    /// # Complexity
+    /// O(bars) to check the chunks, O(dynamics + hairpins + pass rules of the instrument) for
+    /// their scopes.
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownObject`]; [`DocumentError::VoiceNotRemovable`] for a voice that is
+    /// not the last of its instrument or is not empty. On error nothing changed.
+    fn take_voice(&mut self, id: VoiceId) -> Result<Object, DocumentError> {
+        let (t, v) = self
+            .voice_index
+            .get(&id)
+            .copied()
+            .ok_or(DocumentError::UnknownObject(ObjectRef::Voice(id)))?;
+        let instrument = &self.track_at(t)?.instrument;
+        let voice = self.voice_at(t, v)?;
+        let last = v.checked_add(1) == Some(instrument.voices.len());
+        let empty = voice.content.tuplets.is_empty()
+            && voice.content.chunks.iter().all(|c| c.events().is_empty());
+        let named = |scope: DynamicScope| scope == DynamicScope::Voice(id);
+        let unnamed = !instrument
+            .dynamics
+            .iter()
+            .any(|d| named(d.placement().scope))
+            && !instrument
+                .hairpins
+                .iter()
+                .any(|h| named(h.placement().scope))
+            && !instrument.pass_rules.iter().any(|r| named(r.scope()));
+        if !(last && empty && unnamed) {
+            return Err(DocumentError::VoiceNotRemovable(id));
+        }
+        let home_staff = voice.home_staff;
+        self.track_at_mut(t)?.instrument.voices.pop();
+        self.voice_index.remove(&id);
+        Ok(Object::Voice { id, home_staff })
+    }
+
     /// Places a jump, at most one per bar. Part of [`place_object`](Self::place_object). O(f) for
     /// the duplicate scan and the insertion in the f jumps (a handful).
     ///
@@ -1690,6 +1791,7 @@ impl Document {
                 bar,
                 factor: self.bar_spacing.remove(&bar).ok_or(unknown)?,
             },
+            ObjectRef::Voice(id) => self.take_voice(id)?,
             ObjectRef::Group(id) => {
                 let i = self
                     .groups

@@ -66,7 +66,7 @@ mod prefs;
 mod texts;
 
 use frame::{Frame, frame_window};
-use note_input::{InputValue, ScoreInput, input_step};
+use note_input::{InputValue, PendingVoice, ScoreInput, input_step};
 use texts::MacMenu;
 pub use texts::{WindowMessage, WindowTexts};
 
@@ -89,6 +89,10 @@ pub struct MainWindow {
     /// The note-input caret (F2.22a2a, ADR-0066 SI1): `Some` while note input is on. View state
     /// like the selection: never saved, never in the undo history (module `note_input`).
     caret: Option<Caret>,
+    /// A voice chosen with Primary+Alt+2–4 that the caret's staff does not have yet (F2.22c2a,
+    /// ADR-0066 precisions M1–M2): the next entry creates it. `None` when the caret's own voice
+    /// is the one written into. View state like the caret.
+    pending_voice: Option<PendingVoice>,
     /// The duration of the next entry of note input (choice J9 of F2.22a2): a quarter note when
     /// the window opens, kept while it is open.
     input_value: InputValue,
@@ -242,6 +246,7 @@ impl MainWindow {
             notation: None,
             selection: Selection::default(),
             caret: None,
+            pending_voice: None,
             input_value: InputValue::START,
             locale: texts.locale,
             localizer: Localizer::new(texts.locale).ok().map(Rc::new),

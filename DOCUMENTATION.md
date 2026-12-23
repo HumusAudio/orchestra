@@ -3141,13 +3141,71 @@ write_parts(tx, voice, &event, &parts)?;
 **Two pieces shared, not copied.** `rewrite::write_parts`, the meter change's writing of a split
 event (the first part keeps the event's IDs, each notehead tied to the next part), now takes its
 parts with real `BarId`s instead of a grid index, so the new command calls it directly.
-`fill_after` is step 6 of `overwrite`, taken out so both commands fill the end of the last bar the
+`fill_after` is step 7 of `overwrite` (step 6 before F2.22c2a), taken out so both commands fill the end of the last bar the
 same way.
 
 **Tests** (`step_input_tests.rs`): shorter and longer in one bar with the ID kept, a whole-bar
 rest given a value, across the barline with bars added and one undo, a tuplet member refused,
 `+` tying across the barline, untying, and refusing without a neighbour of that pitch. The
 property test now mixes both commands with the random commands of `command_tests`.
+
+#### Voices in step input (`step_input`, `edit`, F2.22c2a)
+
+**What it is** (ADR-0066 precisions M1–M4, ADR-0026 §16). Until now a document's voices were made
+only by the builder, and nothing could add one later. Note input needs a second voice on a staff
+the moment the user writes into it, so the voice became an object of the edit layer, and
+`step_input` gained the functions that name, create and enter voices.
+
+**A voice as an object.** `Object::Voice { id, home_staff }` and `ObjectRef::Voice(id)`. Inserting
+one (`Document::place_voice`) **appends** an empty voice, one empty chunk per bar, to the
+instrument that owns `home_staff`, and records it in the voice index. Appending matters: the voice
+index stores each voice's position in its instrument, and the engraver orders the voices of a
+staff by that position (stems up for the first), so a voice put anywhere else would move the
+others. Removing one (`take_voice`) is refused with the new `DocumentError::VoiceNotRemovable`
+unless the voice is the **last** of its instrument and **empty**: no event, no tuplet, no dynamic,
+hairpin or pass rule that names it. Only an undo removes a voice, and it always meets it in that
+state, because the edits that filled it are undone first.
+
+```rust
+let last = v.checked_add(1) == Some(instrument.voices.len());
+let empty = voice.content.tuplets.is_empty()
+    && voice.content.chunks.iter().all(|c| c.events().is_empty());
+if !(last && empty && unnamed) {
+    return Err(DocumentError::VoiceNotRemovable(id));
+}
+```
+
+**Naming a voice.** `staff_voice(doc, staff, rank)` is "voice `rank + 1`" of a staff: the
+`rank`-th voice of its instrument whose home staff it is. `voice_rank` is the inverse. Voice 1 is
+the one drawn with stems up, as in MuseScore and Dorico.
+
+**Creating it with the first note.** `staff_voice_for_entry(tx, staff, rank)` runs inside the
+entry's transaction: it adds empty voices to the staff until voice `rank` exists and returns its
+ID. There is no `Command` for it, because a command could not hand the new ID back to the window.
+One undo then takes away the note, its rests and the voice together.
+
+**The caret in another voice.** `Caret::in_voice(doc, voice)` keeps the caret's bar and offset in
+the new voice; when that place falls inside one of its events, the caret goes back to the event's
+start, so the next entry overwrites the event instead of being refused.
+
+**Rests before the note** (precision M4). `overwrite` has a new step 5, `fill_before`: the gap of
+the voice that ends at the caret, inside its bar, is written with rests by the beats (SI3). Voice 2
+entered on beat 3 of a 4/4 bar starts with a half rest. In voice 1 the caret's stops make this
+rare: an entry in a bar left empty by *Insert bars*, away from its start. Three existing tests
+that entered in the middle of an empty bar now expect those rests.
+
+**Who follows it.** The change set lists the voice in `inserted()` or `removed()`. It draws
+nothing, so the page placement leaves it out of the objects that place every system again. An
+undo that removes a voice also reports cells whose voice no longer exists. The engraver
+(`mark_cells`) can no longer name their instrument, so it engraves those bars, and the bars on
+each side, again on every staff. Playback rebuilds its performance, as it already did for an
+unknown voice.
+
+**Tests** (`step_input_tests.rs`): the first note of voice 2 creates it (rests before and after,
+one undo, redo), voice 3 creates voices 2 and 3 (voice 2 left empty, without rests), the caret keeps its place in another voice, a
+voice with events or not last is refused (and a duplicate insert), an entry inside a gap writes
+the rests before it. The property test now also draws entries into voices 2–4 of random staves
+(`voice_entry`), with undo and redo: in a run, 97 of 99 succeeded, so it is not vacuous.
 
 ### orchestra-text
 
@@ -10368,6 +10426,69 @@ what you wrote* section shows it.
 undo selecting what came back), digits and dots out of note input with the double dot by its
 action, `+` in and out of note input with the refusal read, and the modified mark after undo and
 redo. The undo test now checks the caret's new place.
+
+#### Voices in the window (`window`, `notation`, F2.22c2a)
+
+**What the user sees** (ADR-0066 precisions M1–M7). In note input **Ctrl+Alt+1** to **Ctrl+Alt+4**
+(⌘⌥ on macOS, MuseScore's keys) choose the voice written into, and the screen reader says "Voice
+2". The caret keeps its place in the music. A voice the staff does not have yet is created by the
+first note typed: rests fill the beats before it and the rest of the bar, the new voice's stems go
+down. A small digit after the duration on the caret shows the voice when it is not the first.
+**Delete** on a rest of voices 2–4 removes it and leaves a gap.
+
+**Four actions** (`actions.rs`): `voice_1` … `voice_4` (`notation.voice-1` …), Primary+Alt and the
+digit, in the notation context, enabled only in note input, not repeatable. The digit is matched by
+its key of the digit row, so Alt Gr+2 (Windows reads Ctrl+Alt as the Alt Gr key), which types "²" on a German
+keyboard, still chooses voice 2: the test `altgr_digits_still_choose_the_voice` presses exactly
+that.
+
+**A voice still to create** (`note_input.rs`). `PendingVoice { staff, rank }` is view state like
+the caret. `choose_voice` moves the caret into a voice the staff has (`Caret::in_voice`), or keeps
+it where it is and remembers the choice. Every entry, letters, rests and `+`, now runs as one
+transaction through `entry_caret`, which creates the voice when one is pending and gives back the
+caret in it:
+
+```rust
+let ran = self.run_transaction(list, |tx| {
+    entered = entry_caret(tx, caret, pending)?;
+    tx.execute(&Command::Overwrite(NewEvent {
+        at: entered.placement(),
+        body,
+    }))
+});
+```
+
+`after_entry` then selects the entered event and moves the caret after it, in the new voice. The
+choice is dropped whenever the caret starts again (note input on, a click, an undo that removed
+its voice, a new document).
+
+**What is drawn and said.** `CaretMark` gains `voice`, the number drawn after the duration as a
+Bravura tuplet digit when it is not 1. Without an event of its own voice at the caret (a voice
+entered in the middle of a bar), the line now stands before the events of the staff's other voices
+that start there (`staff_events_at`), instead of at a fraction of the bar. `reading::note_input`
+takes the voice too: `InputNews::Voice` says "Voice 2", and entering note input in a voice other
+than the first says "Note input, voice 2, quarter note".
+
+**Delete** keeps a rest of voice 1, and of a tuplet, but removes one of voices 2–4
+(`voice_rank` > 0) with a plain `DeleteEvent`.
+
+**Texts.** `action-notation-voice-1` … `4`, `score-note-input-on-voice`, `score-note-input-voice`
+in six languages (glossary `voice_actions`, after MuseScore's "Use voice 1").
+
+**Cost.** Benchmark `voice_entry` (`notation_view`): the first letter typed in the first voice
+the first staff does not have yet (voice 2 or 3 of the reference scores), key to recorded frame, the voice created in the same transaction: about 3.3 million instructions on the
+normal score and 8.4 million on the heavy one (about 2.1 and 5.3 ms on the reference laptop), 2 %
+more than a letter in an existing voice (`note_entry`), within the 16 ms of a re-layout. The other
+benchmarks moved by less than 1 %.
+
+**Screenshot.** `score-window-voices`: N, 6, Ctrl+Alt+2, B, G after a click (half notes under the first voice's
+eighths: quarters near the clicked chord fell among them), a second voice with
+its stems down and the small 2 on the caret. The guides' *Writing in several voices* section shows
+it.
+
+**Tests.** `tests/note_input.rs` adds three: choosing voice 2, its creation by the first letter
+with one undo, back to voice 1 at the same place; Delete on a rest of voice 2; AltGr+2. The
+keyboard tests count 69 actions. `caret.rs` checks the digit after the duration.
 
 #### The screenshots
 

@@ -213,7 +213,9 @@ pub use spacing::{
     MAX_CONTRAST, MAX_FACTOR, MAX_PADDING, MIN_CONTRAST, MIN_FACTOR, MIN_PADDING, Spacing,
     SpacingFactor,
 };
-pub use step_input::{Caret, PitchShift, interval_above, note_above};
+pub use step_input::{
+    Caret, PitchShift, interval_above, note_above, staff_voice, staff_voice_for_entry, voice_rank,
+};
 pub use tempo_mark::{GradualMark, Metronome, TempoMark, TempoMarkChange};
 pub use tolerance::{Tolerance, ToleranceSettings};
 pub use validate::Violation;

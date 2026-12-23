@@ -10,6 +10,8 @@
   digits in the `notation` context); ADR-0064 KS2 (↑ and ↓ given to the pitch), KS3 (the voice of a
   staff).
 - **Amends:** nothing.
+- **Precisions** M1–M12 (F2.22c2, owner's approval of 2026-12-23): voices (M1–M7, written in
+  F2.22c2a), stem direction (M8–M10, F2.22c2b, with a new ADR), tuplets (M11–M12, F2.22c2c).
 
 ## Context
 
@@ -331,3 +333,64 @@ recommended:
 - **L8 — Cost and tests.** Benchmarks `delete_step` and `duration_step` (`notation_view`); model
   tests of both commands, the history state and the property test with them; window tests with
   real key presses; screenshot `score-window-tie`; both guides.
+
+## Precisions M1–M12 (F2.22c2, owner's approval of 2026-12-23)
+
+The owner split F2.22c2 into **F2.22c2a** (voices), **F2.22c2b** (stem direction, file version 6,
+a new ADR-0067) and **F2.22c2c** (tuplets), and approved M1–M12 as recommended. M1–M7 are written
+in F2.22c2a; M8–M12 are recorded here so that the later steps need no new analysis.
+
+### Voices (F2.22c2a)
+
+- **M1 — Keys.** Primary+Alt+1–4 (Ctrl+Alt, ⌘⌥ on macOS: MuseScore's "Use voice 1"…"4"), in note
+  input only. Voice *k* of a staff is the *k*-th voice of its instrument whose home staff it is,
+  in the instrument's order (`staff_voice`). The digit is matched by its key of the digit row
+  (ADR-0048 AM5), so AltGr+2, which types "²" on a German Windows keyboard where Ctrl+Alt is AltGr,
+  still chooses voice 2 (tested; to check by hand on Windows).
+- **M2 — A voice the staff lacks is created by its first note,** in the same transaction (one undo
+  takes away note and voice): the window keeps the choice as view state (`PendingVoice`) until
+  then, so pressing the keys alone never changes the document. Voice 3 of a staff with one voice
+  creates voices 2 and 3; an empty voice stays (it draws and plays nothing). The voice is a new
+  object of the edit layer (ADR-0026 §16).
+- **M3 — The caret keeps its place in the music** when the voice changes (`Caret::in_voice`); a
+  place inside an event of the new voice moves back to that event's start. While the chosen voice
+  does not exist yet the caret stays in the voice it was in: ← and → walk that voice's stops, and
+  a letter takes its octave from that voice's music.
+- **M4 — Rests before the note.** An overwrite fills the voice's gap before the caret, in its bar,
+  with rests by the beats (SI3), as well as the rest of the bar after it: voice 2 entered on beat 3
+  starts with a half rest. Step 5 of SI2 (`fill_before`); in voice 1 the caret's stops make it
+  rare (an entry in a bar left empty by *Insert bars*, at a place other than its start).
+- **M5 — Delete on a rest of voices 2–4 removes it** and leaves a gap (MuseScore's behaviour); a
+  rest of voice 1 stays (L1), and so does a rest inside a tuplet (F2.22c2c).
+- **M6 — The voice is shown and said:** a small Bravura digit after the caret's duration when the
+  voice is not the first, in `ink-selected`; the screen reader says "Voice 2" when a voice is chosen
+  and "Note input, voice 2, quarter note" when note input starts in a voice other than the first.
+  No colour per voice for now (themes and accessibility).
+- **M7 — Moving selected notes to another voice** (Primary+Alt+*n* out of note input) is F2.22d's.
+
+### Stem direction (F2.22c2b)
+
+- **M8 — Where.** A map event → {up, down} in the `layout` section of the file (ADR-0059 BR8),
+  no entry meaning automatic; `Command::SetStem { events, direction: Option<…> }`; deleting an
+  event deletes its choice in the same transaction (a new rule of `validate`); file version 6, the
+  migration v5 → v6 changes only the version number. Recorded in a new ADR-0067.
+- **M9 — Drawing.** The choice is per chord, grace chords included; it overrides the voice's
+  direction; in a beam group the first forced member decides the group.
+- **M10 — Keys.** X flips the direction drawn (forcing it), as MuseScore; an action *Automatic
+  stem direction*, without a default key, in the Edit menu, removes the choice. The window asks the
+  engraver which direction is drawn.
+
+### Tuplets (F2.22c2c)
+
+- **M11 — Keys.** Primary+2…9 with MuseScore's ratios (2:3, 3:2, 4:3, 5:4, 6:4, 7:4, 8:6, 9:8, to
+  be checked against the sources), the unit being the current duration. In note input: the tuplet
+  created at the caret over what is there, filled with rests of the unit, the caret inside it. Out
+  of note input, on a selected chord: the chord becomes the first member, the rest of the tuplet
+  rests. A tuplet that would cross a barline is refused for now; nested tuplets are allowed (depth
+  ≤ 4, ADR-0024 §3).
+- **M12 — Overwriting.** An entry covering a whole tuplet removes it; one cutting part of it is
+  refused, and the refusal is said; inside a tuplet the entry is written in the tuplet's time, what
+  does not fit is refused, and the rests are plain values aligned to the unit (not by beats);
+  `ChangeDuration` works inside a tuplet; Delete on a tuplet of rests only replaces it with a rest
+  of its total.
+

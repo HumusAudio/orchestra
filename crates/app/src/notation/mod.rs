@@ -753,7 +753,8 @@ impl NotationView {
     }
 
     /// Shows the note-input caret (F2.22a2a, ADR-0066 SI7): `caret` with `value`, the duration of
-    /// the next entry, or no caret (`None`: note input is off). The systems of the bars the caret
+    /// the next entry, and `voice`, the number of the voice it goes into (drawn when not 1,
+    /// F2.22c2a, precision M6), or no caret (`None`: note input is off). The systems of the bars the caret
     /// leaves and enters are recorded again; when it moved, the view scrolls, as little as
     /// possible, so the caret's bar is in sight (choice J7, as for the selection, ADR-0064 KS4).
     /// Answers whether the drawn caret changed.
@@ -768,10 +769,11 @@ impl NotationView {
         doc: &Document,
         caret: Option<&Caret>,
         value: NoteValue,
+        voice: u8,
     ) -> bool {
         let Some(bars) = self
             .score
-            .change(|state| state.set_caret(doc, caret, value))
+            .change(|state| state.set_caret(doc, caret, value, voice))
             .flatten()
         else {
             return false;

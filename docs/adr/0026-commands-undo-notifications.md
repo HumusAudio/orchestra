@@ -13,6 +13,8 @@
   §14 (choices O5 and O6).
 - **Precision** §14 (instrument groups, F2.20a2b1) approved by the owner on 2026-12-08 with
   ADR-0058.
+- **Precision** §16 (voices created by note input, F2.22c2a) approved by the owner on 2026-12-23
+  with ADR-0066's precisions M1–M12.
 - **Date:** 2026-11-04
 - **Refines:** ADR-0003 §4–§6 (every modification is a reversible command, one history, caches
   invalidated by fine-grained notifications), ADR-0022 §1 and §8 (undo re-inserts objects with
@@ -414,6 +416,32 @@ The ottava lines of ADR-0024 §14 join the commands as one more kind of mark, wi
 - **Tests.** The property test of the commands draws break commands (its `op` 25). The command is
   a rare user action; the hot path it starts, the re-breaking, has its benchmark
   (`rebreaking/break_heavy`).
+
+### 16. Precision made in F2.22c2a: voices created by note input (approved by the owner on 2026-12-23)
+
+The first structural object of §9 to get an edit: a **voice**, because note input's voice 2 must
+exist before its first note (ADR-0066 precision M2). Tracks, instruments and staves stay for
+F2.22e.
+
+- **A new kind of object.** `Object::Voice { id, home_staff }` / `ObjectRef::Voice`. An insert
+  **appends** an empty voice (one empty chunk per bar) to the instrument owning `home_staff` and
+  records it in the voice index; the voices already there keep their positions, so the index and
+  the engraver's order of the voices on a staff (stems up for the first, ADR-0056 V2) stay valid.
+- **Removal only by undo.** A remove is refused (`DocumentError::VoiceNotRemovable`) unless the
+  voice is the **last** of its instrument and **empty**: no event, no tuplet, no dynamic, hairpin
+  or pass rule applying to it alone. Undo meets it in that state, because the edits that filled it
+  are undone first; and the module's rule holds ("an insertion checks only what no other edit can
+  take away": no object naming the voice can be inserted while the voice is gone). The edit
+  layer's module documentation says so.
+- **No command.** The voice is created inside the transaction of an entry by
+  `step_input::staff_voice_for_entry` (`Transaction::new_id`, then `Edit::Insert`), which returns
+  its ID to the caller; a command would have no way to give the new ID back. The property test of
+  step input draws such entries (with undo and redo).
+- **The change set** lists the voice in `inserted()` / `removed()`; it draws nothing, so the
+  engraver and the page placement ignore it. An undo that removes a voice reports cells
+  `(voice, bar)` whose voice no longer exists: the engraver engraves those bars again on every
+  staff (it cannot name the instrument any more), playback rebuilds its performance (it already
+  did for an unknown voice). Both are rare: one undo of the first note of a voice.
 
 ## Alternatives rejected
 

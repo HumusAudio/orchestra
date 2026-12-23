@@ -100,6 +100,11 @@ action-notation-octave-down = Descendre d'une octave
 # F2.22c1 (ADR-0066 L1–L7): the double dot, the tie, and what is said when an edit is refused. Glossary: editing_actions, tie.
 action-notation-double-dot = Ajouter / Supprimer la double pointée
 action-notation-tie = Liaison de prolongation
+# F2.22c2a (ADR-0066 M1, M6): the voices of note input. Glossary: voice, voice_actions.
+action-notation-voice-1 = Utiliser la voix 1
+action-notation-voice-2 = Utiliser la voix 2
+action-notation-voice-3 = Utiliser la voix 3
+action-notation-voice-4 = Utiliser la voix 4
 score-refused = Impossible ici
 score-refused-tuplet = Les divisions irrégulières ne peuvent pas encore être remplacées
 score-refused-tie = Aucune note de même hauteur ne suit pour la liaison
@@ -107,6 +112,10 @@ score-refused-tie = Aucune note de même hauteur ne suit pour la liaison
 # is the duration of the next entry, read as score-duration reads a note's value.
 score-note-input-on = Saisie des notes, { $duration }
 score-note-input-off = Saisie des notes désactivée
+# F2.22c2a (precision M6): note input entered in a voice other than the first, and a voice chosen;
+# $voice is its number (2 to 4 entering note input, 1 to 4 when chosen).
+score-note-input-on-voice = Saisie des notes, voix { $voice }, { $duration }
+score-note-input-voice = Voix { $voice }
 menu-help = Aide
     .mnemonic = d
 menu-help-contents = Guide de l'utilisateur

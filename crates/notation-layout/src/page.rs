@@ -757,6 +757,9 @@ impl Touched {
                     // bars the breaking changed) are placed again.
                     | ObjectRef::Spacing
                     | ObjectRef::BarSpacing(_)
+                    // A voice (F2.22c2a) is inserted and removed empty: it draws nothing, and the
+                    // events entered into it are followed as cells.
+                    | ObjectRef::Voice(_)
             )
         };
         let all = update.rebuilt

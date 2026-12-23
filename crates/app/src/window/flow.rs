@@ -105,6 +105,7 @@ impl MainWindow {
             self.selection.clear();
             // Note input ends with the document it was writing into (F2.22a2a).
             self.caret = None;
+            self.pending_voice = None;
             notation.replace(
                 &mut self.ui,
                 list,
@@ -130,6 +131,7 @@ impl MainWindow {
         self.flow = Some(ProjectFlow::new(OpenProject::with_document(document, None)));
         self.selection.clear();
         self.caret = None;
+        self.pending_voice = None;
         if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
             notation.replace(
                 &mut self.ui,

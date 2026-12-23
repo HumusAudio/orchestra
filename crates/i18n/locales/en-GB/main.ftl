@@ -101,6 +101,11 @@ action-notation-octave-down = Move down an octave
 # F2.22c1 (ADR-0066 L1–L7): the double dot, the tie, and what is said when an edit is refused. Glossary: editing_actions, tie.
 action-notation-double-dot = Toggle double duration dot
 action-notation-tie = Tie
+# F2.22c2a (ADR-0066 M1, M6): the voices of note input. Glossary: voice, voice_actions.
+action-notation-voice-1 = Use voice 1
+action-notation-voice-2 = Use voice 2
+action-notation-voice-3 = Use voice 3
+action-notation-voice-4 = Use voice 4
 score-refused = Not possible here
 score-refused-tuplet = Tuplets cannot be overwritten yet
 score-refused-tie = No note of the same pitch follows to tie to
@@ -108,6 +113,10 @@ score-refused-tie = No note of the same pitch follows to tie to
 # is the duration of the next entry, read as score-duration reads a note's value.
 score-note-input-on = Note input, { $duration }
 score-note-input-off = Note input off
+# F2.22c2a (precision M6): note input entered in a voice other than the first, and a voice chosen;
+# $voice is its number (2 to 4 entering note input, 1 to 4 when chosen).
+score-note-input-on-voice = Note input, voice { $voice }, { $duration }
+score-note-input-voice = Voice { $voice }
 menu-help = Help
     .mnemonic = h
 menu-help-contents = User guide

@@ -17,15 +17,18 @@ use proptest::prelude::*;
 use crate::command::{Command, NewBody, NewEvent};
 use crate::command_tests::{OPS, expected_refusal, random_command};
 use crate::document::{Document, DocumentBuilder, DocumentError, Placement};
+use crate::edit::{Edit, Object, ObjectRef};
 use crate::editor::{CommandError, Editor};
 use crate::editor_tests::{assert_consistent, rich};
 use crate::event::{BaseValue, EventBody, NoteValue, RestValue, Tuplet};
-use crate::id::{BarId, EventId, NoteId, VoiceId};
+use crate::id::{BarId, EventId, NoteId, StaffId, VoiceId};
 use crate::marks::Clef;
 use crate::navigate::Direction;
 use crate::pitch::{Alteration, Interval, Key, Mode, Pitch, Step};
 use crate::selection::{Selected, Selection};
-use crate::step_input::{Caret, PitchShift, interval_above, note_above};
+use crate::step_input::{
+    Caret, PitchShift, interval_above, note_above, staff_voice, staff_voice_for_entry, voice_rank,
+};
 use crate::tempo_mark::{Metronome, TempoMark};
 use crate::test_util::d;
 
@@ -412,7 +415,8 @@ fn overwriting_across_a_barline() {
     s.overwrite(1, Duration::ZERO, NewBody::Rest(RestValue::WholeBar));
     assert_eq!(s.show(1), cell(&["0 R"]));
     s.overwrite(0, d(3, 4), chord(v(BaseValue::Half), p(Step::A, 4)));
-    assert_eq!(s.show(0), cell(&["3/4 A4 4~"]));
+    // The empty bar before the note gets its rests too (precision M4).
+    assert_eq!(s.show(0), cell(&["0 r2.", "3/4 A4 4~"]));
     assert_eq!(s.show(1), cell(&["0 A4 4", "1/4 r4", "1/2 r2"]));
 }
 
@@ -433,7 +437,7 @@ fn overwriting_at_the_end_adds_bars() {
     // A breve from beat 3 of the only bar: two bars added, a chain of three parts.
     s.overwrite(0, d(1, 2), chord(v(BaseValue::Breve), p(Step::D, 5)));
     assert_eq!(s.doc().bars().len(), 3);
-    assert_eq!(s.show(0), cell(&["1/2 D5 2~"]));
+    assert_eq!(s.show(0), cell(&["0 r2", "1/2 D5 2~"]));
     assert_eq!(s.show(1), cell(&["0 D5 1~"]));
     assert_eq!(s.show(2), cell(&["0 D5 2", "1/2 r2"]));
     assert_eq!(show(s.doc(), s.other, s.bar(2)), cell(&["0 R"]));
@@ -488,7 +492,7 @@ fn overwriting_inside_a_tuplet_enters() {
         .inserted()
         .iter()
         .find_map(|object| match object {
-            crate::edit::ObjectRef::Tuplet(id) => Some(*id),
+            ObjectRef::Tuplet(id) => Some(*id),
             _ => None,
         })
         .unwrap();
@@ -815,7 +819,8 @@ fn a_tie_chain_moves_once() {
         .next()
         .unwrap()
         .id();
-    let head = first_note(&s);
+    // The bar's first event is now the rest before the note (precision M4).
+    let head = first_note_of(&s, s.event_at(0, d(3, 4)));
     s.editor
         .execute(&Command::ShiftPitch {
             notes: vec![head, tail],
@@ -882,7 +887,7 @@ fn a_new_duration_across_the_barline() {
         value: v(BaseValue::Whole),
     });
     assert_eq!(s.doc().bars().len(), 2);
-    assert_eq!(s.show(0), cell(&["1/2 E5 2~"]));
+    assert_eq!(s.show(0), cell(&["0 r2", "1/2 E5 2~"]));
     assert_eq!(s.event_at(0, d(1, 2)), e, "the first part keeps the ID");
     assert_eq!(s.show(1), cell(&["0 E5 2", "1/2 r2"]));
     s.editor.undo().unwrap().unwrap();
@@ -905,7 +910,7 @@ fn a_new_duration_refuses_a_tuplet_member() {
         .inserted()
         .iter()
         .find_map(|object| match object {
-            crate::edit::ObjectRef::Tuplet(id) => Some(*id),
+            ObjectRef::Tuplet(id) => Some(*id),
             _ => None,
         })
         .unwrap();
@@ -977,6 +982,199 @@ fn first_note_of(s: &Score, event: EventId) -> NoteId {
         .next()
         .unwrap()
         .id()
+}
+
+// ------------------------------------------------------------------------------------------------
+// Voices (F2.22c2a, ADR-0066 precisions M1–M4)
+// ------------------------------------------------------------------------------------------------
+
+/// The home staff of the written voice.
+fn staff_of(s: &Score) -> StaffId {
+    s.doc().voice(s.voice).unwrap().1.home_staff()
+}
+
+/// Enters `body` in voice `rank` of the written voice's staff at bar `bar`, offset `offset`, as
+/// the window does: the voices the staff lacks created, the caret moved into the voice (M3),
+/// then the overwrite, all in one transaction. Returns the voice; checks the whole document.
+fn enter_in_voice(
+    s: &mut Score,
+    rank: usize,
+    bar: u32,
+    offset: Duration,
+    body: NewBody,
+) -> VoiceId {
+    let staff = staff_of(s);
+    let caret = Caret {
+        voice: s.voice,
+        bar: s.bar(bar),
+        offset,
+    };
+    let mut voice = None;
+    s.editor
+        .transact(|tx| {
+            let id = staff_voice_for_entry(tx, staff, rank)?;
+            let at = caret.in_voice(tx.document(), id)?;
+            tx.execute(&Command::Overwrite(NewEvent {
+                at: at.placement(),
+                body,
+            }))?;
+            voice = Some(id);
+            Ok(())
+        })
+        .unwrap();
+    s.doc().validate().unwrap();
+    assert_consistent(s.doc());
+    voice.unwrap()
+}
+
+/// Voice 1 is the staff's first voice; voice 2 does not exist until its first note creates it,
+/// with rests before the note on beats 1–2 (M4) and after it (SI3); one undo takes away the note
+/// and the voice, the redo gives both back.
+#[test]
+fn the_first_note_of_voice_two_creates_it() {
+    let mut s = score(meter(&[4], 4), 2);
+    s.overwrite(0, d(0, 1), chord(v(BaseValue::Whole), p(Step::C, 4)));
+    let staff = staff_of(&s);
+    assert_eq!(staff_voice(s.doc(), staff, 0), Some(s.voice));
+    assert_eq!(staff_voice(s.doc(), staff, 1), None);
+    assert_eq!(voice_rank(s.doc(), s.voice), Some(0));
+    let before = s.doc().clone();
+
+    let two = enter_in_voice(
+        &mut s,
+        1,
+        0,
+        d(1, 2),
+        chord(v(BaseValue::Quarter), p(Step::E, 5)),
+    );
+    assert_eq!(staff_voice(s.doc(), staff, 1), Some(two));
+    assert_eq!(voice_rank(s.doc(), two), Some(1));
+    assert_eq!(
+        show(s.doc(), two, s.bar(0)),
+        cell(&["0 r2", "1/2 E5 4", "3/4 r4"])
+    );
+    // Voice 1 is untouched.
+    assert_eq!(s.show(0), cell(&["0 C4 1"]));
+    let after = s.doc().clone();
+
+    s.editor.undo().unwrap().unwrap();
+    assert!(s.doc().same_content(&before));
+    assert_eq!(staff_voice(s.doc(), staff, 1), None);
+    s.editor.redo().unwrap().unwrap();
+    assert!(s.doc().same_content(&after));
+}
+
+/// Voice 3 of a staff with one voice creates voices 2 and 3; voice 2 stays empty. A second entry
+/// into an existing voice creates nothing.
+#[test]
+fn voice_three_creates_the_voices_before_it() {
+    let mut s = score(meter(&[4], 4), 1);
+    let staff = staff_of(&s);
+    let three = enter_in_voice(
+        &mut s,
+        2,
+        0,
+        d(0, 1),
+        chord(v(BaseValue::Half), p(Step::G, 4)),
+    );
+    let two = staff_voice(s.doc(), staff, 1).unwrap();
+    assert_eq!(staff_voice(s.doc(), staff, 2), Some(three));
+    assert_eq!(show(s.doc(), two, s.bar(0)), Vec::<String>::new());
+    assert_eq!(show(s.doc(), three, s.bar(0)), cell(&["0 G4 2", "1/2 r2"]));
+    let voices = s.doc().voice(s.voice).unwrap().0.voices().len();
+    let again = enter_in_voice(
+        &mut s,
+        2,
+        0,
+        d(1, 2),
+        chord(v(BaseValue::Half), p(Step::A, 4)),
+    );
+    assert_eq!(again, three);
+    assert_eq!(s.doc().voice(s.voice).unwrap().0.voices().len(), voices);
+}
+
+/// The caret moved into another voice keeps its place (M3), except inside an event of that voice,
+/// where it goes back to the event's start.
+#[test]
+fn the_caret_keeps_its_place_in_another_voice() {
+    let mut s = score(meter(&[4], 4), 1);
+    let two = enter_in_voice(
+        &mut s,
+        1,
+        0,
+        d(0, 1),
+        chord(v(BaseValue::Half), p(Step::E, 5)),
+    );
+    let caret = Caret {
+        voice: s.voice,
+        bar: s.bar(0),
+        offset: d(1, 4),
+    };
+    // Inside the half note of voice 2: back to its start.
+    assert_eq!(caret.in_voice(s.doc(), two).unwrap().offset, d(0, 1));
+    // On the half rest after it: the same place.
+    let on_rest = Caret {
+        offset: d(1, 2),
+        ..caret
+    };
+    let moved = on_rest.in_voice(s.doc(), two).unwrap();
+    assert_eq!((moved.voice, moved.offset), (two, d(1, 2)));
+    // Voice 1 has nothing in the bar: the place is kept.
+    assert_eq!(caret.in_voice(s.doc(), s.voice).unwrap().offset, d(1, 4));
+}
+
+/// A voice is removed only by the undo of its creation: one with events, or one that is not the
+/// last of its instrument, is refused by the edit.
+#[test]
+fn a_voice_is_removed_only_when_last_and_empty() {
+    let mut s = score(meter(&[4], 4), 1);
+    let staff = staff_of(&s);
+    let three = enter_in_voice(
+        &mut s,
+        2,
+        0,
+        d(0, 1),
+        chord(v(BaseValue::Whole), p(Step::G, 4)),
+    );
+    let two = staff_voice(s.doc(), staff, 1).unwrap();
+    for voice in [two, three] {
+        let before = s.doc().clone();
+        let error = s
+            .editor
+            .transact(|tx| tx.apply(Edit::Remove(ObjectRef::Voice(voice))))
+            .unwrap_err();
+        assert_eq!(
+            error,
+            CommandError::Document(DocumentError::VoiceNotRemovable(voice))
+        );
+        assert!(s.doc().same_content(&before));
+    }
+    // A voice cannot be inserted twice, nor on a staff the document does not have.
+    let error = s
+        .editor
+        .transact(|tx| {
+            tx.apply(Edit::Insert(Object::Voice {
+                id: three,
+                home_staff: staff,
+            }))
+        })
+        .unwrap_err();
+    assert_eq!(
+        error,
+        CommandError::Document(DocumentError::DuplicateObject(ObjectRef::Voice(three)))
+    );
+    let raw = std::num::NonZeroU64::new(three.get()).unwrap();
+    assert_eq!(s.doc().object(raw), Some(ObjectRef::Voice(three)));
+}
+
+/// An entry in the middle of a gap of voice 1 (a place the caret reaches only by changing voice)
+/// writes the rests before it too (M4).
+#[test]
+fn an_entry_inside_a_gap_writes_rests_before_it() {
+    let mut s = score(meter(&[4], 4), 1);
+    s.overwrite(0, d(3, 4), chord(v(BaseValue::Eighth), p(Step::D, 4)));
+    // Beats 1–3 joined into one dotted half rest (SI3).
+    assert_eq!(s.show(0), cell(&["0 r2.", "3/4 D4 8", "7/8 r8"]));
 }
 
 /// A random step-input command on `doc`: an overwrite at one of the caret's stops of a random
@@ -1087,6 +1285,49 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
     }))
 }
 
+/// An entry into voice 2, 3 or 4 (by `a`) of a random staff (by `b`) at the start of a random
+/// bar, a quarter note, in one transaction with the voices it creates (F2.22c2a): what the
+/// window does for Primary+Alt+2–4 then a letter. `None` when the document has no staff.
+fn voice_entry(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), CommandError>> {
+    let doc = editor.document();
+    let staves: Vec<StaffId> = doc
+        .tracks()
+        .iter()
+        .flat_map(|t| {
+            t.instrument()
+                .staves()
+                .iter()
+                .map(crate::document::Staff::id)
+        })
+        .collect();
+    let staff = *staves.get(b % staves.len().max(1))?;
+    let bar = *doc.bars().ids().get(a % doc.bars().len().max(1))?;
+    let anchor = staff_voice(doc, staff, 0)?;
+    let offset = [d(0, 1), d(1, 4), d(1, 8)][a % 3];
+    let caret = Caret {
+        voice: anchor,
+        bar,
+        offset,
+    };
+    let rank = 1 + a % 3;
+    Some(
+        editor
+            .transact(|tx| {
+                let voice = staff_voice_for_entry(tx, staff, rank)?;
+                let at = caret.in_voice(tx.document(), voice)?;
+                let pitch = at.letter(
+                    tx.document(),
+                    Step::from_index(i64::try_from(b % 7).unwrap_or(0)),
+                )?;
+                tx.execute(&Command::Overwrite(NewEvent {
+                    at: at.placement(),
+                    body: chord(v(BaseValue::Quarter), pitch),
+                }))
+            })
+            .map(|_| ()),
+    )
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
 
@@ -1096,13 +1337,36 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..5, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..6, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {
         let mut editor = Editor::new(rich());
         let original = editor.document().clone();
         for (step_op, step, op, a, b, action) in steps {
+            if step && step_op == 5 {
+                // An entry into voice 2–4 of a random staff, as the window does it (F2.22c2a).
+                let before = editor.document().clone();
+                match voice_entry(&mut editor, a, b) {
+                    Some(Ok(())) => {
+                        let after = editor.document().clone();
+                        prop_assert!(after.validate().is_ok(), "{:?}", after.validate());
+                        assert_consistent(&after);
+                        if action == 0 {
+                            editor.undo().unwrap().unwrap();
+                            prop_assert!(editor.document().same_content(&before));
+                            editor.redo().unwrap().unwrap();
+                            prop_assert!(editor.document().same_content(&after));
+                        }
+                    }
+                    Some(Err(error)) => {
+                        prop_assert!(expected_refusal(error), "voice entry: {:?}", error);
+                        prop_assert!(editor.document().same_content(&before));
+                    }
+                    None => {}
+                }
+                continue;
+            }
             let command = if step {
                 random_step(editor.document(), step_op, a, b)
             } else {

@@ -252,6 +252,30 @@ mark of unsaved changes in the title goes away when you undo back to the state y
 When something cannot be done (writing over a tuplet, or a tie with no note of the same pitch
 after it), nothing changes and a screen reader says why.
 
+=== Writing in several voices
+
+A staff can hold up to four independent lines, the *voices*: a melody with stems up and an
+accompaniment with stems down under it, on the same staff. In note input, *Ctrl+Alt+1* to
+*Ctrl+Alt+4* (⌘⌥1 to ⌘⌥4 on macOS) choose the voice you write in; a screen reader says "Voice 2".
+The blue line stays where it is in the music, so you can go back over a bar you just wrote and add
+a second line to it.
+
+If the staff does not have that voice yet, the first note you type creates it: the beats before
+the note and the rest of the bar are filled with rests of the new voice, and its stems turn down
+while those of the first voice turn up. A small number after the duration on the blue line tells
+you which voice you are writing in; for the first voice there is none. One *Ctrl+Z* takes back the
+note and the voice together. *Ctrl+Alt+1* brings you back to the first voice at the same place.
+
+#screenshot(
+  "/dist/screenshots/score-window-voices.png",
+  [A second voice: after a click on the first chord, 6 (half notes), Ctrl+Alt+2, then B and G. The
+    two new notes have their stems down, under the eighth notes of the first voice; the small 2 on
+    the blue line says the next note goes into voice 2 too.],
+)
+
+*Delete* on a rest of voice 2, 3 or 4 removes it and leaves the space empty, so a second voice can
+stop before the end of the bar. A rest of the first voice stays: it keeps the bar complete.
+
 #tip("Tip")[
   A new project has no instruments yet: adding them comes with the next preview, and with it note
   input on a score you start from scratch. Until then note input works in a project that already
@@ -570,8 +594,8 @@ when it starts, and works without automatic saving:
 
 This preview edition covers the foundations of Orchestra that exist today: the window, the menus,
 the dialogs, projects that are opened, saved and recovered after a crash, the Preferences and
-their themes, languages and shortcuts, the score on its pages, selecting in it, and writing notes and chords
-from the keyboard. The DAW view and the video arrive with the next phases, and each chapter will
+their themes, languages and shortcuts, the score on its pages, selecting in it, and writing notes,
+chords and several voices from the keyboard. The DAW view and the video arrive with the next phases, and each chapter will
 grow with them. Every picture in this guide is made by Orchestra itself, so it always shows the
 program as it is.
 

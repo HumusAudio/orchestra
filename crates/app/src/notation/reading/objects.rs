@@ -70,6 +70,8 @@ impl Reader<'_> {
             // Not drawn with an ID yet (the engraver does not place them, or not as their own
             // targets): never selected, so never read. Their readings come with their drawing.
             ObjectRef::Event(_)
+            // A voice draws nothing of its own (F2.22c2a): its events are read as events.
+            | ObjectRef::Voice(_)
             | ObjectRef::Tuplet(_)
             | ObjectRef::TempoMark(_)
             | ObjectRef::RepeatStart(_)

@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.63, approvata dal proprietario il 2026-12-22.**
+> **Stato di questo documento: v1.64, approvata dal proprietario il 2026-12-23.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1324,8 +1324,10 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22a2a | **Step input nell'interfaccia, prima parte**: modalità N ed Esc, durate 1–9, punto, lettere A–G, pausa 0, ←/→ per fermate, cursore disegnato in `ink-selected` con la durata corrente, Annulla/Ripristina collegati all'editor, lettura per il lettore di schermo, testi nelle 6 lingue, screenshot, guide; esempio `empty-piano` per la prova a mano (precisazioni J1–J12 dell'ADR-0066) | ✅ PR #175 | 1 |
 | F2.22a2b | **Step input nell'interfaccia, seconda parte**: accordi (Maiusc+lettera, Alt+2…9), altezza della selezione (↑/↓ semitono, Primario+↑/↓ ottava, `Command::ShiftPitch`), testi nelle 6 lingue, screenshot, guide | ✅ PR #176 | 0,5–1 |
 | F2.22c1 | **Modifica della selezione**: Elimina, durata e punto della selezione fuori dall'inserimento note, doppio punto, legature di valore (`+`), selezione e segno di modifica dopo un annulla, rifiuti letti (ADR-0066 L1–L8) | ✅ PR #177 | 1 |
-| F2.22c2 | **Struttura**: scelta della voce (Ctrl+Alt+1–4), gruppi irregolari in inserimento e sovrascritti (Ctrl+2…9), direzione dei gambi (X, scelta di impaginazione, formato del file versione 6 con migrazione) | ⬜ | 1–1,5 |
-| F2.22d | **Comandi composti e residui**: interruzioni da tastiera e da menu, 8va lasciando le note dove sono, svuotare le battute e ripetizione di battuta, ritrascrivere dopo un cambio d'armatura, gruppi irregolari in valori normali, prova a mano del salvataggio automatico che fallisce | ⬜ | 1 |
+| F2.22c2a | **Voci**: scelta della voce nell'inserimento note (Ctrl+Alt+1–4), la voce creata dalla prima nota nella stessa transazione, il punto d'inserimento che tiene il suo posto, le pause prima della nota, Canc sulle pause delle voci 2–4, il numero della voce sul punto d'inserimento e letto (ADR-0066 M1–M7, ADR-0026 §16) | 🔄 | 1 |
+| F2.22c2b | **Direzione dei gambi**: X inverte, azione "automatica" senza tasto, scelta nella sezione `layout`, formato del file versione 6 con migrazione e test sui file "golden" (ADR-0066 M8–M10, nuovo ADR-0067) | ⬜ | 0,5–1 |
+| F2.22c2c | **Gruppi irregolari**: Ctrl+2…9 in inserimento e sulla selezione, sovrascrittura di un gruppo intero o rifiutata se lo taglia, durate e pause dentro un gruppo, Canc su un gruppo di sole pause (ADR-0066 M11–M12) | ⬜ | 1–1,5 |
+| F2.22d | **Comandi composti e residui**: interruzioni da tastiera e da menu, 8va lasciando le note dove sono, svuotare le battute e ripetizione di battuta, ritrascrivere dopo un cambio d'armatura, gruppi irregolari in valori normali, prova a mano del salvataggio automatico che fallisce, spostare le note selezionate in un'altra voce (Ctrl+Alt+1–4 fuori dall'inserimento, ADR-0066 M7) | ⬜ | 1 |
 | F2.22e | **Strumenti**: aggiungere e togliere strumenti da un piccolo elenco (pianoforte, voce, archi, legni…); un progetto nuovo non ne ha, e M2B ne ha bisogno | ⬜ | 1–1,5 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi | ⬜ | 1–2 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU | ⬜ | 1 |
@@ -2092,3 +2094,4 @@ raccomandato.
 | 2026-12-22 | 1.61 | F2.22a2 diviso in F2.22a2a (modalità, durate, lettere, pausa, cursore, Annulla/Ripristina, lettura) e F2.22a2b (accordi e altezza); scelte J1–J12 approvate come raccomandate (precisazioni dell'ADR-0066); F2.22a2a fatto (PR #175), prova a mano fatta dal proprietario; prossimo passo F2.22a2b | proprietario |
 | 2026-12-22 | 1.62 | Scelte K1–K8 di F2.22a2b approvate come raccomandate (precisazioni dell'ADR-0066); F2.22a2b fatto (PR #176), prova a mano fatta dal proprietario; prossimo passo F2.22c | proprietario |
 | 2026-12-22 | 1.63 | F2.22c diviso in F2.22c1 (modifica della selezione) e F2.22c2 (voci, gruppi irregolari, direzione dei gambi); scelte L1–L8 approvate come raccomandate (precisazioni dell'ADR-0066, L6 anche dell'ADR-0050 DG5); F2.22c1 fatto (PR #177), prova a mano fatta dal proprietario; prossimo passo F2.22c2 | proprietario |
+| 2026-12-23 | 1.64 | F2.22c2 diviso in F2.22c2a (voci), F2.22c2b (direzione dei gambi, formato del file versione 6, nuovo ADR-0067) e F2.22c2c (gruppi irregolari); scelte M1–M12 approvate come raccomandate (precisazioni dell'ADR-0066, ADR-0026 §16); F2.22c2a in corso | proprietario |

@@ -25,6 +25,17 @@
 //! | Shift+A–G, Alt+2–9 | disabled | a note or an interval above the selected chord, the added note selected (F2.22a2b, K3–K4) |
 //! | ↑ ↓, Primary+↑ ↓ | the selected notes a semitone, an octave (K1); without notes ↑ ↓ scroll | the same |
 //! | Primary+Z, Primary+Shift+Z | undo, redo (J6) | the same; the caret starts again if its place went |
+//! | Primary+Alt+1–4 | disabled | the voice written into, the caret kept in place (F2.22c2a, M1–M3) |
+//! | Delete | chords become rests; rests of voices 2–4 go (M5) | the same |
+//!
+//! # Voices (F2.22c2a, ADR-0066 precisions M1–M7)
+//! Voice *k* of a staff is the *k*-th voice of its instrument whose home staff it is
+//! ([`staff_voice`]). Choosing a voice the staff has moves the caret into it at the same place
+//! ([`Caret::in_voice`]). Choosing one it lacks keeps the caret where it is, in the voice it was
+//! in, and remembers the choice ([`PendingVoice`]): the next entry creates the missing voices in
+//! the same transaction as the note ([`staff_voice_for_entry`]), so one undo takes both away and
+//! pressing the keys alone never changes the document (M2). The caret draws the voice's number
+//! after the duration, and the screen reader says it (M6).
 //!
 //! The durations, the dot, the letters and the rest are **disabled** while note input is off
 //! (J2): their keys do nothing then, so a stray letter never writes a note. Every other move of
@@ -51,7 +62,8 @@ use orchestra_core_model::Command;
 use orchestra_core_model::{
     BaseValue, Caret, ChangeSet, CommandError, Document, EventBody, EventChange, EventId, Move,
     NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Pitch, PitchShift, Placement, RestValue,
-    Selected, Selection, Step, Transaction, interval_above, note_above,
+    Selected, Selection, StaffId, Step, Transaction, interval_above, note_above, staff_voice,
+    staff_voice_for_entry, voice_rank,
 };
 use orchestra_core_time::BarIndex;
 use orchestra_invariant::ok_or_bug;
@@ -84,6 +96,34 @@ impl InputValue {
     pub(super) fn value(self) -> NoteValue {
         NoteValue::new(self.base, self.dots).unwrap_or_else(|_| NoteValue::plain(self.base))
     }
+}
+
+/// A voice chosen for note input that its staff does not have yet (F2.22c2a, ADR-0066 precision
+/// M2): the next entry creates it, with the voices before it, in its own transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct PendingVoice {
+    /// The staff whose voice it is: the caret's staff when it was chosen.
+    staff: StaffId,
+    /// Its rank on the staff, counted from 0 (voice 2 is 1).
+    rank: usize,
+}
+
+/// The caret an entry writes at, inside the transaction `tx`: `caret` itself, or, with a voice
+/// still to create, the caret moved into that voice once [`staff_voice_for_entry`] has created it
+/// (precisions M2–M3). The one place where a pending voice becomes a real one.
+///
+/// # Errors
+/// [`staff_voice_for_entry`]'s and [`Caret::in_voice`]'s.
+fn entry_caret(
+    tx: &mut Transaction<'_>,
+    caret: Caret,
+    pending: Option<PendingVoice>,
+) -> Result<Caret, CommandError> {
+    let Some(pending) = pending else {
+        return Ok(caret);
+    };
+    let voice = staff_voice_for_entry(tx, pending.staff, pending.rank)?;
+    Ok(caret.in_voice(tx.document(), voice)?)
 }
 
 /// `dots` toggled by a key that writes `wanted` dots (the full stop 1, the double dot 2): the
@@ -120,6 +160,9 @@ pub(super) enum InputStep {
     Undo,
     /// *Redo* (Primary+Shift+Z; Ctrl+Y on Windows too).
     Redo,
+    /// Primary+Alt+1–4 (F2.22c2a, precision M1): the voice of that rank (0 is voice 1) on the
+    /// caret's staff.
+    Voice(usize),
 }
 
 /// What the score asked in one batch of messages, kept **in the order it came**: a fast typist's
@@ -183,6 +226,10 @@ pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
     }
     if let Some(&(_, number)) = intervals.iter().find(|(i, _)| *i == id) {
         return Some(InputStep::Interval(number));
+    }
+    let voices = [ids.voice_1, ids.voice_2, ids.voice_3, ids.voice_4];
+    if let Some(rank) = voices.iter().position(|v| *v == id) {
+        return Some(InputStep::Voice(rank));
     }
     if id == ids.octave_up {
         return Some(InputStep::Shift(PitchShift::OctaveUp));
@@ -375,7 +422,47 @@ impl MainWindow {
             InputStep::Shift(shift) => self.shift_pitch(shift, list),
             InputStep::Undo => self.undo_or_redo(true, list),
             InputStep::Redo => self.undo_or_redo(false, list),
+            InputStep::Voice(rank) => self.choose_voice(rank),
         }
+    }
+
+    /// Primary+Alt+1–4 in note input (F2.22c2a, ADR-0066 precisions M1–M3, M6): the voice of
+    /// `rank` on the caret's staff. One the staff has: the caret moves into it, at the same place
+    /// (back to the start of an event of that voice it would fall inside). One it lacks: the caret
+    /// stays, and the next entry creates it ([`PendingVoice`]). Either way the caret shows the
+    /// voice's number and the screen reader says "Voice 2". Nothing out of note input (the keys
+    /// are disabled then; moving the selection to another voice is F2.22d's, M7).
+    fn choose_voice(&mut self, rank: usize) {
+        let (Some(caret), Some(flow)) = (self.caret, self.flow.as_ref()) else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let Some((_, voice)) = document.voice(caret.voice) else {
+            return;
+        };
+        let staff = voice.home_staff();
+        match staff_voice(document, staff, rank) {
+            Some(target) => {
+                self.caret = Some(caret.in_voice(document, target).unwrap_or(caret));
+                self.pending_voice = None;
+            }
+            None => self.pending_voice = Some(PendingVoice { staff, rank }),
+        }
+        self.say_input(InputNews::Voice);
+        self.show_input();
+    }
+
+    /// The number of the voice the next entry goes into, as the user counts it: 1 for the
+    /// staff's first voice (precision M6). 1 out of note input.
+    fn input_voice(&self) -> u8 {
+        let rank = match (self.pending_voice, self.caret, self.flow.as_ref()) {
+            (Some(pending), _, _) => pending.rank,
+            (None, Some(caret), Some(flow)) => {
+                voice_rank(flow.project().editor().document(), caret.voice).unwrap_or(0)
+            }
+            _ => 0,
+        };
+        u8::try_from(rank.saturating_add(1)).unwrap_or(u8::MAX)
     }
 
     /// Switches note input on (the caret at the selection's cursor, ADR-0066 SI1) or off, says so
@@ -403,6 +490,8 @@ impl MainWindow {
         } else {
             self.caret = None;
         }
+        // A voice still to create belongs to the caret it was chosen with.
+        self.pending_voice = None;
         let news = if on { InputNews::On } else { InputNews::Off };
         self.say_input(news);
         self.show_input();
@@ -422,27 +511,42 @@ impl MainWindow {
             return;
         };
         let value = self.input_value.value();
+        // The body is built from the caret as it stands: with a voice still to create, its
+        // letters take their octave from the voice the caret is in (the staff's music there).
         let Some(body) = body(flow.project().editor().document(), &caret, value) else {
             return;
         };
-        let command = Command::Overwrite(NewEvent {
-            at: caret.placement(),
-            body,
+        // One transaction: the voices still to create (precision M2), then the overwrite.
+        let pending = self.pending_voice;
+        let mut entered = caret;
+        let ran = self.run_transaction(list, |tx| {
+            entered = entry_caret(tx, caret, pending)?;
+            tx.execute(&Command::Overwrite(NewEvent {
+                at: entered.placement(),
+                body,
+            }))
         });
         // A refusal changes nothing (see the module documentation).
-        if self.run_edit(&command, list).is_err() {
+        if ran.is_err() {
             return;
         }
+        self.pending_voice = None;
+        self.after_entry(entered, value);
+    }
+
+    /// After an entry at `entered` (the caret in the voice written into) of duration `value`: the
+    /// entered event selected (SI4) and the caret after it (SI1), both shown. The caret the entry
+    /// started from names the entered event in the new document (also after bars were added at
+    /// the end of the score: `Caret::event`).
+    fn after_entry(&mut self, entered: Caret, value: NoteValue) {
         let Some(flow) = self.flow.as_ref() else {
             return;
         };
         let document = flow.project().editor().document();
-        // The caret the entry started from names the entered event in the new document (also
-        // after bars were added at the end of the score: `Caret::event`).
-        if let Some(event) = caret.event(document) {
+        if let Some(event) = entered.event(document) {
             self.selection.select_only(Selected::Event(event));
         }
-        self.caret = Some(caret.after(document, value).unwrap_or(caret));
+        self.caret = Some(entered.after(document, value).unwrap_or(entered));
         self.show_selection_now();
         self.show_input();
     }
@@ -625,7 +729,15 @@ impl MainWindow {
                 continue;
             };
             let Some(chord) = found.event().chord() else {
-                // A rest stays a rest.
+                // A rest of voice 1 stays: the staff's main line keeps its bar full. A rest of
+                // voices 2–4 goes and leaves a gap (precision M5, as MuseScore), so a second
+                // voice can end before the bar does; not inside a tuplet, whose members keep
+                // its length (F2.22c2c).
+                if found.event().tuplet().is_none()
+                    && voice_rank(document, found.voice()).is_some_and(|rank| rank > 0)
+                {
+                    commands.push(Command::DeleteEvent(id));
+                }
                 continue;
             };
             commands.push(Command::DeleteEvent(id));
@@ -703,32 +815,29 @@ impl MainWindow {
             .map(orchestra_core_model::Note::pitch)
             .collect();
         let value = self.input_value.value();
-        let entry = Command::Overwrite(NewEvent {
-            at: caret.placement(),
-            body: NewBody::Chord {
-                value,
-                pitches,
-                grace: None,
-            },
-        });
+        let body = NewBody::Chord {
+            value,
+            pitches,
+            grace: None,
+        };
         let tie = Command::TieForward { notes };
+        // With a voice still to create, it is created here too (precision M2); a tie from
+        // another voice has nothing to reach and the whole entry is refused.
+        let pending = self.pending_voice;
+        let mut entered = caret;
         let ran = self.run_transaction(list, |tx| {
-            tx.execute(&entry)?;
+            entered = entry_caret(tx, caret, pending)?;
+            tx.execute(&Command::Overwrite(NewEvent {
+                at: entered.placement(),
+                body,
+            }))?;
             tx.execute(&tie)
         });
         if ran.is_err() {
             return;
         }
-        let Some(flow) = self.flow.as_ref() else {
-            return;
-        };
-        let document = flow.project().editor().document();
-        if let Some(entered) = caret.event(document) {
-            self.selection.select_only(Selected::Event(entered));
-        }
-        self.caret = Some(caret.after(document, value).unwrap_or(caret));
-        self.show_selection_now();
-        self.show_input();
+        self.pending_voice = None;
+        self.after_entry(entered, value);
         self.sync_edit_actions();
     }
 
@@ -844,12 +953,15 @@ impl MainWindow {
                 None,
             ) {
                 self.caret = Some(caret);
+                self.pending_voice = None;
             }
         }
         if let (Some(caret), Some(flow)) = (self.caret, self.flow.as_ref())
             && !caret.is_valid(flow.project().editor().document())
         {
+            // Its voice may be gone too (an undo of the first note of a voice, precision M2).
             self.caret = None;
+            self.pending_voice = None;
             self.caret = Caret::start(flow.project().editor().document(), &self.selection, None);
         }
         self.show_input();
@@ -932,6 +1044,8 @@ impl MainWindow {
         if let Some(caret) = Caret::start(flow.project().editor().document(), &self.selection, None)
         {
             self.caret = Some(caret);
+            // The caret now stands in the selection's voice: a voice still to create is dropped.
+            self.pending_voice = None;
             self.show_input();
         }
     }
@@ -950,12 +1064,14 @@ impl MainWindow {
 
     /// Shows the caret as it is now, or none (ADR-0066 SI7), and keeps its bar in sight.
     pub(super) fn show_input(&mut self) {
+        let voice = self.input_voice();
         if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
             let _ = notation.show_caret(
                 &mut self.ui,
                 flow.project().editor().document(),
                 self.caret.as_ref(),
                 self.input_value.value(),
+                voice,
             );
         }
     }
@@ -969,6 +1085,7 @@ impl MainWindow {
 
     /// Gives the screen reader what changed in note input (choice J8).
     fn say_input(&mut self, news: InputNews) {
+        let voice = self.input_voice();
         if let (Some(flow), Some(notation), Some(localizer)) = (
             self.flow.as_ref(),
             self.notation.as_mut(),
@@ -978,6 +1095,7 @@ impl MainWindow {
                 flow.project().editor().document(),
                 news,
                 self.input_value.value(),
+                voice,
                 localizer,
             );
             notation.announce(&mut self.ui, text);
@@ -1049,6 +1167,10 @@ impl MainWindow {
             ids.interval_7,
             ids.interval_8,
             ids.interval_9,
+            ids.voice_1,
+            ids.voice_2,
+            ids.voice_3,
+            ids.voice_4,
         ];
         let state = |enabled: bool| ActionState {
             enabled,

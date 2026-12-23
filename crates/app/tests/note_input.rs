@@ -18,7 +18,9 @@ use orchestra_core_model::{
 };
 use orchestra_core_time::{BarIndex, Duration, Rational};
 use orchestra_test_scores::empty_piano;
-use orchestra_ui::{DisplayList, Key, Modifiers, NamedKey, Rect, WindowApp};
+use orchestra_ui::{
+    ButtonState, DisplayList, InputEvent, Key, Modifiers, NamedKey, PhysicalKey, Rect, WindowApp,
+};
 
 mod common;
 use common::{PRIMARY, press};
@@ -87,8 +89,14 @@ fn d(n: i64, den: i64) -> Duration {
 /// `1/4 r 4`, with the value as the denominator of its base and a dot per dot ("8." for a dotted
 /// eighth).
 fn shown(window: &MainWindow, i: u32) -> Vec<String> {
+    shown_in(window, 0, i)
+}
+
+/// [`shown`] for the piano's voice at position `v` in its instrument (0 the treble's first, 1 the
+/// bass's, 2 the first voice created by note input).
+fn shown_in(window: &MainWindow, v: usize, i: u32) -> Vec<String> {
     let doc = document(window);
-    let voice = &doc.tracks()[0].instrument().voices()[0];
+    let voice = &doc.tracks()[0].instrument().voices()[v];
     let value = |v: NoteValue| {
         let length = NoteValue::plain(v.base()).length().unwrap();
         let denominator = length.as_rational().denominator() / length.as_rational().numerator();
@@ -787,4 +795,118 @@ fn undo_back_to_the_saved_point_is_not_a_change() {
     press(&mut window, &mut list, &Key::Character("Z".into()), redo);
     window.layout(WINDOW, &mut list);
     assert!(modified(&window));
+}
+
+/// Primary and Alt: the voices of note input (Ctrl+Alt, ⌘⌥ on macOS).
+const PRIMARY_ALT: Modifiers = Modifiers {
+    alt: true,
+    ..PRIMARY
+};
+
+/// How many voices the piano has.
+fn voices(window: &MainWindow) -> usize {
+    document(window).tracks()[0].instrument().voices().len()
+}
+
+#[test]
+fn primary_alt_digits_choose_the_voice() {
+    // M1–M3, M6: Primary+Alt+2 on a staff with one voice keeps the caret where it is and says
+    // "Voice 2"; the first letter creates voice 2 with rests before and after the note (M4), in
+    // one undo step with the voice (M2); Primary+Alt+1 goes back to voice 1 at the same place.
+    let (mut window, mut list) = window();
+    let ids = window.actions().unwrap();
+    assert!(!enabled(&window, ids.voice_2), "disabled out of note input");
+    type_key(&mut window, &mut list, 'n');
+    assert!(enabled(&window, ids.voice_2));
+    for c in ['c', 'd', 'e', 'f'] {
+        type_key(&mut window, &mut list, c);
+    }
+    // Back to beat 3 (E5).
+    for _ in 0..2 {
+        key(
+            &mut window,
+            &mut list,
+            NamedKey::ArrowLeft,
+            Modifiers::default(),
+        );
+    }
+    let caret = *window.note_input().unwrap();
+    assert_eq!(caret.offset, d(1, 2));
+    let before = document(&window).clone();
+    chord_key(&mut window, &mut list, '2', PRIMARY_ALT);
+    assert_eq!(reading(&window), "Voice 2");
+    assert_eq!(window.note_input(), Some(&caret), "M3: the caret stays");
+    assert!(
+        document(&window).same_content(&before),
+        "M2: nothing created yet"
+    );
+    // G nearest the music before the caret in the voice it stands in (D5): G5, a fourth up.
+    type_key(&mut window, &mut list, 'g');
+    assert_eq!(voices(&window), 3);
+    assert_eq!(shown_in(&window, 2, 0), ["0 r 2", "1/2 G5 4", "3/4 r 4"]);
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/4 D5 4", "1/2 E5 4", "3/4 F5 4"]
+    );
+    let new_voice = document(&window).tracks()[0].instrument().voices()[2].id();
+    assert_eq!(window.note_input().unwrap().voice, new_voice);
+    assert_eq!(window.note_input().unwrap().offset, d(3, 4));
+    // Voice 1 again, at the same place: the caret back in the treble's voice.
+    chord_key(&mut window, &mut list, '1', PRIMARY_ALT);
+    assert_eq!(reading(&window), "Voice 1");
+    assert_eq!(window.note_input().unwrap().voice, treble(&window));
+    assert_eq!(window.note_input().unwrap().offset, d(3, 4));
+    // One undo takes the G and voice 2 away; the caret is back in a voice that exists.
+    press(&mut window, &mut list, &Key::Character("z".into()), PRIMARY);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(voices(&window), 2);
+    assert!(document(&window).same_content(&before));
+    let caret = window.note_input().unwrap();
+    assert!(caret.is_valid(document(&window)));
+}
+
+#[test]
+fn delete_removes_a_rest_of_voice_two() {
+    // M5: a rest of voice 2 goes, leaving a gap; a rest of voice 1 stays (L1).
+    let (mut window, mut list) = window();
+    type_key(&mut window, &mut list, 'n');
+    chord_key(&mut window, &mut list, '2', PRIMARY_ALT);
+    type_key(&mut window, &mut list, 'g');
+    assert_eq!(shown_in(&window, 2, 0), ["0 G4 4", "1/4 r 4", "1/2 r 2"]);
+    // The caret stands on the quarter rest after G; → moves it onto the half rest, selected.
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Delete,
+        Modifiers::default(),
+    );
+    assert_eq!(shown_in(&window, 2, 0), ["0 G4 4", "1/4 r 4"]);
+}
+
+#[test]
+fn altgr_digits_still_choose_the_voice() {
+    // M1's risk: on Windows Ctrl+Alt is AltGr, and AltGr+2 types "²" on a German keyboard. The
+    // digit row's fallback by position still reads the key as 2.
+    let (mut window, mut list) = window();
+    type_key(&mut window, &mut list, 'n');
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        window.input(
+            &InputEvent::Key {
+                key: Key::Character("²".into()),
+                physical: PhysicalKey::Digit(2),
+                state,
+                repeat: false,
+                modifiers: PRIMARY_ALT,
+            },
+            &mut list,
+        );
+    }
+    window.layout(WINDOW, &mut list);
+    assert_eq!(reading(&window), "Voice 2");
 }

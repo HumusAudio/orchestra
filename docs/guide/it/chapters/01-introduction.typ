@@ -273,6 +273,31 @@ stato che avevi salvato l'ultima volta. Quando qualcosa non si può fare (scrive
 irregolare, o una legatura senza una nota della stessa altezza dopo), non cambia niente e un lettore
 di schermo dice perché.
 
+=== Scrivere a più voci
+
+Un rigo può contenere fino a quattro linee indipendenti, le *voci*: una melodia con i gambi in su e
+un accompagnamento con i gambi in giù sotto di essa, sullo stesso rigo. Nell'inserimento note,
+*Ctrl+Alt+1* … *Ctrl+Alt+4* (⌘⌥1 … ⌘⌥4 su macOS) scelgono la voce in cui scrivi; un lettore di
+schermo dice «Voce 2». La linea blu resta dov'è nella musica, così puoi tornare su una battuta
+appena scritta e aggiungerle una seconda linea.
+
+Se il rigo non ha ancora quella voce, la prima nota che scrivi la crea: i movimenti prima della nota
+e il resto della battuta si riempiono di pause della nuova voce, e i suoi gambi vanno in giù mentre
+quelli della prima voce vanno in su. Un piccolo numero dopo la durata sulla linea blu ti dice in
+quale voce stai scrivendo; per la prima voce non c'è. Un solo *Ctrl+Z* toglie insieme la nota e la
+voce. *Ctrl+Alt+1* ti riporta alla prima voce nello stesso punto.
+
+#screenshot(
+  "/dist/screenshots/score-window-voices.png",
+  [Una seconda voce: dopo un clic sul primo accordo, 6 (minime), Ctrl+Alt+2, poi B e G (Si e Sol).
+    Le due nuove note hanno i gambi in giù, sotto le crome della prima voce; il piccolo 2 sulla
+    linea blu dice che anche la nota successiva va nella voce 2.],
+)
+
+*Canc* su una pausa della voce 2, 3 o 4 la toglie e lascia lo spazio vuoto, così una seconda voce
+può fermarsi prima della fine della battuta. Una pausa della prima voce resta: tiene la battuta
+completa.
+
 #tip("Suggerimento")[
   Un progetto nuovo non ha ancora strumenti: aggiungerli arriva con la prossima anteprima, e con
   essa l'inserimento note in una partitura cominciata da zero. Fino ad allora l'inserimento note
@@ -609,7 +634,7 @@ dice all'avvio e lavora senza salvataggio automatico:
 Questa edizione di anteprima descrive le fondamenta di Orchestra che esistono oggi: la finestra, i
 menu, le finestre di dialogo, i progetti che si aprono, si salvano e si recuperano dopo un crash, le
 Preferenze con i temi, le lingue e le scorciatoie, la partitura sulle sue pagine, la selezione e la
-scrittura delle note e degli accordi dalla tastiera. La vista DAW e il video arrivano con le prossime fasi, e ogni
+scrittura delle note, degli accordi e di più voci dalla tastiera. La vista DAW e il video arrivano con le prossime fasi, e ogni
 capitolo crescerà con loro. Ogni immagine di questa guida è fatta da Orchestra stesso, così mostra
 sempre il programma com'è.
 
