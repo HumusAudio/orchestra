@@ -276,6 +276,28 @@ note and the voice together. *Ctrl+Alt+1* brings you back to the first voice at 
 *Delete* on a rest of voice 2, 3 or 4 removes it and leaves the space empty, so a second voice can
 stop before the end of the bar. A rest of the first voice stays: it keeps the bar complete.
 
+=== Flipping stems
+
+Orchestra chooses the direction of each stem by itself: by the position of the notes on the staff,
+by the voice when a staff has two, by the whole group when notes are beamed. When you want it the
+other way, select the notes or chords and press *X* (*Edit → Flip stem direction*): every selected
+chord gets the opposite of the direction it had, and keeps it. In note input *X* flips the chord
+you have just written. A screen reader says "Stem up", "Stems down", or "Stems flipped" when some
+went up and others down.
+
+In a group of beamed notes the first chord whose direction you chose decides for the whole group,
+beam included; grace notes work the same way. A chord keeps its direction when you change its
+pitch or move it, and loses it when you delete it. *Edit → Automatic stem direction* gives the
+selected chords back to Orchestra's choice. It has no key at first: give it one in
+*Preferences → Keyboard* if you use it often. Both are a single *Ctrl+Z* away.
+
+#screenshot(
+  "/dist/screenshots/score-window-stems.png",
+  [A stem flipped: after a click on the first chord of the second bar, X. The chord was the first
+    of its group, so the whole group turned, beam on top; the staccato dots and the slur moved to
+    the other side.],
+)
+
 #tip("Tip")[
   A new project has no instruments yet: adding them comes with the next preview, and with it note
   input on a score you start from scratch. Until then note input works in a project that already

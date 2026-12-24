@@ -455,6 +455,22 @@ The fourth change of the format, made exactly as versions 2 to 4:
   `tests/golden/v5/` holds `spacing` (a global spacing, a passage of two bars and a bar alone, the
   last bar's factor set first) and today's `everything`.
 
+## Precision: version 6 (F2.22c2b, owner's choice N7 of 2026-12-24)
+
+The fifth change of the format, made exactly as versions 2 to 5:
+
+- **What changed.** The `layout` section gains the stem directions chosen by the user (ADR-0067
+  ST8): `stems`, one record per line sorted by event ID, `{"event", "stem"}` with `event` an event
+  ID (a chord's) and `stem` `"up"` or `"down"`, omitted when there are none. `orchestra_format`
+  is 6.
+- **The migration `v5 → v6`** changes nothing but the version number: a version-5 file has every
+  stem automatic. A version-1 file goes through the five steps.
+- **The schema's names.** `LayoutV6` (it gained a field) and the new `StemV6`; `FileV4` keeps its
+  name, as does every other record.
+- **Golden files.** `tests/golden/v1/` to `v5/` stay as they were and load through the chain;
+  `tests/golden/v6/` holds `stems` (a grace chord and two plain chords forced) and today's
+  `everything`.
+
 ## Alternatives rejected
 
 Listed with each choice: RON, binary encodings, XML, SQLite, a format of our own (S1); a zip in

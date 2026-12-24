@@ -37,7 +37,8 @@ use std::cell::{Ref, RefCell};
 use std::num::NonZeroU64;
 
 use orchestra_core_model::{
-    BarCell, Caret, ChangeSet, Document, IdSet, NoteValue, Selected, Selection,
+    BarCell, Caret, ChangeSet, Document, EventId, IdSet, NoteValue, Selected, Selection,
+    StemDirection,
 };
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
@@ -508,6 +509,19 @@ impl ScoreState {
     #[must_use]
     pub(super) const fn concert_pitch(&self) -> bool {
         self.engraver.options().concert_pitch
+    }
+
+    /// The stem direction drawn for each chord of `events` (F2.22c2b, ADR-0066 M10): the
+    /// engraver's answer ([`Engraver::drawn_stems`](orchestra_notation_layout::engraver::Engraver::drawn_stems)),
+    /// with the view's options, so it is the direction on screen. Rests and unknown events are
+    /// left out. O(events + the cells they stand in).
+    #[must_use]
+    pub(super) fn drawn_stems(
+        &self,
+        doc: &Document,
+        events: &[EventId],
+    ) -> Vec<(EventId, StemDirection)> {
+        self.engraver.drawn_stems(doc, events)
     }
 
     /// What the point `at` of system `index` touches (F2.21c2a, ADR-0063 SL1): `at` in staff

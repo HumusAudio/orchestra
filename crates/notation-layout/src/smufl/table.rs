@@ -549,6 +549,15 @@ pub(super) static METRICS: [GlyphMetrics; Glyph::COUNT] = [
         },
         anchors(&[]),
     ),
+    // graceNoteSlashStemDown
+    GlyphMetrics::new(
+        2.02,
+        BBox {
+            sw: Point::new(0.0, -1.604),
+            ne: Point::new(2.02, 0.0),
+        },
+        anchors(&[]),
+    ),
     // tremolo1
     GlyphMetrics::new(
         0.6,

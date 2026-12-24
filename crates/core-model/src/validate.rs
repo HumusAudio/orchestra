@@ -56,6 +56,11 @@
 //!     bracket, and two sub-brackets never share a track (`crate::group`).
 //! 15. **Forced breaks** (ADR-0059): each break stands on a bar of the document that is not the
 //!     first, and no bar has two breaks (`crate::breaks`).
+//! 16. **Spacing factors** (ADR-0060): each bar with a factor is a bar of the document
+//!     (`crate::spacing`).
+//! 17. **Forced stem directions** (ADR-0067): each chord with a choice is an event of the document
+//!     and a chord, not a rest (`crate::stem`). The editor clears the choice of every event a
+//!     command removes or turns into a rest, so a command never leaves one dangling.
 //!
 //! `DocumentBuilder::build` calls it, so no invalid document can exist (owner's decision of
 //! 2026-11-02); the loader of saved documents (`Document::from_parts`, ADR-0029 S4) replays the
@@ -174,6 +179,9 @@ pub enum Violation {
     /// A spacing value (the density, the contrast, the padding or a bar's factor) is outside its
     /// range (ADR-0060 S1). Refused when the value is built, so no document can hold one.
     SpacingOutOfRange,
+    /// A stem direction is forced on this event, which is a rest: only a chord has a stem (rule 17,
+    /// ADR-0067).
+    StemOnRest(EventId),
 }
 
 impl fmt::Display for Violation {
@@ -371,6 +379,11 @@ impl fmt::Display for Violation {
                 write!(f, "bar {} has two forced breaks", bar.get())
             }
             Self::SpacingOutOfRange => write!(f, "a spacing value is outside its range"),
+            Self::StemOnRest(event) => write!(
+                f,
+                "a stem direction is forced on event {}, which is a rest",
+                event.get()
+            ),
         }
     }
 }
@@ -446,6 +459,8 @@ impl Document {
         self.check_breaks()?;
         // Rule 16: the bars' spacing factors stand on bars of the document.
         self.check_bar_spacing()?;
+        // Rule 17: the forced stem directions stand on chords of the document.
+        self.check_stems()?;
         // Rule 7: the walk that derives the tempo map checks the rules of the marks. The map
         // itself is not rebuilt (the builder derived it when each mark was added), so nothing is
         // allocated.
@@ -884,6 +899,7 @@ impl Document {
     /// - **The form** (rules 8–11): the form checks, once, if any form marking was inserted or
     ///   replaced (they also check the pass rules, and the bar repeats against the music:
     ///   ADR-0026 X4).
+    /// - **Stem choices** (rule 17): the chord of each choice inserted or replaced (ADR-0067).
     /// - **Instrument groups** (rule 14): every group, once, if any group was inserted, removed or
     ///   replaced ([`check_groups`](Self::check_groups)): unlike a mark, removing a bracket can
     ///   leave its sub-brackets outside any bracket.
@@ -939,6 +955,10 @@ impl Document {
                         self.check_ottavas(instrument, &mut ottava_ends)?;
                     }
                 }
+                // Rule 17: the choice stands on a chord of the document. The editor has already
+                // cleared the choices of the events this command took away or made rests, so
+                // this only refuses a choice the command itself put on a rest or a missing event.
+                ObjectRef::Stem(event) => crate::stem::check_chord(self, event)?,
                 ObjectRef::TempoMark(_) | ObjectRef::InitialTempo => tempo = true,
                 // Only the form markings themselves: the numbering style has no rule of the form,
                 // and the commands on bars are checked by the cascade of the form instead

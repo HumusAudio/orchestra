@@ -1091,6 +1091,9 @@ pub(crate) fn random_command(doc: &Document, op: u8, a: usize, b: usize) -> Opti
     let v = NoteValue::new(values[a % 4], u8::try_from(b % 2).ok()?).ok()?;
     let steps = [Step::C, Step::D, Step::E, Step::F, Step::G];
     let event = events.get(a % events.len().max(1)).copied();
+    if op % OPS == 27 {
+        return random_stem_command(&events, a, b);
+    }
     if op % OPS == 26 {
         return random_spacing_command(doc, a, b);
     }
@@ -1196,8 +1199,8 @@ fn tempo(bpm: i64) -> Tempo {
 /// How many kinds of random command there are: 9 on events and bars (part 2a), 12 on marks,
 /// form markings, tuplets and per-bar data (part 2b), 2 on bar lengths (F1.11c), 1 on ottava
 /// lines (F2.19c2a), 1 on instrument groups (F2.20a2b1), 1 on forced breaks (F2.20a3b), 1 on the
-/// spacing (F2.20b1).
-pub(crate) const OPS: u8 = 27;
+/// spacing (F2.20b1), 1 on stem directions (F2.22c2b).
+pub(crate) const OPS: u8 = 28;
 
 /// Every mark and form marking of the document, in a stable order: what a random
 /// [`Command::ChangeMark`] or [`Command::RemoveMark`] picks from.
@@ -1279,6 +1282,31 @@ fn all_marks(doc: &Document) -> Vec<ObjectRef> {
     marks.extend(form.markers().iter().map(|x| ObjectRef::Marker(x.id())));
     marks.extend(form.jumps().iter().map(|x| ObjectRef::Jump(x.id())));
     marks
+}
+
+/// One random command on stem directions (`op` 27, F2.22c2b, ADR-0067): one to three events of
+/// the document, from any voice, forced up or down or made automatic. Some are rests, which
+/// refuses the whole command (rule 17). Together with every command that deletes events, turns
+/// chords into rests, moves them or rewrites bars, this exercises the editor's step that clears
+/// the choices of the events that stop being chords (`Editor::clear_stems_of_gone_events`): a
+/// choice left dangling would fail `validate` after the command.
+fn random_stem_command(events: &[EventId], a: usize, b: usize) -> Option<Command> {
+    if events.is_empty() {
+        return None;
+    }
+    let count = 1 + b % 3;
+    let chosen: Vec<EventId> = (0..count)
+        .filter_map(|i| events.get((a + i * 7) % events.len()).copied())
+        .collect();
+    let direction = match (a + b) % 3 {
+        0 => Some(crate::stem::StemDirection::Up),
+        1 => Some(crate::stem::StemDirection::Down),
+        _ => None,
+    };
+    Some(Command::SetStem {
+        events: chosen,
+        direction,
+    })
 }
 
 /// One random command on the spacing (`op` 26, F2.20b1, ADR-0060): a factor (sometimes out of

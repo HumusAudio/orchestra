@@ -64,8 +64,8 @@
 //! cells of the bars whose beats moved. Lookups are hash maps keyed by IDs: O(1) on average.
 
 use orchestra_core_model::{
-    BarId, ChangeSet, ClefId, Document, IdMap, IdSet, InstrumentId, KeyChangeId, ObjectRef,
-    Spacing, SpacingFactor, StaffId,
+    BarId, ChangeSet, ClefId, Document, EventId, IdMap, IdSet, InstrumentId, KeyChangeId,
+    ObjectRef, Spacing, SpacingFactor, StaffId, StemDirection,
 };
 
 use crate::drawn::DrawnIndex;
@@ -151,6 +151,10 @@ struct BarMeter {
     counting: BeatCounting,
 }
 
+/// One cell asked by [`Engraver::drawn_stems`]: its staff and bar, and the directions drawn for
+/// its chords (`true` for up), as [`cell::drawn_stems`] gives them.
+type AskedCell = ((StaffId, BarIndex), Vec<(EventId, bool)>);
+
 impl Engraver {
     /// Engraves `doc` from scratch: every cell, every bar's columns, the indexes.
     #[must_use]
@@ -214,6 +218,52 @@ impl Engraver {
     #[must_use]
     pub fn cell_count(&self) -> usize {
         self.cells.len()
+    }
+
+    /// The stem direction drawn for each chord of `events` that the document has (ADR-0067,
+    /// ADR-0066 M10): what X flips. Rests and unknown events are left out; the answer follows the
+    /// order of `events`, each event once.
+    ///
+    /// # How
+    /// Each chord's cell (its staff, its bar) is asked once, however many of the chords stand in
+    /// it ([`cell::drawn_stems`]), with this engraver's options, so the answer is the direction on
+    /// screen (concert or written pitch changes an automatic direction).
+    ///
+    /// # Complexity
+    /// O(n) lookups for the n events, plus O(e log e) for each distinct cell of e events. Asked only
+    /// when the user flips stems, never while drawing.
+    #[must_use]
+    pub fn drawn_stems(&self, doc: &Document, events: &[EventId]) -> Vec<(EventId, StemDirection)> {
+        // The cells already asked, with their answers: a selection usually spans few cells.
+        let mut asked: Vec<AskedCell> = Vec::new();
+        let mut out = Vec::with_capacity(events.len());
+        let mut seen = IdSet::<EventId>::default();
+        for &event in events {
+            if !seen.insert(event) {
+                continue;
+            }
+            let Some(found) = doc.event(event) else {
+                continue;
+            };
+            let Some(bar) = doc.bars().index_of(found.bar()) else {
+                continue;
+            };
+            let key = (found.event().staff(), bar);
+            let index = if let Some(i) = asked.iter().position(|(k, _)| *k == key) {
+                i
+            } else {
+                asked.push((key, cell::drawn_stems(doc, key.0, key.1, self.options)));
+                asked.len() - 1
+            };
+            let up = asked
+                .get(index)
+                .and_then(|(_, stems)| stems.iter().find(|(e, _)| *e == event))
+                .map(|(_, up)| *up);
+            if let Some(up) = up {
+                out.push((event, StemDirection::from_up(up)));
+            }
+        }
+        out
     }
 
     /// Engraves everything again (used by `new` and when a change cannot be followed).

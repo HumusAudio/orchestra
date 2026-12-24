@@ -60,7 +60,10 @@ pub use migrate::MigrationError;
 ///   sub-brackets over consecutive tracks.
 /// - **4** (F2.20a3b, ADR-0059): the engraving choices of the score in a `layout` section, today
 ///   the forced system and page breaks.
-pub const FORMAT_VERSION: u32 = 5;
+/// - **5** (F2.20b1, ADR-0060): the spacing in the `layout` section: the global density, contrast
+///   and padding, and the factors of single bars and passages.
+/// - **6** (F2.22c2b, ADR-0067): the stem directions forced on chords in the `layout` section.
+pub const FORMAT_VERSION: u32 = 6;
 
 /// The extension of a project file, without the dot (ADR-0029 S14): `Name.orchestra`. The file
 /// choosers' filter uses it (ADR-0050 DG4, F2.12a5a), so the program has one spelling of it.

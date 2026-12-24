@@ -39,15 +39,15 @@ use super::codec::{
     BreakKindName, ClefText, Dur, FermataName, GraceAttachName, GraceKindName, GroupLevel,
     GroupLevelName, GroupingText, HairpinKindName, HairpinStyleName, LevelName, MarkerKindName,
     MeterText, ModeName, NumberingName, OrnamentText, OttavaKindName, PitchText, Rat, RepeatsName,
-    RestText, SlurPlacementName, SpanName, ToleranceText, TupletNumberName, ValueText,
+    RestText, SlurPlacementName, SpanName, StemName, ToleranceText, TupletNumberName, ValueText,
 };
 use super::schema::{
     BarGroupingV1, BarRepeatV1, BarSpacingV5, BreakV4, CellV1, ClefChangeV1, DocumentV3, DynamicV1,
     EventV1, FileV4, GraceV1, GradualV1, GroupV3, HairpinV1, InitialTempoV1, IntervalV1,
     IrregularV1, JumpFiresV1, JumpTargetV1, JumpV1, KeyChangeV1, KeyOverrideMarkV1, KeyOverrideV1,
-    KeyV1, LayoutV5, LetRing, MarkerV1, MeterChangeV1, MeterMapV1, MeterV1, MetronomeV1, NextId,
+    KeyV1, LayoutV6, LetRing, MarkerV1, MeterChangeV1, MeterMapV1, MeterV1, MetronomeV1, NextId,
     NoteV1, OffsetsV1, OttavaV2, PassOffsetV1, PassRuleV1, RepeatEndV1, RepeatStartV1, RestartV1,
-    SettingsV1, SlurV1, SpacingV5, StaffV1, TempoChangeV1, TempoMarkV1, TempoV1, TieV1,
+    SettingsV1, SlurV1, SpacingV5, StaffV1, StemV6, TempoChangeV1, TempoMarkV1, TempoV1, TieV1,
     TrackToleranceV1, TrackV2, TupletV1, VoiceV1, VoltaV1,
 };
 use super::{FORMAT_VERSION, LoadError, SaveError};
@@ -176,12 +176,13 @@ pub(crate) fn to_file(parts: &DocumentParts) -> Result<FileV4, SaveError> {
     })
 }
 
-/// The engraving choices in the file (version 4, ADR-0059; version 5, ADR-0060): the forced
-/// breaks, by ID; the global spacing when it is not the default; the bars' factors in score order.
-/// O(breaks + bars with a factor).
-fn layout_to_file(parts: &DocumentParts) -> LayoutV5 {
+/// The engraving choices in the file (version 4, ADR-0059; version 5, ADR-0060; version 6,
+/// ADR-0067): the forced breaks, by ID; the global spacing when it is not the default; the bars'
+/// factors in score order; the forced stem directions, by event ID. O(breaks + bars with a factor
+/// + chords with a stem choice).
+fn layout_to_file(parts: &DocumentParts) -> LayoutV6 {
     let spacing = parts.spacing;
-    LayoutV5 {
+    LayoutV6 {
         breaks: parts
             .breaks
             .iter()
@@ -202,6 +203,14 @@ fn layout_to_file(parts: &DocumentParts) -> LayoutV5 {
             .map(|(bar, factor)| BarSpacingV5 {
                 bar: bar.get(),
                 factor: factor.hundredths(),
+            })
+            .collect(),
+        stems: parts
+            .stems
+            .iter()
+            .map(|(event, direction)| StemV6 {
+                event: event.get(),
+                stem: StemName(*direction),
             })
             .collect(),
     }
@@ -887,6 +896,15 @@ pub(crate) fn to_parts(file: FileV4) -> Result<DocumentParts, LoadError> {
                     SpacingFactor::new(b.factor).map_err(LoadError::Document)?,
                 ))
             })
+            .collect::<Result<_, LoadError>>()?,
+        // The stem choices (version 6, ADR-0067): a zero ID is refused here; a choice on a rest, a
+        // missing event or out of ID order is refused by the model's loader (rule 17, canonical
+        // order).
+        stems: file
+            .layout
+            .stems
+            .iter()
+            .map(|s| Ok((id(s.event, EventId::from_raw)?, s.stem.0)))
             .collect::<Result<_, LoadError>>()?,
         tolerance: file.settings.tolerance.0,
         track_tolerances: file

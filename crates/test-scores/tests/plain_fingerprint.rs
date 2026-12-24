@@ -39,6 +39,11 @@
 //! `0x2fc8_28a6_2fcd_dce4`, `0x0cde_da71_20d1_973d`, `0x5817_6af0_8af1_14f1`), checked that day;
 //! the lengths did not change.
 //!
+//! Updated on 2026-12-24 (F2.22c2b) for the file's **version 6** (ADR-0067), not for the preset,
+//! which has no stem choices: with the byte set back to `5` the four hashes are exactly those of
+//! version 5 (`0x350c_d64d_ff3e_11e9`, `0x738d_208d_e592_9ba5`, `0x3a7b_f1bc_b620_9a9c`,
+//! `0xf27c_dc17_ebdc_463c`), checked that day; the lengths did not change.
+//!
 //! # Cost
 //! Linear in the size of the documents: the heavy ones take most of the time (about 7 seconds in
 //! a debug build on the development machine, generation and saving together).
@@ -60,13 +65,13 @@ fn the_normal_plain_score_is_unchanged() {
         Size::Normal,
         Instruments::Plain,
         836_643,
-        0x350c_d64d_ff3e_11e9,
+        0x3f77_43cf_be5e_7970,
     );
     assert_fingerprint(
         Size::Normal,
         Instruments::WithEditing,
         836_998,
-        0x738d_208d_e592_9ba5,
+        0xcf13_0f6b_7ed8_5272,
     );
 }
 
@@ -77,13 +82,13 @@ fn the_heavy_plain_score_is_unchanged() {
         Size::Heavy,
         Instruments::Plain,
         25_361_550,
-        0x3a7b_f1bc_b620_9a9c,
+        0xdfe9_8a99_3c50_33a7,
     );
     assert_fingerprint(
         Size::Heavy,
         Instruments::WithEditing,
         25_361_910,
-        0xf27c_dc17_ebdc_463c,
+        0x87d5_ffa7_7ab6_5ccb,
     );
 }
 

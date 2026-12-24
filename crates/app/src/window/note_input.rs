@@ -27,6 +27,8 @@
 //! | Primary+Z, Primary+Shift+Z | undo, redo (J6) | the same; the caret starts again if its place went |
 //! | Primary+Alt+1–4 | disabled | the voice written into, the caret kept in place (F2.22c2a, M1–M3) |
 //! | Delete | chords become rests; rests of voices 2–4 go (M5) | the same |
+//! | X | the selected chords' stems flipped from the drawn direction (F2.22c2b, M10) | the same: the chord just entered |
+//! | *Automatic stem direction* (no key) | the selected chords' stems automatic again | the same |
 //!
 //! # Voices (F2.22c2a, ADR-0066 precisions M1–M7)
 //! Voice *k* of a staff is the *k*-th voice of its instrument whose home staff it is
@@ -62,8 +64,8 @@ use orchestra_core_model::Command;
 use orchestra_core_model::{
     BaseValue, Caret, ChangeSet, CommandError, Document, EventBody, EventChange, EventId, Move,
     NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Pitch, PitchShift, Placement, RestValue,
-    Selected, Selection, StaffId, Step, Transaction, interval_above, note_above, staff_voice,
-    staff_voice_for_entry, voice_rank,
+    Selected, Selection, StaffId, StemDirection, Step, Transaction, interval_above, note_above,
+    staff_voice, staff_voice_for_entry, voice_rank,
 };
 use orchestra_core_time::BarIndex;
 use orchestra_invariant::ok_or_bug;
@@ -163,6 +165,10 @@ pub(super) enum InputStep {
     /// Primary+Alt+1–4 (F2.22c2a, precision M1): the voice of that rank (0 is voice 1) on the
     /// caret's staff.
     Voice(usize),
+    /// X (F2.22c2b, ADR-0066 M10): the selected chords' stems flipped from the drawn direction.
+    FlipStem,
+    /// *Automatic stem direction* (F2.22c2b, M10): the selected chords' stems automatic again.
+    AutoStem,
 }
 
 /// What the score asked in one batch of messages, kept **in the order it came**: a fast typist's
@@ -230,6 +236,12 @@ pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
     let voices = [ids.voice_1, ids.voice_2, ids.voice_3, ids.voice_4];
     if let Some(rank) = voices.iter().position(|v| *v == id) {
         return Some(InputStep::Voice(rank));
+    }
+    if id == ids.flip_stem {
+        return Some(InputStep::FlipStem);
+    }
+    if id == ids.auto_stem {
+        return Some(InputStep::AutoStem);
     }
     if id == ids.octave_up {
         return Some(InputStep::Shift(PitchShift::OctaveUp));
@@ -423,6 +435,107 @@ impl MainWindow {
             InputStep::Undo => self.undo_or_redo(true, list),
             InputStep::Redo => self.undo_or_redo(false, list),
             InputStep::Voice(rank) => self.choose_voice(rank),
+            InputStep::FlipStem => self.flip_stems(list),
+            InputStep::AutoStem => self.automatic_stems(list),
+        }
+    }
+
+    /// The chords the selection names, each once, in selection order (F2.22c2b, owner's choice
+    /// N3): the chord of every note [`Selection::notes`] names (a selected note, chord or grace
+    /// chord, a range's chords). Rests name none. O(notes) lookups, plus the deduplication over
+    /// the chords found (a handful; a range's are compared against a set).
+    fn selected_chords(&self, document: &Document) -> Vec<EventId> {
+        let mut chords: Vec<EventId> = Vec::new();
+        let mut seen = orchestra_core_model::IdSet::<EventId>::default();
+        for note in self.selection.notes(document) {
+            if let Some((event, _)) = document.note(note) {
+                let id = event.event().id();
+                if seen.insert(id) {
+                    chords.push(id);
+                }
+            }
+        }
+        chords
+    }
+
+    /// X (F2.22c2b, ADR-0066 M10, owner's choices N2–N5): every selected chord gets the direction
+    /// opposite to the one **drawn** (the window asks the engraver, which knows the automatic
+    /// rules, the voices and the beam groups), forced. The chords drawn up are forced down and
+    /// those drawn down forced up: at most two [`Command::SetStem`] in one transaction, one undo
+    /// step (N2). In a beam group every member flips, so the group flips (M9). In note input the
+    /// selection is the chord just entered, so X flips it. The screen reader says the new
+    /// direction ("Stem up", "Stems down"), or "Stems flipped" when both kinds were there (N5).
+    /// Nothing without selected chords (the action is disabled then).
+    fn flip_stems(&mut self, list: &mut DisplayList) {
+        let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_ref()) else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let chords = self.selected_chords(document);
+        if chords.is_empty() {
+            return;
+        }
+        let drawn = notation.drawn_stems(document, &chords);
+        let (drawn_up, drawn_down): (Vec<_>, Vec<_>) =
+            drawn.iter().partition(|(_, direction)| direction.is_up());
+        let to_down: Vec<EventId> = drawn_up.iter().map(|(event, _)| *event).collect();
+        let to_up: Vec<EventId> = drawn_down.iter().map(|(event, _)| *event).collect();
+        let news = match (to_up.len(), to_down.len()) {
+            (0, 0) => return,
+            (up, 0) => reading::StemNews::Up(up),
+            (0, down) => reading::StemNews::Down(down),
+            _ => reading::StemNews::Flipped,
+        };
+        let ran = self.run_transaction(list, |tx| {
+            if !to_down.is_empty() {
+                tx.execute(&Command::SetStem {
+                    events: to_down,
+                    direction: Some(StemDirection::Down),
+                })?;
+            }
+            if !to_up.is_empty() {
+                tx.execute(&Command::SetStem {
+                    events: to_up,
+                    direction: Some(StemDirection::Up),
+                })?;
+            }
+            Ok(())
+        });
+        if ran.is_ok() {
+            self.say_stems(news);
+        }
+    }
+
+    /// *Automatic stem direction* (F2.22c2b, ADR-0066 M10): the selected chords' forced
+    /// directions removed, one [`Command::SetStem`] with `None` (one undo step; nothing recorded
+    /// when none had a choice). The screen reader says "Automatic stems". Nothing without selected
+    /// chords (the action is disabled then).
+    fn automatic_stems(&mut self, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let chords = self.selected_chords(flow.project().editor().document());
+        if chords.is_empty() {
+            return;
+        }
+        let count = chords.len();
+        let command = Command::SetStem {
+            events: chords,
+            direction: None,
+        };
+        if self.run_edit(&command, list).is_ok() {
+            self.say_stems(reading::StemNews::Automatic(count));
+        }
+    }
+
+    /// Says what X or *Automatic stem direction* did ([`reading::stems`], choice N5), after the
+    /// edit's own reading of the selection, which it replaces: the selection is the same chords.
+    fn say_stems(&mut self, news: reading::StemNews) {
+        if let (Some(notation), Some(localizer)) =
+            (self.notation.as_mut(), self.localizer.as_deref())
+        {
+            let text = reading::stems(news, localizer);
+            notation.announce(&mut self.ui, text);
         }
     }
 
@@ -1187,6 +1300,10 @@ impl MainWindow {
             .chain([
                 (ids.delete, state(events)),
                 (ids.tie, state(on || notes)),
+                // The stems of the selected chords (F2.22c2b, choice N3): only with chords
+                // selected, which is what `has_notes` asks (a rest has no note).
+                (ids.flip_stem, state(notes)),
+                (ids.auto_stem, state(notes)),
                 (ids.note_input, toggle),
                 (ids.undo, state(undo)),
                 (ids.redo, state(redo)),

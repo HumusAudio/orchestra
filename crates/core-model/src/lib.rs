@@ -76,6 +76,9 @@
 //! - `breaks` (SCALETTA F2.20a3b, ADR-0059): the forced system and page breaks
 //!   ([`SystemBreak`]), the first engraving choice of the document (ADR-0056 EG11), one list of
 //!   the document set and removed by [`Command::SetBreak`].
+//! - `stem` (SCALETTA F2.22c2b, ADR-0067): the stem directions chosen by the user, a
+//!   [`StemDirection`] per chord kept in the engraving layer, set and removed by
+//!   [`Command::SetStem`]; the editor clears the choice of every event that stops being a chord.
 //! - `navigate` (SCALETTA F2.21c2b1, ADR-0064): [`Selection::navigate`], the selection moved
 //!   from the keyboard ([`Move`], [`Direction`]): events, bars, the notes of a chord, staves.
 //! - `selection` (SCALETTA F2.21c2a, ADR-0063): the [`Selection`] a window keeps, named by the
@@ -151,6 +154,9 @@ mod slur;
 mod spacing;
 #[cfg(test)]
 mod spacing_tests;
+mod stem;
+#[cfg(test)]
+mod stem_tests;
 mod step_input;
 #[cfg(test)]
 mod step_input_tests;
@@ -213,6 +219,7 @@ pub use spacing::{
     MAX_CONTRAST, MAX_FACTOR, MAX_PADDING, MIN_CONTRAST, MIN_FACTOR, MIN_PADDING, Spacing,
     SpacingFactor,
 };
+pub use stem::StemDirection;
 pub use step_input::{
     Caret, PitchShift, interval_above, note_above, staff_voice, staff_voice_for_entry, voice_rank,
 };

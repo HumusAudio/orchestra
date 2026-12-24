@@ -910,3 +910,98 @@ fn altgr_digits_still_choose_the_voice() {
     window.layout(WINDOW, &mut list);
     assert_eq!(reading(&window), "Voice 2");
 }
+
+/// The stem direction forced on the treble voice's `nth` event of bar `bar`, `None` when automatic.
+fn stem(window: &MainWindow, bar: u32, nth: usize) -> Option<orchestra_core_model::StemDirection> {
+    let doc = document(window);
+    let voice = &doc.tracks()[0].instrument().voices()[0];
+    let event = voice.events_at(BarIndex::new(bar))[nth].event().id();
+    doc.stem(event)
+}
+
+#[test]
+fn x_flips_the_stems_and_the_automatic_direction_removes_the_choice() {
+    // F2.22c2b, ADR-0066 M10, choices N2–N5: in note input X flips the chord just entered (B4,
+    // drawn down by default, forced up), one undo step, said; out of note input it flips every
+    // selected chord from its drawn direction (a mixed selection: "Stems flipped"); the automatic
+    // direction removes the choices; both actions are disabled without chords.
+    use orchestra_core_model::StemDirection::{Down, Up};
+    let (mut window, mut list) = window();
+    let ids = window.actions().unwrap();
+    assert!(!enabled(&window, ids.flip_stem));
+    assert!(!enabled(&window, ids.auto_stem));
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'b');
+    assert_eq!(shown(&window, 0)[0], "0 B4 4");
+    assert!(enabled(&window, ids.flip_stem));
+    type_key(&mut window, &mut list, 'x');
+    assert_eq!(stem(&window, 0, 0), Some(Up));
+    assert_eq!(reading(&window), "Stem up");
+    // X again: drawn up now, so forced down.
+    type_key(&mut window, &mut list, 'x');
+    assert_eq!(stem(&window, 0, 0), Some(Down));
+    assert_eq!(reading(&window), "Stem down");
+    press(&mut window, &mut list, &Key::Character("z".into()), PRIMARY);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(stem(&window, 0, 0), Some(Up), "one undo, one flip");
+    // A second note, C5 (automatic: down), then both selected out of note input.
+    type_key(&mut window, &mut list, 'c');
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowLeft,
+        Modifiers::default(),
+    );
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        },
+    );
+    assert_eq!(shown(&window, 0)[1], "1/4 C5 4");
+    type_key(&mut window, &mut list, 'x');
+    assert_eq!(
+        (stem(&window, 0, 0), stem(&window, 0, 1)),
+        (Some(Down), Some(Up))
+    );
+    assert_eq!(reading(&window), "Stems flipped");
+    // The automatic direction, from the Edit menu (no key): both choices go, one step.
+    let steps = window.project().unwrap().project().editor().undo_steps();
+    window.run_action(ids.auto_stem, &mut list);
+    window.layout(WINDOW, &mut list);
+    assert_eq!((stem(&window, 0, 0), stem(&window, 0, 1)), (None, None));
+    assert_eq!(reading(&window), "Automatic stems");
+    assert_eq!(
+        window.project().unwrap().project().editor().undo_steps(),
+        steps + 1
+    );
+    // A rest alone selected: no chord, both actions disabled.
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    assert!(
+        shown(&window, 0)[2].contains(" r "),
+        "{:?}",
+        shown(&window, 0)
+    );
+    assert!(!enabled(&window, ids.flip_stem));
+    assert!(!enabled(&window, ids.auto_stem));
+}

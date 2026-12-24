@@ -30,9 +30,12 @@
 //!   global density, contrast and padding, omitted when they are the defaults, and the bars'
 //!   factors, omitted when there are none). A version-4 tree is already a valid version-5 tree
 //!   with the default spacing ([`v4_to_v5`]).
+//! - **`v5 → v6`** (F2.22c2b, ADR-0067): version 6 adds the stem directions forced on chords to
+//!   the `layout` section, omitted when there are none. A version-5 tree is already a valid
+//!   version-6 tree where every stem is automatic ([`v5_to_v6`]).
 //!
-//! The golden files of versions 1 to 4 (`tests/golden/v1/` to `tests/golden/v4/`) are read
-//! through the chain in the tests, those of version 5 (`tests/golden/v5/`) directly. The machinery itself is also tested with a test-only
+//! The golden files of versions 1 to 5 (`tests/golden/v1/` to `tests/golden/v5/`) are read
+//! through the chain in the tests, those of version 6 (`tests/golden/v6/`) directly. The machinery itself is also tested with a test-only
 //! chain below (ADR-0029 S11).
 //!
 //! # Cost
@@ -48,7 +51,7 @@ pub use crate::migration::MigrationError;
 
 /// The chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Its length is always
 /// `FORMAT_VERSION - 1` (checked by a unit test).
-pub(crate) const MIGRATIONS: [Migration; 4] = [v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5];
+pub(crate) const MIGRATIONS: [Migration; 5] = [v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6];
 
 /// `v1 → v2` (F2.19c2a): nothing to change. Version 2 only added the optional `ottavas` list of a
 /// track, which a version-1 file never has; the machinery then sets `orchestra_format` to 2.
@@ -107,6 +110,21 @@ fn v3_to_v4(tree: Value) -> Result<Value, MigrationError> {
 /// # Errors
 /// [`MigrationError::NotAnObject`] if the tree is not an object.
 fn v4_to_v5(tree: Value) -> Result<Value, MigrationError> {
+    v1_to_v2(tree)
+}
+
+/// `v5 → v6` (F2.22c2b, ADR-0067, owner's choice M8): nothing to change. Version 6 only added
+/// one optional entry to the `layout` section (`stems`, the stem directions forced on chords),
+/// which a version-5 file never has: it reads as a version-6 file where every stem is automatic;
+/// the machinery then sets `orchestra_format` to 6. O(1).
+///
+/// As for [`v1_to_v2`], a version-5 file with a hand-written `stems` list is read by the
+/// version-6 schema with its strict checks (the model refuses a choice on a rest or on a missing
+/// event, rule 17), so nothing invalid comes in this way.
+///
+/// # Errors
+/// [`MigrationError::NotAnObject`] if the tree is not an object.
+fn v5_to_v6(tree: Value) -> Result<Value, MigrationError> {
     v1_to_v2(tree)
 }
 

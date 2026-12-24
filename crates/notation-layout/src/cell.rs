@@ -76,8 +76,14 @@
 //!   up-stem voice, below a down-stem one (`marks`). Slurs and tuplets already follow the stems.
 //!
 //! ## Not here
-//! Collisions between the beams of two voices; grace notes of a lower voice (their stems stay up);
-//! stem directions chosen by the user (an engraving choice, ADR-0056 EG11, with editing in F2.22).
+//! Collisions between the beams of two voices; grace notes of a lower voice (their stems stay up
+//! unless the user forces them down).
+//!
+//! ## Stem directions chosen by the user (F2.22c2b, ADR-0067 M9)
+//! An engraving choice (ADR-0056 EG11) kept per chord in the document: a forced chord takes its
+//! direction over its voice's and its notes'; a beam group takes its first forced member's; a
+//! group of grace chords takes its first forced grace's, else stays up (`grace`). Everything that
+//! reads the direction (flags, beams, ties, marks, slurs, tuplets) follows it unchanged.
 //!
 //! ## Cost
 //! O(e log e + n) for e events and n noteheads of the cell: one sort of the events by offset, then
@@ -92,8 +98,8 @@ use std::num::NonZeroU64;
 use std::ops::Range;
 
 use orchestra_core_model::{
-    Alteration, BaseValue, Clef, Document, EventBody, GraceAttach, Instrument, Interval,
-    KeySignature, Pitch, RestValue, StaffId, Step, Tie, TupletId, TupletNumber,
+    Alteration, BaseValue, Clef, Document, EventBody, EventId, GraceAttach, Instrument, Interval,
+    KeySignature, Pitch, RestValue, StaffId, StemDirection, Step, Tie, TupletId, TupletNumber,
 };
 use orchestra_core_time::{BarIndex, BarPosition, Duration, Meter, Rational};
 use orchestra_invariant::ok_or_bug;
@@ -679,6 +685,9 @@ struct Gathered {
     tuplet: Option<TupletId>,
     /// What makes it a grace chord (F2.19a3); `None` for every other event.
     grace: Option<orchestra_core_model::Grace>,
+    /// The stem direction the user forced on it (ADR-0067, F2.22c2b): `Some(true)` up,
+    /// `Some(false)` down, `None` automatic (always `None` for a rest, rule 17).
+    forced: Option<bool>,
 }
 
 /// One ottava line's stretch inside one bar (F2.19c2b): the notes starting at or after `from` and
@@ -856,6 +865,9 @@ fn gather(
                 marks,
                 tuplet: event.tuplet(),
                 grace: event.grace(),
+                // One O(1) hash lookup per event; nothing found for the many chords without a
+                // choice.
+                forced: doc.stem(event.id()).map(StemDirection::is_up),
             };
             if gathered.grace.is_some() {
                 graces.push(gathered);
@@ -1036,6 +1048,14 @@ fn voice_up(voices: &[usize], voice: usize) -> Option<bool> {
 /// The direction of each event's stem: by its voice in a voiced cell (V2, rests included, so
 /// their side is known too), else by its beam group when it has one, else by its own notes (S3);
 /// and the group of each event, if any.
+///
+/// # Directions forced by the user (ADR-0067 M9, F2.22c2b)
+/// A chord with a forced direction ([`Gathered::forced`]) takes it, overriding its voice's in a
+/// voiced cell as well as its own notes'. A beam group has one direction for all its members: the
+/// direction of its **first** forced member (in time), when it has one, else the automatic one.
+/// So flipping every member of a group (X on the whole group) flips the group, and forcing one
+/// member forces the group, as in MuseScore. Rests keep their voice's side: they have no stem and
+/// no choice.
 fn directions(
     events: &[Gathered],
     groups: &[Vec<usize>],
@@ -1043,15 +1063,22 @@ fn directions(
     voices: &[usize],
 ) -> (Vec<bool>, Vec<Option<usize>>) {
     if !voices.is_empty() {
-        // A beam group is always inside one voice, so every member already has the group's
-        // direction: only the group of each event is left to record.
-        let up = events
+        // A beam group is always inside one voice, so every member has the voice's direction,
+        // unless the user forced one: the group then takes its first forced member's.
+        let mut up: Vec<bool> = events
             .iter()
-            .map(|e| voice_up(voices, e.voice).unwrap_or(false))
+            .map(|e| {
+                e.forced
+                    .unwrap_or_else(|| voice_up(voices, e.voice).unwrap_or(false))
+            })
             .collect();
         let mut group_of: Vec<Option<usize>> = vec![None; events.len()];
         for (g, members) in groups.iter().enumerate().filter(|(_, m)| m.len() >= 2) {
+            let forced = first_forced(events, members);
             for &i in members {
+                if let (Some(direction), Some(slot)) = (forced, up.get_mut(i)) {
+                    *slot = direction;
+                }
                 if let Some(slot) = group_of.get_mut(i) {
                     *slot = Some(g);
                 }
@@ -1066,18 +1093,25 @@ fn directions(
             .map(|(_, p, _)| position(*p, clef))
             .collect::<Vec<i64>>()
     };
+    // A forced chord takes its choice; the others look at their notes (S3).
     let mut up: Vec<bool> = events
         .iter()
-        .map(|e| stem_up(positions_of(e).into_iter()))
+        .map(|e| {
+            e.forced
+                .unwrap_or_else(|| stem_up(positions_of(e).into_iter()))
+        })
         .collect();
     let mut group_of: Vec<Option<usize>> = vec![None; events.len()];
     for (g, members) in groups.iter().enumerate().filter(|(_, m)| m.len() >= 2) {
-        let direction = stem_up(
-            members
-                .iter()
-                .filter_map(|&i| events.get(i))
-                .flat_map(positions_of),
-        );
+        // The first forced member decides the group (M9); without one, all its notes do.
+        let direction = first_forced(events, members).unwrap_or_else(|| {
+            stem_up(
+                members
+                    .iter()
+                    .filter_map(|&i| events.get(i))
+                    .flat_map(positions_of),
+            )
+        });
         for &i in members {
             if let Some(slot) = up.get_mut(i) {
                 *slot = direction;
@@ -1088,6 +1122,77 @@ fn directions(
         }
     }
     (up, group_of)
+}
+
+/// The direction forced on the first member of a beam group that has one (ADR-0067 M9): the
+/// members are in time order, so this is the earliest choice. `None` when no member is forced.
+/// O(members).
+fn first_forced(events: &[Gathered], members: &[usize]) -> Option<bool> {
+    members
+        .iter()
+        .filter_map(|&i| events.get(i))
+        .find_map(|e| e.forced)
+}
+
+/// The stem direction engraving draws for every chord of the cell (`staff`, `bar`), grace chords
+/// included: `(event, up)` in no particular order. Rests have no stem and are left out; a chord
+/// without a visible stem (a whole note) still has the direction X would flip.
+///
+/// # Why computed again rather than kept in the cell
+/// The window asks it only when the user flips stems (ADR-0066 M10: "the window asks the engraver
+/// which direction is drawn"), so keeping a direction per chord in every cached cell would cost
+/// memory in every cell for a question asked rarely. Running the same three steps as [`engrave`]
+/// (`gather`, the beam groups, `directions`, and the grace groups' rule of `grace::draw_group`)
+/// gives exactly the drawn answer, by construction, without drawing anything.
+///
+/// # Complexity
+/// O(e log e) for the e events of the cell (the gathering's sort, the beam groups); allocates the
+/// cell's event lists, as the engraving does.
+#[must_use]
+pub fn drawn_stems(
+    doc: &Document,
+    staff: StaffId,
+    bar: BarIndex,
+    options: Options,
+) -> Vec<(EventId, bool)> {
+    let Some((_, staff_ref)) = doc.staff(staff) else {
+        return Vec::new();
+    };
+    let Some(bar_length) = ok_or_bug(doc.meter_map().bar_length(bar)) else {
+        return Vec::new();
+    };
+    let (events, graces) = gather(doc, staff, (bar, bar_length), options);
+    // The clef in force at an offset, as in `engrave`: automatic directions depend on it.
+    let clef_at = |offset: Duration| {
+        staff_ref
+            .clef_changes()
+            .in_force_at(doc.bars(), bar, offset)
+            .map_or(staff_ref.initial_clef(), |m| *m.value())
+    };
+    let groups = beam_groups(doc, bar, &events);
+    let voices = shared_voices(&events);
+    let (up, _) = directions(&events, &groups, &clef_at, &voices);
+    let mut out: Vec<(EventId, bool)> = events
+        .iter()
+        .zip(&up)
+        .filter(|(e, _)| !e.notes.is_empty())
+        .filter_map(|(e, up)| EventId::from_raw(e.event).map(|id| (id, *up)))
+        .collect();
+    // Grace groups: the first forced grace decides the group, else up (`grace::draw_group`).
+    for group in group_graces(&graces) {
+        let members: Vec<&Gathered> = group
+            .members
+            .iter()
+            .filter_map(|&i| graces.get(i))
+            .collect();
+        let up = members.iter().find_map(|g| g.forced).unwrap_or(true);
+        out.extend(
+            members
+                .iter()
+                .filter_map(|g| EventId::from_raw(g.event).map(|id| (id, up))),
+        );
+    }
+    out
 }
 
 /// Engraves the cell (`staff`, `bar`) with the context `context` (from [`context`]). Never fails

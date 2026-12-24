@@ -52,8 +52,8 @@ use crate::event::{EventBody, PlacedEvent, Tie, Tuplet};
 use crate::form::{BarNumbering, RepeatEnd, RepeatStart, Volta};
 use crate::group::Group;
 use crate::id::{
-    BarId, ClefId, IdCounter, IdSet, InstrumentId, KeyChangeId, StaffId, TempoMarkId, TrackId,
-    TupletId, VoiceId,
+    BarId, ClefId, EventId, IdCounter, IdSet, InstrumentId, KeyChangeId, StaffId, TempoMarkId,
+    TrackId, TupletId, VoiceId,
 };
 use crate::jump::{Jump, Marker};
 use crate::marking::ArticulationSet;
@@ -63,6 +63,7 @@ use crate::pass_offsets::PassOffset;
 use crate::pitch::{Interval, Key};
 use crate::slur::Slur;
 use crate::spacing::{Spacing, SpacingFactor};
+use crate::stem::StemDirection;
 use crate::tempo_mark::TempoMark;
 use crate::tolerance::Tolerance;
 
@@ -111,6 +112,8 @@ pub struct DocumentParts {
     pub spacing: Spacing,
     /// The bars' spacing factors (ADR-0060), in score order, at most one per bar.
     pub bar_spacing: Vec<(BarId, SpacingFactor)>,
+    /// The stem directions forced on chords (ADR-0067), by event ID, at most one per chord.
+    pub stems: Vec<(EventId, StemDirection)>,
     /// The project's tolerance threshold for the DAW move (ADR-0028 §1).
     pub tolerance: Tolerance,
     /// The per-track tolerance overrides, in the document's order.
@@ -214,6 +217,7 @@ impl Document {
             breaks: self.breaks.clone(),
             spacing: self.spacing,
             bar_spacing: self.bar_spacings().collect(),
+            stems: self.stems(),
             tolerance: self.tolerance.project(),
             track_tolerances: self.tolerance.per_track().to_vec(),
         }
@@ -307,6 +311,7 @@ impl Document {
         loader.groups(parts)?;
         loader.breaks(parts)?;
         loader.spacing(parts)?;
+        loader.stems(parts)?;
         let mut builder = loader.builder;
         builder.doc.ids.end_script();
         let doc = builder.build()?;
@@ -458,6 +463,17 @@ impl Loader {
         self.builder.set_spacing(parts.spacing);
         for &(bar, factor) in &parts.bar_spacing {
             self.builder.set_bar_spacing(bar, factor)?;
+        }
+        Ok(())
+    }
+
+    /// The stem choices (ADR-0067), once every event exists. O(k) for the k chords with a choice,
+    /// each an O(1) lookup; a chord named twice, or out of ID order, makes `to_parts` differ and the
+    /// file is refused as not canonical. A choice on a rest or a missing event is refused by the
+    /// builder (rule 17).
+    fn stems(&mut self, parts: &DocumentParts) -> Result<(), DocumentError> {
+        for &(event, direction) in &parts.stems {
+            self.builder.set_stem(event, direction)?;
         }
         Ok(())
     }

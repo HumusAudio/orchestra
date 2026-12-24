@@ -22,7 +22,7 @@ mod everything;
 // The plain preset of the reference scores (ADR-0031): `plain(size, instruments)`.
 use orchestra_test_scores::{Instruments, Size, plain};
 
-use orchestra_core_model::{BarId, Document, DocumentError, GroupId, OttavaId, Violation};
+use orchestra_core_model::{BarId, Document, DocumentError, EventId, GroupId, OttavaId, Violation};
 use orchestra_io::{FORMAT_VERSION, LoadError, from_bytes, load, save, to_bytes};
 
 /// Saves and loads a document, checking that nothing changes: same bytes after a second save,
@@ -393,7 +393,7 @@ fn breaks_are_read_strictly() {
         (page, page.replace('}', ",\"bar_number\":4}")),
         (
             "\"layout\": {",
-            "\"layout\": {\n    \"stems\": [],".to_owned(),
+            "\"layout\": {\n    \"columns\": [],".to_owned(),
         ),
     ] {
         let error = refused(&edit(&text, from, &to));
@@ -416,6 +416,54 @@ fn breaks_are_read_strictly() {
     ] {
         assert_eq!(
             refused(&edit(&text, page, &to)),
+            LoadError::Document(expected),
+            "{to}"
+        );
+    }
+}
+
+/// Forced stem directions (version 6, F2.22c2b, ADR-0067): an unknown direction, a missing field
+/// or an unknown field of a choice are schema errors; a choice on a rest, on an event the document
+/// does not have, or out of event-ID order is refused by the model with its typed error. In the
+/// "everything" file the chord 47 is forced up, the grace chord 51 and the chord 64 down; the
+/// event 66 is a whole-bar rest.
+#[test]
+fn stems_are_read_strictly() {
+    let text = everything_text();
+    let first = "{\"event\":47,\"stem\":\"up\"}";
+    let last = "{\"event\":64,\"stem\":\"down\"}";
+    assert!(
+        text.contains(first) && text.contains(last) && text.contains("{\"id\":66,"),
+        "the file changed: update the test"
+    );
+    for to in [
+        first.replace("\"up\"", "\"auto\""),
+        first.replace(",\"stem\":\"up\"", ""),
+        first.replace('}', ",\"voice\":1}"),
+    ] {
+        let error = refused(&edit(&text, first, &to));
+        assert!(matches!(error, LoadError::Schema { .. }), "{to}: {error:?}");
+    }
+    let event = |raw: u64| EventId::from_raw(raw).unwrap();
+    for (from, to, expected) in [
+        (
+            last,
+            last.replace("64", "66"),
+            DocumentError::Invalid(Violation::StemOnRest(event(66))),
+        ),
+        (
+            last,
+            last.replace("64", "9999"),
+            DocumentError::UnknownEvent(event(9999)),
+        ),
+        (
+            first,
+            first.replace("47", "70"),
+            DocumentError::NotCanonical,
+        ),
+    ] {
+        assert_eq!(
+            refused(&edit(&text, from, &to)),
             LoadError::Document(expected),
             "{to}"
         );

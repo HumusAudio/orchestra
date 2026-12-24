@@ -83,6 +83,8 @@ impl Reader<'_> {
             | ObjectRef::PassRule(_)
             | ObjectRef::Break(_)
             | ObjectRef::BarSpacing(_)
+            // A stem choice (F2.22c2b) is a property of its chord, never selected by itself.
+            | ObjectRef::Stem(_)
             | ObjectRef::Spacing
             | ObjectRef::InitialTempo
             | ObjectRef::InitialKey

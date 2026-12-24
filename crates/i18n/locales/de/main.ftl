@@ -34,6 +34,10 @@ menu-edit-paste = Einfügen
     .mnemonic = i
 menu-edit-delete = Löschen
     .mnemonic = s
+menu-edit-flip-stem = Halsrichtung umdrehen
+    .mnemonic = h
+menu-edit-auto-stem = Automatische Halsrichtung
+    .mnemonic = u
 menu-edit-select-all = Alles auswählen
     .mnemonic = l
 menu-edit-preferences = Einstellungen…
@@ -116,6 +120,21 @@ score-note-input-off = Noteneingabe beendet
 # $voice is its number (2 to 4 entering note input, 1 to 4 when chosen).
 score-note-input-on-voice = Noteneingabe, Stimme { $voice }, { $duration }
 score-note-input-voice = Stimme { $voice }
+# F2.22c2b (ADR-0066 M10, choice N5): what the screen reader says after X or the automatic
+# stem direction; $count is the number of chords. Glossary: stem, stem_actions.
+score-stems-up = { $count ->
+        [one] Notenhals nach oben
+       *[other] Notenhälse nach oben
+    }
+score-stems-down = { $count ->
+        [one] Notenhals nach unten
+       *[other] Notenhälse nach unten
+    }
+score-stems-flipped = Halsrichtung umgedreht
+score-stems-auto = { $count ->
+        [one] Automatische Halsrichtung
+       *[other] Automatische Halsrichtung
+    }
 menu-help = Hilfe
     .mnemonic = h
 menu-help-contents = Benutzerhandbuch

@@ -26,8 +26,8 @@ use std::fmt;
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, BarNumbering, BarRepeatSpan, BaseValue, BreakKind, Clef,
     ClefSign, DynamicLevel, Fermata, GraceAttach, GraceKind, HairpinKind, HairpinStyle, MarkerKind,
-    Mode, NoteValue, Ornament, OttavaKind, Pitch, RepeatsAfterJump, RestValue, SlurPlacement, Step,
-    Tolerance, TremoloStrokes, TupletBracket, TupletNumber,
+    Mode, NoteValue, Ornament, OttavaKind, Pitch, RepeatsAfterJump, RestValue, SlurPlacement,
+    StemDirection, Step, Tolerance, TremoloStrokes, TupletBracket, TupletNumber,
 };
 use orchestra_core_time::{BarKind, BeatGrouping, Duration, Meter, Rational};
 use serde::de::{self, Deserializer, Visitor};
@@ -702,6 +702,13 @@ named!(
     /// What a forced break starts (format version 4, ADR-0059).
     BreakKindName(BreakKind), "\"system\" or \"page\"", {
         BreakKind::System => "system", BreakKind::Page => "page",
+    }
+);
+
+named!(
+    /// The direction a chord's stem is forced to (format version 6, ADR-0067).
+    StemName(StemDirection), "\"up\" or \"down\"", {
+        StemDirection::Up => "up", StemDirection::Down => "down",
     }
 );
 

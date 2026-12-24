@@ -34,6 +34,10 @@ menu-edit-paste = Incolla
     .mnemonic = i
 menu-edit-delete = Elimina
     .mnemonic = e
+menu-edit-flip-stem = Inverti direzione gambi
+    .mnemonic = v
+menu-edit-auto-stem = Direzione automatica dei gambi
+    .mnemonic = d
 menu-edit-select-all = Seleziona tutto
     .mnemonic = t
 menu-edit-preferences = Preferenze…
@@ -116,6 +120,21 @@ score-note-input-off = Inserimento note disattivato
 # $voice is its number (2 to 4 entering note input, 1 to 4 when chosen).
 score-note-input-on-voice = Inserimento note, voce { $voice }, { $duration }
 score-note-input-voice = Voce { $voice }
+# F2.22c2b (ADR-0066 M10, choice N5): what the screen reader says after X or the automatic
+# stem direction; $count is the number of chords. Glossary: stem, stem_actions.
+score-stems-up = { $count ->
+        [one] Gambo in su
+       *[other] Gambi in su
+    }
+score-stems-down = { $count ->
+        [one] Gambo in giù
+       *[other] Gambi in giù
+    }
+score-stems-flipped = Gambi invertiti
+score-stems-auto = { $count ->
+        [one] Gambo automatico
+       *[other] Gambi automatici
+    }
 menu-help = Aiuto
     .mnemonic = i
 menu-help-contents = Guida per l'utente

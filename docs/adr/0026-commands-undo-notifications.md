@@ -443,6 +443,23 @@ F2.22e.
   staff (it cannot name the instrument any more), playback rebuilds its performance (it already
   did for an unknown voice). Both are rare: one undo of the first note of a voice.
 
+### 17. Precision made in F2.22c2b: stem directions (approved by the owner on 2026-12-24)
+
+- **A new kind of object.** `Object::Stem { event, direction }` / `ObjectRef::Stem(event)`
+  (ADR-0067 ST1), keyed by its event, without an ID of its own. The edit layer accepts a stem
+  whose event is missing when the edit is applied (undo puts the choice back before its event);
+  the transaction's local check and rule 17 of `validate` refuse a stem on a missing event or a
+  rest.
+- **One command.** `SetStem { events, direction }` sets, changes or removes the choices of chords;
+  every event is checked before any edit (ADR-0067 ST2).
+- **Deleting events.** After every command the editor removes the choices of the events the
+  command removed or turned into rests, in the same transaction (ADR-0067 ST3), as it does for the
+  pass offsets.
+- **The change set** marks the chord's cell `(voice, bar)` on every stem edit: the engraver
+  re-engraves it; playback reads nothing (ADR-0067 ST9).
+- **Tests.** The property test of the commands draws stem commands (its `op` 27); the window's
+  hot path has its benchmark (`notation_view/stem_flip`).
+
 ## Alternatives rejected
 
 - **Trait objects with hand-written `do`/`undo`** (classic command pattern): every command carries

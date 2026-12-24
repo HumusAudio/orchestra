@@ -225,6 +225,9 @@ Decided now, implemented in the step that first needs each kind (owner's answer 
   §5). Until then there is one implicit layout, and every layout-scoped choice is saved with that
   scope, so parts need no change of meaning.
 - First users: forced system breaks (F2.20), forced stem direction (F2.22).
+- **Precision (F2.22c2b, owner, 2026-12-24).** The third kind is the stem direction of a chord
+  (ADR-0067): a map event → up/down in `layout`, scope every layout, drawn as ST4 says (the
+  choice overrides V2; the first forced member decides a beam group or a grace group).
 
 ### EG12 — Boundaries of the crate
 

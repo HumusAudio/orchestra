@@ -79,6 +79,7 @@ use crate::ottava::Ottava;
 use crate::pitch::Key;
 use crate::slur::Slur;
 use crate::spacing::{Spacing, SpacingFactor};
+use crate::stem::StemDirection;
 use crate::tempo_mark::{TempoMark, TempoMarkChange};
 use crate::tolerance::Tolerance;
 use crate::validate::Violation;
@@ -140,6 +141,9 @@ pub enum ObjectRef {
     /// The spacing factor of a bar (ADR-0060): a property of the bar, named by the bar since it
     /// has no ID of its own (option 1 of 2026-12-10).
     BarSpacing(BarId),
+    /// The stem direction forced on a chord (ADR-0067): a property of the chord, named by its
+    /// event since it has no ID of its own, like a bar's spacing factor.
+    Stem(EventId),
     /// The global spacing (ADR-0060): density, contrast, padding.
     Spacing,
     /// The tempo mark at the very start of the score.
@@ -199,6 +203,8 @@ impl ObjectRef {
             Self::Break(id) => Some(id.get()),
             // A bar's factor is named by its bar and has no ID of its own (ADR-0060).
             Self::BarSpacing(_)
+            // A chord's stem choice is named by its event, with no ID of its own (ADR-0067).
+            | Self::Stem(_)
             | Self::Spacing
             | Self::InitialTempo
             | Self::InitialKey
@@ -308,6 +314,16 @@ pub enum Object {
         /// Its factor.
         factor: SpacingFactor,
     },
+    /// The stem direction forced on a chord (ADR-0067). The edit layer accepts it even while its
+    /// event is missing (the undo of a command that deleted the chord puts the choice back before
+    /// the chord: see `crate::stem`); the local check of every command and `validate` refuse a
+    /// choice still dangling when a command ends (rule 17).
+    Stem {
+        /// The chord's event.
+        event: EventId,
+        /// The direction its stem is forced to.
+        direction: StemDirection,
+    },
     /// An empty voice, appended to the voices of the instrument that owns `home_staff`
     /// (F2.22c2a, ADR-0066 precision M2). Its content is never carried: a voice is inserted
     /// empty and removed only when empty, so the inverse of either edit needs nothing but these
@@ -345,6 +361,7 @@ impl Object {
             Self::Group(group) => ObjectRef::Group(group.id()),
             Self::Break(b) => ObjectRef::Break(b.id()),
             Self::BarSpacing { bar, .. } => ObjectRef::BarSpacing(*bar),
+            Self::Stem { event, .. } => ObjectRef::Stem(*event),
             Self::Voice { id, .. } => ObjectRef::Voice(*id),
         }
     }
@@ -861,6 +878,7 @@ impl Document {
             ObjectRef::Group(id) => self.group(id).is_some(),
             ObjectRef::Break(id) => self.breaks.iter().any(|b| b.id() == id),
             ObjectRef::BarSpacing(bar) => self.bar_spacing.contains_key(&bar),
+            ObjectRef::Stem(event) => self.stems.contains_key(&event),
             ObjectRef::Spacing
             | ObjectRef::InitialTempo
             | ObjectRef::InitialKey
@@ -872,8 +890,9 @@ impl Document {
     /// Checks that an object's ID was handed out by the counter and is not in use. O(as
     /// [`contains`](Self::contains)).
     fn check_new(&self, name: ObjectRef) -> Result<(), DocumentError> {
-        // A bar's spacing factor has no ID: it is new when its bar has none (ADR-0060).
-        if let ObjectRef::BarSpacing(_) = name {
+        // A bar's spacing factor has no ID: it is new when its bar has none (ADR-0060). A chord's
+        // stem choice likewise, when its chord has none (ADR-0067).
+        if let ObjectRef::BarSpacing(_) | ObjectRef::Stem(_) = name {
             return if self.contains(name) {
                 Err(DocumentError::DuplicateObject(name))
             } else {
@@ -886,6 +905,14 @@ impl Document {
             return Err(DocumentError::DuplicateObject(name));
         }
         Ok(())
+    }
+
+    /// Records the cell (voice, bar) of `event` as changed, if the event is in the document: what
+    /// an edit of the event's stem choice changes for engraving (ADR-0067). O(1) on average.
+    fn mark_cell_of(&self, event: EventId, changes: &mut ChangeSet) {
+        if let Some(location) = self.events.get(&event) {
+            changes.cell(location.voice, location.bar);
+        }
     }
 
     /// Checks a (bar, offset) point: the bar exists and the offset is not negative. Returns the
@@ -989,6 +1016,13 @@ impl Document {
                     return Err(DocumentError::UnknownBar(bar));
                 }
                 self.bar_spacing.insert(bar, factor);
+            }
+            Object::Stem { event, direction } => {
+                // The chord's cell is drawn again with the new direction. A missing event marks
+                // nothing: this is the undo of a command that deleted the chord, and putting the
+                // chord back marks its cell (see the variant's documentation).
+                self.mark_cell_of(event, changes);
+                self.stems.insert(event, direction);
             }
             Object::Voice { id, home_staff } => self.place_voice(id, home_staff)?,
         }
@@ -1791,6 +1825,14 @@ impl Document {
                 bar,
                 factor: self.bar_spacing.remove(&bar).ok_or(unknown)?,
             },
+            ObjectRef::Stem(event) => {
+                let direction = self.stems.remove(&event).ok_or(unknown)?;
+                // The chord, if it is still there, is drawn again automatically; a chord already
+                // gone (the editor clears its choice after deleting it) had its cell marked when
+                // it went.
+                self.mark_cell_of(event, changes);
+                Object::Stem { event, direction }
+            }
             ObjectRef::Voice(id) => self.take_voice(id)?,
             ObjectRef::Group(id) => {
                 let i = self
