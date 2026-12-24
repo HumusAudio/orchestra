@@ -34,6 +34,10 @@ menu-edit-paste = Coller
     .mnemonic = e
 menu-edit-delete = Supprimer
     .mnemonic = s
+menu-edit-flip-stem = Changer le sens des hampes
+    .mnemonic = h
+menu-edit-auto-stem = Sens automatique des hampes
+    .mnemonic = m
 menu-edit-select-all = Tout sélectionner
     .mnemonic = t
 menu-edit-preferences = Préférences…
@@ -116,6 +120,21 @@ score-note-input-off = Saisie des notes désactivée
 # $voice is its number (2 to 4 entering note input, 1 to 4 when chosen).
 score-note-input-on-voice = Saisie des notes, voix { $voice }, { $duration }
 score-note-input-voice = Voix { $voice }
+# F2.22c2b (ADR-0066 M10, choice N5): what the screen reader says after X or the automatic
+# stem direction; $count is the number of chords. Glossary: stem, stem_actions.
+score-stems-up = { $count ->
+        [one] Hampe vers le haut
+       *[other] Hampes vers le haut
+    }
+score-stems-down = { $count ->
+        [one] Hampe vers le bas
+       *[other] Hampes vers le bas
+    }
+score-stems-flipped = Sens des hampes inversé
+score-stems-auto = { $count ->
+        [one] Hampe automatique
+       *[other] Hampes automatiques
+    }
 menu-help = Aide
     .mnemonic = d
 menu-help-contents = Guide de l'utilisateur

@@ -3437,6 +3437,65 @@ inserimento dentro un vuoto scrive le pause prima di sé. Il test di proprietà 
 inserimenti nelle voci 2–4 di righi a caso (`voice_entry`), con annulla e ripristino: in un giro
 97 su 99 sono riusciti, quindi non è vuoto.
 
+#### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)
+
+`src/stem.rs` (passo F2.22c2b, ADR-0067, ADR-0066 M8–M10, le scelte N1–N7 del proprietario del
+2026-12-24) aggiunge la terza **scelta di incisione** del documento: il gambo di un accordo forzato
+in su o in giù. Quando non c'è una scelta l'incisore decide ancora da solo (la posizione delle note,
+la voce, il gruppo con travatura); una scelta prevale su tutto questo.
+
+```rust
+pub enum StemDirection { Up, Down }
+
+editor.execute(&Command::SetStem {
+    events: vec![chord_a, chord_b],
+    direction: Some(StemDirection::Down), // None: automatic again
+})?;
+assert_eq!(editor.document().stem(chord_a), Some(StemDirection::Down));
+```
+
+**Dove sta.** Il documento tiene `stems: IdMap<EventId, StemDirection>`, con chiave l'evento
+dell'accordo, come i fattori di spaziatura delle battute: nessun ID proprio, trovato in O(1).
+Nessuna voce significa automatico. `Document::stems()` elenca le scelte in ordine di ID
+dell'evento (per il file e per i confronti, mai nell'ordine della tabella hash). L'insieme delle
+modifiche chiama una scelta `ObjectRef::Stem(event)`; la modifica segna la cella dell'accordo
+`(voce, battuta)`, così l'incisore reincide solo quella cella, e l'esecuzione la ignora (la
+direzione di un gambo non suona nulla).
+
+**Solo accordi.** Un accordo di abbellimento conta; una pausa no: `stem::check_chord` risponde
+`UnknownEvent` o `Violation::StemOnRest`. `SetStem` controlla prima ogni evento, così un solo
+evento sbagliato rifiuta tutto il comando; un evento nominato due volte o già nello stato chiesto
+non produce modifiche.
+
+**La scelta se ne va con il suo accordo, in un solo punto.** Molti comandi tolgono eventi: Canc, la
+sovrascrittura dell'inserimento note, `DeleteBars`, la riscrittura di un tempo, la rimozione
+dell'ultima testa di un accordo (l'accordo diventa una pausa), un abbellimento tolto con il suo
+accordo principale. Invece di insegnarlo a ciascuno, l'editor esegue
+`clear_stems_of_gone_events` dopo **ogni** comando, nella stessa transazione, subito dopo la
+pulizia degli scostamenti per passaggio che funziona allo stesso modo:
+
+```rust
+// For every event the command removed or replaced: if it had a choice and is now gone,
+// or is now a rest, the choice goes too (Edit::Remove(ObjectRef::Stem(event))).
+```
+
+Senza scelte ritorna subito (la mappa è vuota); altrimenti costa una ricerca per evento tolto o
+sostituito. La parte delicata è l'annullamento: riapplica le modifiche inverse in ordine inverso,
+quindi la scelta torna **prima** del suo evento. Il livello delle modifiche accetta perciò un gambo
+il cui evento in quel momento manca, e le garanzie stanno dove si conosce l'intera transazione: il
+controllo locale (`check_objects`) e la **regola 17** di `validate` (ogni scelta nomina un accordo
+del documento).
+
+**Documenti salvati.** `DocumentParts::stems` e `DocumentBuilder::set_stem` (lo stesso controllo
+del comando; l'elenco dev'essere in ordine di ID dell'evento, altrimenti `NotCanonical`).
+
+**Test.** `src/stem_tests.rs` (10 casi): impostare, cambiare e togliere in un passo; i rifiuti; la
+cella nell'insieme delle modifiche; la scelta cancellata con il suo accordo (Canc, ultima testa,
+abbellimento con il suo accordo principale, sovrascrittura, `DeleteBars`) e mantenuta quando
+l'accordo si sposta o cambia altezza; il costruttore e il caricatore; le funzioni sulle direzioni.
+Il test a proprietà dei comandi estrae un 28° tipo di comando (`op` 27): da uno a tre eventi, in
+su, in giù o automatici.
+
 ### orchestra-text
 
 Il crate da cui passano tutti gli altri per mettere lettere e simboli musicali sullo schermo
@@ -5320,6 +5379,38 @@ sistema (le stime costano circa 144 milioni dei 215, la divisione in sistemi 73)
 i vettori dei rettangoli e leggere gli estremi di ogni rigo dai suoi rettangoli ha portato la stima
 da 175 a 144 milioni.
 
+#### Direzioni dei gambi scelte dall'utente (`cell`, `cell::grace`, `engraver`, F2.22c2b)
+
+La cella legge la scelta del documento per ogni accordo mentre raccoglie i suoi eventi
+(`Gathered::forced`, `Some(true)` per in su). `directions()` la applica prima di tutto il resto: un
+accordo con una scelta la prende, qualunque cosa dica la sua voce; un **gruppo con travatura**
+prende la direzione del suo primo membro con una scelta (`first_forced`), così forzare la prima di
+quattro crome gira tutto il gruppo e la sua travatura. Un **gruppo di abbellimenti** fa lo stesso
+(il suo primo accordo di abbellimento forzato, altrimenti in su come prima). I gambi in giù degli
+abbellimenti sono nuovi: il gambo pende dalla nota più alta all'ancora `stemDownNW`, la coda è
+`flag8thDown` a `stemDownSW`, e la barretta dell'acciaccatura è il nuovo glifo
+`graceNoteSlashStemDown` (aggiunto alla tabella SMuFL, rigenerata dal test ignorato).
+
+**Che cosa serve a X: la direzione disegnata.** La finestra inverte ciò che l'utente vede, che solo
+l'incisore conosce. `Engraver::drawn_stems(doc, events)` risponde per gli accordi (pause ed eventi
+sconosciuti esclusi), nell'ordine chiesto, senza doppioni:
+
+```rust
+let drawn: Vec<(EventId, StemDirection)> = engraver.drawn_stems(doc, &[chord]);
+```
+
+Non tiene le direzioni nelle celle: per ogni `(rigo, battuta)` chiesta chiama
+`cell::drawn_stems`, che raccoglie di nuovo gli eventi della cella ed esegue la stessa
+`directions()` e la regola degli abbellimenti (O(eventi della cella)). X è rara e le celle sono
+tante; memoria in ogni cella per lei sarebbe un cattivo scambio (ADR-0067 ST5).
+
+**Incrementale.** Una modifica di un gambo segna una cella; `page.rs` elenca `ObjectRef::Stem` fra
+le altre modifiche che le celle già coprono, così i sistemi non vengono ridisposti da capo.
+`tests/stems.rs` (6 casi): un accordo forzato, un gruppo con travatura deciso dal suo primo membro
+forzato, la direzione di una voce scavalcata, un gambo di abbellimento in giù con i suoi glifi,
+`drawn_stems` con pause, eventi sconosciuti e doppioni, e l'incisore incrementale uguale a uno
+nuovo dopo una scelta e il suo annullamento.
+
 #### Che cosa tocca un punto di un sistema (`hit`, F2.21c2a)
 
 **Che cos'è** (ADR-0063 SL1). La vista della notazione trasforma un clic in un punto di una riga
@@ -5415,10 +5506,10 @@ gli altri; da F2.05 è una libreria più due binari, `orchestra` e lo strumento 
 
 #### Il file di progetto
 
-`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 5** (ADR-0029, con le
+`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 6** (ADR-0029, con le
 scelte I1–I10 del proprietario del 2026-11-06; la versione 2 ha aggiunto le linee d'ottava in
 F2.19c2a, la versione 3 i gruppi di strumenti in F2.20a2b1, la versione 4 la sezione `layout` con
-le interruzioni forzate in F2.20a3b, la versione 5 la spaziatura in quella sezione in F2.20b1): un solo file JSON UTF-8, `.orchestra`, scritto con
+le interruzioni forzate in F2.20a3b, la versione 5 la spaziatura in quella sezione in F2.20b1, la versione 6 le direzioni dei gambi lì in F2.22c2b): un solo file JSON UTF-8, `.orchestra`, scritto con
 `serde` e `serde_json`, che usa solo questo crate (il modello non ha dipendenze di
 serializzazione, S4). L'API pubblica è fatta di quattro funzioni:
 
@@ -5511,7 +5602,7 @@ ornamenti `"trill[1]"`, `"tremolo[3]"`; tutto ciò che è raro è un oggetto con
   centesimi interi, tutti e tre obbligatori, omesso quando è il predefinito;
   `"bar_spacing": [{"bar", "factor"}]`, un record per battuta in ordine di partitura, omesso quando
   è vuoto; `FileV4` tiene il suo nome, i suoi campi non sono cambiati). La migrazione `v4 → v5`
-  alza solo il numero di versione, e `tests/golden/v5/` contiene `spacing` e l'`everything` di oggi. Ogni altro
+  alza solo il numero di versione, e `tests/golden/v5/` contiene `spacing` e l'`everything` di quella versione; la versione 6 ha aggiunto le direzioni dei gambi a quella sezione (ADR-0067), quindi `LayoutV6` e il nuovo `StemV6` portano un 6 (`"stems": [{"event", "stem"}]`, `stem` `"up"` o `"down"`, un record per accordo in ordine di ID dell'evento, omesso quando è vuoto). La migrazione `v5 → v6` alza solo il numero di versione, e `tests/golden/v6/` contiene `stems` e l'`everything` di oggi. Ogni altro
   record tiene il suo nome `V1`; le assenze
   strutturali (nessun punto, nessuna legatura, scostamenti a zero, elenchi vuoti) si omettono, le
   impostazioni (la tolleranza, lo stile di numerazione, parentesi e numero di un gruppo
@@ -11215,6 +11306,35 @@ prima lettera e un solo annulla, il ritorno alla voce 1 nello stesso punto; Canc
 voce 2; AltGr+2. I test della tastiera contano 69 azioni. `caret.rs` controlla la cifra dopo la
 durata.
 
+#### Le direzioni dei gambi nella finestra (`window`, `notation`, F2.22c2b)
+
+Due azioni del menu Modifica (`actions.rs`): **X**, `notation.flip-stem` (*Inverti direzione
+gambi*), e `notation.auto-stem` (*Direzione automatica dei gambi*, senza tasto predefinito).
+Entrambe sono attive solo quando la selezione ha note (`has_notes`: una pausa non ne ha), ed
+entrambe funzionano dentro e fuori dall'inserimento note, dove la selezione è l'accordo appena
+scritto.
+
+`note_input.rs` le trasforma in `InputStep::FlipStem` e `InputStep::AutoStem`.
+`selected_chords` raccoglie l'accordo di ogni nota selezionata, una volta sola (un intervallo dà
+tutti i suoi accordi). `flip_stems` chiede alla vista della notazione `drawn_stems`, poi divide gli
+accordi fra quelli disegnati in su (forzati in giù) e quelli disegnati in giù (forzati in su): al
+più due `SetStem` in un solo `run_transaction`, quindi un solo passo di annullamento.
+`automatic_stems` è un solo `SetStem` con `None`.
+
+**Che cosa sente il lettore di schermo.** Dopo la modifica la finestra dice una frase breve,
+`reading::stems(StemNews, …)`: «Gambo in su» / «Gambi in giù» (plurale secondo il numero), «Gambi
+invertiti» quando alcuni sono andati da una parte e alcuni dall'altra, «Gambi automatici».
+Sostituisce la lettura della selezione, che sembrerebbe dire che non è successo nulla; la lettura
+della nota non nomina il suo gambo (scelta N5).
+
+**Costo.** Benchmark `stem_flip` (`notation_view`): una X sul primo accordo selezionato, la
+direzione disegnata chiesta (una cella ricalcolata), il comando, la cella reincisa, la frase, il
+layout: circa 2,2 M istruzioni sulla partitura di riferimento normale, 6,1 M su quella pesante (il
+budget di un fotogramma è circa 24 M). Test
+`x_flips_the_stems_and_the_automatic_direction_removes_the_choice` (`tests/note_input.rs`): X
+nell'inserimento note, ancora X, annulla, una selezione mista, la direzione automatica dal menu,
+le azioni disattivate su una pausa. Screenshot `score-window-stems`.
+
 #### Gli screenshot
 
 Il passo F2.05 (ADR-0041) disegna gli screenshot delle guide con le viste e il renderer del
@@ -11439,7 +11559,9 @@ stesso alle quattro impronte "plain" (`"orchestra_format": 3`, lunghezze invaria
 ritrovati rimettendo il byte a `2`), e il 2026-12-09 (F2.20a3b, versione 4) ancora una volta
 (`"orchestra_format": 4`, i vecchi hash ritrovati rimettendo il byte a `3`), e il 2026-12-10
 (F2.20b1, versione 5) per tutte e sei (`"orchestra_format": 5`, lunghezze invariate, i vecchi hash
-ritrovati rimettendo il byte a `4`: il preset non ha scelte di spaziatura). Quei giorni le
+ritrovati rimettendo il byte a `4`: il preset non ha scelte di spaziatura), e il 2026-12-24
+(F2.22c2b, versione 6) di nuovo per tutte e sei (`"orchestra_format": 6`, lunghezze invariate, i
+vecchi hash ritrovati rimettendo il byte a `5`: i preset non hanno scelte di gambi). Quei giorni le
 partiture "full" sono cambiate anche per motivi propri, ognuno controllato allo stesso modo:
 togliendo gli oggetti nuovi (i gruppi in F2.20a2b1, le interruzioni forzate in F2.20a3b:
 un'interruzione di pagina prima della sezione C e prima di ogni movimento tranne il primo, una di

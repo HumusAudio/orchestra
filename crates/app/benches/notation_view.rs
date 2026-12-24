@@ -51,6 +51,11 @@
 //!   alone changes nothing): the voice created in the same transaction as the overwrite, the rests before and
 //!   after the note, the incremental re-layout of a cell now holding two voices, the caret moved
 //!   into the new voice and drawn with its number, the layout.
+//! - `stem_flip` (F2.22c2b, ADR-0066 M10, ADR-0067; owner's choice N6): one press of X on the
+//!   selected first chord of the first staff, out of note input: the engraver asked which
+//!   direction is drawn (one cell computed again), one `Command::SetStem` in a transaction (the
+//!   choice, the editor's clearing step, the local check), the incremental re-layout of the
+//!   chord's cell, the sentence said, the layout.
 //!
 //! # Budget
 //! CLAUDE.md §5: from input to frame ≤ 50 ms, scrolling at 60 fps with the GPU and ≥ 30 fps with
@@ -475,6 +480,16 @@ fn voice_entry(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
 #[library_benchmark]
 #[bench::normal(to_pitched(Size::Normal))]
 #[bench::heavy(to_pitched(Size::Heavy))]
+fn stem_flip(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&character('x')), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_pitched(Size::Normal))]
+#[bench::heavy(to_pitched(Size::Heavy))]
 fn duration_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
     let (mut window, mut list) = input;
     window.input(black_box(&character('6')), &mut list);
@@ -496,7 +511,8 @@ library_benchmark_group!(
         pitch_step,
         delete_step,
         duration_step,
-        voice_entry
+        voice_entry,
+        stem_flip
     ]
 );
 

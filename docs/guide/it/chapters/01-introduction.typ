@@ -298,6 +298,30 @@ voce. *Ctrl+Alt+1* ti riporta alla prima voce nello stesso punto.
 può fermarsi prima della fine della battuta. Una pausa della prima voce resta: tiene la battuta
 completa.
 
+=== Invertire i gambi
+
+Orchestra sceglie da sé la direzione di ogni gambo: secondo la posizione delle note sul rigo,
+secondo la voce quando un rigo ne ha due, secondo l'intero gruppo quando le note sono unite da una
+travatura. Quando lo vuoi dall'altra parte, seleziona le note o gli accordi e premi *X*
+(*Modifica → Inverti direzione gambi*): ogni accordo selezionato prende la direzione opposta a
+quella che aveva, e la mantiene. Nell'inserimento note *X* inverte l'accordo appena scritto. Un
+lettore di schermo dice «Gambo in su», «Gambi in giù», oppure «Gambi invertiti» quando alcuni sono
+andati in su e altri in giù.
+
+In un gruppo di note unite da una travatura il primo accordo di cui hai scelto la direzione decide
+per tutto il gruppo, travatura compresa; le acciaccature e le appoggiature funzionano allo stesso
+modo. Un accordo mantiene la sua direzione quando ne cambi l'altezza o lo sposti, e la perde quando
+lo cancelli. *Modifica → Direzione automatica dei gambi* restituisce gli accordi selezionati alla
+scelta di Orchestra. All'inizio non ha un tasto: assegnagliene uno in *Preferenze → Tastiera* se la
+usi spesso. Entrambe si annullano con un solo *Ctrl+Z*.
+
+#screenshot(
+  "/dist/screenshots/score-window-stems.png",
+  [Un gambo invertito: dopo un clic sul primo accordo della seconda battuta, X. L'accordo era il
+    primo del suo gruppo, quindi tutto il gruppo si è girato, con la travatura sopra; i punti di
+    staccato e la legatura sono passati dall'altra parte.],
+)
+
 #tip("Suggerimento")[
   Un progetto nuovo non ha ancora strumenti: aggiungerli arriva con la prossima anteprima, e con
   essa l'inserimento note in una partitura cominciata da zero. Fino ad allora l'inserimento note

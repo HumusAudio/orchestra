@@ -434,6 +434,23 @@ action_table! {
     /// chord's pitches, tied to it; outside, the selected notes tied to the same pitch after
     /// them, or untied. Not repeatable: outside note input it toggles.
     tie => in_score_once(notation, "notation.tie", "action-notation-tie", ch(NONE, '+')?),
+    /// `notation.flip-stem` (F2.22c2b, ADR-0066 M10, ADR-0067; owner's choices N2–N4): X, as in
+    /// MuseScore, matched by the character. Every chord the selection names gets the direction
+    /// opposite to the one drawn (forced); in note input the last entered chord, which is the
+    /// selection. In the Edit menu, so it can be found and given another key. Not repeatable:
+    /// holding X must not flip the stems back and forth.
+    flip_stem => in_score_once(notation, "notation.flip-stem", "menu-edit-flip-stem", ch(NONE, 'x')?),
+    /// `notation.auto-stem` (F2.22c2b, ADR-0066 M10): the selected chords' stems automatic again,
+    /// their forced directions removed. No default key (M10): it is in the Edit menu, and can be
+    /// given one in the Preferences.
+    auto_stem => ActionSpec {
+        identifier: "notation.auto-stem",
+        name: "menu-edit-auto-stem",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
 }
 /// Why the program's registry could not be built: its own tables are wrong (the tests of this
 /// crate build it for the three platforms, so this never reaches a user).
@@ -772,6 +789,10 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.copy)
         .action(ids.paste)
         .action(ids.delete)
+        .separator()
+        // The stems of the selected chords (F2.22c2b, ADR-0066 M10).
+        .action(ids.flip_stem)
+        .action(ids.auto_stem)
         .separator()
         .action(ids.select_all)
         .separator()

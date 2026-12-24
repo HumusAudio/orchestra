@@ -63,6 +63,7 @@ use crate::marks::{Clef, KeyOverride, KeySignature, MarkList, ScorePoint};
 use crate::pitch::Key;
 use crate::slur::{Slur, SlurRefs};
 use crate::spacing::{Spacing, SpacingFactor};
+use crate::stem::StemDirection;
 use crate::tempo_mark::TempoMark;
 use crate::tolerance::ToleranceSettings;
 
@@ -227,6 +228,11 @@ pub struct Document {
     /// Hundreds per score are possible (one per bar of a passage), so a hash map rather than a
     /// list; the file and `to_parts` list them in score order.
     pub(crate) bar_spacing: IdMap<BarId, SpacingFactor>,
+    /// The stem directions forced by the user (ADR-0067): a property of the chord, keyed by its
+    /// event's ID, at most one per chord by construction, found in O(1) by the engraver for every
+    /// chord it draws. No entry means automatic. A hash map like the bars' factors, since a whole
+    /// passage can be flipped at once; `to_parts` and the file list them by event ID.
+    pub(crate) stems: IdMap<EventId, StemDirection>,
     /// Derived index (ADR-0022 §1): where each event is. Rebuilt at load, never saved.
     pub(crate) events: IdMap<EventId, EventLocation>,
     /// Derived index: which event each notehead belongs to.
@@ -292,6 +298,7 @@ impl Document {
             breaks,
             spacing,
             bar_spacing,
+            stems,
             events,
             notes,
             slur_index,
@@ -315,6 +322,7 @@ impl Document {
             breaks: other_breaks,
             spacing: other_spacing,
             bar_spacing: other_bar_spacing,
+            stems: other_stems,
             events: other_events,
             notes: other_notes,
             slur_index: other_slur_index,
@@ -335,6 +343,7 @@ impl Document {
             && breaks == other_breaks
             && spacing == other_spacing
             && bar_spacing == other_bar_spacing
+            && stems == other_stems
             && events == other_events
             && notes == other_notes
             && slur_index == other_slur_index
@@ -516,6 +525,27 @@ impl Document {
         };
         bars.iter()
             .filter_map(|bar| self.bar_spacing.get(bar).map(|f| (*bar, *f)))
+    }
+
+    /// The stem direction forced on the chord `event`, or `None` when its stem is automatic (or
+    /// the event is unknown) (ADR-0067). O(1) on average (one hash lookup).
+    #[must_use]
+    pub fn stem(&self, event: EventId) -> Option<StemDirection> {
+        self.stems.get(&event).copied()
+    }
+
+    /// Every chord with a forced stem direction and its direction, sorted by event ID (ADR-0067):
+    /// the order of `to_parts` and of the file, which must never depend on the hash map.
+    ///
+    /// # Complexity
+    /// O(k log k) for the k chords with a choice (a copy, then a sort); allocates nothing for a
+    /// document without choices, the common case.
+    #[must_use]
+    pub fn stems(&self) -> Vec<(EventId, StemDirection)> {
+        let mut all: Vec<(EventId, StemDirection)> =
+            self.stems.iter().map(|(e, d)| (*e, *d)).collect();
+        all.sort_unstable();
+        all
     }
 
     /// The instrument with this ID. O(tracks).

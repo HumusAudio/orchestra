@@ -150,6 +150,41 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
     Some(text.replace(['\u{2068}', '\u{2069}'], ""))
 }
 
+/// What the user did to the stems of the selected chords, for [`stems`] (F2.22c2b, ADR-0066 M10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StemNews {
+    /// X turned every one of `count` chords up.
+    Up(usize),
+    /// X turned every one of `count` chords down.
+    Down(usize),
+    /// X flipped chords drawn both ways: some are up now, some down.
+    Flipped,
+    /// *Automatic stem direction* made `count` chords automatic again.
+    Automatic(usize),
+}
+
+/// What the screen reader hears after the stems of the selection changed (F2.22c2b, owner's
+/// choice N5): "Stem up", "Stems down", "Stems flipped", "Automatic stems". The selection itself
+/// is the same objects, so reading it again would sound as if nothing happened; this short
+/// sentence says what changed instead. The direction is not added to the reading of a note.
+/// `None` if a message is missing (never: the catalogues' parity test checks every key).
+pub(crate) fn stems(news: StemNews, localizer: &Localizer) -> Option<String> {
+    let (key, count) = match news {
+        StemNews::Up(count) => ("score-stems-up", Some(count)),
+        StemNews::Down(count) => ("score-stems-down", Some(count)),
+        StemNews::Flipped => ("score-stems-flipped", None),
+        StemNews::Automatic(count) => ("score-stems-auto", Some(count)),
+    };
+    let mut args = FluentArgs::new();
+    if let Some(count) = count {
+        // A count of chords is far below 2⁶⁴.
+        args.set("count", u64::try_from(count).unwrap_or(u64::MAX));
+    }
+    let text = localizer.format(key, Some(&args)).ok()?;
+    // Without the isolation marks Fluent puts around arguments, as every reading here.
+    Some(text.replace(['\u{2068}', '\u{2069}'], ""))
+}
+
 /// What changed in note input, for [`note_input`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InputNews {

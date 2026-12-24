@@ -34,6 +34,7 @@ use crate::pass_offsets::PassOffsets;
 use crate::pitch::{Interval, Key, Pitch};
 use crate::slur::{Slur, SlurPlacement};
 use crate::spacing::{Spacing, SpacingFactor};
+use crate::stem::StemDirection;
 use crate::tempo_mark::{TempoMark, TempoMarkChange};
 use crate::tolerance::{Tolerance, ToleranceSettings};
 
@@ -167,6 +168,7 @@ impl DocumentBuilder {
                 breaks: Vec::new(),
                 spacing: Spacing::DEFAULT,
                 bar_spacing: IdMap::default(),
+                stems: IdMap::default(),
                 events: IdMap::default(),
                 notes: IdMap::default(),
                 slur_index: IdMap::default(),
@@ -1237,6 +1239,23 @@ impl DocumentBuilder {
     ) -> Result<(), DocumentError> {
         self.doc.bar_index(bar)?;
         self.doc.bar_spacing.insert(bar, factor);
+        Ok(())
+    }
+
+    /// Forces the stem of the chord `event` to `direction` (ADR-0067), replacing the choice it had.
+    /// O(1) on average.
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownEvent`] for an event the document does not have,
+    /// [`DocumentError::Invalid`] with [`Violation::StemOnRest`](crate::Violation::StemOnRest) for
+    /// a rest (rule 17, `crate::stem`). The builder is unchanged on error.
+    pub fn set_stem(
+        &mut self,
+        event: EventId,
+        direction: StemDirection,
+    ) -> Result<(), DocumentError> {
+        crate::stem::check_chord(&self.doc, event)?;
+        self.doc.stems.insert(event, direction);
         Ok(())
     }
 

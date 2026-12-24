@@ -235,6 +235,8 @@ glyphs! {
     // The slash of an acciaccatura (range "Grace notes", U+E560–U+E56F; F2.19a3), placed at the
     // `graceNoteSlash` anchors of an eighth flag, small like its note.
     GraceNoteSlashStemUp = "graceNoteSlashStemUp", '\u{E564}', "Slash through an up stem: the acciaccatura's stroke.";
+    // Its mirror for a grace chord whose stem the user forced down (F2.22c2b, ADR-0067 M9).
+    GraceNoteSlashStemDown = "graceNoteSlashStemDown", '\u{E565}', "Slash through a down stem: the acciaccatura's stroke on a stem forced down.";
     // Single-note tremolos (range "Tremolos", U+E220–U+E23F; F2.19a1).
     Tremolo1 = "tremolo1", '\u{E220}', "One tremolo stroke through a stem.";
     Tremolo2 = "tremolo2", '\u{E221}', "Two tremolo strokes.";

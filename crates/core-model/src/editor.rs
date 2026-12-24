@@ -37,7 +37,8 @@
 //! an event, a chord's notehead, bars, a tuplet, the rewrite of a meter change) records them in
 //! its change set, and the editor emits the edits that clear their entries, as part of the same
 //! command. Doing it here once, rather than in each of those commands, means no command can forget
-//! it; the undo puts the entries back with the notes.
+//! it; the undo puts the entries back with the notes. The **stem choices** of the events the
+//! command removed or turned into rests go the same way, in the same place (ADR-0067, N1).
 //!
 //! # Gestures (ADR-0026 §4, U4)
 //! A drag is one open transaction: [`Editor::begin_gesture`], any number of
@@ -69,7 +70,7 @@ use crate::change::ChangeSet;
 use crate::command::{self, Command};
 use crate::document::{Document, DocumentError};
 use crate::edit::{Edit, ObjectRef};
-use crate::id::NoteId;
+use crate::id::{EventId, NoteId};
 use crate::marking::PerformanceOffsets;
 
 /// The default memory limit of the history: 128 MB (ADR-0026 §3, U3). Entering a note costs tens
@@ -594,6 +595,9 @@ impl Editor {
             result = self.clear_pass_offsets_of_gone_notes();
         }
         if result.is_ok() {
+            result = self.clear_stems_of_gone_events();
+        }
+        if result.is_ok() {
             if let Some(open) = self.open.as_mut() {
                 open.changes.tidy_cells();
             }
@@ -615,6 +619,50 @@ impl Editor {
                 Err(cause)
             }
         }
+    }
+
+    /// Removes the stem choices of the events that the running command took out of the document
+    /// or turned into rests (ADR-0067, owner's choice N1; see `crate::stem`): for every event the
+    /// command's own change set lists as removed or replaced that has a choice and is no longer a
+    /// chord of the document (an event moved by a remove-and-insert is listed as removed too, but
+    /// is back, and keeps its choice), one [`Edit::Remove`] of its [`ObjectRef::Stem`].
+    ///
+    /// # Why here
+    /// As for the pass-specific offsets above: one step after every command, instead of one in
+    /// each command that deletes events or makes a chord a rest, which a new command could forget.
+    /// The removal is part of the command, so its undo puts the choice back with the chord.
+    ///
+    /// # Complexity
+    /// O(1) when no chord has a choice, the common case. Otherwise O(r) for the r events removed
+    /// or replaced by the command, each one hash lookup plus one lookup of the event, and the
+    /// edits. Allocates only the list of events to clear, and only when a choice has to go.
+    fn clear_stems_of_gone_events(&mut self) -> Result<(), CommandError> {
+        if self.document.stems.is_empty() {
+            return Ok(());
+        }
+        let Some(open) = self.open.as_ref() else {
+            return Ok(());
+        };
+        let mut gone: Vec<EventId> = Vec::new();
+        for name in open.changes.removed().iter().chain(open.changes.replaced()) {
+            if let ObjectRef::Event(event) = *name
+                && self.document.stems.contains_key(&event)
+                && self
+                    .document
+                    .event(event)
+                    .is_none_or(|found| found.event().chord().is_none())
+            {
+                gone.push(event);
+            }
+        }
+        // An event can be listed both as removed and as replaced: remove its choice once. Sorted,
+        // so the history holds the same edits on every run.
+        gone.sort_unstable();
+        gone.dedup();
+        for event in gone {
+            self.apply(Edit::Remove(ObjectRef::Stem(event)))?;
+        }
+        Ok(())
     }
 
     /// Removes the pass-specific offsets of the noteheads that the running command took out of the

@@ -760,6 +760,9 @@ impl Touched {
                     // A voice (F2.22c2a) is inserted and removed empty: it draws nothing, and the
                     // events entered into it are followed as cells.
                     | ObjectRef::Voice(_)
+                    // A stem choice (F2.22c2b, ADR-0067) marks its chord's cell, which is
+                    // followed as a cell: only the systems of that bar are placed again.
+                    | ObjectRef::Stem(_)
             )
         };
         let all = update.rebuilt

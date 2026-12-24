@@ -235,6 +235,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_voices),
     },
     Scene {
+        name: "score-window-stems",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_stems),
+    },
+    Scene {
         name: "context-menu",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1235,6 +1241,18 @@ fn record_score_window_voices(bounds: Rect, list: &mut DisplayList, context: &Sc
         ('b', plain),
         ('g', plain),
     ];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// A stem flipped with X (F2.22c2b, ADR-0066 M10, ADR-0067 M9): `score-window`, a click on the
+/// second bar's first chord, N twice (note input on and off: the selection stays, and the window
+/// sets the states of its actions, as after a user's click, which the scene's direct click
+/// skips), then X. The chord's stem is forced the other way, and since it is the first member of
+/// its beam group the whole group follows it, beam included. The guides' *Flipping stems* section
+/// shows it.
+fn record_score_window_stems(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let keys = [('n', plain), ('n', plain), ('x', plain)];
     record_typed(bounds, list, context, &keys);
 }
 

@@ -17,16 +17,17 @@
 //! version 3 instrument groups (a bracket of the piano alone with joined barlines, a bracket of
 //! the flute and the horn with separate barlines, a sub-bracket of the flute inside it), version 4
 //! forced breaks (a system break and a page break), version 5 the spacing (a global spacing that
-//! is not the default, a passage of two bars and one bar alone).
+//! is not the default, a passage of two bars and one bar alone), version 6 forced stem directions
+//! (a grace chord and two chords of the piano's first voice).
 //!
 //! # One document per version
 //! [`everything`] is the document of the **current** format version, with every object that
 //! version can save; `build(n)` is the same document as format version `n` knew it, without what
 //! later versions added: `build(1)` without the ottava lines, the groups, the breaks and the
 //! spacing, `build(2)` without the groups, the breaks and the spacing, `build(3)` without the
-//! breaks and the spacing, `build(4)` without the spacing. Those are the documents of the older
-//! golden files, which are never written again (`golden_docs::everything_v1` to
-//! `everything_v4`, kept there because only the golden test uses them). The objects of each version are added after those of the previous ones, so the
+//! breaks and the spacing, `build(4)` without the spacing and the stem directions, `build(5)`
+//! without the stem directions. Those are the documents of the older golden files, which are never
+//! written again (`golden_docs::everything_v1` to `everything_v5`, kept there because only the golden test uses them). The objects of each version are added after those of the previous ones, so the
 //! documents share every ID up to them.
 
 #![expect(
@@ -43,8 +44,8 @@ use orchestra_core_model::{
     HairpinShape, HairpinStyle, Interval, JumpFires, JumpSpec, JumpTarget, Key, KeyOverride,
     KeySignature, MarkerKind, Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind,
     PassSet, PerformanceOffsets, Pitch, Placement, RepeatsAfterJump, RestValue, ScorePoint,
-    SlurPlacement, Spacing, SpacingFactor, Step, TempoMark, TempoMarkChange, Tie, Tolerance,
-    TremoloStrokes, Tuplet,
+    SlurPlacement, Spacing, SpacingFactor, StemDirection, Step, TempoMark, TempoMarkChange, Tie,
+    Tolerance, TremoloStrokes, Tuplet,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -105,7 +106,7 @@ fn meters() -> MeterMap {
 
 /// The document of the current format version (see the module documentation).
 pub(crate) fn everything() -> Document {
-    build(5)
+    build(6)
 }
 
 /// The document as format version `version` knew it (see the module documentation).
@@ -541,6 +542,32 @@ pub(crate) fn build(version: u32) -> Document {
         }
         b.set_bar_spacing(bars[10], SpacingFactor::new(75).unwrap())
             .unwrap();
+    }
+
+    // Version 6: forced stem directions (ADR-0067) on the first grace chord and the first and last
+    // plain chords of the piano's first voice, the last one set first, so the file shows that the
+    // choices are listed by event ID. A stem choice spends no ID, so nothing after it moves.
+    if version >= 6 {
+        let doc = b.document();
+        let first_voice = doc.track(piano).unwrap().instrument().voices()[0].id();
+        let chords: Vec<_> = doc
+            .bars()
+            .ids()
+            .iter()
+            .flat_map(|bar| doc.events(first_voice, *bar).unwrap().iter())
+            .filter_map(|placed| placed.event().chord().map(|_| placed.event()))
+            .map(|event| (event.id(), event.grace().is_some()))
+            .collect();
+        let grace = chords.iter().find(|(_, g)| *g).unwrap().0;
+        let plain: Vec<_> = chords
+            .iter()
+            .filter(|(_, g)| !*g)
+            .map(|(e, _)| *e)
+            .collect();
+        b.set_stem(*plain.last().unwrap(), StemDirection::Down)
+            .unwrap();
+        b.set_stem(plain[0], StemDirection::Up).unwrap();
+        b.set_stem(grace, StemDirection::Down).unwrap();
     }
     b.build().unwrap()
 }

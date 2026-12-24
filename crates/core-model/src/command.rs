@@ -73,6 +73,7 @@ use crate::marks::{Mark, ScorePoint, point_key};
 use crate::meter_command::{self, MeterMode};
 use crate::pitch::Pitch;
 use crate::spacing::{self, Spacing, SpacingFactor};
+use crate::stem::{self, StemDirection};
 use crate::step_input::{self, PitchShift};
 use crate::tempo_mark::{Metronome, TempoMark, TempoMarkChange};
 use crate::tolerance::Tolerance;
@@ -281,6 +282,17 @@ pub enum Command {
         /// The factor, or `None` for the global spacing alone.
         factor: Option<SpacingFactor>,
     },
+    /// Forces the stem of every chord of `events` to `direction`, or makes it automatic again with
+    /// `None` (ADR-0067, ADR-0066 M8): one chord, or a whole selection, undone in one step. Chords
+    /// that already have what is asked are left alone; a chord named twice counts once. Refused if
+    /// an event is unknown or is a rest (rule 17). Flipping a mixed selection is two of these in
+    /// one transaction (N2).
+    SetStem {
+        /// The chords' events, in any order, grace chords included.
+        events: Vec<EventId>,
+        /// The direction, or `None` for automatic.
+        direction: Option<StemDirection>,
+    },
     /// Step input's entry (ADR-0066 SI2): the composed command of ADR-0026 V2, "delete the range,
     /// then enter". Adds the bars it needs at the end of the score (ADR-0026 W3), each with a
     /// whole-bar rest on every staff; deletes the events of the voice that start inside the new
@@ -464,6 +476,7 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         Command::SetBreak { bar, kind } => breaks::set_break(tx, *bar, *kind),
         Command::SetSpacing(value) => spacing::set_spacing(tx, *value),
         Command::SetBarSpacing { bars, factor } => spacing::set_bar_spacing(tx, bars, *factor),
+        Command::SetStem { events, direction } => stem::set_stem(tx, events, *direction),
         Command::Overwrite(new) => step_input::overwrite(tx, new),
         Command::ShiftPitch { notes, shift } => step_input::shift_pitch(tx, notes, *shift),
         Command::ChangeDuration { event, value } => step_input::change_duration(tx, *event, *value),

@@ -6,7 +6,8 @@
 //! plus "everything" as version 2 knew it; for version 3, one document of the instrument groups it
 //! added, plus "everything" as version 3 knew it; for version 4, one document of the forced
 //! breaks it added, plus "everything" as version 4 knew it; for version 5, one document of the
-//! spacing it added, plus the "everything" document of today. Each golden file `tests/golden/vN/<name>.orchestra`
+//! spacing it added, plus "everything" as version 5 knew it; for version 6, one document of the
+//! stem directions it added, plus the "everything" document of today. Each golden file `tests/golden/vN/<name>.orchestra`
 //! was written once from the document built here and is **never regenerated**: the test loads it and compares the result
 //! with the document built by this code, IDs included. If the model, the builder or the writer
 //! ever change what these documents are or how version 1 is read, the golden test fails: that is
@@ -30,9 +31,9 @@ use orchestra_core_model::{
     HairpinKind, HairpinShape, HairpinStyle, InstrumentId, Interval, JumpFires, JumpSpec,
     JumpTarget, Key, KeyOverride, KeySignature, MarkerKind, Metronome, Mode, NoteValue, Ornament,
     OtherDynamic, OttavaKind, PassSet, PerformanceOffsets, Pitch, Placement, RepeatsAfterJump,
-    RestValue, ScorePoint, SlurPlacement, Spacing, SpacingFactor, StaffId, Step, TempoMark,
-    TempoMarkChange, Tie, Tolerance, TrackId, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay,
-    TupletNumber, VoiceId,
+    RestValue, ScorePoint, SlurPlacement, Spacing, SpacingFactor, StaffId, StemDirection, Step,
+    TempoMark, TempoMarkChange, Tie, Tolerance, TrackId, TremoloStrokes, Tuplet, TupletBracket,
+    TupletDisplay, TupletNumber, VoiceId,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -60,9 +61,15 @@ fn everything_v3() -> Document {
 }
 
 /// The document of the version-4 golden file "everything": today's without the spacing that
-/// version 5 added.
+/// version 5 added and the stem directions of version 6.
 fn everything_v4() -> Document {
     build(4)
+}
+
+/// The document of the version-5 golden file "everything": today's without the stem directions
+/// that version 6 added.
+fn everything_v5() -> Document {
+    build(5)
 }
 
 /// A golden file's name and the function that builds its document.
@@ -102,15 +109,20 @@ pub(crate) const GOLDEN_V4: [Golden; 2] = [("breaks", breaks), ("everything", ev
 
 /// The golden documents of version 5 (F2.20b1, ADR-0060), by file name, in the order the files
 /// were written: the spacing version 5 added, and the "everything" document with it.
-pub(crate) const GOLDEN_V5: [Golden; 2] = [("spacing", spacing), ("everything", everything)];
+pub(crate) const GOLDEN_V5: [Golden; 2] = [("spacing", spacing), ("everything", everything_v5)];
+
+/// The golden documents of version 6, by file name (without `.orchestra`), in the order the files
+/// were written: the stem directions version 6 added, and the "everything" document with them.
+pub(crate) const GOLDEN_V6: [Golden; 2] = [("stems", stems), ("everything", everything)];
 
 /// The golden documents of every version, by version: what the golden test walks.
-pub(crate) const GOLDEN: [(u32, &[Golden]); 5] = [
+pub(crate) const GOLDEN: [(u32, &[Golden]); 6] = [
     (1, &GOLDEN_V1),
     (2, &GOLDEN_V2),
     (3, &GOLDEN_V3),
     (4, &GOLDEN_V4),
     (5, &GOLDEN_V5),
+    (6, &GOLDEN_V6),
 ];
 
 /// The duration `n/den` of a whole note.
@@ -1056,6 +1068,49 @@ fn spacing() -> Document {
         s.b.set_bar_spacing(bar, SpacingFactor::new(70).unwrap())
             .unwrap();
     }
+    s.b.build().unwrap()
+}
+
+/// Stem directions (version 6, ADR-0067): one bar of 4/4 with four quarter notes of the flute, B4
+/// to E5 around the middle line, and a grace note before the third; the fourth chord forced up
+/// first, then the first down and the grace note down, so the file shows that the choices are
+/// listed by event ID; the second chord stays automatic.
+fn stems() -> Document {
+    let mut s = base(1);
+    let at = |q: i64| Placement::new(s.voice, s.bars[0], d(q, 4));
+    let quarter = v(BaseValue::Quarter);
+    let mut chords = Vec::new();
+    for (q, step, octave) in [
+        (0, Step::B, 4),
+        (1, Step::C, 5),
+        (2, Step::D, 5),
+        (3, Step::E, 5),
+    ] {
+        if q == 2 {
+            let grace =
+                s.b.add_grace_chord(
+                    at(q),
+                    Grace {
+                        kind: GraceKind::Acciaccatura,
+                        attach: GraceAttach::Before,
+                    },
+                    v(BaseValue::Eighth),
+                    &[p(Step::F, 5)],
+                )
+                .unwrap()
+                .event;
+            chords.push(grace);
+        }
+        chords.push(
+            s.b.add_chord(at(q), quarter, &[p(step, octave)])
+                .unwrap()
+                .event,
+        );
+    }
+    // chords: B4, C5, the grace note, D5, E5.
+    s.b.set_stem(chords[4], StemDirection::Up).unwrap();
+    s.b.set_stem(chords[0], StemDirection::Down).unwrap();
+    s.b.set_stem(chords[2], StemDirection::Down).unwrap();
     s.b.build().unwrap()
 }
 

@@ -75,7 +75,9 @@ mod widgets;
 use std::ops::Range;
 use std::rc::Rc;
 
-use orchestra_core_model::{Caret, ChangeSet, Document, NoteValue, Selection};
+use orchestra_core_model::{
+    Caret, ChangeSet, Document, EventId, NoteValue, Selection, StemDirection,
+};
 use orchestra_i18n::{FluentArgs, Localizer};
 use orchestra_notation_layout::page::PageGeometry;
 use orchestra_text::Faces;
@@ -731,6 +733,17 @@ impl NotationView {
             self.announce(ui, text);
         }
         changed
+    }
+
+    /// The stem direction drawn for each chord of `events` (F2.22c2b, ADR-0066 M10: "the window
+    /// asks the engraver which direction is drawn"), what X flips. Empty without a score.
+    /// O(events + the cells they stand in).
+    #[must_use]
+    pub fn drawn_stems(&self, doc: &Document, events: &[EventId]) -> Vec<(EventId, StemDirection)> {
+        self.score
+            .read()
+            .map(|state| state.drawn_stems(doc, events))
+            .unwrap_or_default()
     }
 
     /// Gives the screen reader the reading of `selection` as it is now, even when what is selected

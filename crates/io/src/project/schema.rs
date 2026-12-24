@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The schema of the current version of the project file, version 4 (ADR-0029; owner's choices
+//! The schema of the current version of the project file, version 6 (ADR-0029; owner's choices
 //! I1–I6 of 2026-11-06; version 2: F2.19c2a, ADR-0029 precision of 2026-12-06; version 3:
-//! F2.20a2b1, ADR-0058; version 4: F2.20a3b, ADR-0059).
+//! F2.20a2b1, ADR-0058; version 4: F2.20a3b, ADR-0059; version 5: F2.20b1, ADR-0060; version 6:
+//! F2.22c2b, ADR-0067).
 //!
 //! # What this is
 //! Plain structs with serde derives that mirror the JSON text one to one. They are **not** the
@@ -29,8 +30,9 @@
 //! keeps its name (and its diff stays empty); version 3 added one list to the document, so
 //! [`DocumentV3`] and the new [`GroupV3`] carry a 3; version 4 added one section to the file, so
 //! [`FileV4`] and the new `LayoutV4` and [`BreakV4`] carry a 4; version 5 added two entries to the
-//! layout section, so [`LayoutV5`] and the new [`SpacingV5`] and [`BarSpacingV5`] carry a 5. A
-//! record is renamed only when its fields change;
+//! layout section, so `LayoutV5` and the new [`SpacingV5`] and [`BarSpacingV5`] carry a 5; version
+//! 6 added one more entry to it, so [`LayoutV6`] and the new [`StemV6`] carry a 6. A record is
+//! renamed only when its fields change;
 //! the old shape then lives on only in the migration that converts it (ADR-0029 S11).
 //!
 //! # What each version added
@@ -43,15 +45,19 @@
 //!   without groups; the migration `v2 → v3` again only raises the version number.
 //! - **Version 4** (F2.20a3b, ADR-0059): the **engraving choices** of the score (ADR-0056
 //!   EG11) in a section of their own, `layout`, next to the tracks and the settings: the forced
-//!   system and page breaks ([`BreakV4`]); the stem directions of F2.22 will join it. The section
+//!   system and page breaks ([`BreakV4`]); the stem directions joined it in version 6. The section
 //!   is omitted when it holds nothing, so a version-3 file reads as a version-4 file without
 //!   breaks, and the migration `v3 → v4` again only raises the version number.
 //! - **Version 5** (F2.20b1, ADR-0060): the **spacing** joins the `layout` section
-//!   ([`LayoutV5`]): the global density, contrast and padding (`spacing`, [`SpacingV5`], omitted
+//!   (`LayoutV5`): the global density, contrast and padding (`spacing`, [`SpacingV5`], omitted
 //!   when they are the defaults) and the factors of single bars and passages (`bar_spacing`, one
 //!   [`BarSpacingV5`] record per bar, in score order, omitted when there are none). A version-4
 //!   file reads as a version-5 file with the default spacing, and the migration `v4 → v5` only
 //!   raises the version number.
+//! - **Version 6** (F2.22c2b, ADR-0067): the **stem directions** forced by the user join the
+//!   `layout` section ([`LayoutV6`]): one [`StemV6`] record per chord with a choice, by event ID
+//!   (`stems`, omitted when there are none). A version-5 file reads as a version-6 file where every
+//!   stem is automatic, and the migration `v5 → v6` only raises the version number.
 
 use serde::{Deserialize, Serialize};
 
@@ -60,7 +66,7 @@ use super::codec::{
     ClefText, Dur, FermataName, GraceAttachName, GraceKindName, GroupLevelName, GroupingText,
     HairpinKindName, HairpinStyleName, LevelName, MarkerKindName, MeterText, ModeName,
     NumberingName, OrnamentText, OttavaKindName, PitchText, Rat, RepeatsName, RestText,
-    SlurPlacementName, SpanName, ToleranceText, TupletNumberName, ValueText,
+    SlurPlacementName, SpanName, StemName, ToleranceText, TupletNumberName, ValueText,
 };
 
 /// Whether a vector is empty (serde helper for omitted lists).
@@ -95,19 +101,19 @@ pub(crate) struct FileV4 {
     /// The tracks, top to bottom.
     pub(crate) tracks: Vec<TrackV2>,
     /// The engraving choices of the score (version 4, ADR-0059; the spacing since version 5,
-    /// ADR-0060), omitted when there are none.
-    #[serde(default, skip_serializing_if = "LayoutV5::is_empty")]
-    pub(crate) layout: LayoutV5,
+    /// ADR-0060; the stem directions since version 6, ADR-0067), omitted when there are none.
+    #[serde(default, skip_serializing_if = "LayoutV6::is_empty")]
+    pub(crate) layout: LayoutV6,
     /// The project's settings.
     pub(crate) settings: SettingsV1,
 }
 
 /// The engraving choices of the score (version 4, ADR-0059; ADR-0056 EG11): how it looks on
 /// paper, chosen deliberately by the user, apart from what is written and what is played. Version
-/// 5 added the spacing (ADR-0060).
+/// 5 added the spacing (ADR-0060), version 6 the stem directions (ADR-0067).
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct LayoutV5 {
+pub(crate) struct LayoutV6 {
     /// The forced system and page breaks, by ID.
     #[serde(default, skip_serializing_if = "is_empty")]
     pub(crate) breaks: Vec<BreakV4>,
@@ -117,13 +123,31 @@ pub(crate) struct LayoutV5 {
     /// The bars' spacing factors (version 5), in score order, omitted when there are none.
     #[serde(default, skip_serializing_if = "is_empty")]
     pub(crate) bar_spacing: Vec<BarSpacingV5>,
+    /// The stem directions forced on chords (version 6), by event ID, omitted when there are none.
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub(crate) stems: Vec<StemV6>,
 }
 
-impl LayoutV5 {
+impl LayoutV6 {
     /// Whether the section holds nothing, so that it is left out of the file (ADR-0029 S6). O(1).
     pub(crate) const fn is_empty(&self) -> bool {
-        self.breaks.is_empty() && self.spacing.is_none() && self.bar_spacing.is_empty()
+        self.breaks.is_empty()
+            && self.spacing.is_none()
+            && self.bar_spacing.is_empty()
+            && self.stems.is_empty()
     }
+}
+
+/// The stem direction forced on one chord (version 6, ADR-0067): `{"event":42,"stem":"down"}`.
+/// The choice has no ID of its own: it is a property of the chord, named by its event, like a
+/// bar's spacing factor. A chord without a record has an automatic stem.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StemV6 {
+    /// The ID of the chord's event.
+    pub(crate) event: u64,
+    /// The direction its stem is forced to: `"up"` or `"down"`.
+    pub(crate) stem: StemName,
 }
 
 /// The global spacing of the score (version 5, ADR-0060), each value a whole number of
