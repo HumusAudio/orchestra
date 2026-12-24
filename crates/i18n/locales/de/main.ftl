@@ -110,7 +110,8 @@ action-notation-voice-2 = Stimme 2 verwenden
 action-notation-voice-3 = Stimme 3 verwenden
 action-notation-voice-4 = Stimme 4 verwenden
 score-refused = Hier nicht möglich
-score-refused-tuplet = N-tolen können noch nicht überschrieben werden
+score-refused-tuplet = Das würde eine N-tole zerschneiden
+score-refused-tuplet-fit = Passt nicht in die N-tole
 score-refused-tie = Keine folgende Note gleicher Tonhöhe zum Binden
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.

@@ -110,7 +110,8 @@ action-notation-voice-2 = Usa la voce 2
 action-notation-voice-3 = Usa la voce 3
 action-notation-voice-4 = Usa la voce 4
 score-refused = Non è possibile qui
-score-refused-tuplet = Per ora non si può scrivere sopra un gruppo irregolare
+score-refused-tuplet = Taglierebbe un gruppo irregolare
+score-refused-tuplet-fit = Non entra nel gruppo irregolare
 score-refused-tie = Nessuna nota della stessa altezza segue da legare
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.

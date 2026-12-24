@@ -79,6 +79,9 @@
 //! - `stem` (SCALETTA F2.22c2b, ADR-0067): the stem directions chosen by the user, a
 //!   [`StemDirection`] per chord kept in the engraving layer, set and removed by
 //!   [`Command::SetStem`]; the editor clears the choice of every event that stops being a chord.
+//! - `tuplet_input` (SCALETTA F2.22c2c1, ADR-0066 M11–M12, precisions P1–P10): tuplets in step
+//!   input, a tuplet's span derived from its members, the tuplet a caret writes into, writing
+//!   over and inside tuplets, [`Command::OverwriteTuplet`] and [`Command::ClearTuplet`].
 //! - `navigate` (SCALETTA F2.21c2b1, ADR-0064): [`Selection::navigate`], the selection moved
 //!   from the keyboard ([`Move`], [`Direction`]): events, bars, the notes of a chord, staves.
 //! - `selection` (SCALETTA F2.21c2a, ADR-0063): the [`Selection`] a window keeps, named by the
@@ -164,6 +167,9 @@ mod tempo_mark;
 #[cfg(test)]
 mod test_util;
 mod tolerance;
+mod tuplet_input;
+#[cfg(test)]
+mod tuplet_input_tests;
 mod validate;
 
 pub use bar_repeat::{BarRepeat, BarRepeatSpan, PassRule};

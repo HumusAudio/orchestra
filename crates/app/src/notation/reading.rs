@@ -137,11 +137,15 @@ pub(crate) fn note_input(
 }
 
 /// What the screen reader hears when an edit is refused (F2.22c1, ADR-0066 precision L7): a short
-/// reason for the refusals a user meets while writing (over a tuplet, nothing to tie), a general
+/// reason for the refusals a user meets while writing (cutting a tuplet, not fitting in one,
+/// nothing to tie), a general
 /// "not possible here" for any other. Nothing else happens on a refusal: no sound, no dialog.
 pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<String> {
     let key = match error {
+        // An entry covering part of a tuplet, and one ending after the tuplet it is written in
+        // (F2.22c2c1, precision P6).
         CommandError::Document(DocumentError::OverwritesTuplet(_)) => "score-refused-tuplet",
+        CommandError::Document(DocumentError::DoesNotFitTuplet(_)) => "score-refused-tuplet-fit",
         CommandError::Document(DocumentError::NothingToTie) => "score-refused-tie",
         _ => "score-refused",
     };

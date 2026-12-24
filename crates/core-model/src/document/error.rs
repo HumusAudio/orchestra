@@ -206,9 +206,19 @@ pub enum DocumentError {
     /// before its end (ADR-0066 SI2). The caret's stops never stand there; the command checks it
     /// so that a caller with a stale caret cannot cut an event in two.
     InsideEvent(EventId),
-    /// Step input would write over a note or rest of this tuplet (ADR-0066 SI2): how a tuplet is
-    /// overwritten is decided with the entry of tuplets (SCALETTA F2.22c).
+    /// Step input would cut this tuplet: what it writes covers some of its notes and rests but
+    /// not all of them (ADR-0066 SI2, precision P6 of F2.22c2c). A tuplet wholly covered is
+    /// removed instead; one cut in part is refused, since what is left of it could not be read.
     OverwritesTuplet(TupletId),
+    /// What step input writes inside this tuplet would end after the tuplet does (F2.22c2c,
+    /// precision P6): inside a tuplet an entry, a new duration or a nested tuplet must fit in it.
+    DoesNotFitTuplet(TupletId),
+    /// A tuplet created by step input would cross the barline (F2.22c2c, ADR-0066 M11): refused
+    /// for now, as the tuplets typed in one bar are the usual case.
+    TupletCrossesBarline,
+    /// [`crate::Command::ClearTuplet`] on a tuplet that still holds a note (F2.22c2c, precision
+    /// P7): only a tuplet of rests alone becomes plain rests.
+    TupletHasNotes(TupletId),
     /// [`crate::Command::TieForward`] found no note to tie (F2.22c1, ADR-0066 precision L4): no
     /// listed notehead has a notehead of the same pitch in the event that follows its chord.
     NothingToTie,
@@ -401,7 +411,18 @@ impl fmt::Display for DocumentError {
             ),
             Self::OverwritesTuplet(id) => write!(
                 f,
-                "step input cannot overwrite the notes of tuplet {} yet",
+                "step input would cut tuplet {}: it covers part of it, not all of it",
+                id.get()
+            ),
+            Self::DoesNotFitTuplet(id) => write!(
+                f,
+                "what step input writes would not fit in tuplet {}: it would end after the tuplet",
+                id.get()
+            ),
+            Self::TupletCrossesBarline => f.write_str("the tuplet would cross the barline"),
+            Self::TupletHasNotes(id) => write!(
+                f,
+                "tuplet {} still holds notes: only a tuplet of rests becomes plain rests",
                 id.get()
             ),
             Self::NothingToTie => {

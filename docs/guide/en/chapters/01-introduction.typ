@@ -249,8 +249,15 @@ What you wrote can be changed afterwards, in or out of note input:
 After *Ctrl+Z* or *Ctrl+Shift+Z* what came back or went again is selected, and in note input
 undo brings the blue line back to where the undone notes began, so you can write them again. The
 mark of unsaved changes in the title goes away when you undo back to the state you last saved.
-When something cannot be done (writing over a tuplet, or a tie with no note of the same pitch
-after it), nothing changes and a screen reader says why.
+When something cannot be done (writing over part of a tuplet, or a tie with no note of the same
+pitch after it), nothing changes and a screen reader says why.
+
+Inside a tuplet, such as a triplet, you write as anywhere else: put the blue line on one of its
+notes or rests and type. The note is written in the tuplet's time, so an eighth note in a triplet
+of eighths takes one of its three places, and what is left is filled with rests of the tuplet. A
+note that would end after the tuplet is not written ("It does not fit in the tuplet"). A long note
+written from before a tuplet replaces the whole tuplet when it covers all of it; if it would cover
+only part of it, nothing changes ("That would cut a tuplet").
 
 === Writing in several voices
 

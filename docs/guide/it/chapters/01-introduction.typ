@@ -269,9 +269,16 @@ Ciò che hai scritto si può cambiare dopo, dentro o fuori dall'inserimento note
 Dopo *Ctrl+Z* o *Ctrl+Maiusc+Z* è selezionato ciò che è tornato o è andato di nuovo, e
 nell'inserimento note l'annullamento riporta la linea blu dove cominciavano le note annullate, così
 puoi riscriverle. Il segno delle modifiche non salvate nel titolo sparisce quando annulli fino allo
-stato che avevi salvato l'ultima volta. Quando qualcosa non si può fare (scrivere sopra un gruppo
-irregolare, o una legatura senza una nota della stessa altezza dopo), non cambia niente e un lettore
-di schermo dice perché.
+stato che avevi salvato l'ultima volta. Quando qualcosa non si può fare (scrivere sopra una parte di un
+gruppo irregolare, o una legatura senza una nota della stessa altezza dopo), non cambia niente e un
+lettore di schermo dice perché.
+
+Dentro un gruppo irregolare, come una terzina, scrivi come in qualunque altro punto: porta la linea
+blu su una delle sue note o pause e digita. La nota si scrive nel tempo del gruppo, così una croma in
+una terzina di crome occupa uno dei suoi tre posti, e quello che resta si riempie di pause del gruppo.
+Una nota che finirebbe dopo il gruppo non viene scritta («Non entra nel gruppo irregolare»). Una nota
+lunga scritta da prima di un gruppo lo sostituisce tutto quando lo copre per intero; se ne coprirebbe
+solo una parte, non cambia niente («Taglierebbe un gruppo irregolare»).
 
 === Scrivere a più voci
 

@@ -111,7 +111,8 @@ action-notation-voice-2 = Use voice 2
 action-notation-voice-3 = Use voice 3
 action-notation-voice-4 = Use voice 4
 score-refused = Not possible here
-score-refused-tuplet = Tuplets cannot be overwritten yet
+score-refused-tuplet = That would cut a tuplet
+score-refused-tuplet-fit = It does not fit in the tuplet
 score-refused-tie = No note of the same pitch follows to tie to
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.

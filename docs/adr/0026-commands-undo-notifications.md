@@ -460,6 +460,23 @@ F2.22e.
 - **Tests.** The property test of the commands draws stem commands (its `op` 27); the window's
   hot path has its benchmark (`notation_view/stem_flip`).
 
+### 18. Precision made in F2.22c2c1: tuplets in step input (approved by the owner on 2026-12-24)
+
+- **Two composed commands.** `OverwriteTuplet { at, tuplet }` writes a tuplet of rests at a caret
+  over what is there, nested in the tuplet the caret stands in; `ClearTuplet(id)` turns a tuplet of
+  rests alone back into plain rests (ADR-0066 precisions P2, P7). Each is one step of undo.
+- **`Overwrite` and `ChangeDuration` inside tuplets.** An entry at a caret inside a tuplet is
+  written in its time and must fit in it; a tuplet covered whole by an entry goes with it, one
+  covered in part refuses (ADR-0066 P6, P8). New errors: `DoesNotFitTuplet`,
+  `TupletCrossesBarline`, `TupletHasNotes`; `OverwritesTuplet` now means "would cut".
+- **A tuplet's span is derived** from its members (`tuplet_input::span_of`), never stored, so no
+  data is duplicated (ADR-0003).
+- **Order of the edits inside a tuplet:** the new event (or nested tuplet) is written before what
+  it covers is deleted, so the deletion of the last members never takes the tuplet away
+  (§6, V6); the local check sees only the final state.
+- **Tests.** `tuplet_input_tests` (8 cases); the property test of step input draws tuplets and
+  clears (its steps 6 and 7; on the rich document about three in four succeed).
+
 ## Alternatives rejected
 
 - **Trait objects with hand-written `do`/`undo`** (classic command pattern): every command carries

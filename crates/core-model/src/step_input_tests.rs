@@ -21,7 +21,7 @@ use crate::edit::{Edit, Object, ObjectRef};
 use crate::editor::{CommandError, Editor};
 use crate::editor_tests::{assert_consistent, rich};
 use crate::event::{BaseValue, EventBody, NoteValue, RestValue, Tuplet};
-use crate::id::{BarId, EventId, NoteId, StaffId, VoiceId};
+use crate::id::{BarId, EventId, NoteId, StaffId, TupletId, VoiceId};
 use crate::marks::Clef;
 use crate::navigate::Direction;
 use crate::pitch::{Alteration, Interval, Key, Mode, Pitch, Step};
@@ -33,29 +33,29 @@ use crate::tempo_mark::{Metronome, TempoMark};
 use crate::test_util::d;
 
 /// A small document for the cases.
-struct Score {
+pub(crate) struct Score {
     /// The editor holding it.
-    editor: Editor,
+    pub(crate) editor: Editor,
     /// The first voice of the instrument written into.
-    voice: VoiceId,
+    pub(crate) voice: VoiceId,
     /// The first voice of the second instrument.
-    other: VoiceId,
+    pub(crate) other: VoiceId,
 }
 
 impl Score {
     /// The document.
-    fn doc(&self) -> &Document {
+    pub(crate) fn doc(&self) -> &Document {
         self.editor.document()
     }
 
     /// The ID of bar `i`.
-    fn bar(&self, i: u32) -> BarId {
+    pub(crate) fn bar(&self, i: u32) -> BarId {
         self.doc().bars().id_at(BarIndex::new(i)).unwrap()
     }
 
     /// Overwrites at bar `bar`, offset `offset` of the written voice; panics on a refusal, checks
     /// the whole document afterwards.
-    fn overwrite(&mut self, bar: u32, offset: Duration, body: NewBody) {
+    pub(crate) fn overwrite(&mut self, bar: u32, offset: Duration, body: NewBody) {
         let command = Command::Overwrite(NewEvent {
             at: Placement::new(self.voice, self.bar(bar), offset),
             body,
@@ -66,7 +66,7 @@ impl Score {
     }
 
     /// The refusal of an overwrite, and the document unchanged by it.
-    fn refused(&mut self, bar: u32, offset: Duration, body: NewBody) -> CommandError {
+    pub(crate) fn refused(&mut self, bar: u32, offset: Duration, body: NewBody) -> CommandError {
         let before = self.doc().clone();
         let command = Command::Overwrite(NewEvent {
             at: Placement::new(self.voice, self.bar(bar), offset),
@@ -78,7 +78,7 @@ impl Score {
     }
 
     /// The non-grace event of the written voice at bar `bar`, offset `offset`.
-    fn event_at(&self, bar: u32, offset: Duration) -> EventId {
+    pub(crate) fn event_at(&self, bar: u32, offset: Duration) -> EventId {
         self.doc()
             .events(self.voice, self.bar(bar))
             .unwrap()
@@ -90,7 +90,7 @@ impl Score {
     }
 
     /// Runs `command`; panics on a refusal, checks the whole document afterwards.
-    fn run(&mut self, command: &Command) {
+    pub(crate) fn run(&mut self, command: &Command) {
         self.editor.execute(command).unwrap();
         self.doc().validate().unwrap();
         assert_consistent(self.doc());
@@ -148,7 +148,7 @@ fn score_with(
 }
 
 /// [`score_with`] in C major, concert pitch, treble clef, no irregular bar.
-fn score(meter: Meter, bars: usize) -> Score {
+pub(crate) fn score(meter: Meter, bars: usize) -> Score {
     score_with(
         meter,
         None,
@@ -160,12 +160,12 @@ fn score(meter: Meter, bars: usize) -> Score {
 }
 
 /// The meter `top/bottom` (a list of groups for an additive one).
-fn meter(top: &[u8], bottom: u16) -> Meter {
+pub(crate) fn meter(top: &[u8], bottom: u16) -> Meter {
     Meter::new(top, bottom).unwrap()
 }
 
 /// A chord of one note of `value`.
-fn chord(value: NoteValue, pitch: Pitch) -> NewBody {
+pub(crate) fn chord(value: NoteValue, pitch: Pitch) -> NewBody {
     NewBody::Chord {
         value,
         pitches: vec![pitch],
@@ -174,22 +174,22 @@ fn chord(value: NoteValue, pitch: Pitch) -> NewBody {
 }
 
 /// A rest of `value`.
-fn rest(value: NoteValue) -> NewBody {
+pub(crate) fn rest(value: NoteValue) -> NewBody {
     NewBody::Rest(RestValue::Value(value))
 }
 
 /// The plain value of `base`.
-const fn v(base: BaseValue) -> NoteValue {
+pub(crate) const fn v(base: BaseValue) -> NoteValue {
     NoteValue::plain(base)
 }
 
 /// The value of `base` with one dot.
-fn dotted(base: BaseValue) -> NoteValue {
+pub(crate) fn dotted(base: BaseValue) -> NoteValue {
     NoteValue::new(base, 1).unwrap()
 }
 
 /// The natural note `step` in octave `octave`.
-const fn p(step: Step, octave: i8) -> Pitch {
+pub(crate) const fn p(step: Step, octave: i8) -> Pitch {
     Pitch::new(step, Alteration::NATURAL, octave)
 }
 
@@ -199,7 +199,7 @@ fn pa(step: Step, semitones: i64, octave: i8) -> Pitch {
 }
 
 /// A value written short: `4` for a quarter, `4.` for a dotted quarter.
-fn value_text(value: NoteValue) -> String {
+pub(crate) fn value_text(value: NoteValue) -> String {
     let base = match value.base() {
         BaseValue::Maxima => "maxima",
         BaseValue::Longa => "longa",
@@ -217,7 +217,7 @@ fn value_text(value: NoteValue) -> String {
 }
 
 /// A pitch written short: `C#4`, `Bb3`.
-fn pitch_text(pitch: Pitch) -> String {
+pub(crate) fn pitch_text(pitch: Pitch) -> String {
     let accidental = match pitch.alteration().semitones().numerator() {
         2 => "##",
         1 => "#",
@@ -265,7 +265,7 @@ fn show(doc: &Document, voice: VoiceId, bar: BarId) -> Vec<String> {
 }
 
 /// `show` written as literals.
-fn cell(items: &[&str]) -> Vec<String> {
+pub(crate) fn cell(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| (*s).to_owned()).collect()
 }
 
@@ -443,7 +443,8 @@ fn overwriting_at_the_end_adds_bars() {
     assert_eq!(show(s.doc(), s.other, s.bar(2)), cell(&["0 R"]));
 }
 
-/// The refusals: inside an event, over a tuplet; a grace chord is entered as `EnterEvent` does.
+/// The refusals: inside an event, past the end of the tuplet the caret writes into (F2.22c2c,
+/// precision P6; the cut tuplet is `tuplet_input_tests`').
 #[test]
 fn overwriting_refusals() {
     let mut s = score(meter(&[4], 4), 1);
@@ -454,7 +455,8 @@ fn overwriting_refusals() {
         CommandError::Document(DocumentError::InsideEvent(_))
     ));
 
-    // The rich document's right hand has a triplet in bar 1.
+    // The rich document's right hand has a triplet of eighths in bar 1 (members at 0, 1/12 and
+    // 1/6): a quarter on its last eighth would last 1/6 in its time and end after it.
     let mut editor = Editor::new(rich());
     let doc = editor.document();
     let rh = doc.tracks()[0].instrument().voices()[0].id();
@@ -462,13 +464,13 @@ fn overwriting_refusals() {
     let before = doc.clone();
     let error = editor
         .execute(&Command::Overwrite(NewEvent {
-            at: Placement::new(rh, bar, Duration::ZERO),
+            at: Placement::new(rh, bar, d(1, 6)),
             body: chord(v(BaseValue::Quarter), p(Step::C, 5)),
         }))
         .unwrap_err();
     assert!(matches!(
         error,
-        CommandError::Document(DocumentError::OverwritesTuplet(_))
+        CommandError::Document(DocumentError::DoesNotFitTuplet(_))
     ));
     assert!(editor.document().same_content(&before));
 }
@@ -894,9 +896,10 @@ fn a_new_duration_across_the_barline() {
     assert!(s.doc().same_content(&before));
 }
 
-/// A tuplet member is refused (tuplets come with F2.22c2), and nothing changes.
+/// A tuplet member's new value must fit in its tuplet (F2.22c2c, precision P8): a half in a
+/// triplet of eighths (1/3 in its time, the triplet lasting 1/4) is refused, and nothing changes.
 #[test]
-fn a_new_duration_refuses_a_tuplet_member() {
+fn a_new_duration_must_fit_its_tuplet() {
     let mut s = score(meter(&[4], 4), 1);
     let changes = s
         .editor
@@ -926,12 +929,12 @@ fn a_new_duration_refuses_a_tuplet_member() {
         .editor
         .execute(&Command::ChangeDuration {
             event: member,
-            value: v(BaseValue::Quarter),
+            value: v(BaseValue::Half),
         })
         .unwrap_err();
     assert_eq!(
         error,
-        CommandError::Document(DocumentError::OverwritesTuplet(id))
+        CommandError::Document(DocumentError::DoesNotFitTuplet(id))
     );
     assert!(s.doc().same_content(&before));
 }
@@ -1217,35 +1220,10 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
         return Some(Command::ShiftPitch { notes, shift });
     }
     if op == 3 || op == 4 {
-        // An event of the voice's bars, by `b`: a new duration for it, or its notes tied on.
-        let events: Vec<EventId> = doc
-            .bars()
-            .ids()
-            .iter()
-            .filter_map(|&bar| doc.events(voice, bar).ok())
-            .flatten()
-            .map(|placed| placed.event().id())
-            .collect();
-        let event = *events.get(b % events.len().max(1))?;
-        if op == 3 {
-            let base = [
-                BaseValue::Whole,
-                BaseValue::Half,
-                BaseValue::Quarter,
-                BaseValue::Eighth,
-                BaseValue::Sixteenth,
-            ][a % 5];
-            let value = NoteValue::new(base, u8::try_from(a % 3).ok()?).ok()?;
-            return Some(Command::ChangeDuration { event, value });
-        }
-        let notes: Vec<NoteId> = doc
-            .event(event)?
-            .event()
-            .chord()?
-            .notes()
-            .map(crate::event::Note::id)
-            .collect();
-        return Some(Command::TieForward { notes });
+        return random_event_step(doc, voice, op, a, b);
+    }
+    if op == 7 {
+        return random_clear(doc, voice, b);
     }
     // A caret walked from the start of a random bar to a random stop.
     let bar = *doc.bars().ids().get(b % doc.bars().len().max(1))?;
@@ -1267,6 +1245,9 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
         BaseValue::Sixteenth,
     ][b % 5];
     let value = NoteValue::new(base, u8::try_from(a % 2).ok()?).ok()?;
+    if op == 6 {
+        return random_tuplet(&caret, a, b);
+    }
     let body = match op {
         1 => NewBody::Rest(RestValue::Value(value)),
         _ => NewBody::Chord {
@@ -1283,6 +1264,73 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
         at: caret.placement(),
         body,
     }))
+}
+
+/// Steps 3 and 4 of [`random_step`]: an event of `voice`'s bars, by `b`, given a new duration
+/// (step 3) or its notes tied on (step 4). `None` for a voice without events or a rest to tie.
+fn random_event_step(
+    doc: &Document,
+    voice: VoiceId,
+    op: u8,
+    a: usize,
+    b: usize,
+) -> Option<Command> {
+    // An event of the voice's bars, by `b`: a new duration for it, or its notes tied on.
+    let events: Vec<EventId> = doc
+        .bars()
+        .ids()
+        .iter()
+        .filter_map(|&bar| doc.events(voice, bar).ok())
+        .flatten()
+        .map(|placed| placed.event().id())
+        .collect();
+    let event = *events.get(b % events.len().max(1))?;
+    if op == 3 {
+        let base = [
+            BaseValue::Whole,
+            BaseValue::Half,
+            BaseValue::Quarter,
+            BaseValue::Eighth,
+            BaseValue::Sixteenth,
+        ][a % 5];
+        let value = NoteValue::new(base, u8::try_from(a % 3).ok()?).ok()?;
+        return Some(Command::ChangeDuration { event, value });
+    }
+    let notes: Vec<NoteId> = doc
+        .event(event)?
+        .event()
+        .chord()?
+        .notes()
+        .map(crate::event::Note::id)
+        .collect();
+    Some(Command::TieForward { notes })
+}
+
+/// Step 7 of [`random_step`]: a tuplet of `voice`, by `b`, made plain rests again (F2.22c2c,
+/// precision P7; refused when it holds a note). `None` for a voice without tuplets.
+fn random_clear(doc: &Document, voice: VoiceId, b: usize) -> Option<Command> {
+    let (_, found) = doc.voice(voice)?;
+    let mut tuplets: Vec<TupletId> = found.content.tuplets.keys().copied().collect();
+    tuplets.sort_unstable();
+    let tuplet = *tuplets.get(b % tuplets.len().max(1))?;
+    Some(Command::ClearTuplet(tuplet))
+}
+
+/// Step 6 of [`random_step`]: a tuplet at `caret` (F2.22c2c), with MuseScore's ratio for 2…9 by
+/// `a`, the unit by `b` (dotted a quarter of the time): nested when the caret is inside one,
+/// refused across a barline.
+fn random_tuplet(caret: &Caret, a: usize, b: usize) -> Option<Command> {
+    let actual = u8::try_from(2 + a % 8).ok()?;
+    let normal = [3, 2, 3, 4, 4, 4, 6, 8][a % 8];
+    let unit = NoteValue::new(
+        [BaseValue::Quarter, BaseValue::Eighth, BaseValue::Sixteenth][b % 3],
+        u8::from(b % 4 == 3),
+    )
+    .ok()?;
+    Some(Command::OverwriteTuplet {
+        at: caret.placement(),
+        tuplet: Tuplet::new(actual, normal, unit).ok()?,
+    })
 }
 
 /// An entry into voice 2, 3 or 4 (by `a`) of a random staff (by `b`) at the start of a random
@@ -1337,7 +1385,7 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..6, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..8, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {
