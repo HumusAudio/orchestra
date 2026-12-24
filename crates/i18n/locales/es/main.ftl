@@ -110,7 +110,8 @@ action-notation-voice-2 = Usar la voz 2
 action-notation-voice-3 = Usar la voz 3
 action-notation-voice-4 = Usar la voz 4
 score-refused = No es posible aquí
-score-refused-tuplet = Los grupillos aún no se pueden sobrescribir
+score-refused-tuplet = Cortaría un grupillo
+score-refused-tuplet-fit = No cabe en el grupillo
 score-refused-tie = No sigue ninguna nota de la misma altura para ligar
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.

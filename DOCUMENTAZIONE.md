@@ -3272,7 +3272,8 @@ una stanghetta), `is_valid` dice alla vista che un annulla ha tolto la sua battu
 
 **Sovrascrivere** (`Command::Overwrite`, SI2). Il comando che ADR-0026 V2 lasciava a questo passo:
 "cancella l'intervallo, poi inserisci". Rifiuta un cursore dentro un evento (`InsideEvent`) e
-sopra una nota di un gruppo irregolare (`OverwritesTuplet`, fino a F2.22c); aggiunge battute in
+uno spazio che taglierebbe un gruppo irregolare (`OverwritesTuplet`; da F2.22c2c1 un cursore dentro
+un gruppo scrive dentro di esso, vedi "I gruppi irregolari nell'inserimento note"); aggiunge battute in
 fondo alla partitura quando la nota ne ha bisogno, ognuna con una pausa di battuta intera nella
 prima voce di ogni rigo; cancella gli eventi della voce che cominciano sotto la nota nuova (un
 evento che comincia sotto e dura di più se ne va intero, la musica dopo non si sposta); inserisce
@@ -3336,8 +3337,8 @@ schermo e la vista DAW continuano a seguirli):
 - `Command::ChangeDuration { event, value }` dà a un evento un nuovo valore scritto dove si trova
   (una cifra o il punto con l'evento selezionato). `step_input::change_duration` tratta tre casi.
   Un'acciaccatura o un evento di una battuta libera prendono solo il valore (`EventChange::Value`);
-  un membro di un gruppo irregolare viene rifiutato con `OverwritesTuplet` (i gruppi irregolari
-  arrivano con F2.22c2). **Più corto**: il valore cambia, poi `fill_rests` scrive pause sullo spazio
+  un membro di un gruppo irregolare cambia dentro il suo gruppo, nel suo tempo (F2.22c2c1, vedi "I
+  gruppi irregolari nell'inserimento note"). **Più corto**: il valore cambia, poi `fill_rests` scrive pause sullo spazio
   liberato, raggruppate per movimenti (SI3). **Più lungo**: come `Overwrite`, si aggiungono battute
   alla fine della partitura (`add_bars_until`), si cancellano gli altri eventi della voce che
   cominciano dentro il nuovo spazio (`overwritten`), poi l'evento si scrive di nuovo; dentro la sua
@@ -3370,7 +3371,7 @@ entrambi i comandi riempiano allo stesso modo la fine dell'ultima battuta.
 
 **Test** (`step_input_tests.rs`): più corto e più lungo in una battuta con l'ID tenuto, una pausa
 di battuta intera che riceve un valore, oltre la stanghetta con battute aggiunte e un annulla, un
-membro di gruppo irregolare rifiutato, `+` che lega oltre la stanghetta, slega, e rifiuta senza un
+nuovo valore di un membro di gruppo irregolare che non entra (`DoesNotFitTuplet` da F2.22c2c1), `+` che lega oltre la stanghetta, slega, e rifiuta senza un
 vicino di quell'altezza. Il test a proprietà ora mescola i due comandi con i comandi casuali di
 `command_tests`.
 
@@ -3436,6 +3437,82 @@ in un'altra voce, una voce con eventi o non ultima è rifiutata (e un doppio ins
 inserimento dentro un vuoto scrive le pause prima di sé. Il test di proprietà ora estrae anche
 inserimenti nelle voci 2–4 di righi a caso (`voice_entry`), con annulla e ripristino: in un giro
 97 su 99 sono riusciti, quindi non è vuoto.
+
+#### I gruppi irregolari nell'inserimento note (`tuplet_input`, F2.22c2c1)
+
+`src/tuplet_input.rs` (passo F2.22c2c1, ADR-0066 M11–M12 e le precisioni P1–P10 del proprietario del
+2026-12-24, ADR-0026 §18) insegna all'inserimento note i gruppi irregolari: crearne uno al cursore,
+scrivere dentro un gruppo, scrivere sopra un gruppo e disfare un gruppo di sole pause.
+
+```rust
+// A triplet of eighths on beat 1: three triplet rests, then the bar's rests by the beats.
+editor.execute(&Command::OverwriteTuplet {
+    at: Placement::new(voice, bar, Duration::ZERO),
+    tuplet: Tuplet::new(3, 2, NoteValue::plain(BaseValue::Eighth))?,
+})?;
+// A C at the same caret now goes INTO the triplet, as its first eighth.
+editor.execute(&Command::Overwrite(NewEvent { at, body: c5_eighth }))?;
+// A tuplet of rests alone becomes plain rests again (the second Delete).
+editor.execute(&Command::ClearTuplet(triplet))?;
+```
+
+**Lo spazio di un gruppo si ricava.** Il documento tiene un gruppo come rapporto, unità e genitore;
+sono i suoi membri a nominarlo. `span_of` trova dove sta: dal suo primo membro, per `normal × unità`
+scalato dai gruppi che lo contengono. Nessun inizio viene memorizzato, quindi niente può diventare
+vecchio (ADR-0003). Uno `Span` porta anche il fattore dei membri (2/3 per una terzina) e l'unità.
+
+**In quale gruppo scrive il cursore** (P3). Il cursore resta solo una voce, una battuta e una
+distanza. `containing` guarda i gruppi con un membro nella battuta del cursore e sceglie il **più
+interno** il cui spazio contiene il cursore: sul primo membro di un gruppo è il gruppo stesso, così
+scrivere all'inizio di una terzina scrive dentro di essa, come in MuseScore. `Overwrite` lo chiede
+subito dopo il controllo "non dentro un evento", e passa un cursore dentro un gruppo a
+`overwrite_in_tuplet`.
+
+**Coperto o tagliato** (P6). `overwritten_in` sostituisce il vecchio `overwritten`: per un inserimento
+scritto in un gruppo *contenitore* (`None` fuori dai gruppi) se ne vanno i membri del contenitore, un
+gruppo annidato in esso se ne va **intero** quando l'inserimento lo copre tutto, e uno coperto in
+parte rifiuta con `OverwritesTuplet`, che ora significa "taglierebbe un gruppo irregolare".
+`delete_doomed` cancella gli eventi, poi toglie ogni gruppo coperto con `RemoveTuplet`. La stessa
+funzione serve `Overwrite`, la pausa di battuta intera e `ChangeDuration`, così una minima scritta dal
+primo movimento sopra una terzina sul secondo toglie la terzina con le sue pause.
+
+**Dentro un gruppo** un inserimento si misura nel tempo del gruppo e deve finire entro la sua fine,
+altrimenti `DoesNotFitTuplet` («Non entra nel gruppo irregolare»). Il nuovo evento si scrive **prima**
+di cancellare ciò che copre: cancellare prima tutti i membri farebbe togliere a `delete_events` il
+gruppo rimasto vuoto (ADR-0026 V6) e l'inserimento non avrebbe più dove andare; il controllo locale
+vede solo lo stato finale. Lo spazio dopo si riempie con `tuplet_rests`: valori semplici allineati
+all'**unità** fino al suo multiplo successivo, poi pause dell'unità. Una semicroma all'inizio di una
+terzina di crome lascia una pausa di semicroma, poi le altre due crome restano.
+
+**Creare un gruppo** (`overwrite_tuplet`, P2, P4). Rifiutato dentro un evento; annidato nel gruppo in
+cui sta il cursore (la sua lunghezza scalata dal fattore del genitore, rifiutato con
+`DoesNotFitTuplet` oltre la fine del genitore; la modifica rifiuta una profondità > 4 con
+`TupletTooDeep`); al livello più alto si aggiungono battute in fondo alla partitura e un cursore alla
+fine passa nella nuova battuta (`room_at_the_top`), e un gruppo che attraverserebbe la stanghetta
+viene rifiutato (`TupletCrossesBarline`). Poi ciò che copre viene sovrascritto, lo spazio prima
+riceve pause (M4), `write_tuplet` aggiunge il gruppo e le sue `actual` pause dell'unità, e il resto
+dello spazio dopo riceve pause: per movimenti al livello più alto, allineate all'unità del genitore
+dentro un gruppo.
+
+**Una durata nuova dentro un gruppo** (`change_duration_in_tuplet`, P8): più corta, il valore cambia e
+lo spazio liberato riceve `tuplet_rests`; più lunga, i membri seguenti vengono sovrascritti come
+sopra, dentro il gruppo.
+
+**Disfare un gruppo di pause** (`clear_tuplet`, P7): rifiutato con `TupletHasNotes` se un membro è un
+accordo; le pause che lo sostituiscono si scrivono prima (nell'unità del genitore quando è annidato,
+per movimenti al livello più alto, una pausa di battuta intera quando il gruppo riempiva da solo la
+battuta), poi il gruppo se ne va con `RemoveTuplet`. Il formato del file non cambia: i gruppi
+irregolari erano già salvati.
+
+**Test.** `src/tuplet_input_tests.rs` (8 casi): una terzina scritta con le sue pause e annullata;
+inserimenti dentro una terzina (dentro di essa al suo inizio, una semiminima che prende due crome, una
+semicroma che lascia una pausa di semicroma, una semiminima che non entra); un gruppo tolto intero o
+rifiutato quando tagliato, e da una pausa di battuta intera; la stanghetta e la fine della partitura;
+una terzina annidata, e una che non entra nel genitore; una durata nuova dentro; un gruppo di pause
+reso semplice (per movimenti, battuta intera, annidato) e rifiutato con una nota; una pausa inserita
+dentro e il rifiuto "dentro un evento". Il test a proprietà dell'inserimento note estrae due passi in
+più (6: un gruppo con i rapporti di MuseScore a un cursore a caso; 7: un gruppo della voce disfatto);
+sul documento ricco circa tre su quattro di ciascuno riescono, il resto sono rifiuti attesi.
 
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)
 

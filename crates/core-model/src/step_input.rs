@@ -34,8 +34,7 @@ use orchestra_core_time::{BarIndex, BarPosition, Duration, Position, Rational};
 
 use crate::chain::push_parts;
 use crate::command::{
-    EventChange, NewBody, NewEvent, change_event, change_pitch, delete_events, enter_event,
-    insert_bars,
+    EventChange, NewBody, NewEvent, change_event, change_pitch, enter_event, insert_bars,
 };
 use crate::document::{Document, DocumentError, Instrument, Placement, Voice, is_whole_bar_rest};
 use crate::edit::{Edit, Object};
@@ -47,6 +46,7 @@ use crate::navigate::Direction;
 use crate::pitch::{Alteration, Pitch, PitchError, Step};
 use crate::rewrite::write_parts;
 use crate::selection::{Selected, Selection};
+use crate::tuplet_input::{delete_doomed, overwritten_in};
 
 /// The most bars one overwrite may add at the end of the score (ADR-0066 SI2): a maxima (eight
 /// whole notes) in the shortest bar the commands can make still needs far fewer; the bound only
@@ -591,7 +591,7 @@ fn stops(doc: &Document, voice: &Voice, index: BarIndex) -> Result<Vec<Duration>
 ///
 /// # Errors
 /// [`DocumentError::PastLastBar`] past the end of the score; the meter map's.
-fn locate(doc: &Document, position: Position) -> Result<BarPosition, DocumentError> {
+pub(crate) fn locate(doc: &Document, position: Position) -> Result<BarPosition, DocumentError> {
     let count = u32::try_from(doc.bars().len()).map_err(|_| DocumentError::TooManyBars)?;
     let last = BarIndex::new(count.checked_sub(1).ok_or(DocumentError::NoBarsLeft)?);
     let end = doc
@@ -834,17 +834,21 @@ pub(crate) fn fill_rests(
 /// command of ADR-0026 V2, "delete the range, then enter".
 ///
 /// # How
-/// 1. A grace chord, or an event inside a tuplet, is entered as
+/// 1. A grace chord, and an event placed in a tuplet by the caller (`at.tuplet`), are entered as
 ///    [`Command::EnterEvent`](crate::Command::EnterEvent) does (into free space): grace notes take
-///    no room, and how a tuplet is overwritten is decided in F2.22c.
+///    no room, and a caller naming the tuplet takes care of its room.
 /// 2. Refused when the caret stands inside an event of the voice
-///    ([`DocumentError::InsideEvent`]).
+///    ([`DocumentError::InsideEvent`]). A caret inside a tuplet writes into it, in its time
+///    (F2.22c2c, precisions P3 and P6: [`crate::tuplet_input::overwrite_in_tuplet`]); the steps
+///    below are those outside every tuplet.
 /// 3. Bars are added at the end until the event fits (ADR-0026 W3), each with a whole-bar rest in
 ///    the first voice of every staff; a caret at the end of the score moves into the first new
 ///    bar. A free bar grows instead (ADR-0026 V5).
 /// 4. Every non-grace event of the voice that **starts** inside the event's span is deleted, with
-///    its grace notes, slurs and ties (ADR-0026 V6); a tuplet member refuses the command
-///    ([`DocumentError::OverwritesTuplet`]). A whole-bar rest is removed in the same way.
+///    its grace notes, slurs and ties (ADR-0026 V6); a tuplet wholly inside the span goes with
+///    everything in it, one cut in part refuses the command ([`DocumentError::OverwritesTuplet`],
+///    precision P6; [`crate::tuplet_input::overwritten_in`]). A whole-bar rest is removed in the
+///    same way.
 /// 5. The gap of the voice before the caret in its bar, if any, is filled with rests (precision
 ///    M4, [`fill_before`]): a voice entered in the middle of a bar starts with rests.
 /// 6. The event is entered (a tie chain across barlines, ADR-0026 V3).
@@ -884,19 +888,13 @@ pub(crate) fn overwrite(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), 
         return Err(DocumentError::NegativeOffset.into());
     }
     // Step 2: not inside an event.
-    let bar_length = doc.meter_map().bar_length(index)?;
-    for placed in voice.events_at(index) {
-        if placed.event().grace().is_some() {
-            continue;
-        }
-        let start = placed.offset();
-        let end = start.checked_add(voice.metric_duration(placed.event(), bar_length)?)?;
-        if start < at.offset && at.offset < end {
-            return Err(DocumentError::InsideEvent(placed.event().id()).into());
-        }
-    }
+    check_not_inside(doc, voice, index, at.offset)?;
     let free = doc.meter_map().is_free(index)?;
     let start = doc.bar_start(at.bar)?.checked_add(at.offset)?;
+    // Step 2b (F2.22c2c, precision P3): a caret inside a tuplet writes into it, in its time.
+    if let Some(span) = crate::tuplet_input::containing(doc, voice, index, start)? {
+        return crate::tuplet_input::overwrite_in_tuplet(tx, new, value, &span);
+    }
     let end = start.checked_add(length)?;
 
     // Step 3: bars at the end, and a caret at the end of the score into the first new one.
@@ -922,9 +920,16 @@ pub(crate) fn overwrite(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), 
         }
     }
 
-    // Step 4: what the span overwrites.
-    let doomed = overwritten(tx.document(), at.voice, start, end, free.then_some(index))?;
-    delete_events(tx, &doomed)?;
+    // Step 4: what the span overwrites (whole tuplets go, a tuplet cut in part refuses).
+    let doomed = overwritten_in(
+        tx.document(),
+        at.voice,
+        None,
+        start,
+        end,
+        free.then_some(index),
+    )?;
+    delete_doomed(tx, at.voice, &doomed)?;
 
     // Step 5 (precision M4): the gap of the voice before the caret, in its bar, written with
     // rests, so that a voice entered in the middle of a bar does not start with nothing.
@@ -951,6 +956,32 @@ pub(crate) fn overwrite(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), 
     fill_after(tx, at.voice, last)
 }
 
+/// Step 2 of [`overwrite`], shared with [`Command::OverwriteTuplet`](crate::Command::OverwriteTuplet):
+/// refuses a caret at `offset` of bar `index` that stands after the start and before the end of a
+/// non-grace event of `voice` ([`DocumentError::InsideEvent`]). O(events of the cell).
+///
+/// # Errors
+/// [`DocumentError::InsideEvent`]; the meter map's and the arithmetic's.
+pub(crate) fn check_not_inside(
+    doc: &Document,
+    voice: &Voice,
+    index: BarIndex,
+    offset: Duration,
+) -> Result<(), DocumentError> {
+    let bar_length = doc.meter_map().bar_length(index)?;
+    for placed in voice.events_at(index) {
+        if placed.event().grace().is_some() {
+            continue;
+        }
+        let start = placed.offset();
+        let end = start.checked_add(voice.metric_duration(placed.event(), bar_length)?)?;
+        if start < offset && offset < end {
+            return Err(DocumentError::InsideEvent(placed.event().id()));
+        }
+    }
+    Ok(())
+}
+
 /// Fills with rests ([`fill_rests`]) the gap of the voice that ends at the caret `at`, inside its
 /// bar: from the end of the voice's last non-grace event before the caret (or from the bar's
 /// start, without one) to the caret (F2.22c2a, ADR-0066 precision M4). Nothing when the caret
@@ -967,7 +998,7 @@ pub(crate) fn overwrite(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), 
 ///
 /// # Complexity
 /// O(events of the cell) + the rests written.
-fn fill_before(tx: &mut Transaction<'_>, at: Placement) -> Result<(), CommandError> {
+pub(crate) fn fill_before(tx: &mut Transaction<'_>, at: Placement) -> Result<(), CommandError> {
     if at.offset.is_zero() {
         return Ok(());
     }
@@ -1005,7 +1036,7 @@ fn fill_before(tx: &mut Transaction<'_>, at: Placement) -> Result<(), CommandErr
 ///
 /// # Complexity
 /// O(events of the cell) + the rests written.
-fn fill_after(
+pub(crate) fn fill_after(
     tx: &mut Transaction<'_>,
     voice: VoiceId,
     last: BarPosition,
@@ -1040,7 +1071,7 @@ fn fill_after(
 ///
 /// # Complexity
 /// O(bars added × (`InsertBars` + staves)).
-fn add_bars_until(tx: &mut Transaction<'_>, end: Position) -> Result<(), CommandError> {
+pub(crate) fn add_bars_until(tx: &mut Transaction<'_>, end: Position) -> Result<(), CommandError> {
     for _ in 0..MAX_BARS_ADDED {
         let doc = tx.document();
         let count = u32::try_from(doc.bars().len()).map_err(|_| DocumentError::TooManyBars)?;
@@ -1073,60 +1104,9 @@ fn add_bars_until(tx: &mut Transaction<'_>, end: Position) -> Result<(), Command
     Err(DocumentError::PastLastBar.into())
 }
 
-/// Step 4 of [`overwrite`]: the non-grace events of `voice` that start in `start..end` (absolute
-/// positions), bar after bar from the bar holding `start`; in a free bar (`free` = its index) only
-/// that bar, which the event lengthens. A tuplet member refuses the command.
-///
-/// # Errors
-/// [`DocumentError::OverwritesTuplet`]; the lookups'.
-///
-/// # Complexity
-/// O(events of the bars the span covers).
-fn overwritten(
-    doc: &Document,
-    voice: VoiceId,
-    start: Position,
-    end: Position,
-    free: Option<BarIndex>,
-) -> Result<Vec<EventId>, DocumentError> {
-    let (_, found) = doc.voice(voice).ok_or(DocumentError::UnknownVoice(voice))?;
-    let mut index = match free {
-        Some(index) => index,
-        None => locate(doc, start)?.bar,
-    };
-    let mut doomed = Vec::new();
-    while let Some(bar) = doc.bars().id_at(index) {
-        let bar_start = doc.bar_start(bar)?;
-        if bar_start >= end && free.is_none() {
-            break;
-        }
-        for placed in found.events_at(index) {
-            if placed.event().grace().is_some() {
-                continue;
-            }
-            let at = bar_start.checked_add(placed.offset())?;
-            if at >= start && at < end {
-                if let Some(tuplet) = placed.event().tuplet() {
-                    return Err(DocumentError::OverwritesTuplet(tuplet));
-                }
-                doomed.push(placed.event().id());
-            }
-        }
-        if free.is_some() {
-            break;
-        }
-        index = BarIndex::new(
-            index
-                .get()
-                .checked_add(1)
-                .ok_or(DocumentError::PastLastBar)?,
-        );
-    }
-    Ok(doomed)
-}
-
 /// [`overwrite`] for a whole-bar rest: every non-grace event of the voice in the bar is deleted
-/// (a tuplet member refuses), then the rest is entered at the bar's start. O(events of the cell).
+/// (the tuplets with them; one crossing the barline refuses), then the rest is entered at the
+/// bar's start. O(events of the cell).
 ///
 /// # Errors
 /// [`DocumentError::OverwritesTuplet`]; the lookups' and the edits'.
@@ -1142,8 +1122,8 @@ fn overwrite_bar(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), Command
         .index_of(at.bar)
         .ok_or(DocumentError::UnknownBar(at.bar))?;
     let end = start.checked_add(doc.meter_map().bar_length(index)?)?;
-    let doomed = overwritten(doc, at.voice, start, end, None)?;
-    delete_events(tx, &doomed)?;
+    let doomed = overwritten_in(doc, at.voice, None, start, end, None)?;
+    delete_doomed(tx, at.voice, &doomed)?;
     enter_event(
         tx,
         &NewEvent {
@@ -1163,14 +1143,16 @@ fn overwrite_bar(tx: &mut Transaction<'_>, new: &NewEvent) -> Result<(), Command
 ///
 /// # How
 /// 1. A grace chord, and an event of a free bar (which grows with it, ADR-0026 V5), only take the
-///    value ([`EventChange::Value`](crate::EventChange::Value)); a tuplet member is refused
-///    ([`DocumentError::OverwritesTuplet`]), as overwriting refuses it.
+///    value ([`EventChange::Value`](crate::EventChange::Value)); a tuplet member changes inside its
+///    tuplet, in its time (F2.22c2c, precision P8:
+///    [`crate::tuplet_input::change_duration_in_tuplet`]).
 /// 2. **Shorter or equal**: the value changes, then the space it freed, up to its old end, is
 ///    written with rests grouped by the beats ([`fill_rests`], ADR-0066 SI3). A whole-bar rest
 ///    counts as long as its bar.
 /// 3. **Longer**: as [`overwrite`]: bars added at the end of the score until it fits
 ///    ([`add_bars_until`]), the other non-grace events of the voice starting inside the new span
-///    deleted ([`overwritten`]; a tuplet member refuses), then the event written again: inside
+///    deleted ([`crate::tuplet_input::overwritten_in`]: whole tuplets go, a tuplet cut in part
+///    refuses), then the event written again: inside
 ///    its bar by its new value alone; across barlines as a tie chain whose first part keeps the
 ///    event's IDs, noteheads and markings ([`crate::rewrite::write_parts`], the meter change's
 ///    own writing of a split event). Finally the rest of the last bar up to the voice's next
@@ -1195,13 +1177,17 @@ pub(crate) fn change_duration(
     if found.event().grace().is_some() {
         return change_event(tx, id, EventChange::Value(value));
     }
-    if let Some(tuplet) = found.event().tuplet() {
-        return Err(DocumentError::OverwritesTuplet(tuplet).into());
-    }
     let index = doc
         .bars()
         .index_of(bar)
         .ok_or(DocumentError::UnknownBar(bar))?;
+    // A tuplet member (F2.22c2c, precision P8): in the tuplet's time, inside the tuplet.
+    if let Some(tuplet) = found.event().tuplet() {
+        let (_, content) = doc.voice(voice).ok_or(DocumentError::UnknownVoice(voice))?;
+        let span = crate::tuplet_input::span_of(doc, content, tuplet, index)?
+            .ok_or_else(DocumentError::inconsistent)?;
+        return crate::tuplet_input::change_duration_in_tuplet(tx, id, value, &span);
+    }
     if doc.meter_map().is_free(index)? {
         return change_event(tx, id, EventChange::Value(value));
     }
@@ -1226,11 +1212,9 @@ pub(crate) fn change_duration(
     let start = doc.bar_start(bar)?.checked_add(offset)?;
     let end = start.checked_add(new_length)?;
     add_bars_until(tx, end)?;
-    let doomed: Vec<EventId> = overwritten(tx.document(), voice, start, end, None)?
-        .into_iter()
-        .filter(|doomed| *doomed != id)
-        .collect();
-    delete_events(tx, &doomed)?;
+    let mut doomed = overwritten_in(tx.document(), voice, None, start, end, None)?;
+    doomed.events.retain(|doomed| *doomed != id);
+    delete_doomed(tx, voice, &doomed)?;
     if offset.checked_add(new_length)? <= bar_length {
         // Inside its bar: the value alone.
         change_event(tx, id, EventChange::Value(value))?;

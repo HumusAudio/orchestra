@@ -324,6 +324,29 @@ pub enum Command {
         /// Its new written value.
         value: NoteValue,
     },
+    /// Writes a tuplet of rests at a caret (F2.22c2c, ADR-0066 M11, precisions P2 and P4): the
+    /// tuplet lasts `normal × unit` from `at` (scaled by the tuplet `at` stands in, which becomes
+    /// its parent: nested), what of the voice starts in that span is overwritten as
+    /// [`Command::Overwrite`] overwrites it, and the tuplet is filled with `actual` rests of its
+    /// unit; the rest of the gap after it gets rests. Refused across a barline
+    /// ([`DocumentError::TupletCrossesBarline`]), past the end of the tuplet it is nested in
+    /// ([`DocumentError::DoesNotFitTuplet`]), inside an event ([`DocumentError::InsideEvent`]),
+    /// over part of another tuplet ([`DocumentError::OverwritesTuplet`]) and deeper than
+    /// [`crate::MAX_TUPLET_DEPTH`] ([`DocumentError::TupletTooDeep`]). Bars are added at the end
+    /// of the score as for an entry. One step of undo.
+    OverwriteTuplet {
+        /// Where it starts: voice, bar and offset (its staff and tuplet fields are ignored: the
+        /// tuplet it stands in is found from the music, precision P3).
+        at: Placement,
+        /// The ratio, unit and look (its parent field is ignored).
+        tuplet: Tuplet,
+    },
+    /// Turns a tuplet holding only rests back into plain rests over the same span (F2.22c2c,
+    /// precision P7: the second Delete on a tuplet): by the beats at the top level, aligned to the
+    /// parent's unit inside a parent tuplet, a whole-bar rest when it filled its bar alone.
+    /// Refused for a tuplet with a note ([`DocumentError::TupletHasNotes`]) or across a barline
+    /// ([`DocumentError::TupletCrossesBarline`]). One step of undo.
+    ClearTuplet(TupletId),
     /// Ties notes forward, or unties them (F2.22c1, ADR-0066 precision L4: the `+` key). Each
     /// listed notehead is tied to the notehead of the **same pitch** in the event of its voice
     /// that starts where its chord ends; a notehead without one is left alone. If every listed
@@ -447,6 +470,10 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         } => mark_command::add_tuplet(tx, *voice, *tuplet, *parent),
         Command::ChangeTuplet { tuplet, to } => mark_command::change_tuplet(tx, *tuplet, *to),
         Command::RemoveTuplet(tuplet) => mark_command::remove_tuplet(tx, *tuplet),
+        Command::OverwriteTuplet { at, tuplet } => {
+            crate::tuplet_input::overwrite_tuplet(tx, *at, *tuplet)
+        }
+        Command::ClearTuplet(tuplet) => crate::tuplet_input::clear_tuplet(tx, *tuplet),
         Command::SetInitial(initial) => mark_command::set_initial(tx, initial),
         Command::SetBarGrouping { bar, grouping } => {
             mark_command::set_bar_grouping(tx, *bar, *grouping)

@@ -394,3 +394,52 @@ in F2.22c2a; M8–M12 are recorded here so that the later steps need no new anal
   `ChangeDuration` works inside a tuplet; Delete on a tuplet of rests only replaces it with a rest
   of its total.
 
+## Precisions P1–P10 (F2.22c2c, owner's approval of 2026-12-24)
+
+The analysis of F2.22c2c checked M11 against MuseScore Studio's source (branch main, read
+2026-12-24): `Tuplet::conventionalTupletDenominator` gives exactly 2:3, 3:2, 4:3, 5:4, 6:4, 7:4,
+8:6, 9:8, and the tuplet commands' default (`TupletSelectedDuration::SUBDIVISION`) takes the
+selected duration as the tuplet's **unit**, as M11 says (older versions took it as the total).
+MuseScore also makes one tuplet on **each** selected chord or rest, skipping those an earlier one
+swallowed. The owner approved P1–P10 as recommended.
+
+- **P1 — Split.** **F2.22c2c1** (the model: the command that makes a tuplet, writing over and
+  inside tuplets, a new duration inside one, a tuplet of rests made plain, the property test) and
+  **F2.22c2c2** (the window: keys, texts in six languages, readings, benchmark, screenshot,
+  guides).
+- **P2 — One composed command,** `Command::OverwriteTuplet { at, tuplet }`: the tuplet lasts
+  `normal × unit` from `at`, what starts in that span is overwritten as an entry overwrites it
+  (bars added at the end of the score), the tuplet is filled with rests of its unit; one step of
+  undo; refused across a barline (`TupletCrossesBarline`) and over part of another tuplet.
+- **P3 — Which tuplet an entry goes into** is found by the model, not kept by the caret: the
+  deepest tuplet whose span holds the caret's position. At a tuplet's start the entry goes into
+  it (as in MuseScore); to replace a whole tuplet with a long note, delete it first (P7) or write
+  from before it.
+- **P4 — Primary+2…9 in note input** make the tuplet at the caret, the unit being the current
+  duration; the caret stays on its first rest. A caret inside a tuplet nests the new one (depth
+  ≤ 4), which must fit in the space left (`DoesNotFitTuplet`).
+- **P5 — Out of note input,** as MuseScore: on **each** selected chord or rest, the unit being the
+  event's own value, the event becoming the first member; on a range of bars, the first event of
+  each staff.
+- **P6 — Writing inside a tuplet:** in its time; what would end after it is refused
+  (`DoesNotFitTuplet`, "It does not fit in the tuplet"); the rests after the note are plain
+  values aligned to the unit (up to the unit's next multiple, then rests of the unit); a nested
+  tuplet is overwritten only whole. An entry covering a whole tuplet from before it removes it; one
+  covering part of it is refused (`OverwritesTuplet`, "That would cut a tuplet").
+- **P7 — Delete on a tuplet:** on a selected rest of a tuplet holding only rests, the whole tuplet
+  becomes plain rests of its total (`Command::ClearTuplet`: by the beats, a whole-bar rest when it
+  filled the bar alone, aligned to the parent's unit when nested). The first Delete turns the
+  chords into rests, the second removes the tuplet.
+- **P8 — A new duration inside a tuplet** works in the tuplet's time, within P6's limits.
+- **P9 — Keys and names.** Eight configurable actions, Primary+2…9, the digit matched by its key of
+  the digit row (as the voices, ADR-0048 AM5, so AZERTY works); names "Duplet / Triplet / … /
+  Nonuplet" researched in six languages; new refusals read aloud (across the barline, does not
+  fit, would cut a tuplet, nested too deep); the old "Tuplets cannot be overwritten yet" replaced.
+- **P10 — No menu items** for now (eight items would crowd the Edit menu): keys and the shortcut
+  editor; a later *Add* menu (F2.22d or after) will hold them; the guides say so.
+
+Written in F2.22c2c1 beyond the list: `DocumentError::TupletHasNotes` (a `ClearTuplet` on a tuplet
+with a note) and the two refusal sentences of P6 ("That would cut a tuplet", "It does not fit in
+the tuplet"), brought forward from c2c2 because the model's new behaviour made the old sentence
+wrong. The file format does not change: tuplets were already saved (ADR-0029).
+

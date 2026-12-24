@@ -110,7 +110,8 @@ action-notation-voice-2 = Utiliser la voix 2
 action-notation-voice-3 = Utiliser la voix 3
 action-notation-voice-4 = Utiliser la voix 4
 score-refused = Impossible ici
-score-refused-tuplet = Les divisions irrégulières ne peuvent pas encore être remplacées
+score-refused-tuplet = Cela couperait une division irrégulière
+score-refused-tuplet-fit = Cela ne tient pas dans la division irrégulière
 score-refused-tie = Aucune note de même hauteur ne suit pour la liaison
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.

@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.65, approvata dal proprietario il 2026-12-24.**
+> **Stato di questo documento: v1.66, approvata dal proprietario il 2026-12-24.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1326,7 +1326,8 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22c1 | **Modifica della selezione**: Elimina, durata e punto della selezione fuori dall'inserimento note, doppio punto, legature di valore (`+`), selezione e segno di modifica dopo un annulla, rifiuti letti (ADR-0066 L1–L8) | ✅ PR #177 | 1 |
 | F2.22c2a | **Voci**: scelta della voce nell'inserimento note (Ctrl+Alt+1–4), la voce creata dalla prima nota nella stessa transazione, il punto d'inserimento che tiene il suo posto, le pause prima della nota, Canc sulle pause delle voci 2–4, il numero della voce sul punto d'inserimento e letto (ADR-0066 M1–M7, ADR-0026 §16) | ✅ PR #178 | 1 |
 | F2.22c2b | **Direzione dei gambi**: X inverte, azione "automatica" senza tasto, scelta nella sezione `layout`, formato del file versione 6 con migrazione e test sui file "golden" (ADR-0066 M8–M10, nuovo ADR-0067) | ✅ PR #179 | 1 |
-| F2.22c2c | **Gruppi irregolari**: Ctrl+2…9 in inserimento e sulla selezione, sovrascrittura di un gruppo intero o rifiutata se lo taglia, durate e pause dentro un gruppo, Canc su un gruppo di sole pause (ADR-0066 M11–M12) | ⬜ | 1–1,5 |
+| F2.22c2c1 | **Gruppi irregolari, modello**: comando che crea un gruppo al cursore (annidato se dentro un gruppo, rifiutato oltre la stanghetta), scrittura dentro un gruppo nel suo tempo, sovrascrittura di un gruppo intero o rifiutata se lo taglia, durate e pause allineate all'unità dentro un gruppo, gruppo di sole pause reso pause semplici, test a proprietà (ADR-0066 M11–M12, P1–P8, ADR-0026 §18) | ✅ PR #180 | 0,5–1 |
+| F2.22c2c2 | **Gruppi irregolari, finestra**: Ctrl+2…9 in inserimento e sulla selezione (anche intervallo: primo evento di ogni rigo), Canc su un gruppo di sole pause, nomi delle 8 azioni e rifiuti nelle 6 lingue, letture, benchmark, screenshot, guide (ADR-0066 P4, P5, P7, P9, P10) | ⬜ | 0,5–1 |
 | F2.22d | **Comandi composti e residui**: interruzioni da tastiera e da menu, 8va lasciando le note dove sono, svuotare le battute e ripetizione di battuta, ritrascrivere dopo un cambio d'armatura, gruppi irregolari in valori normali, prova a mano del salvataggio automatico che fallisce, spostare le note selezionate in un'altra voce (Ctrl+Alt+1–4 fuori dall'inserimento, ADR-0066 M7) | ⬜ | 1 |
 | F2.22e | **Strumenti**: aggiungere e togliere strumenti da un piccolo elenco (pianoforte, voce, archi, legni…); un progetto nuovo non ne ha, e M2B ne ha bisogno | ⬜ | 1–1,5 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi | ⬜ | 1–2 |
@@ -2096,3 +2097,4 @@ raccomandato.
 | 2026-12-22 | 1.63 | F2.22c diviso in F2.22c1 (modifica della selezione) e F2.22c2 (voci, gruppi irregolari, direzione dei gambi); scelte L1–L8 approvate come raccomandate (precisazioni dell'ADR-0066, L6 anche dell'ADR-0050 DG5); F2.22c1 fatto (PR #177), prova a mano fatta dal proprietario; prossimo passo F2.22c2 | proprietario |
 | 2026-12-23 | 1.64 | F2.22c2 diviso in F2.22c2a (voci), F2.22c2b (direzione dei gambi, formato del file versione 6, nuovo ADR-0067) e F2.22c2c (gruppi irregolari); scelte M1–M12 approvate come raccomandate (precisazioni dell'ADR-0066, ADR-0026 §16); F2.22c2a fatto, provato a mano dal proprietario il 2026-12-23 | proprietario |
 | 2026-12-24 | 1.65 | F2.22c2b fatto (direzione dei gambi, ADR-0067, formato del file versione 6; scelte N1–N7 approvate come raccomandate; PR #179); aggiunto «PR #178» alla riga di F2.22c2a | proprietario |
+| 2026-12-24 | 1.66 | F2.22c2c diviso in F2.22c2c1 (modello) e F2.22c2c2 (finestra); precisioni P1–P10 approvate come raccomandate (ADR-0066, ADR-0026 §18); F2.22c2c1 fatto (PR #180) | proprietario |

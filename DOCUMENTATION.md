@@ -3053,8 +3053,9 @@ bar has one, so one bar is always enough), `after` moves past an entry (into the
 barline), `is_valid` tells the view that an undo took its bar away.
 
 **Overwriting** (`Command::Overwrite`, SI2). The command ADR-0026 V2 left for this step: "delete
-the range, then enter". It refuses a caret inside an event (`InsideEvent`) and over a tuplet note
-(`OverwritesTuplet`, until F2.22c); adds bars at the end of the score when the note needs them,
+the range, then enter". It refuses a caret inside an event (`InsideEvent`) and a span that would cut a
+tuplet (`OverwritesTuplet`; since F2.22c2c1 a caret inside a tuplet writes into it, see "Tuplets in
+step input"); adds bars at the end of the score when the note needs them,
 each with a whole-bar rest in the first voice of every staff; deletes the events of the voice that
 start under the new one (an event that starts under it and lasts longer goes whole, the music after
 it does not move); enters the note (a tie chain across barlines, as `EnterEvent`); and fills the
@@ -3113,7 +3114,7 @@ DAW view keep following them):
 - `Command::ChangeDuration { event, value }` gives an event a new written value where it stands
   (a digit or the dot with the event selected). `step_input::change_duration` handles three cases.
   A grace chord or an event of a free bar only takes the value (`EventChange::Value`); a tuplet
-  member is refused with `OverwritesTuplet` (tuplets come with F2.22c2). **Shorter**: the value
+  member changes inside its tuplet, in its time (F2.22c2c1, see "Tuplets in step input"). **Shorter**: the value
   changes, then `fill_rests` writes rests over the space it freed, grouped by the beats (SI3).
   **Longer**: as `Overwrite`, bars are added at the end of the score (`add_bars_until`), the
   other events of the voice that start inside the new span are deleted (`overwritten`), then the
@@ -3145,7 +3146,7 @@ parts with real `BarId`s instead of a grid index, so the new command calls it di
 same way.
 
 **Tests** (`step_input_tests.rs`): shorter and longer in one bar with the ID kept, a whole-bar
-rest given a value, across the barline with bars added and one undo, a tuplet member refused,
+rest given a value, across the barline with bars added and one undo, a tuplet member's new value that does not fit (`DoesNotFitTuplet` since F2.22c2c1),
 `+` tying across the barline, untying, and refusing without a neighbour of that pitch. The
 property test now mixes both commands with the random commands of `command_tests`.
 
@@ -3206,6 +3207,78 @@ one undo, redo), voice 3 creates voices 2 and 3 (voice 2 left empty, without res
 voice with events or not last is refused (and a duplicate insert), an entry inside a gap writes
 the rests before it. The property test now also draws entries into voices 2–4 of random staves
 (`voice_entry`), with undo and redo: in a run, 97 of 99 succeeded, so it is not vacuous.
+
+#### Tuplets in step input (`tuplet_input`, F2.22c2c1)
+
+`src/tuplet_input.rs` (step F2.22c2c1, ADR-0066 M11–M12 and the owner's precisions P1–P10 of
+2026-12-24, ADR-0026 §18) teaches step input about tuplets: making one at the caret, writing inside
+one, writing over one, and unmaking a tuplet of rests.
+
+```rust
+// A triplet of eighths on beat 1: three triplet rests, then the bar's rests by the beats.
+editor.execute(&Command::OverwriteTuplet {
+    at: Placement::new(voice, bar, Duration::ZERO),
+    tuplet: Tuplet::new(3, 2, NoteValue::plain(BaseValue::Eighth))?,
+})?;
+// A C at the same caret now goes INTO the triplet, as its first eighth.
+editor.execute(&Command::Overwrite(NewEvent { at, body: c5_eighth }))?;
+// A tuplet of rests alone becomes plain rests again (the second Delete).
+editor.execute(&Command::ClearTuplet(triplet))?;
+```
+
+**A tuplet's span is derived.** The document stores a tuplet as a ratio, a unit and a parent; its
+members name it. `span_of` finds where it stands: from its earliest member, for `normal × unit`
+scaled by the tuplets around it. No start is stored, so nothing can go stale (ADR-0003). A
+`Span` also carries the members' factor (2/3 for a triplet) and the unit.
+
+**Which tuplet the caret writes into** (P3). The caret is still only a voice, a bar and an offset.
+`containing` looks at the tuplets with a member in the caret's bar and picks the **deepest** whose
+span holds the caret: at a tuplet's first member that is the tuplet itself, so typing at the start
+of a triplet writes into it, as in MuseScore. `Overwrite` asks this right after its "not inside an
+event" check, and hands a caret inside a tuplet to `overwrite_in_tuplet`.
+
+**Covered or cut** (P6). `overwritten_in` replaces the old `overwritten`: for an entry written in a
+*container* tuplet (`None` outside tuplets) the container's own members go, a tuplet nested in it
+goes **whole** when the entry covers all of it, and one covered in part refuses with
+`OverwritesTuplet`, which now means "that would cut a tuplet". `delete_doomed` deletes the events,
+then removes each covered tuplet with `RemoveTuplet`. The same function serves `Overwrite`, the
+whole-bar rest and `ChangeDuration`, so a half note written from beat 1 over a triplet on beat 2
+removes the triplet with its rests.
+
+**Inside a tuplet** an entry is measured in the tuplet's time and must end by its end, otherwise
+`DoesNotFitTuplet` ("It does not fit in the tuplet"). The new event is written **before** what it
+covers is deleted: deleting every member first would let `delete_events` remove the emptied tuplet
+(ADR-0026 V6) and leave the entry nowhere to go; the local check sees only the final state. The
+gap after it is filled by `tuplet_rests`: plain values aligned to the **unit** up to its next
+multiple, then rests of the unit. A sixteenth at the start of a triplet of eighths leaves a
+sixteenth rest, then the other two eighths stay.
+
+**Making a tuplet** (`overwrite_tuplet`, P2, P4). Refused inside an event; nested in the tuplet the
+caret stands in (its length scaled by the parent's factor, refused with `DoesNotFitTuplet` past the
+parent's end; the edit refuses depth > 4 with `TupletTooDeep`); at the top level bars are added at
+the end of the score and a caret at the end moves into the new bar (`room_at_the_top`), and a
+tuplet that would cross the barline is refused (`TupletCrossesBarline`). Then what it covers is
+overwritten, the gap before it gets rests (M4), `write_tuplet` adds the tuplet and its `actual`
+rests of the unit, and the rest of the gap after it gets rests: by the beats at the top level,
+aligned to the parent's unit inside one.
+
+**A new duration inside a tuplet** (`change_duration_in_tuplet`, P8): shorter, the value changes and
+the freed space gets `tuplet_rests`; longer, the next members are overwritten as above, within the
+tuplet.
+
+**Unmaking a tuplet of rests** (`clear_tuplet`, P7): refused with `TupletHasNotes` if any member is
+a chord; the replacement rests are written first (in the parent's unit when nested, by the beats at
+the top level, a whole-bar rest when the tuplet filled the bar alone), then the tuplet goes with
+`RemoveTuplet`. The file format does not change: tuplets were already saved.
+
+**Tests.** `src/tuplet_input_tests.rs` (8 cases): a triplet written with its rests and undone; entries
+inside a triplet (into it at its start, a quarter taking two eighths, a sixteenth leaving a sixteenth
+rest, a quarter that does not fit); a tuplet removed whole or refused when cut, and by a whole-bar
+rest; the barline and the end of the score; a nested triplet, and one that does not fit its parent;
+a new duration inside; a tuplet of rests made plain (by the beats, whole bar, nested) and refused with
+a note; a rest entered inside and the "inside an event" refusal. The property test of step input
+draws two more steps (6: a tuplet with MuseScore's ratios at a random caret; 7: a tuplet of the voice
+cleared); on the rich document about three in four of each succeed, the rest are expected refusals.
 
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)
 
