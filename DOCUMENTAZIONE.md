@@ -3513,6 +3513,38 @@ reso semplice (per movimenti, battuta intera, annidato) e rifiutato con una nota
 dentro e il rifiuto "dentro un evento". Il test a proprietà dell'inserimento note estrae due passi in
 più (6: un gruppo con i rapporti di MuseScore a un cursore a caso; 7: un gruppo della voce disfatto);
 sul documento ricco circa tre su quattro di ciascuno riescono, il resto sono rifiuti attesi.
+F2.22c2c2 aggiunge quattro casi (un accordo tenuto con la sua direzione del gambo, una pausa tenuta
+che annida e i rifiuti di `keep`, `holds_only_rests`, il cursore che percorre una terzina), e il
+passo 6 del test a proprietà tiene l'evento al cursore una volta su due.
+
+**Tenere l'evento selezionato** (F2.22c2c2, ADR-0066 T1). `OverwriteTuplet` ha un terzo campo,
+`keep: Option<EventId>`. Con `Some(evento)` l'evento che comincia in `at` non viene sovrascritto: è
+tolto dall'elenco di ciò che se ne va, e `write_tuplet` lo sposta nel nuovo gruppo al posto della
+prima pausa, con un `Edit::Replace` che cambia solo il suo gruppo (`Event::set_tuplet`). Il suo ID
+resta, quindi sopravvive tutto ciò che il documento appende a quell'ID: la direzione del gambo
+scelta, le legature e gli scostamenti delle teste, le acciaccature. Prima `check_keep` rifiuta, con
+il nuovo `NotTupletStart`, un evento che non comincia esattamente in `at` nella voce, un accordo di
+abbellimento, o uno il cui valore non è l'unità del gruppo (una pausa di battuta intera non va mai
+bene: non ha un valore).
+
+```rust
+// Ctrl+3 on a selected quarter D: D stays, a triplet of quarters is built around it.
+editor.execute(&Command::OverwriteTuplet {
+    at: Placement::new(voice, bar, d_offset),
+    tuplet: Tuplet::new(3, 2, NoteValue::plain(BaseValue::Quarter))?,
+    keep: Some(d),
+})?;
+```
+
+**È un gruppo di sole pause?** `holds_only_rests(doc, gruppo)` (pubblica) risponde se ogni membro,
+gruppi annidati compresi, è una pausa: è ciò che Canc chiede prima di mandare `ClearTuplet` (T6).
+
+**Il cursore dentro un gruppo** (un bug corretto in F2.22c2c2). `Caret::after` spostava il cursore
+della lunghezza scritta dell'inserimento; dentro una terzina di semiminime è una semiminima invece
+di un sesto, quindi il cursore cadeva dentro il membro successivo e la seconda lettera veniva
+rifiutata. Ora trova l'evento inserito al cursore e moltiplica il valore per il rapporto della
+catena dei suoi gruppi (`chain_ratio`). Lo screenshot `score-window-tuplet` ha mostrato il bug: delle
+tre lettere entrava solo la prima.
 
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)
 
@@ -11411,6 +11443,56 @@ budget di un fotogramma è circa 24 M). Test
 `x_flips_the_stems_and_the_automatic_direction_removes_the_choice` (`tests/note_input.rs`): X
 nell'inserimento note, ancora X, annulla, una selezione mista, la direzione automatica dal menu,
 le azioni disattivate su una pausa. Screenshot `score-window-stems`.
+
+#### I gruppi irregolari nella finestra (`window`, `notation`, F2.22c2c2)
+
+Otto azioni (`actions.rs`), da `notation.tuplet-2` a `notation.tuplet-9`, su **Primario+2…9**
+(Ctrl, ⌘ su macOS), i tasti e i rapporti di MuseScore (2:3, 3:2, 4:3, 5:4, 6:4, 7:4, 8:6, 9:8,
+`tuplet_normal`). Come per le voci, la cifra si riconosce dal suo tasto della fila dei numeri,
+quindi funziona anche con AZERTY. Non si ripetono tenendo premuto, nessuna voce di menu (ADR-0066
+P10): le elenca l'editor delle scorciatoie. Attive nell'inserimento note, con eventi selezionati o
+con un intervallo.
+
+`note_input.rs` le trasforma in `InputStep::Tuplet(n)`:
+
+- **Nell'inserimento note** (`tuplet_at_caret`, P4): un `OverwriteTuplet` della durata corrente al
+  cursore, in una sola transazione con una voce ancora da creare; poi la prima pausa del gruppo è
+  selezionata e il cursore la segue, così la lettera successiva scrive la prima nota.
+- **Fuori dall'inserimento note** (`tuplets_on_selection`, P5, T1–T5): gli accordi e le pause
+  selezionati più `Selection::range_events` per un intervallo, ordinati per posizione; un
+  `OverwriteTuplet` con `keep` per evento, tutti in una sola transazione. Un comando rifiutato è
+  atomico e viene saltato; un evento che un gruppo precedente ha sovrascritto non c'è più e viene
+  saltato; solo quando non si è creato nulla si rifiuta il tutto, dicendo il primo motivo. Dopo, il
+  primo membro del primo gruppo è selezionato e la durata dell'inserimento note diventa la sua
+  unità.
+
+```rust
+// One transaction: each target its own atomic command; the refused ones are skipped.
+match tx.execute(&Command::OverwriteTuplet { at, tuplet, keep: Some(id) }) {
+    Ok(()) => first = first.or(Some((id, unit))),
+    Err(error) => refusal = refusal.or(Some(error)),
+}
+```
+
+**Canc** (T6): una pausa selezionata di un gruppo per cui `holds_only_rests` risponde sì (chiesto
+prima delle modifiche) manda `ClearTuplet` per il suo gruppo, una volta; il primo Canc trasforma gli
+accordi in pause, il secondo toglie il gruppo. Dopo, l'evento che ora copre quel punto è selezionato
+e letto.
+
+**Che cosa sente il lettore di schermo.** La nuova selezione, che dice già «terzina»; due rifiuti
+nuovi, `score-refused-tuplet-barline` («Un gruppo irregolare non può attraversare la stanghetta») e
+`score-refused-tuplet-depth` («Non si possono annidare altri gruppi irregolari»); una pausa di
+battuta intera riceve «Non è possibile qui». Nomi e rifiuti nelle sei lingue (glossario
+`tuplet_names`, dai cataloghi di MuseScore).
+
+**Costo.** Benchmark (`notation_view`): `tuplet_step`, Primario+3 nell'inserimento note, circa 3,5 M
+istruzioni sulla partitura normale e 9,1 M su quella pesante; `clear_tuplet_step`, Canc su una
+terzina di pause, circa 3,4 M e 9,4 M (il budget di un fotogramma è circa 24 M).
+
+**Test.** `tests/note_input.rs` ne aggiunge cinque: una terzina al cursore riempita da tre lettere e
+annullata, il rifiuto alla stanghetta; un Re selezionato tenuto come primo membro, poi i due Canc;
+un intervallo (un gruppo creato, gli altri saltati, un solo passo di annullamento); una pausa di
+battuta intera rifiutata; AZERTY. Screenshot `score-window-tuplet`.
 
 #### Gli screenshot
 

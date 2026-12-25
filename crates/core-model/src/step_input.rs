@@ -269,16 +269,36 @@ impl Caret {
     /// barline, except at the end of the score, where it stays at the last bar's end. Call it on
     /// the document **after** the command (which may have added bars or lengthened a free bar).
     ///
+    /// # Inside a tuplet (fixed in F2.22c2c2)
+    /// An event written inside a tuplet lasts its written length **times the tuplet's ratio**
+    /// (a triplet quarter is a sixth of a whole note, not a quarter). The entered event, found at
+    /// this caret with [`Self::event`], tells which tuplets it is in, and its chain's factor
+    /// scales `value` (1 outside tuplets). Before this fix the caret moved by the written length
+    /// and landed inside the next member, so the second note typed into a tuplet was refused
+    /// ([`DocumentError::InsideEvent`]).
+    ///
     /// # Errors
     /// [`DocumentError::UnknownBar`] for a caret that is not valid; the arithmetic's.
     ///
     /// # Complexity
-    /// O(log m) in the meter map.
+    /// O(log m) in the meter map, O(k) for the k events of the caret's bar, O(depth) for the
+    /// tuplet chain.
     pub fn after(&self, doc: &Document, value: NoteValue) -> Result<Self, DocumentError> {
+        // The factor of the tuplets the entered event is in (1 outside every tuplet, and when no
+        // event starts here: the caller entered nothing, or a refusal left the document as it
+        // was).
+        let ratio = self
+            .event(doc)
+            .and_then(|id| doc.event(id))
+            .and_then(|found| {
+                let (_, voice) = doc.voice(found.voice())?;
+                crate::tuplet_input::chain_ratio(voice, found.event().tuplet()).ok()
+            })
+            .unwrap_or(Rational::ONE);
         let end = doc
             .bar_start(self.bar)?
             .checked_add(self.offset)?
-            .checked_add(value.length()?)?;
+            .checked_add(value.length()?.checked_mul(ratio)?)?;
         let at = locate(doc, end)?;
         Ok(Self {
             voice: self.voice,

@@ -146,6 +146,12 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
         // (F2.22c2c1, precision P6).
         CommandError::Document(DocumentError::OverwritesTuplet(_)) => "score-refused-tuplet",
         CommandError::Document(DocumentError::DoesNotFitTuplet(_)) => "score-refused-tuplet-fit",
+        // Primary+2–9 (F2.22c2c2, precision P9): a tuplet across the barline, and one nested
+        // deeper than four levels (ADR-0024 §3).
+        CommandError::Document(DocumentError::TupletCrossesBarline) => {
+            "score-refused-tuplet-barline"
+        }
+        CommandError::Document(DocumentError::TupletTooDeep) => "score-refused-tuplet-depth",
         CommandError::Document(DocumentError::NothingToTie) => "score-refused-tie",
         _ => "score-refused",
     };

@@ -69,6 +69,7 @@ fn tuplet_at(s: &Score, bar: u32, offset: Duration, tuplet: Tuplet) -> Command {
     Command::OverwriteTuplet {
         at: Placement::new(s.voice, s.bar(bar), offset),
         tuplet,
+        keep: None,
     }
 }
 
@@ -395,4 +396,154 @@ fn rests_and_refusals_of_the_tuplet_command() {
         error,
         CommandError::Document(DocumentError::InsideEvent(_))
     ));
+}
+
+/// The event at `offset` of the written voice's bar `bar`, the first that starts there.
+fn event_at(s: &Score, bar: u32, offset: Duration) -> crate::id::EventId {
+    s.doc()
+        .events(s.voice, s.bar(bar))
+        .unwrap()
+        .iter()
+        .find(|placed| placed.offset() == offset && placed.event().grace().is_none())
+        .map(|placed| placed.event().id())
+        .unwrap()
+}
+
+/// [`tuplet_at`] keeping the event that starts there as the first member (precision T1).
+fn tuplet_keeping(s: &Score, bar: u32, offset: Duration, tuplet: Tuplet) -> Command {
+    Command::OverwriteTuplet {
+        at: Placement::new(s.voice, s.bar(bar), offset),
+        tuplet,
+        keep: Some(event_at(s, bar, offset)),
+    }
+}
+
+/// A selected chord becomes the first member of a tuplet of its own value (F2.22c2c2,
+/// precisions P5 and T1): it keeps its ID, and so its stem choice, while the next quarter is
+/// overwritten by the tuplet's rests. One undo gives the chord back as it was.
+#[test]
+fn a_kept_chord_becomes_the_first_member() {
+    let mut s = score(meter(&[4], 4), 1);
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Quarter), p(Step::C, 5)),
+    );
+    s.overwrite(0, d(1, 4), chord(v(BaseValue::Quarter), p(Step::D, 5)));
+    let kept = event_at(&s, 0, Duration::ZERO);
+    s.run(&Command::SetStem {
+        events: vec![kept],
+        direction: Some(crate::stem::StemDirection::Up),
+    });
+    let before = s.doc().clone();
+    s.run(&tuplet_keeping(
+        &s,
+        0,
+        Duration::ZERO,
+        t(3, 2, BaseValue::Quarter),
+    ));
+    assert_eq!(
+        show(&s, 0),
+        cell(&["0 C5 4*", "1/6 r4*", "1/3 r4*", "1/2 r2"])
+    );
+    assert_eq!(event_at(&s, 0, Duration::ZERO), kept);
+    assert_eq!(s.doc().stem(kept), Some(crate::stem::StemDirection::Up));
+    s.editor.undo().unwrap().unwrap();
+    assert!(s.doc().same_content(&before));
+}
+
+/// A kept rest inside a tuplet nests the new tuplet there, the rest still first (precisions P4,
+/// T1); a kept event of another value, and a whole-bar rest, are refused (precision T3).
+#[test]
+fn a_kept_event_nests_or_refuses() {
+    let mut s = score(meter(&[4], 4), 1);
+    // A whole-bar rest has no value to be the unit.
+    s.overwrite(0, Duration::ZERO, NewBody::Rest(RestValue::WholeBar));
+    let whole = tuplet_keeping(&s, 0, Duration::ZERO, t(3, 2, BaseValue::Quarter));
+    let error = refused(&mut s, &whole);
+    assert!(matches!(
+        error,
+        CommandError::Document(DocumentError::NotTupletStart(_))
+    ));
+    s.run(&tuplet_at(
+        &s,
+        0,
+        Duration::ZERO,
+        t(3, 2, BaseValue::Quarter),
+    ));
+    let kept = event_at(&s, 0, Duration::ZERO);
+    s.run(&tuplet_keeping(
+        &s,
+        0,
+        Duration::ZERO,
+        t(3, 2, BaseValue::Quarter),
+    ));
+    assert_eq!(
+        show(&s, 0),
+        cell(&["0 r4**", "1/9 r4**", "2/9 r4**", "1/3 r4*", "1/2 r2"])
+    );
+    assert_eq!(event_at(&s, 0, Duration::ZERO), kept);
+    // The half rest at beat 3 is no eighth.
+    let wrong = tuplet_keeping(&s, 0, d(1, 2), t(3, 2, BaseValue::Eighth));
+    let error = refused(&mut s, &wrong);
+    assert!(matches!(
+        error,
+        CommandError::Document(DocumentError::NotTupletStart(_))
+    ));
+}
+
+/// [`crate::holds_only_rests`] (precision T6): a fresh tuplet holds only rests, its parent too;
+/// a note inside the nested one makes both answer no.
+#[test]
+fn a_tuplet_of_rests_is_recognised() {
+    let mut s = score(meter(&[4], 4), 1);
+    s.run(&tuplet_at(
+        &s,
+        0,
+        Duration::ZERO,
+        t(3, 2, BaseValue::Quarter),
+    ));
+    s.run(&tuplet_at(
+        &s,
+        0,
+        Duration::ZERO,
+        t(3, 2, BaseValue::Eighth),
+    ));
+    let all = tuplets(&s);
+    assert!(all.iter().all(|&id| crate::holds_only_rests(s.doc(), id)));
+    s.overwrite(
+        0,
+        Duration::ZERO,
+        chord(v(BaseValue::Eighth), p(Step::C, 5)),
+    );
+    assert!(all.iter().all(|&id| !crate::holds_only_rests(s.doc(), id)));
+}
+
+/// The caret after an entry inside a triplet moves by the entry's length in the tuplet's time (a
+/// triplet quarter: a sixth), so three letters fill the triplet one after the other (the bug found
+/// by the `score-window-tuplet` screenshot of F2.22c2c2: the caret moved by a quarter and the
+/// second letter fell inside the next member).
+#[test]
+fn the_caret_walks_a_tuplet_in_its_time() {
+    let mut s = score(meter(&[4], 4), 1);
+    s.run(&tuplet_at(
+        &s,
+        0,
+        Duration::ZERO,
+        t(3, 2, BaseValue::Quarter),
+    ));
+    let mut caret = crate::Caret {
+        voice: s.voice,
+        bar: s.bar(0),
+        offset: Duration::ZERO,
+    };
+    for step in [Step::C, Step::D, Step::E] {
+        s.overwrite(0, caret.offset, chord(v(BaseValue::Quarter), p(step, 5)));
+        caret = caret.after(s.doc(), v(BaseValue::Quarter)).unwrap();
+    }
+    assert_eq!(
+        show(&s, 0),
+        cell(&["0 C5 4*", "1/6 D5 4*", "1/3 E5 4*", "1/2 r2"])
+    );
+    assert_eq!(caret.offset, d(1, 2));
 }

@@ -241,6 +241,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_stems),
     },
     Scene {
+        name: "score-window-tuplet",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_tuplet),
+    },
+    Scene {
         name: "context-menu",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1253,6 +1259,27 @@ fn record_score_window_voices(bounds: Rect, list: &mut DisplayList, context: &Sc
 fn record_score_window_stems(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
     let plain = Modifiers::default();
     let keys = [('n', plain), ('n', plain), ('x', plain)];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// A triplet written in note input (F2.22c2c2, ADR-0066 M11, precision P4): `score-window`, a
+/// click on the second bar's first chord, N, 5 (quarters), Primary+3 (a triplet of quarters at the
+/// caret: three rests under a bracket with its 3), then C, D and E, which fill it. The caret
+/// stands after the triplet, the E selected. The guides' *Tuplets* section shows it.
+fn record_score_window_tuplet(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let primary = Modifiers {
+        primary: true,
+        ..plain
+    };
+    let keys = [
+        ('n', plain),
+        ('5', plain),
+        ('3', primary),
+        ('c', plain),
+        ('d', plain),
+        ('e', plain),
+    ];
     record_typed(bounds, list, context, &keys);
 }
 

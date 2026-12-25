@@ -420,7 +420,7 @@ swallowed. The owner approved P1–P10 as recommended.
   ≤ 4), which must fit in the space left (`DoesNotFitTuplet`).
 - **P5 — Out of note input,** as MuseScore: on **each** selected chord or rest, the unit being the
   event's own value, the event becoming the first member; on a range of bars, the first event of
-  each staff.
+  each staff. *(The range's part amended by T4: every event of the range, as MuseScore.)*
 - **P6 — Writing inside a tuplet:** in its time; what would end after it is refused
   (`DoesNotFitTuplet`, "It does not fit in the tuplet"); the rests after the note are plain
   values aligned to the unit (up to the unit's next multiple, then rests of the unit); a nested
@@ -442,4 +442,54 @@ Written in F2.22c2c1 beyond the list: `DocumentError::TupletHasNotes` (a `ClearT
 with a note) and the two refusal sentences of P6 ("That would cut a tuplet", "It does not fit in
 the tuplet"), brought forward from c2c2 because the model's new behaviour made the old sentence
 wrong. The file format does not change: tuplets were already saved (ADR-0029).
+
+## Precisions T1–T8 (F2.22c2c2, owner's approval of 2026-12-25)
+
+The analysis of F2.22c2c2 read MuseScore Studio's `src/engraving/editing/edittuplet.cpp` (branch
+main, 2026-12-25): with `TupletSelectedDuration::SUBDIVISION` (the default) the tuplet's unit is
+the selected chord's or rest's value (P5 confirmed), one tuplet is made on **each** selected
+chord or rest in score order, those an earlier tuplet replaced are skipped, those whose tuplet does
+not fit are left as they are (refused only when none fits: `NO_SPACE_FOR_TUPLET`), a measure rest
+is left out (it has no value to use as the unit), and afterwards the first tuplet's first member is
+selected and the input duration becomes its unit. A range selection gives `getSelectedChordRests`
+every chord and rest of the range, so MuseScore makes a tuplet on each of them. The owner approved
+T1–T8 as recommended.
+
+- **T1 — The selected event is kept.** Out of note input the event becomes the first member with
+  its ID, noteheads, marks, ties, stem choice (ADR-0067), grace notes and performance offsets, as
+  MuseScore keeps the chord. `Command::OverwriteTuplet` gains `keep: Option<EventId>`: the event
+  starting at `at` is spared by the overwrite and moved into the new tuplet in place of its first
+  rest (an `Edit::Replace` that only changes its tuplet). Refused with the new
+  `DocumentError::NotTupletStart` unless the event starts exactly at `at` in that voice, is not a
+  grace chord and has the tuplet's unit as its value. A model change made in this "window" step: a
+  deviation from P1's split, approved with T1.
+- **T2 — Several targets, one transaction, the refused ones skipped.** Each tuplet is a command of
+  one transaction (one undo step); a command that fails is atomic and the others go on; an event
+  an earlier tuplet overwrote is gone and skipped. Only when no tuplet is made is the whole refused,
+  with the first refusal's reason read aloud.
+- **T3 — A whole-bar rest takes no tuplet** (it has no value): the model refuses it
+  (`NotTupletStart`), and alone it is said as "Not possible here".
+- **T4 — A range: every event of the range** (all voices on its staves, grace chords left out), in
+  score order, skipping those swallowed; this **amends P5**, which said "the first event of each
+  staff". `Selection::range_events` lists them, sharing the walk over a range's cells with
+  `Selection::notes`.
+- **T5 — Afterwards.** Out of note input the first tuplet's first member is selected and read, and
+  the duration of note input becomes its unit; in note input the caret stands on the tuplet's
+  first rest, selected (P4).
+- **T6 — Delete on a rest of a tuplet of rests** clears the rest's own, innermost tuplet
+  (`Command::ClearTuplet`), once per tuplet; whether it holds only rests is asked of the document
+  **before** the Delete's edits (`holds_only_rests`), so the first Delete turns the chords into
+  rests and the second takes the tuplet away (P7). Afterwards the event now covering the place is
+  selected.
+- **T7 — Texts.** The eight actions are named as MuseScore's catalogues name them (glossary
+  `tuplet_names`); two new refusals, "A tuplet cannot cross the barline" and "Tuplets cannot be
+  nested any deeper"; no menu item (P10).
+- **T8 — Cost and tests.** Benchmarks `tuplet_step` and `clear_tuplet_step` (`notation_view`);
+  model tests of `keep`, `holds_only_rests` and the caret in a tuplet, the property test drawing
+  kept events; window tests with real key presses (AZERTY included); screenshot
+  `score-window-tuplet`; both guides.
+
+Found and fixed in this step: `Caret::after` moved the caret by the written length of the entry,
+so inside a tuplet it landed inside the next member and the second letter typed into a tuplet was
+refused (`InsideEvent`). The caret now moves by the entry's length times its tuplet chain's ratio.
 

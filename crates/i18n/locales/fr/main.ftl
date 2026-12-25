@@ -109,9 +109,22 @@ action-notation-voice-1 = Utiliser la voix 1
 action-notation-voice-2 = Utiliser la voix 2
 action-notation-voice-3 = Utiliser la voix 3
 action-notation-voice-4 = Utiliser la voix 4
+# F2.22c2c2 (ADR-0066 M11, P9): the tuplets of Primary+2…9, no menu item (P10). Glossary:
+# tuplet, tuplet_names.
+action-notation-tuplet-2 = Duolet
+action-notation-tuplet-3 = Triolet
+action-notation-tuplet-4 = Quartolet
+action-notation-tuplet-5 = Quintolet
+action-notation-tuplet-6 = Sextolet
+action-notation-tuplet-7 = Septolet
+action-notation-tuplet-8 = Octolet
+action-notation-tuplet-9 = Division irrégulière de 9 notes
 score-refused = Impossible ici
 score-refused-tuplet = Cela couperait une division irrégulière
 score-refused-tuplet-fit = Cela ne tient pas dans la division irrégulière
+# F2.22c2c2 (precision P9): refusals of Primary+2…9. Glossary: tuplet, barline, tuplet_names.
+score-refused-tuplet-barline = Une division irrégulière ne peut pas franchir la barre de mesure
+score-refused-tuplet-depth = Impossible d'imbriquer davantage de divisions irrégulières
 score-refused-tie = Aucune note de même hauteur ne suit pour la liaison
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.

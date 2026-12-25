@@ -26,7 +26,8 @@
 //! | ↑ ↓, Primary+↑ ↓ | the selected notes a semitone, an octave (K1); without notes ↑ ↓ scroll | the same |
 //! | Primary+Z, Primary+Shift+Z | undo, redo (J6) | the same; the caret starts again if its place went |
 //! | Primary+Alt+1–4 | disabled | the voice written into, the caret kept in place (F2.22c2a, M1–M3) |
-//! | Delete | chords become rests; rests of voices 2–4 go (M5) | the same |
+//! | Delete | chords become rests; rests of voices 2–4 go (M5); a rest of a tuplet of rests takes the tuplet away (P7, T6) | the same |
+//! | Primary+2–9 | a tuplet on each selected chord or rest, of its value, kept as the first member (F2.22c2c2, P5, T1–T5) | a tuplet of the current duration at the caret, the caret on its first rest (P4) |
 //! | X | the selected chords' stems flipped from the drawn direction (F2.22c2b, M10) | the same: the chord just entered |
 //! | *Automatic stem direction* (no key) | the selected chords' stems automatic again | the same |
 //!
@@ -64,8 +65,8 @@ use orchestra_core_model::Command;
 use orchestra_core_model::{
     BaseValue, Caret, ChangeSet, CommandError, Document, EventBody, EventChange, EventId, Move,
     NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Pitch, PitchShift, Placement, RestValue,
-    Selected, Selection, StaffId, StemDirection, Step, Transaction, interval_above, note_above,
-    staff_voice, staff_voice_for_entry, voice_rank,
+    Selected, Selection, StaffId, StemDirection, Step, Transaction, Tuplet, VoiceId,
+    holds_only_rests, interval_above, note_above, staff_voice, staff_voice_for_entry, voice_rank,
 };
 use orchestra_core_time::BarIndex;
 use orchestra_invariant::ok_or_bug;
@@ -128,6 +129,38 @@ fn entry_caret(
     Ok(caret.in_voice(tx.document(), voice)?)
 }
 
+/// What Delete does with a selected rest `found` (F2.22c1, F2.22c2c2), pushing its command onto
+/// `commands`:
+/// - in a tuplet holding only rests ([`holds_only_rests`], asked of the document before the
+///   Delete's edits): the tuplet becomes plain rests (precisions P7, T6), its own innermost
+///   tuplet, once however many of its rests are selected (`cleared` remembers them); the rest's
+///   place is answered, for the selection afterwards. A tuplet still holding a note keeps its
+///   rests (as L1);
+/// - outside tuplets, a rest of voices 2–4 goes and leaves a gap (precision M5, as MuseScore), so
+///   a second voice can end before the bar does; a rest of voice 1 stays: the staff's main line
+///   keeps its bar full.
+///
+/// O(events of the voice) for the tuplet question, O(1) otherwise.
+fn delete_rest(
+    document: &Document,
+    found: &orchestra_core_model::EventRef<'_>,
+    cleared: &mut Vec<orchestra_core_model::TupletId>,
+    commands: &mut Vec<Command>,
+) -> Option<Placement> {
+    let Some(tuplet) = found.event().tuplet() else {
+        if voice_rank(document, found.voice()).is_some_and(|rank| rank > 0) {
+            commands.push(Command::DeleteEvent(found.event().id()));
+        }
+        return None;
+    };
+    if cleared.contains(&tuplet) || !holds_only_rests(document, tuplet) {
+        return None;
+    }
+    cleared.push(tuplet);
+    commands.push(Command::ClearTuplet(tuplet));
+    Some(Placement::new(found.voice(), found.bar(), found.offset()))
+}
+
 /// `dots` toggled by a key that writes `wanted` dots (the full stop 1, the double dot 2): the
 /// same count again removes them, any other count becomes `wanted`, as MuseScore's toggles.
 const fn toggled(dots: u8, wanted: u8) -> u8 {
@@ -169,6 +202,23 @@ pub(super) enum InputStep {
     FlipStem,
     /// *Automatic stem direction* (F2.22c2b, M10): the selected chords' stems automatic again.
     AutoStem,
+    /// Primary+2–9 (F2.22c2c2, ADR-0066 M11, precisions P4, P5, T1–T5): a tuplet of that many
+    /// notes (2 = a duplet … 9 = a nonuplet), with MuseScore's ratio for the number.
+    Tuplet(u8),
+}
+
+/// The `normal` number of MuseScore's tuplet of `actual` notes (ADR-0066 M11, checked against
+/// `Tuplet::conventionalTupletDenominator` in F2.22c2c): 2:3, 3:2, 4:3, 5:4, 6:4, 7:4, 8:6, 9:8.
+/// `None` outside 2–9 (no key asks for one). O(1).
+const fn tuplet_normal(actual: u8) -> Option<u8> {
+    match actual {
+        2 | 4 => Some(3),
+        3 => Some(2),
+        5..=7 => Some(4),
+        8 => Some(6),
+        9 => Some(8),
+        _ => None,
+    }
 }
 
 /// What the score asked in one batch of messages, kept **in the order it came**: a fast typist's
@@ -236,6 +286,19 @@ pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
     let voices = [ids.voice_1, ids.voice_2, ids.voice_3, ids.voice_4];
     if let Some(rank) = voices.iter().position(|v| *v == id) {
         return Some(InputStep::Voice(rank));
+    }
+    let tuplets = [
+        (ids.tuplet_2, 2),
+        (ids.tuplet_3, 3),
+        (ids.tuplet_4, 4),
+        (ids.tuplet_5, 5),
+        (ids.tuplet_6, 6),
+        (ids.tuplet_7, 7),
+        (ids.tuplet_8, 8),
+        (ids.tuplet_9, 9),
+    ];
+    if let Some(&(_, number)) = tuplets.iter().find(|(t, _)| *t == id) {
+        return Some(InputStep::Tuplet(number));
     }
     if id == ids.flip_stem {
         return Some(InputStep::FlipStem);
@@ -437,7 +500,173 @@ impl MainWindow {
             InputStep::Voice(rank) => self.choose_voice(rank),
             InputStep::FlipStem => self.flip_stems(list),
             InputStep::AutoStem => self.automatic_stems(list),
+            InputStep::Tuplet(number) => {
+                if self.caret.is_some() {
+                    self.tuplet_at_caret(number, list);
+                } else {
+                    self.tuplets_on_selection(number, list);
+                }
+            }
         }
+    }
+
+    /// Primary+2–9 in note input (F2.22c2c2, ADR-0066 M11, precision P4): a tuplet of `number`
+    /// notes of the current duration at the caret, as one [`Command::OverwriteTuplet`] in one
+    /// transaction with the voice still to create, if any (precision M2): one undo step. Nested
+    /// when the caret stands inside a tuplet; refused across a barline, past the end of the tuplet
+    /// it would be nested in, or deeper than four levels, and the refusal is said. Then the
+    /// tuplet's first rest is selected and the caret stands on it (precision T5), so the next
+    /// letter writes the tuplet's first note; the duration stays the unit.
+    fn tuplet_at_caret(&mut self, number: u8, list: &mut DisplayList) {
+        let Some(caret) = self.caret else {
+            return;
+        };
+        let Some(tuplet) = tuplet_normal(number)
+            .and_then(|normal| Tuplet::new(number, normal, self.input_value.value()).ok())
+        else {
+            return;
+        };
+        let pending = self.pending_voice;
+        let mut entered = caret;
+        let ran = self.run_transaction(list, |tx| {
+            entered = entry_caret(tx, caret, pending)?;
+            tx.execute(&Command::OverwriteTuplet {
+                at: entered.placement(),
+                tuplet,
+                keep: None,
+            })
+        });
+        if ran.is_err() {
+            return;
+        }
+        self.pending_voice = None;
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        // The caret the command started from names the tuplet's first rest, also when the
+        // tuplet went into a bar added at the end of the score (`Caret::event`); the caret then
+        // follows the selection to that rest (J5).
+        if let Some(first) = entered.event(flow.project().editor().document()) {
+            self.selection.select_only(Selected::Event(first));
+            self.show_selection_now();
+        }
+        self.caret_to_selection();
+        self.show_input();
+    }
+
+    /// Primary+2–9 out of note input (F2.22c2c2, ADR-0066 precisions P5, T1–T5, as MuseScore's
+    /// `EditTuplet::addTuplets` with `TupletSelectedDuration::SUBDIVISION`): a tuplet of `number`
+    /// notes on **each** selected chord or rest and each event of a selected range (T4), in score
+    /// order, the unit being the event's own value and the event kept as the first member
+    /// ([`Command::OverwriteTuplet`] with `keep`, T1).
+    ///
+    /// # One transaction, the refused ones skipped (T2)
+    /// Every tuplet is a command of one transaction: one undo step for them all. A command that
+    /// fails is atomic (the transaction goes on without it), so an event whose tuplet would cross
+    /// the barline, for one, is just left as it is. An event an earlier tuplet overwrote is gone
+    /// from the document and skipped: that is MuseScore's "an earlier tuplet swallowed it". Only
+    /// when no tuplet could be made is the transaction refused, with the first refusal's reason
+    /// read aloud. A whole-bar rest has no value to be the unit (T3): its command is sent with a
+    /// whole note as the unit and the model refuses it ([`orchestra_core_model::DocumentError::NotTupletStart`]),
+    /// so the window keeps no second copy of that rule.
+    ///
+    /// # Afterwards (T5)
+    /// The first tuplet's first member is selected (and read), and the duration of note input
+    /// becomes its unit, as MuseScore sets its input duration to the tuplet's base length.
+    ///
+    /// # Complexity
+    /// O(targets × the command), plus sorting the targets by position.
+    fn tuplets_on_selection(&mut self, number: u8, list: &mut DisplayList) {
+        let Some(normal) = tuplet_normal(number) else {
+            return;
+        };
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let mut ids = self.selected_events(document);
+        for id in self.selection.range_events(document) {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        // (position from the start of the score, voice, event, unit): score order, as MuseScore
+        // sorts by tick then track, so that an earlier tuplet swallows the later events.
+        let mut targets: Vec<(orchestra_core_time::Position, VoiceId, EventId, NoteValue)> =
+            Vec::new();
+        for id in ids {
+            let Some(found) = document.event(id) else {
+                continue;
+            };
+            let unit = match found.event().body() {
+                // A grace chord takes no tuplet (MuseScore leaves them out too).
+                EventBody::Chord(chord) if chord.grace().is_some() => continue,
+                EventBody::Chord(chord) => chord.value(),
+                EventBody::Rest(rest) => match rest.value() {
+                    RestValue::Value(value) => value,
+                    // Refused by the model (T3), see above.
+                    RestValue::WholeBar => NoteValue::plain(BaseValue::Whole),
+                },
+            };
+            let Some(position) = document
+                .bar_start(found.bar())
+                .ok()
+                .and_then(|start| start.checked_add(found.offset()).ok())
+            else {
+                continue;
+            };
+            targets.push((position, found.voice(), id, unit));
+        }
+        if targets.is_empty() {
+            return;
+        }
+        targets.sort_by_key(|&(position, _, _, _)| position);
+        let mut first: Option<(EventId, NoteValue)> = None;
+        let ran = self.run_transaction(list, |tx| {
+            let mut refusal: Option<CommandError> = None;
+            for &(_, voice, id, unit) in &targets {
+                // Swallowed by an earlier tuplet of this press.
+                let Some(found) = tx.document().event(id) else {
+                    continue;
+                };
+                let at = Placement::new(voice, found.bar(), found.offset());
+                let Ok(tuplet) = Tuplet::new(number, normal, unit) else {
+                    continue;
+                };
+                match tx.execute(&Command::OverwriteTuplet {
+                    at,
+                    tuplet,
+                    keep: Some(id),
+                }) {
+                    Ok(()) => {
+                        if first.is_none() {
+                            first = Some((id, unit));
+                        }
+                    }
+                    Err(error) => {
+                        if refusal.is_none() {
+                            refusal = Some(error);
+                        }
+                    }
+                }
+            }
+            match (first, refusal) {
+                (None, Some(error)) => Err(error),
+                _ => Ok(()),
+            }
+        });
+        if ran.is_err() {
+            return;
+        }
+        if let Some((event, unit)) = first {
+            self.selection.select_only(Selected::Event(event));
+            self.input_value = InputValue {
+                base: unit.base(),
+                dots: unit.dots(),
+            };
+            self.show_selection_now();
+        }
+        self.sync_edit_actions();
     }
 
     /// The chords the selection names, each once, in selection order (F2.22c2b, owner's choice
@@ -786,9 +1015,15 @@ impl MainWindow {
     /// Delete (F2.22c1, ADR-0066 precision L1): each selected chord becomes a rest of its value
     /// where it stood (in its tuplet, if any), a grace chord goes, and a selected note of a chord
     /// with other notes leaves the chord; when every note of a chord is selected the chord
-    /// becomes a rest. Rests and other objects stay. One transaction, one undo step. When the
-    /// selection is gone afterwards, the rest written last is selected, so the screen reader
-    /// says what is there now; in note input the caret follows the selection (J5).
+    /// becomes a rest. Rests and other objects stay, but a selected rest of a tuplet holding only
+    /// rests takes that tuplet away (F2.22c2c2, precisions P7, T6: [`Command::ClearTuplet`] on the
+    /// rest's own, innermost tuplet, once per tuplet), and a rest of voices 2–4 outside tuplets
+    /// goes (M5). Whether a tuplet holds only rests is asked of the document **before** this
+    /// Delete's edits ([`holds_only_rests`]): a Delete that turns a tuplet's chords into rests
+    /// leaves the tuplet, and the next Delete takes it away. One transaction, one undo step. When
+    /// the selection is gone afterwards, the event now standing where the last rest written or
+    /// the last tuplet cleared began is selected, so the screen reader says what is there now; in
+    /// note input the caret follows the selection (J5).
     fn delete(&mut self, list: &mut DisplayList) {
         let Some(flow) = self.flow.as_ref() else {
             return;
@@ -819,6 +1054,8 @@ impl MainWindow {
         }
         let mut commands: Vec<Command> = Vec::new();
         let mut last_rest: Option<Placement> = None;
+        // The tuplets of rests to clear, each once, with where their selected rest stood.
+        let mut cleared: Vec<orchestra_core_model::TupletId> = Vec::new();
         for (event, chosen) in notes {
             let size = document
                 .event(event)
@@ -842,14 +1079,8 @@ impl MainWindow {
                 continue;
             };
             let Some(chord) = found.event().chord() else {
-                // A rest of voice 1 stays: the staff's main line keeps its bar full. A rest of
-                // voices 2–4 goes and leaves a gap (precision M5, as MuseScore), so a second
-                // voice can end before the bar does; not inside a tuplet, whose members keep
-                // its length (F2.22c2c).
-                if found.event().tuplet().is_none()
-                    && voice_rank(document, found.voice()).is_some_and(|rank| rank > 0)
-                {
-                    commands.push(Command::DeleteEvent(id));
+                if let Some(at) = delete_rest(document, &found, &mut cleared, &mut commands) {
+                    last_rest = Some(at);
                 }
                 continue;
             };
@@ -872,6 +1103,12 @@ impl MainWindow {
         }
         let ran = self.run_transaction(list, |tx| {
             for command in &commands {
+                // A nested tuplet whose parent was cleared before it went with the parent.
+                if let Command::ClearTuplet(tuplet) = command
+                    && !holds_only_rests(tx.document(), *tuplet)
+                {
+                    continue;
+                }
                 tx.execute(command)?;
             }
             Ok(())
@@ -880,22 +1117,35 @@ impl MainWindow {
             return;
         }
         if self.selection.is_empty()
-            && let (Some(at), Some(flow)) = (last_rest, self.flow.as_ref())
+            && let Some(at) = last_rest
         {
-            let document = flow.project().editor().document();
-            let rest = document.events(at.voice, at.bar).ok().and_then(|events| {
-                events
-                    .iter()
-                    .find(|p| p.offset() == at.offset && p.event().grace().is_none())
-                    .map(|p| p.event().id())
-            });
-            if let Some(rest) = rest {
-                self.selection.select_only(Selected::Event(rest));
-                self.show_selection_now();
-            }
+            self.select_covering(at);
         }
         self.caret_to_selection();
         self.sync_edit_actions();
+    }
+
+    /// Selects (and shows, so the screen reader reads it) the event that now covers the place
+    /// `at` after a Delete emptied the selection: the event that starts there (the rest a chord
+    /// became), or, where a cleared tuplet's rests by the beats start elsewhere (F2.22c2c2,
+    /// precision T6), the last one starting before it. Grace chords take no room and are
+    /// skipped. Nothing when the cell holds no such event. O(events of the cell).
+    fn select_covering(&mut self, at: Placement) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let covering = document.events(at.voice, at.bar).ok().and_then(|events| {
+            events
+                .iter()
+                .filter(|p| p.offset() <= at.offset && p.event().grace().is_none())
+                .max_by_key(|p| p.offset())
+                .map(|p| p.event().id())
+        });
+        if let Some(event) = covering {
+            self.selection.select_only(Selected::Event(event));
+            self.show_selection_now();
+        }
     }
 
     /// `+` (F2.22c1, ADR-0066 precision L4). In note input: a chord of the selected chord's
@@ -1238,6 +1488,17 @@ impl MainWindow {
                 self.selection.has_notes(document),
             )
         });
+        let range = self.selection.range().is_some();
+        let tuplets = [
+            ids.tuplet_2,
+            ids.tuplet_3,
+            ids.tuplet_4,
+            ids.tuplet_5,
+            ids.tuplet_6,
+            ids.tuplet_7,
+            ids.tuplet_8,
+            ids.tuplet_9,
+        ];
         let Some(registry) = self.ui.actions_mut() else {
             return;
         };
@@ -1297,6 +1558,9 @@ impl MainWindow {
             .iter()
             .map(|&id| (id, state(on)))
             .chain(durations.iter().map(|&id| (id, state(on || events))))
+            // The tuplets (F2.22c2c2): at the caret in note input, otherwise on selected events
+            // or a range's (P5, T4).
+            .chain(tuplets.iter().map(|&id| (id, state(on || events || range))))
             .chain([
                 (ids.delete, state(events)),
                 (ids.tie, state(on || notes)),

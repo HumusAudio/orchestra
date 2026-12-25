@@ -334,12 +334,21 @@ pub enum Command {
     /// over part of another tuplet ([`DocumentError::OverwritesTuplet`]) and deeper than
     /// [`crate::MAX_TUPLET_DEPTH`] ([`DocumentError::TupletTooDeep`]). Bars are added at the end
     /// of the score as for an entry. One step of undo.
+    ///
+    /// With `keep` (F2.22c2c2, ADR-0066 precision T1: Primary+2…9 on a selected chord or rest),
+    /// the event starting at `at` is not overwritten but becomes the tuplet's first member, with
+    /// its ID, noteheads, marks, ties, stem choice, grace notes and performance offsets; the
+    /// tuplet then holds it and `actual − 1` rests. Refused unless that event starts exactly at
+    /// `at` in `at`'s voice, is no grace chord and has the tuplet's unit as its written value
+    /// ([`DocumentError::NotTupletStart`]; a whole-bar rest has no such value, T3).
     OverwriteTuplet {
         /// Where it starts: voice, bar and offset (its staff and tuplet fields are ignored: the
         /// tuplet it stands in is found from the music, precision P3).
         at: Placement,
         /// The ratio, unit and look (its parent field is ignored).
         tuplet: Tuplet,
+        /// The event kept as the first member, if any (precision T1).
+        keep: Option<EventId>,
     },
     /// Turns a tuplet holding only rests back into plain rests over the same span (F2.22c2c,
     /// precision P7: the second Delete on a tuplet): by the beats at the top level, aligned to the
@@ -470,8 +479,8 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         } => mark_command::add_tuplet(tx, *voice, *tuplet, *parent),
         Command::ChangeTuplet { tuplet, to } => mark_command::change_tuplet(tx, *tuplet, *to),
         Command::RemoveTuplet(tuplet) => mark_command::remove_tuplet(tx, *tuplet),
-        Command::OverwriteTuplet { at, tuplet } => {
-            crate::tuplet_input::overwrite_tuplet(tx, *at, *tuplet)
+        Command::OverwriteTuplet { at, tuplet, keep } => {
+            crate::tuplet_input::overwrite_tuplet(tx, *at, *tuplet, *keep)
         }
         Command::ClearTuplet(tuplet) => crate::tuplet_input::clear_tuplet(tx, *tuplet),
         Command::SetInitial(initial) => mark_command::set_initial(tx, initial),

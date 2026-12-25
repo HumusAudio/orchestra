@@ -1246,7 +1246,7 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
     ][b % 5];
     let value = NoteValue::new(base, u8::try_from(a % 2).ok()?).ok()?;
     if op == 6 {
-        return random_tuplet(&caret, a, b);
+        return random_tuplet(doc, &caret, a, b);
     }
     let body = match op {
         1 => NewBody::Rest(RestValue::Value(value)),
@@ -1318,18 +1318,40 @@ fn random_clear(doc: &Document, voice: VoiceId, b: usize) -> Option<Command> {
 
 /// Step 6 of [`random_step`]: a tuplet at `caret` (F2.22c2c), with MuseScore's ratio for 2…9 by
 /// `a`, the unit by `b` (dotted a quarter of the time): nested when the caret is inside one,
-/// refused across a barline.
-fn random_tuplet(caret: &Caret, a: usize, b: usize) -> Option<Command> {
+/// refused across a barline. Every other time (by `b`), when an event starts at the caret, the
+/// tuplet keeps it as its first member with its value as the unit (F2.22c2c2, precision T1: what
+/// the window does for Primary+2…9 on a selected chord or rest); a whole-bar rest is kept too, to
+/// exercise the refusal (precision T3).
+fn random_tuplet(doc: &Document, caret: &Caret, a: usize, b: usize) -> Option<Command> {
     let actual = u8::try_from(2 + a % 8).ok()?;
     let normal = [3, 2, 3, 4, 4, 4, 6, 8][a % 8];
-    let unit = NoteValue::new(
+    let mut unit = NoteValue::new(
         [BaseValue::Quarter, BaseValue::Eighth, BaseValue::Sixteenth][b % 3],
         u8::from(b % 4 == 3),
     )
     .ok()?;
+    let mut keep = None;
+    if b % 2 == 1
+        && let Some(event) = caret.event(doc)
+    {
+        keep = Some(event);
+        let own = doc
+            .event(event)
+            .and_then(|found| match found.event().body() {
+                EventBody::Chord(chord) => Some(chord.value()),
+                EventBody::Rest(rest) => match rest.value() {
+                    RestValue::Value(value) => Some(value),
+                    RestValue::WholeBar => None,
+                },
+            });
+        if let Some(own) = own {
+            unit = own;
+        }
+    }
     Some(Command::OverwriteTuplet {
         at: caret.placement(),
         tuplet: Tuplet::new(actual, normal, unit).ok()?,
+        keep,
     })
 }
 

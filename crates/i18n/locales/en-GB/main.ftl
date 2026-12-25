@@ -110,9 +110,22 @@ action-notation-voice-1 = Use voice 1
 action-notation-voice-2 = Use voice 2
 action-notation-voice-3 = Use voice 3
 action-notation-voice-4 = Use voice 4
+# F2.22c2c2 (ADR-0066 M11, P9): the tuplets of Primary+2…9, no menu item (P10). Glossary:
+# tuplet, tuplet_names.
+action-notation-tuplet-2 = Duplet
+action-notation-tuplet-3 = Triplet
+action-notation-tuplet-4 = Quadruplet
+action-notation-tuplet-5 = Quintuplet
+action-notation-tuplet-6 = Sextuplet
+action-notation-tuplet-7 = Septuplet
+action-notation-tuplet-8 = Octuplet
+action-notation-tuplet-9 = Nonuplet
 score-refused = Not possible here
 score-refused-tuplet = That would cut a tuplet
 score-refused-tuplet-fit = It does not fit in the tuplet
+# F2.22c2c2 (precision P9): refusals of Primary+2…9. Glossary: tuplet, barline, tuplet_names.
+score-refused-tuplet-barline = A tuplet cannot cross the barline
+score-refused-tuplet-depth = Tuplets cannot be nested any deeper
 score-refused-tie = No note of the same pitch follows to tie to
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.

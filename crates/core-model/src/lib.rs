@@ -231,4 +231,5 @@ pub use step_input::{
 };
 pub use tempo_mark::{GradualMark, Metronome, TempoMark, TempoMarkChange};
 pub use tolerance::{Tolerance, ToleranceSettings};
+pub use tuplet_input::holds_only_rests;
 pub use validate::Violation;

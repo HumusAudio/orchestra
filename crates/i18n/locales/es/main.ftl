@@ -109,9 +109,22 @@ action-notation-voice-1 = Usar la voz 1
 action-notation-voice-2 = Usar la voz 2
 action-notation-voice-3 = Usar la voz 3
 action-notation-voice-4 = Usar la voz 4
+# F2.22c2c2 (ADR-0066 M11, P9): the tuplets of Primary+2…9, no menu item (P10). Glossary:
+# tuplet, tuplet_names.
+action-notation-tuplet-2 = Dosillo
+action-notation-tuplet-3 = Tresillo
+action-notation-tuplet-4 = Cuatrillo
+action-notation-tuplet-5 = Quintillo
+action-notation-tuplet-6 = Seisillo
+action-notation-tuplet-7 = Septillo
+action-notation-tuplet-8 = Octillo
+action-notation-tuplet-9 = Novenillo
 score-refused = No es posible aquí
 score-refused-tuplet = Cortaría un grupillo
 score-refused-tuplet-fit = No cabe en el grupillo
+# F2.22c2c2 (precision P9): refusals of Primary+2…9. Glossary: tuplet, barline, tuplet_names.
+score-refused-tuplet-barline = Un grupillo no puede cruzar la barra de compás
+score-refused-tuplet-depth = No se pueden anidar más grupillos
 score-refused-tie = No sigue ninguna nota de la misma altura para ligar
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.
