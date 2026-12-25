@@ -219,6 +219,11 @@ pub enum DocumentError {
     /// [`crate::Command::ClearTuplet`] on a tuplet that still holds a note (F2.22c2c, precision
     /// P7): only a tuplet of rests alone becomes plain rests.
     TupletHasNotes(TupletId),
+    /// [`crate::Command::OverwriteTuplet`] asked to keep an event as the tuplet's first member
+    /// (F2.22c2c2, ADR-0066 precision T1) that does not start at the tuplet's place in its voice,
+    /// is a grace chord, or whose written value is not the tuplet's unit (a whole-bar rest has
+    /// none, precision T3).
+    NotTupletStart(EventId),
     /// [`crate::Command::TieForward`] found no note to tie (F2.22c1, ADR-0066 precision L4): no
     /// listed notehead has a notehead of the same pitch in the event that follows its chord.
     NothingToTie,
@@ -420,6 +425,12 @@ impl fmt::Display for DocumentError {
                 id.get()
             ),
             Self::TupletCrossesBarline => f.write_str("the tuplet would cross the barline"),
+            Self::NotTupletStart(id) => write!(
+                f,
+                "event {} cannot become the tuplet's first member: it must start where the \
+                 tuplet starts, in its voice, with the tuplet's unit as its value",
+                id.get()
+            ),
             Self::TupletHasNotes(id) => write!(
                 f,
                 "tuplet {} still holds notes: only a tuplet of rests becomes plain rests",

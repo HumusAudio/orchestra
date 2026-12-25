@@ -109,9 +109,22 @@ action-notation-voice-1 = Usa la voce 1
 action-notation-voice-2 = Usa la voce 2
 action-notation-voice-3 = Usa la voce 3
 action-notation-voice-4 = Usa la voce 4
+# F2.22c2c2 (ADR-0066 M11, P9): the tuplets of Primary+2…9, no menu item (P10). Glossary:
+# tuplet, tuplet_names.
+action-notation-tuplet-2 = Duina
+action-notation-tuplet-3 = Terzina
+action-notation-tuplet-4 = Quartina
+action-notation-tuplet-5 = Quintina
+action-notation-tuplet-6 = Sestina
+action-notation-tuplet-7 = Settimina
+action-notation-tuplet-8 = Gruppo di otto
+action-notation-tuplet-9 = Gruppo di nove
 score-refused = Non è possibile qui
 score-refused-tuplet = Taglierebbe un gruppo irregolare
 score-refused-tuplet-fit = Non entra nel gruppo irregolare
+# F2.22c2c2 (precision P9): refusals of Primary+2…9. Glossary: tuplet, barline, tuplet_names.
+score-refused-tuplet-barline = Un gruppo irregolare non può attraversare la stanghetta
+score-refused-tuplet-depth = Non si possono annidare altri gruppi irregolari
 score-refused-tie = Nessuna nota della stessa altezza segue da legare
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.

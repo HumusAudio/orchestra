@@ -109,9 +109,22 @@ action-notation-voice-1 = Stimme 1 verwenden
 action-notation-voice-2 = Stimme 2 verwenden
 action-notation-voice-3 = Stimme 3 verwenden
 action-notation-voice-4 = Stimme 4 verwenden
+# F2.22c2c2 (ADR-0066 M11, P9): the tuplets of Primary+2…9, no menu item (P10). Glossary:
+# tuplet, tuplet_names.
+action-notation-tuplet-2 = Duole
+action-notation-tuplet-3 = Triole
+action-notation-tuplet-4 = Quartole
+action-notation-tuplet-5 = Quintole
+action-notation-tuplet-6 = Sextole
+action-notation-tuplet-7 = Septole
+action-notation-tuplet-8 = Oktole
+action-notation-tuplet-9 = Nonole
 score-refused = Hier nicht möglich
 score-refused-tuplet = Das würde eine N-tole zerschneiden
 score-refused-tuplet-fit = Passt nicht in die N-tole
+# F2.22c2c2 (precision P9): refusals of Primary+2…9. Glossary: tuplet, barline, tuplet_names.
+score-refused-tuplet-barline = Eine N-tole kann den Taktstrich nicht überschreiten
+score-refused-tuplet-depth = N-tolen können nicht tiefer verschachtelt werden
 score-refused-tie = Keine folgende Note gleicher Tonhöhe zum Binden
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.

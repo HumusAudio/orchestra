@@ -648,8 +648,18 @@ pub(crate) fn change_duration_in_tuplet(
 /// Inside a parent the new tuplet and its rests are written **before** what they cover is deleted,
 /// for the reason [`overwrite_in_tuplet`] gives. One step of undo.
 ///
+/// # Keeping the event at `at` (precision T1)
+/// With `keep`, the event starting at `at` is spared in step 4 and, in step 6, moved into the new
+/// tuplet in place of its first rest ([`check_keep`] first makes sure it is a plain event of the
+/// voice starting there with the tuplet's unit). It keeps its ID, so everything the document
+/// attaches to that ID (its stem choice, ADR-0067; its noteheads' ties and offsets; the grace
+/// notes ornamenting it) and the window's selection survive. Recreating the chord instead would
+/// have lost those, and copying each of them by hand would be a second list of "what an event
+/// carries" to keep in step with the model.
+///
 /// # Errors
-/// As listed; [`DocumentError::UnknownVoice`], [`DocumentError::UnknownBar`],
+/// As listed; [`DocumentError::NotTupletStart`] for a `keep` that does not qualify;
+/// [`DocumentError::UnknownVoice`], [`DocumentError::UnknownBar`],
 /// [`DocumentError::NegativeOffset`]; the edits'.
 ///
 /// # Complexity
@@ -659,6 +669,7 @@ pub(crate) fn overwrite_tuplet(
     tx: &mut Transaction<'_>,
     at: Placement,
     tuplet: Tuplet,
+    keep: Option<EventId>,
 ) -> Result<(), CommandError> {
     let mut at = Placement {
         staff: None,
@@ -678,6 +689,9 @@ pub(crate) fn overwrite_tuplet(
         .ok_or(DocumentError::UnknownBar(at.bar))?;
     // Step 1.
     crate::step_input::check_not_inside(doc, voice, index, at.offset)?;
+    if let Some(kept) = keep {
+        check_keep(voice, index, at.offset, kept, tuplet.unit())?;
+    }
     // Step 2: the parent, and the length.
     let position = doc.bar_start(at.bar)?.checked_add(at.offset)?;
     let parent = containing(doc, voice, index, position)?;
@@ -698,13 +712,22 @@ pub(crate) fn overwrite_tuplet(
         }
     } else if !free {
         // Step 3.
+        let before = at;
         (at, index) = room_at_the_top(tx, at, index, position, length)?;
+        // The caret moves into a new bar only from the very end of the score, where no event
+        // starts: a kept event that "starts" there would be one of an overfull bar, and it would
+        // be left behind.
+        if let Some(kept) = keep
+            && at != before
+        {
+            return Err(DocumentError::NotTupletStart(kept).into());
+        }
     }
     let doc = tx.document();
     let start = doc.bar_start(at.bar)?.checked_add(at.offset)?;
     let end = start.checked_add(length)?;
     // Step 4.
-    let doomed = overwritten_in(
+    let mut doomed = overwritten_in(
         doc,
         at.voice,
         parent.map(|s| s.tuplet),
@@ -712,13 +735,18 @@ pub(crate) fn overwrite_tuplet(
         end,
         free.then_some(index),
     )?;
+    // The kept event starts at `at`, so `overwritten_in` listed it with the container's members:
+    // it is spared (precision T1).
+    if let Some(kept) = keep {
+        doomed.events.retain(|&e| e != kept);
+    }
     if parent.is_none() {
         delete_doomed(tx, at.voice, &doomed)?;
         // Step 5.
         crate::step_input::fill_before(tx, at)?;
     }
     // Step 6.
-    write_tuplet(tx, at, tuplet, parent.map(|s| s.tuplet), outer)?;
+    write_tuplet(tx, at, tuplet, parent.map(|s| s.tuplet), outer, keep)?;
     // Step 7.
     match &parent {
         Some(span) => {
@@ -733,6 +761,37 @@ pub(crate) fn overwrite_tuplet(
             };
             crate::step_input::fill_after(tx, at.voice, last)
         }
+    }
+}
+
+/// Whether `kept` may become the first member of a tuplet of `unit` starting at `offset` in bar
+/// `index` of `voice` (precision T1): it must be a non-grace event of that cell starting exactly
+/// there, whose written value is `unit` (a whole-bar rest has no written value to compare, so it
+/// never qualifies: precision T3, as MuseScore). O(events of the cell).
+///
+/// # Errors
+/// [`DocumentError::NotTupletStart`] when it does not qualify.
+fn check_keep(
+    voice: &Voice,
+    index: BarIndex,
+    offset: Duration,
+    kept: EventId,
+    unit: NoteValue,
+) -> Result<(), DocumentError> {
+    let fits = voice.events_at(index).iter().any(|placed| {
+        let event = placed.event();
+        event.id() == kept
+            && placed.offset() == offset
+            && event.grace().is_none()
+            && match event.body() {
+                EventBody::Chord(chord) => chord.value() == unit,
+                EventBody::Rest(rest) => rest.value() == RestValue::Value(unit),
+            }
+    });
+    if fits {
+        Ok(())
+    } else {
+        Err(DocumentError::NotTupletStart(kept))
     }
 }
 
@@ -785,7 +844,9 @@ fn room_at_the_top(
 /// chain's factor is `outer`, 1 at the top level), then `actual` rests of its unit inside it,
 /// one after the other from `at`. Entered one by one with
 /// [`Command::EnterEvent`](crate::Command::EnterEvent)'s code, so that a free bar grows to hold
-/// them. O(actual) edits.
+/// them. With `kept` (precision T1, already checked by [`check_keep`]) that event takes the first
+/// rest's place: it only changes tuplet, keeping its offset and everything else, by an
+/// [`Edit::Replace`]. O(actual) edits.
 ///
 /// # Errors
 /// The edits' ([`DocumentError::TupletTooDeep`] past [`MAX_TUPLET_DEPTH`]); the arithmetic's.
@@ -795,6 +856,7 @@ fn write_tuplet(
     tuplet: Tuplet,
     parent: Option<TupletId>,
     outer: Rational,
+    kept: Option<EventId>,
 ) -> Result<(), CommandError> {
     let mut new = tuplet;
     new.set_parent(parent);
@@ -809,7 +871,19 @@ fn write_tuplet(
         .length()?
         .checked_mul(outer.checked_mul(tuplet.ratio()?)?)?;
     let mut offset = at.offset;
-    for _ in 0..tuplet.actual() {
+    let mut count = tuplet.actual();
+    if let Some(event) = kept {
+        // The kept event becomes the first member: the same placed event, with the new tuplet.
+        // A free bar needs no growing for it: the rests after it end later and grow the bar.
+        let doc = tx.document();
+        let found = doc.event(event).ok_or(DocumentError::UnknownEvent(event))?;
+        let mut moved = found.event().clone();
+        moved.set_tuplet(Some(id));
+        crate::command::replace_event(tx, at.voice, at.bar, PlacedEvent::new(offset, moved))?;
+        offset = offset.checked_add(step)?;
+        count = count.saturating_sub(1);
+    }
+    for _ in 0..count {
         enter_event(
             tx,
             &NewEvent {
@@ -829,6 +903,39 @@ fn write_tuplet(
 // ------------------------------------------------------------------------------------------------
 // Unmaking a tuplet of rests (precision P7)
 // ------------------------------------------------------------------------------------------------
+
+/// Whether `id` is a tuplet whose members, its nested tuplets' included, are all rests
+/// (F2.22c2c2, ADR-0066 precision T6): what Delete on one of its rests asks before it sends
+/// [`Command::ClearTuplet`](crate::Command::ClearTuplet). The window asks the document **before**
+/// the Delete's own edits, so that a Delete turning a tuplet's last chords into rests leaves the
+/// tuplet for the next Delete (precision P7). `false` for an unknown tuplet. An empty tuplet
+/// (never left by the commands) counts as one of rests.
+///
+/// # Complexity
+/// O(voices) to find the tuplet's voice, then O(events of that voice × depth): a tuplet's members
+/// may lie in any bar of a loaded score, so every bar is looked at, as `clear_tuplet` does.
+#[must_use]
+pub fn holds_only_rests(doc: &Document, id: TupletId) -> bool {
+    let Some(voice) = doc
+        .instruments()
+        .flat_map(crate::document::Instrument::voices)
+        .find(|voice| voice.tuplet(id).is_some())
+    else {
+        return false;
+    };
+    (0..doc.bars().len()).all(|i| {
+        let Ok(i) = u32::try_from(i) else {
+            return false;
+        };
+        voice.events_at(BarIndex::new(i)).iter().all(|placed| {
+            placed.event().chord().is_none()
+                || !placed
+                    .event()
+                    .tuplet()
+                    .is_some_and(|t| within(voice, t, id))
+        })
+    })
+}
 
 /// Executes [`Command::ClearTuplet`](crate::Command::ClearTuplet): a tuplet holding only rests
 /// (its nested tuplets included) becomes plain rests over the same span, so that the second

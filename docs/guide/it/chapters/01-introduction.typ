@@ -329,6 +329,43 @@ usi spesso. Entrambe si annullano con un solo *Ctrl+Z*.
     staccato e la legatura sono passati dall'altra parte.],
 )
 
+=== Gruppi irregolari
+
+Un gruppo irregolare fa stare un certo numero di note nel tempo di un altro: tre nel tempo di due
+per una terzina. Premi *Ctrl* (⌘ su macOS) con una cifra da 2 a 9: *Ctrl+2* una duina (due nel tempo
+di tre), *Ctrl+3* una terzina, *Ctrl+4* una quartina (quattro nel tempo di tre), *Ctrl+5*, *Ctrl+6*
+e *Ctrl+7* cinque, sei e sette nel tempo di quattro, *Ctrl+8* otto nel tempo di sei, *Ctrl+9* nove
+nel tempo di otto, come in MuseScore. Le cifre funzionano dalla loro posizione sulla tastiera,
+quindi su una tastiera francese non serve il Maiuscolo.
+
+- *Nell'inserimento note* il gruppo si scrive dove sta la linea blu, fatto di pause della durata
+  che hai scelto: con la semiminima, *Ctrl+3* scrive tre pause di semiminima nel tempo di una
+  minima. La linea blu resta sulla sua prima pausa, così le lettere che scrivi dopo lo riempiono una
+  dopo l'altra. Dentro un gruppo i tasti creano un gruppo al suo interno.
+- *Fuori dall'inserimento note* ogni nota, accordo o pausa selezionati diventa la prima nota di un
+  gruppo del suo valore: una semiminima selezionata con *Ctrl+3* diventa la prima di tre semiminime
+  nel tempo di due, e mantiene articolazioni, legature e gambo. Con un intervallo di battute
+  selezionato ne riceve uno ogni nota e pausa al suo interno; quelle inglobate dal gruppo precedente
+  vengono saltate. Dopo, la prima nota è selezionata e la durata dell'inserimento note diventa
+  quella del gruppo.
+
+Un gruppo irregolare non può attraversare la stanghetta («Un gruppo irregolare non può attraversare
+la stanghetta»), e i gruppi si annidano al massimo per quattro livelli («Non si possono annidare
+altri gruppi irregolari»); una pausa di battuta intera non riceve gruppi. Quando alcune di più note
+selezionate non possono averne uno, le altre lo ricevono comunque, tutto in un solo *Ctrl+Z*.
+
+Per togliere un gruppo irregolare, cancellane le note: il primo *Canc* le trasforma in pause, un
+secondo *Canc* su una delle sue pause sostituisce l'intero gruppo con pause normali. I comandi dei
+gruppi irregolari non hanno ancora una voce di menu; li trovi, e puoi cambiarne i tasti, in
+*Preferenze → Tastiera*.
+
+#screenshot(
+  "/dist/screenshots/score-window-tuplet.png",
+  [Una terzina: dopo un clic sul primo accordo della seconda battuta, N, 5 (semiminime), Ctrl+3,
+    poi Do, Re e Mi. La parentesi con il suo 3 mostra tre semiminime nel tempo di due; la linea blu
+    aspetta dopo la terzina.],
+)
+
 #tip("Suggerimento")[
   Un progetto nuovo non ha ancora strumenti: aggiungerli arriva con la prossima anteprima, e con
   essa l'inserimento note in una partitura cominciata da zero. Fino ad allora l'inserimento note

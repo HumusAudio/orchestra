@@ -912,6 +912,16 @@ impl Event {
         }
     }
 
+    /// Moves the event into another tuplet (or out of every tuplet with `None`), its value and
+    /// everything else unchanged: only the document does it, when a selected event becomes a
+    /// tuplet's first member (F2.22c2c2, ADR-0066 precision T1). O(1).
+    pub(crate) const fn set_tuplet(&mut self, tuplet: Option<TupletId>) {
+        match &mut self.body {
+            EventBody::Chord(c) => c.tuplet = tuplet,
+            EventBody::Rest(r) => r.tuplet = tuplet,
+        }
+    }
+
     /// The body, mutably: the document changes ties and markings through it. O(1).
     pub(crate) const fn body_mut(&mut self) -> &mut EventBody {
         &mut self.body

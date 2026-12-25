@@ -3279,6 +3279,36 @@ a new duration inside; a tuplet of rests made plain (by the beats, whole bar, ne
 a note; a rest entered inside and the "inside an event" refusal. The property test of step input
 draws two more steps (6: a tuplet with MuseScore's ratios at a random caret; 7: a tuplet of the voice
 cleared); on the rich document about three in four of each succeed, the rest are expected refusals.
+F2.22c2c2 adds four cases (a kept chord with its stem choice, a kept rest nesting and the refusals of
+`keep`, `holds_only_rests`, the caret walking a triplet), and step 6 of the property test keeps the
+event at the caret every other time.
+
+**Keeping the selected event** (F2.22c2c2, ADR-0066 T1). `OverwriteTuplet` has a third field,
+`keep: Option<EventId>`. With `Some(event)` the event starting at `at` is not overwritten: it is
+taken out of the list of what goes, and `write_tuplet` moves it into the new tuplet in place of the
+first rest, with an `Edit::Replace` that only changes its tuplet (`Event::set_tuplet`). Its ID
+stays, so everything the document hangs on that ID survives: the stem choice, the noteheads' ties
+and offsets, the grace notes. `check_keep` first refuses, with the new `NotTupletStart`, an event
+that does not start exactly at `at` in the voice, a grace chord, or one whose value is not the
+tuplet's unit (a whole-bar rest never qualifies: it has no value).
+
+```rust
+// Ctrl+3 on a selected quarter D: D stays, a triplet of quarters is built around it.
+editor.execute(&Command::OverwriteTuplet {
+    at: Placement::new(voice, bar, d_offset),
+    tuplet: Tuplet::new(3, 2, NoteValue::plain(BaseValue::Quarter))?,
+    keep: Some(d),
+})?;
+```
+
+**Is it a tuplet of rests?** `holds_only_rests(doc, tuplet)` (public) answers whether every member,
+nested tuplets included, is a rest: what Delete asks before sending `ClearTuplet` (T6).
+
+**The caret inside a tuplet** (a bug fixed in F2.22c2c2). `Caret::after` used to move the caret by
+the written length of the entry; inside a triplet of quarters that is a quarter instead of a sixth,
+so the caret fell inside the next member and the second letter was refused. It now finds the
+entered event at the caret and multiplies the value by its tuplet chain's ratio (`chain_ratio`).
+The `score-window-tuplet` screenshot showed the bug: only the first of three letters went in.
 
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)
 
@@ -10671,6 +10701,53 @@ layout: about 2.2 M instructions on the normal reference score, 6.1 M on the hea
 budget is about 24 M). Test `x_flips_the_stems_and_the_automatic_direction_removes_the_choice`
 (`tests/note_input.rs`): X in note input, X again, undo, a mixed selection, the automatic direction
 from the menu, the actions disabled on a rest. Screenshot `score-window-stems`.
+
+#### Tuplets in the window (`window`, `notation`, F2.22c2c2)
+
+Eight actions (`actions.rs`), `notation.tuplet-2` … `notation.tuplet-9`, on **Primary+2…9**
+(Ctrl, ⌘ on macOS), MuseScore's keys and ratios (2:3, 3:2, 4:3, 5:4, 6:4, 7:4, 8:6, 9:8,
+`tuplet_normal`). Like the voices, the digit matches by its key of the digit row, so AZERTY works.
+Not repeatable, no menu item (ADR-0066 P10): the shortcut editor lists them. Enabled in note input,
+with events selected, or with a range.
+
+`note_input.rs` turns them into `InputStep::Tuplet(n)`:
+
+- **In note input** (`tuplet_at_caret`, P4): one `OverwriteTuplet` of the current duration at the
+  caret, in one transaction with a voice still to create; then the tuplet's first rest is selected
+  and the caret follows it, so the next letter writes the first note.
+- **Out of note input** (`tuplets_on_selection`, P5, T1–T5): the selected chords and rests plus
+  `Selection::range_events` for a range, sorted by position; one `OverwriteTuplet` with `keep` per
+  event, all in one transaction. A refused command is atomic and skipped; an event an earlier
+  tuplet overwrote is gone and skipped; only when nothing was made is the whole refused, with the
+  first reason said. Afterwards the first tuplet's first member is selected and the duration of note
+  input becomes its unit.
+
+```rust
+// One transaction: each target its own atomic command; the refused ones are skipped.
+match tx.execute(&Command::OverwriteTuplet { at, tuplet, keep: Some(id) }) {
+    Ok(()) => first = first.or(Some((id, unit))),
+    Err(error) => refusal = refusal.or(Some(error)),
+}
+```
+
+**Delete** (T6): a selected rest of a tuplet that `holds_only_rests` (asked before the edits)
+sends `ClearTuplet` for its own tuplet, once; the first Delete turns chords into rests, the second
+removes the tuplet. Afterwards the event now covering the place is selected and read.
+
+**What the screen reader hears.** The new selection, which already says "triplet"; two new
+refusals, `score-refused-tuplet-barline` ("A tuplet cannot cross the barline") and
+`score-refused-tuplet-depth` ("Tuplets cannot be nested any deeper"); a whole-bar rest gets "Not
+possible here". Names and refusals in six languages (glossary `tuplet_names`, from MuseScore's
+catalogues).
+
+**Cost.** Benchmarks (`notation_view`): `tuplet_step`, Primary+3 in note input, about 3.5 M
+instructions on the normal score and 9.1 M on the heavy one; `clear_tuplet_step`, Delete on a
+triplet of rests, about 3.4 M and 9.4 M (a frame's budget is about 24 M).
+
+**Tests.** `tests/note_input.rs` adds five: a triplet at the caret filled by three letters and
+undone, the barline refusal; a selected D kept as the first member, then the two Deletes; a range
+(one tuplet made, the others skipped, one undo step); a whole-bar rest refused; AZERTY.
+Screenshot `score-window-tuplet`.
 
 #### The screenshots
 

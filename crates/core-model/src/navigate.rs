@@ -393,6 +393,44 @@ impl Selection {
                 Selected::Object(_) => {}
             }
         }
+        self.visit_range_events(doc, &mut |event| {
+            if let Some(chord) = event.chord() {
+                for note in chord.notes() {
+                    f(note.id())?;
+                }
+            }
+            ControlFlow::Continue(())
+        })
+    }
+
+    /// The chords and rests of the range, grace chords left out (F2.22c2c2, ADR-0066 precision
+    /// T4: Primary+2…9 on a range makes a tuplet on each of them): every event placed on the
+    /// range's staves, in every voice, in its bars, voice after voice and in score order within a
+    /// voice. Empty without a range (selected objects are the window's to list).
+    ///
+    /// # Complexity
+    /// O(staves) to order them plus O(events of every voice in the range's bars).
+    #[must_use]
+    pub fn range_events(&self, doc: &Document) -> Vec<EventId> {
+        let mut out = Vec::new();
+        let _ = self.visit_range_events(doc, &mut |event| {
+            if event.grace().is_none() {
+                out.push(event.id());
+            }
+            ControlFlow::Continue(())
+        });
+        out
+    }
+
+    /// Calls `f` on each event of the range (grace chords included), voice after voice and in
+    /// score order within a voice, until `f` breaks; answers whether it broke. Nothing without a
+    /// range. The one walk over a range's cells, shared by [`Self::notes`] and
+    /// [`Self::range_events`].
+    fn visit_range_events(
+        &self,
+        doc: &Document,
+        f: &mut dyn FnMut(&crate::event::Event) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
         let Some(range) = self.range() else {
             return ControlFlow::Continue(());
         };
@@ -420,11 +458,7 @@ impl Selection {
                         if !wanted.contains(&event.staff()) {
                             continue;
                         }
-                        if let Some(chord) = event.chord() {
-                            for note in chord.notes() {
-                                f(note.id())?;
-                            }
-                        }
+                        f(event)?;
                     }
                 }
             }

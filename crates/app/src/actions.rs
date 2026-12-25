@@ -394,6 +394,36 @@ action_table! {
     /// `notation.voice-4`: voice 4, Primary+Alt+4.
     voice_4 => in_score_once(notation, "notation.voice-4", "action-notation-voice-4",
         ch(PRIMARY_ALT, '4')?),
+    /// `notation.tuplet-2` (F2.22c2c2, ADR-0066 M11, precisions P4, P5, P9, T1–T5): a duplet,
+    /// two in the time of three (MuseScore's ratios, `Tuplet::conventionalTupletDenominator`),
+    /// Primary+2 (Ctrl+2, ⌘2 on macOS), MuseScore's key. In note input at the caret, the unit
+    /// being the current duration; out of it on each selected chord or rest (and each event of a
+    /// range), the unit being the event's value, the event its first member. The digit matches by
+    /// its key of the digit row (ADR-0048 AM5), so it works on AZERTY keyboards without Shift.
+    /// Not repeatable: holding the key must not stack tuplets. No menu item (precision P10).
+    tuplet_2 => in_score_once(notation, "notation.tuplet-2", "action-notation-tuplet-2",
+        ch(PRIMARY, '2')?),
+    /// `notation.tuplet-3`: a triplet, 3:2, Primary+3.
+    tuplet_3 => in_score_once(notation, "notation.tuplet-3", "action-notation-tuplet-3",
+        ch(PRIMARY, '3')?),
+    /// `notation.tuplet-4`: a quadruplet, 4:3, Primary+4.
+    tuplet_4 => in_score_once(notation, "notation.tuplet-4", "action-notation-tuplet-4",
+        ch(PRIMARY, '4')?),
+    /// `notation.tuplet-5`: a quintuplet, 5:4, Primary+5.
+    tuplet_5 => in_score_once(notation, "notation.tuplet-5", "action-notation-tuplet-5",
+        ch(PRIMARY, '5')?),
+    /// `notation.tuplet-6`: a sextuplet, 6:4, Primary+6.
+    tuplet_6 => in_score_once(notation, "notation.tuplet-6", "action-notation-tuplet-6",
+        ch(PRIMARY, '6')?),
+    /// `notation.tuplet-7`: a septuplet, 7:4, Primary+7.
+    tuplet_7 => in_score_once(notation, "notation.tuplet-7", "action-notation-tuplet-7",
+        ch(PRIMARY, '7')?),
+    /// `notation.tuplet-8`: an octuplet, 8:6, Primary+8.
+    tuplet_8 => in_score_once(notation, "notation.tuplet-8", "action-notation-tuplet-8",
+        ch(PRIMARY, '8')?),
+    /// `notation.tuplet-9`: a nonuplet, 9:8, Primary+9.
+    tuplet_9 => in_score_once(notation, "notation.tuplet-9", "action-notation-tuplet-9",
+        ch(PRIMARY, '9')?),
     /// `notation.octave-up` (precision K1): the selected notes an octave up, Primary+↑, in and out
     /// of note input; repeatable.
     octave_up => in_score(notation, "notation.octave-up", "action-notation-octave-up",

@@ -476,6 +476,10 @@ F2.22e.
   (§6, V6); the local check sees only the final state.
 - **Tests.** `tuplet_input_tests` (8 cases); the property test of step input draws tuplets and
   clears (its steps 6 and 7; on the rich document about three in four succeed).
+- **Addition of F2.22c2c2 (ADR-0066 T1, approved on 2026-12-25).** `OverwriteTuplet` gains
+  `keep: Option<EventId>`: the event starting at `at` becomes the tuplet's first member with its
+  ID instead of being overwritten (new error `NotTupletStart`). Still one composed command, one
+  step of undo; several of them in one transaction make one step (T2).
 
 ## Alternatives rejected
 

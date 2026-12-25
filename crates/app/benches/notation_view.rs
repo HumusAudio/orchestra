@@ -56,6 +56,15 @@
 //!   direction is drawn (one cell computed again), one `Command::SetStem` in a transaction (the
 //!   choice, the editor's clearing step, the local check), the incremental re-layout of the
 //!   chord's cell, the sentence said, the layout.
+//! - `tuplet_step` (F2.22c2c2, ADR-0066 M11, precision P4): one press of Primary+3 in note input,
+//!   the caret on the first event of the first staff with a quarter as the duration: a triplet of
+//!   quarters written at the caret (`Command::OverwriteTuplet`: what it covers overwritten, the
+//!   tuplet, its three rests, the rests after it), the incremental re-layout of the cell, the
+//!   first rest selected and read, the caret moved onto it and drawn, the layout.
+//! - `clear_tuplet_step` (F2.22c2c2, precisions P7, T6): one press of Delete on the first rest of
+//!   that triplet, out of note input: the question whether the tuplet holds only rests, the
+//!   tuplet made plain rests (`Command::ClearTuplet`), the re-layout, the rest now there selected
+//!   and read, the layout.
 //!
 //! # Budget
 //! CLAUDE.md §5: from input to frame ≤ 50 ms, scrolling at 60 fps with the GPU and ≥ 30 fps with
@@ -497,6 +506,68 @@ fn duration_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) 
     (window, list)
 }
 
+// A press of Primary+3 (Ctrl+3, ⌘3), the key of the triplet.
+fn primary_three() -> InputEvent {
+    InputEvent::Key {
+        key: Key::Character("3".to_owned()),
+        physical: PhysicalKey::Digit(3),
+        state: ButtonState::Pressed,
+        repeat: false,
+        modifiers: Modifiers {
+            primary: true,
+            ..Modifiers::default()
+        },
+    }
+}
+
+// The number of tuplets in the first instrument's first voice.
+fn tuplets(window: &MainWindow) -> usize {
+    window
+        .project()
+        .unwrap()
+        .project()
+        .editor()
+        .document()
+        .tracks()[0]
+        .instrument()
+        .voices()[0]
+        .tuplet_count()
+}
+
+#[library_benchmark]
+#[bench::normal(to_entry(Size::Normal))]
+#[bench::heavy(to_entry(Size::Heavy))]
+fn tuplet_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&primary_three()), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+// `to_entry`, then Primary+3 (a triplet of rests at the caret, its first rest selected) and
+// Escape (note input off, the selection kept): where `clear_tuplet_step` presses Delete. Checked
+// so the benchmark measures a clearing, not a refusal.
+fn to_tuplet_of_rests(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = to_entry(size);
+    let before = tuplets(&window);
+    window.input(&primary_three(), &mut list);
+    window.input(&named(NamedKey::Escape), &mut list);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(tuplets(&window), before + 1);
+    assert!(window.note_input().is_none());
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_tuplet_of_rests(Size::Normal))]
+#[bench::heavy(to_tuplet_of_rests(Size::Heavy))]
+fn clear_tuplet_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&named(NamedKey::Delete)), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 library_benchmark_group!(
     name = notation_view,
     benchmarks = [
@@ -512,7 +583,9 @@ library_benchmark_group!(
         delete_step,
         duration_step,
         voice_entry,
-        stem_flip
+        stem_flip,
+        tuplet_step,
+        clear_tuplet_step
     ]
 );
 

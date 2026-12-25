@@ -305,6 +305,40 @@ selected chords back to Orchestra's choice. It has no key at first: give it one 
     the other side.],
 )
 
+=== Tuplets
+
+A tuplet fits a number of notes in the time of another: three in the time of two for a triplet.
+Press *Ctrl* (⌘ on macOS) with a digit from 2 to 9: *Ctrl+2* a duplet (two in the time of three),
+*Ctrl+3* a triplet, *Ctrl+4* a quadruplet (four in the time of three), *Ctrl+5*, *Ctrl+6* and
+*Ctrl+7* five, six and seven in the time of four, *Ctrl+8* eight in the time of six, *Ctrl+9* nine
+in the time of eight, as in MuseScore. The digits work by their place on the keyboard, so on a
+French keyboard you do not need Shift.
+
+- *In note input* the tuplet is written where the blue line is, made of rests of the duration you
+  have chosen: with the quarter note, *Ctrl+3* writes three quarter-note rests in the time of a
+  half note. The blue line stays on its first rest, so the letters you type next fill it one after
+  the other. Inside a tuplet the keys make a tuplet within it.
+- *Out of note input* every selected note, chord or rest becomes the first note of a tuplet of its
+  own value: a selected quarter note with *Ctrl+3* becomes the first of three quarter notes in the
+  time of two, and keeps its articulations, its ties and its stem. With a range of bars selected,
+  every note and rest in it gets one; those swallowed by the tuplet before them are skipped.
+  Afterwards the first note is selected and the duration of note input becomes the tuplet's.
+
+A tuplet cannot cross a barline ("A tuplet cannot cross the barline"), and tuplets nest four deep
+at most ("Tuplets cannot be nested any deeper"); a whole-bar rest takes no tuplet. When some of
+several selected notes cannot have one, the others still get theirs, all in a single *Ctrl+Z*.
+
+To take a tuplet away, delete its notes: the first *Delete* turns them into rests, a second
+*Delete* on one of its rests replaces the whole tuplet with ordinary rests. The tuplet commands
+have no menu item yet; you find them, and can change their keys, in *Preferences → Keyboard*.
+
+#screenshot(
+  "/dist/screenshots/score-window-tuplet.png",
+  [A triplet: after a click on the first chord of the second bar, N, 5 (quarter notes), Ctrl+3,
+    then C, D and E. The bracket with its 3 shows three quarter notes in the time of two; the blue
+    line waits after the triplet.],
+)
+
 #tip("Tip")[
   A new project has no instruments yet: adding them comes with the next preview, and with it note
   input on a score you start from scratch. Until then note input works in a project that already

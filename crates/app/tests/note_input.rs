@@ -1005,3 +1005,202 @@ fn x_flips_the_stems_and_the_automatic_direction_removes_the_choice() {
     assert!(!enabled(&window, ids.flip_stem));
     assert!(!enabled(&window, ids.auto_stem));
 }
+
+// ------------------------------------------------------------------------------------------------
+// Tuplets (F2.22c2c2, ADR-0066 M11, precisions P4, P5, P7, P9, T1–T6)
+// ------------------------------------------------------------------------------------------------
+
+/// How many tuplets the treble voice holds.
+fn tuplet_count(window: &MainWindow) -> usize {
+    document(window).tracks()[0].instrument().voices()[0].tuplet_count()
+}
+
+#[test]
+fn primary_digits_make_a_tuplet_at_the_caret() {
+    // P4, T5: in note input Primary+3 writes a triplet of the current duration (a quarter) at the
+    // caret, the caret on its first rest, read; the next letters write into it; undo takes the
+    // entries and the tuplet away. Across the barline it is refused and the reason said.
+    let (mut window, mut list) = window();
+    type_key(&mut window, &mut list, 'n');
+    let before = document(&window).clone();
+    chord_key(&mut window, &mut list, '3', PRIMARY);
+    assert_eq!(
+        shown(&window, 0),
+        ["0 r 4", "1/6 r 4", "1/3 r 4", "1/2 r 2"]
+    );
+    assert_eq!(tuplet_count(&window), 1);
+    assert_eq!(window.note_input().unwrap().offset, Duration::ZERO);
+    assert!(reading(&window).contains("triplet"), "{}", reading(&window));
+    // Three letters fill it one after the other: the caret walks the triplet in its time.
+    for c in ['c', 'd', 'e'] {
+        type_key(&mut window, &mut list, c);
+    }
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/6 D5 4", "1/3 E5 4", "1/2 r 2"]
+    );
+    assert_eq!(window.note_input().unwrap().offset, d(1, 2));
+    for _ in 0..4 {
+        press(&mut window, &mut list, &Key::Character("z".into()), PRIMARY);
+        window.layout(WINDOW, &mut list);
+    }
+    assert!(document(&window).same_content(&before));
+    // A triplet of halves (a whole note's length) on beat 2 would cross the barline.
+    type_key(&mut window, &mut list, 'c');
+    type_key(&mut window, &mut list, '6');
+    let before = document(&window).clone();
+    chord_key(&mut window, &mut list, '3', PRIMARY);
+    assert!(document(&window).same_content(&before));
+    assert_eq!(reading(&window), "A tuplet cannot cross the barline");
+}
+
+#[test]
+fn primary_digits_on_the_selection_keep_the_event_in_a_tuplet() {
+    // P5, T1, T5: out of note input Primary+3 on the selected D makes a triplet of quarters whose
+    // first member is D itself (same ID, still selected); the duration of note input becomes the
+    // unit. T6: Delete turns D into a rest; a second Delete takes the tuplet of rests away.
+    let (mut window, mut list) = window();
+    let ids = window.actions().unwrap();
+    assert!(!enabled(&window, ids.tuplet_3), "nothing selected");
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, '5');
+    type_key(&mut window, &mut list, 'c');
+    type_key(&mut window, &mut list, 'd');
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    assert!(enabled(&window, ids.tuplet_3), "D is selected");
+    let d_id = document(&window).tracks()[0].instrument().voices()[0].events_at(BarIndex::FIRST)[1]
+        .event()
+        .id();
+    type_key(&mut window, &mut list, '4');
+    assert_eq!(shown(&window, 0)[1], "1/4 D5 8", "the digit changed D");
+    chord_key(&mut window, &mut list, '3', PRIMARY);
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/4 D5 8", "1/3 r 8", "5/12 r 8", "1/2 r 2"]
+    );
+    assert_eq!(window.selection().objects(), [Selected::Event(d_id)]);
+    assert_eq!(
+        window.input_value(),
+        NoteValue::plain(orchestra_core_model::BaseValue::Eighth)
+    );
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Delete,
+        Modifiers::default(),
+    );
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/4 r 8", "1/3 r 8", "5/12 r 8", "1/2 r 2"]
+    );
+    assert_eq!(
+        tuplet_count(&window),
+        1,
+        "the first Delete keeps the tuplet"
+    );
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Delete,
+        Modifiers::default(),
+    );
+    assert_eq!(tuplet_count(&window), 0, "the second takes it away");
+    assert_eq!(shown(&window, 0)[0], "0 C5 4");
+    assert!(
+        reading(&window).contains("rest"),
+        "the rest in its place is read: {}",
+        reading(&window)
+    );
+}
+
+#[test]
+fn primary_digits_on_a_range_make_every_tuplet_that_fits() {
+    // T2–T4: on a range of bar 0 on both staves, Primary+3 makes a triplet on C (which swallows
+    // D); the half rest's triplet would cross the barline and the bass's whole-bar rest has no
+    // value: both are skipped, in one undo step.
+    let (mut window, mut list) = window();
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'c');
+    type_key(&mut window, &mut list, 'd');
+    for _ in 0..2 {
+        key(
+            &mut window,
+            &mut list,
+            NamedKey::Escape,
+            Modifiers::default(),
+        );
+    }
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    key(&mut window, &mut list, NamedKey::ArrowDown, SHIFT);
+    assert!(window.selection().range().is_some());
+    let steps = window.project().unwrap().project().editor().undo_steps();
+    chord_key(&mut window, &mut list, '3', PRIMARY);
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/6 r 4", "1/3 r 4", "1/2 r 2"]
+    );
+    assert_eq!(
+        shown_in(&window, 1, 0),
+        Vec::<String>::new(),
+        "the bass is empty"
+    );
+    assert_eq!(
+        window.project().unwrap().project().editor().undo_steps(),
+        steps + 1
+    );
+}
+
+#[test]
+fn a_whole_bar_rest_takes_no_tuplet() {
+    // T3: a whole-bar rest selected alone: Primary+3 is refused, and said.
+    let (mut window, mut list) = window();
+    let whole = orchestra_core_model::Command::Overwrite(orchestra_core_model::NewEvent {
+        at: orchestra_core_model::Placement::new(treble(&window), bar(&window, 0), Duration::ZERO),
+        body: orchestra_core_model::NewBody::Rest(RestValue::WholeBar),
+    });
+    window.execute(&whole, &mut list).unwrap();
+    window.layout(WINDOW, &mut list);
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowRight,
+        Modifiers::default(),
+    );
+    assert_eq!(shown(&window, 0), ["0 R"]);
+    let before = document(&window).clone();
+    chord_key(&mut window, &mut list, '3', PRIMARY);
+    assert!(document(&window).same_content(&before));
+    assert_eq!(reading(&window), "Not possible here");
+}
+
+#[test]
+fn azerty_digits_still_make_a_tuplet() {
+    // P9: on AZERTY the key of 3 types '"' without Shift; the digit row's fallback by position
+    // still reads Primary+that key as Primary+3.
+    let (mut window, mut list) = window();
+    type_key(&mut window, &mut list, 'n');
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        window.input(
+            &InputEvent::Key {
+                key: Key::Character("\"".into()),
+                physical: PhysicalKey::Digit(3),
+                state,
+                repeat: false,
+                modifiers: PRIMARY,
+            },
+            &mut list,
+        );
+    }
+    window.layout(WINDOW, &mut list);
+    assert_eq!(tuplet_count(&window), 1);
+}
