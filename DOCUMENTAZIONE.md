@@ -11483,7 +11483,8 @@ e letto.
 nuovi, `score-refused-tuplet-barline` («Un gruppo irregolare non può attraversare la stanghetta») e
 `score-refused-tuplet-depth` («Non si possono annidare altri gruppi irregolari»); una pausa di
 battuta intera riceve «Non è possibile qui». Nomi e rifiuti nelle sei lingue (glossario
-`tuplet_names`, dai cataloghi di MuseScore).
+`tuplet_names`, dai cataloghi di MuseScore; l'italiano *Ottina*, *Novina* e il francese *Nonolet*
+scelti dal proprietario).
 
 **Costo.** Benchmark (`notation_view`): `tuplet_step`, Primario+3 nell'inserimento note, circa 3,5 M
 istruzioni sulla partitura normale e 9,1 M su quella pesante; `clear_tuplet_step`, Canc su una

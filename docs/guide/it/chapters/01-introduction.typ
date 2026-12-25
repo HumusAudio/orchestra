@@ -334,8 +334,8 @@ usi spesso. Entrambe si annullano con un solo *Ctrl+Z*.
 Un gruppo irregolare fa stare un certo numero di note nel tempo di un altro: tre nel tempo di due
 per una terzina. Premi *Ctrl* (⌘ su macOS) con una cifra da 2 a 9: *Ctrl+2* una duina (due nel tempo
 di tre), *Ctrl+3* una terzina, *Ctrl+4* una quartina (quattro nel tempo di tre), *Ctrl+5*, *Ctrl+6*
-e *Ctrl+7* cinque, sei e sette nel tempo di quattro, *Ctrl+8* otto nel tempo di sei, *Ctrl+9* nove
-nel tempo di otto, come in MuseScore. Le cifre funzionano dalla loro posizione sulla tastiera,
+e *Ctrl+7* cinque, sei e sette nel tempo di quattro (quintina, sestina, settimina), *Ctrl+8*
+un'ottina (otto nel tempo di sei), *Ctrl+9* una novina (nove nel tempo di otto), come in MuseScore. Le cifre funzionano dalla loro posizione sulla tastiera,
 quindi su una tastiera francese non serve il Maiuscolo.
 
 - *Nell'inserimento note* il gruppo si scrive dove sta la linea blu, fatto di pause della durata

@@ -10738,7 +10738,7 @@ removes the tuplet. Afterwards the event now covering the place is selected and 
 refusals, `score-refused-tuplet-barline` ("A tuplet cannot cross the barline") and
 `score-refused-tuplet-depth` ("Tuplets cannot be nested any deeper"); a whole-bar rest gets "Not
 possible here". Names and refusals in six languages (glossary `tuplet_names`, from MuseScore's
-catalogues).
+catalogues; Italian *Ottina*, *Novina* and French *Nonolet* chosen by the owner).
 
 **Cost.** Benchmarks (`notation_view`): `tuplet_step`, Primary+3 in note input, about 3.5 M
 instructions on the normal score and 9.1 M on the heavy one; `clear_tuplet_step`, Delete on a

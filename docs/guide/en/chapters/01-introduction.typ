@@ -310,8 +310,9 @@ selected chords back to Orchestra's choice. It has no key at first: give it one 
 A tuplet fits a number of notes in the time of another: three in the time of two for a triplet.
 Press *Ctrl* (⌘ on macOS) with a digit from 2 to 9: *Ctrl+2* a duplet (two in the time of three),
 *Ctrl+3* a triplet, *Ctrl+4* a quadruplet (four in the time of three), *Ctrl+5*, *Ctrl+6* and
-*Ctrl+7* five, six and seven in the time of four, *Ctrl+8* eight in the time of six, *Ctrl+9* nine
-in the time of eight, as in MuseScore. The digits work by their place on the keyboard, so on a
+*Ctrl+7* five, six and seven in the time of four (quintuplet, sextuplet, septuplet), *Ctrl+8* an
+octuplet (eight in the time of six), *Ctrl+9* a nonuplet (nine in the time of eight), as in
+MuseScore. The digits work by their place on the keyboard, so on a
 French keyboard you do not need Shift.
 
 - *In note input* the tuplet is written where the blue line is, made of rests of the duration you
