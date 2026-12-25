@@ -482,7 +482,8 @@ T1–T8 as recommended.
   rests and the second takes the tuplet away (P7). Afterwards the event now covering the place is
   selected.
 - **T7 — Texts.** The eight actions are named as MuseScore's catalogues name them (glossary
-  `tuplet_names`); two new refusals, "A tuplet cannot cross the barline" and "Tuplets cannot be
+  `tuplet_names`), except it 'Ottina', 'Novina' and fr 'Nonolet', chosen by the owner after the
+  check by hand of 2026-12-25 instead of MuseScore's longer phrases; two new refusals, "A tuplet cannot cross the barline" and "Tuplets cannot be
   nested any deeper"; no menu item (P10).
 - **T8 — Cost and tests.** Benchmarks `tuplet_step` and `clear_tuplet_step` (`notation_view`);
   model tests of `keep`, `holds_only_rests` and the caret in a tuplet, the property test drawing
