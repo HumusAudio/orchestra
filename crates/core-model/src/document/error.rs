@@ -177,6 +177,14 @@ pub enum DocumentError {
     NotWritable,
     /// A command inserts bars between the source and the end of this bar repeat (ADR-0026 W6).
     InsideBarRepeat(BarRepeatId),
+    /// A bar repeat asked for in the first bar of the score: no bar comes before it (ADR-0066 R6).
+    NothingToRepeat,
+    /// A bar repeat asked for in this bar, whose length is not that of the bar it would repeat
+    /// (ADR-0066 R6).
+    BarRepeatLength(BarId),
+    /// A bar repeat asked for where this event, of a voice living on another staff, is drawn
+    /// (ADR-0066 R6).
+    NotesOfAnotherStaff(EventId),
     /// A command would delete every bar: at least one bar remains (ADR-0026 §6).
     NoBarsLeft,
     /// No track has this ID.
@@ -395,6 +403,19 @@ impl fmt::Display for DocumentError {
             Self::InsideBarRepeat(id) => write!(
                 f,
                 "bars cannot be inserted inside bar repeat {} and its source",
+                id.get()
+            ),
+            Self::NothingToRepeat => {
+                f.write_str("no bar comes before the first one to be repeated")
+            }
+            Self::BarRepeatLength(id) => write!(
+                f,
+                "bar {} is not as long as the bar it would repeat",
+                id.get()
+            ),
+            Self::NotesOfAnotherStaff(id) => write!(
+                f,
+                "event {} of another staff's voice is drawn in the bar",
                 id.get()
             ),
             Self::NoBarsLeft => f.write_str("at least one bar must remain"),

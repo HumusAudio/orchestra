@@ -70,6 +70,8 @@ menu-add-quindicesima-bassa = 15ma bassa
     .mnemonic = s
 menu-add-key-signature = Tonart…
     .mnemonic = t
+menu-add-repeat-bar = Vorherigen Takt wiederholen
+    .mnemonic = v
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Format
@@ -193,6 +195,22 @@ score-objects-deleted = { $count ->
     }
 score-refused-ottava = Hier ist schon eine Oktavlinie
 score-refused-ottava-tie = Eine gebundene Note würde über die Oktavlinie hinausreichen
+# F2.22d3 (ADR-0066 R1–R10): signs that repeat the previous bar (menu-add-repeat-bar): $count of them
+# added, or removed by Delete; why something cannot be written under a sign, or a sign put. A
+# selected sign is read by score-reading-bar-repeat below. Glossary: bar_repeat.
+score-bar-repeats-added = { $count ->
+        [one] Taktwiederholung hinzugefügt
+       *[other] { $count } Taktwiederholungen hinzugefügt
+    }
+score-bar-repeats-removed = { $count ->
+        [one] Taktwiederholung entfernt
+       *[other] { $count } Taktwiederholungen entfernt
+    }
+score-refused-bar-repeat = Hier steht eine Taktwiederholung: zuerst löschen
+score-refused-repeat-first = Vor dem ersten Takt gibt es nichts zu wiederholen
+score-refused-repeat-length = Der zu wiederholende Takt hat eine andere Länge
+score-refused-repeat-form = Eine Taktwiederholung kann nicht über eine Wiederholung, eine Volta oder einen Sprung reichen
+score-refused-repeat-staff = Hier sind Noten einer anderen Notenzeile gezeichnet
 # F2.22d2b (ADR-0066 V9–V10, Q1–Q9): notes respelled by their key signature ($count of them, or none to
 # change), then the dialog of menu-add-key-signature: its title, how far the key reaches, what
 # happens to instruments with another key, the choice of the mode and the list of keys (named by
@@ -986,6 +1004,9 @@ score-reading-barline =
         [repeat-both] Wiederholungszeichen Ende und Anfang
     }
 score-reading-bar-end = Ende von { $bar }
+# F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
+score-reading-bar-repeat = Taktwiederholung
+score-reading-bar-repeat-source = wiederholt { $bar }
 score-reading-clef =
     { $clef ->
        *[treble] Violinschlüssel

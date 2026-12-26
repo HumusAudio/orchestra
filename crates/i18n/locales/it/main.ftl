@@ -70,6 +70,8 @@ menu-add-quindicesima-bassa = 15ma bassa
     .mnemonic = s
 menu-add-key-signature = Armatura di chiave…
     .mnemonic = a
+menu-add-repeat-bar = Ripeti la battuta precedente
+    .mnemonic = r
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Formato
@@ -193,6 +195,22 @@ score-objects-deleted = { $count ->
     }
 score-refused-ottava = Qui c'è già una linea di ottava
 score-refused-ottava-tie = Una nota legata uscirebbe dalla linea di ottava
+# F2.22d3 (ADR-0066 R1–R10): signs that repeat the previous bar (menu-add-repeat-bar): $count of them
+# added, or removed by Delete; why something cannot be written under a sign, or a sign put. A
+# selected sign is read by score-reading-bar-repeat below. Glossary: bar_repeat.
+score-bar-repeats-added = { $count ->
+        [one] Ripetizione di battuta aggiunta
+       *[other] { $count } ripetizioni di battuta aggiunte
+    }
+score-bar-repeats-removed = { $count ->
+        [one] Ripetizione di battuta tolta
+       *[other] { $count } ripetizioni di battuta tolte
+    }
+score-refused-bar-repeat = Qui c'è una ripetizione di battuta: toglila prima
+score-refused-repeat-first = Prima della prima battuta non c'è niente da ripetere
+score-refused-repeat-length = La battuta da ripetere ha un'altra durata
+score-refused-repeat-form = Una ripetizione di battuta non può attraversare un ritornello, una volta o un salto
+score-refused-repeat-staff = Qui sono disegnate note di un altro rigo
 # F2.22d2b (ADR-0066 V9–V10, Q1–Q9): notes respelled by their key signature ($count of them, or none to
 # change), then the dialog of menu-add-key-signature: its title, how far the key reaches, what
 # happens to instruments with another key, the choice of the mode and the list of keys (named by
@@ -941,6 +959,9 @@ score-reading-barline =
         [repeat-both] stanghetta di fine e inizio ritornello
     }
 score-reading-bar-end = fine della { $bar }
+# F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
+score-reading-bar-repeat = ripetizione di battuta
+score-reading-bar-repeat-source = ripete la { $bar }
 score-reading-clef =
     { $clef ->
        *[treble] chiave di violino

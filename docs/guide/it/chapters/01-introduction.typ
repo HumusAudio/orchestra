@@ -468,6 +468,29 @@ lettore di schermo senti quante note sono state riscritte.
 
 Neanche questi due comandi hanno un tasto all'inizio.
 
+=== Ripetere la battuta precedente
+
+Quando una battuta è uguale a quella prima, puoi scrivere il segno di ripetizione al posto delle note.
+Seleziona una nota o delle battute e scegli *Aggiungi → Ripeti la battuta precedente*. Ogni battuta
+selezionata riceve il segno, su ogni rigo selezionato, e la musica che c'era sparisce; *Modifica →
+Annulla* la riporta. I segni uno dopo l'altro ripetono tutti l'ultima battuta scritta, e se cambi quella
+cambia anche ciò che suonano.
+
+#screenshot(
+  "/dist/screenshots/score-window-repeat.png",
+  [Una ripetizione di battuta nel violino: dopo un clic sul primo accordo della seconda battuta,
+    *Aggiungi → Ripeti la battuta precedente*.],
+)
+
+Un clic seleziona un segno, e ← e → ci si fermano. *Canc* lo toglie e lascia una pausa; spariscono anche
+i segni subito dopo, perché ripeterebbero la pausa. In una battuta con il segno non si possono scrivere
+note: togli prima il segno.
+
+Una battuta non si può ripetere se ha un'altra durata, e i segni non possono stare nella prima battuta
+né a cavallo di un ritornello, di una volta o di un salto. Con un lettore di schermo senti il motivo.
+
+Neanche questo comando ha un tasto all'inizio.
+
 #tip("Suggerimento")[
   Un progetto nuovo non ha ancora strumenti: aggiungerli arriva con la prossima anteprima, e con
   essa l'inserimento note in una partitura cominciata da zero. Fino ad allora l'inserimento note

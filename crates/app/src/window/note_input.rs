@@ -31,6 +31,7 @@
 //! | X | the selected chords' stems flipped from the drawn direction (F2.22c2b, M10) | the same: the chord just entered |
 //! | *Turn into normal notes* (no key) | the selection's tuplets become plain values (F2.22d2a, V8) | the same |
 //! | *Key signature…* (no key) | the dialog that sets the key from the first selected bar (F2.22d2b, V9) | the same |
+//! | *Repeat previous measure* (no key) | a one-bar repeat sign (%) in place of the music of every selected bar (F2.22d3, R2–R6) | the same |
 //! | *Respell by key signature* (no key) | the selected notes foreign to their key spelled by it (F2.22d2b, V10) | the same |
 //! | *Ottava lines* (no key) | a line over the selection, its notes staying in place (F2.22d2a, V3–V5) | the same |
 //! | *Automatic stem direction* (no key) | the selected chords' stems automatic again | the same |
@@ -85,7 +86,7 @@ use super::MainWindow;
 use crate::actions::ActionIds;
 use crate::key_dialog::{KeyDialog, KeyMessage};
 use crate::notation::ScoreClick;
-use crate::notation::reading::{self, InputNews};
+use crate::notation::reading::{self, BarRepeatNews, InputNews};
 
 /// The duration of the next entry (ADR-0066 SI4): a base value and its dots, none, one (the full
 /// stop) or two (the double dot of F2.22c1, precision L3).
@@ -266,6 +267,9 @@ pub(super) enum InputStep {
     Ottava(OttavaKind),
     /// *Key signature…* (F2.22d2b, precision V9): the dialog that sets the key.
     KeySignature,
+    /// *Repeat previous measure* (F2.22d3, precision R2): a one-bar repeat sign in every selected
+    /// bar.
+    RepeatBar,
     /// *Respell by key signature* (F2.22d2b, precision V10).
     Respell,
 }
@@ -385,6 +389,7 @@ fn single_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
         (ids.page_break, InputStep::Break(BreakKind::Page)),
         (ids.plain_values, InputStep::PlainValues),
         (ids.key_signature, InputStep::KeySignature),
+        (ids.repeat_bar, InputStep::RepeatBar),
         (ids.respell, InputStep::Respell),
         (ids.ottava_alta, InputStep::Ottava(OttavaKind::OttavaAlta)),
         (ids.ottava_bassa, InputStep::Ottava(OttavaKind::OttavaBassa)),
@@ -577,6 +582,7 @@ impl MainWindow {
             InputStep::PlainValues => self.plain_values(list),
             InputStep::Ottava(kind) => self.add_ottava(kind, list),
             InputStep::KeySignature => self.open_key_dialog(list),
+            InputStep::RepeatBar => self.repeat_bars(list),
             InputStep::Respell => self.respell(list),
             InputStep::FlipStem => self.flip_stems(list),
             InputStep::AutoStem => self.automatic_stems(list),
@@ -971,7 +977,8 @@ impl MainWindow {
 
     /// Delete on a selected range (F2.22d1, ADR-0066 precisions U5–U6): its bars emptied by one
     /// [`Command::ClearBars`], one undo step. The range stays selected, so the user can write or
-    /// delete again; the screen reader says how many bars were emptied.
+    /// delete again; the screen reader says how many bars were emptied, or, when bar-repeat signs
+    /// went (those after the range in their run too, F2.22d3, R8), how many signs.
     fn clear_range(&mut self, range: BarRange, list: &mut DisplayList) {
         let Some(flow) = self.flow.as_ref() else {
             return;
@@ -984,11 +991,18 @@ impl MainWindow {
             return;
         };
         let count = a.get().abs_diff(b.get()).saturating_add(1);
+        let signs = range.bar_repeats_cleared(flow.project().editor().document());
         if self.run_edit(&Command::ClearBars(range), list).is_err() {
             return;
         }
         self.caret_to_selection();
-        self.say(|localizer| reading::bars_cleared(count, localizer));
+        self.say(|localizer| {
+            if signs == 0 {
+                reading::bars_cleared(count, localizer)
+            } else {
+                reading::bar_repeats(BarRepeatNews::Removed, signs, localizer)
+            }
+        });
     }
 
     /// Enter and Primary+Enter (F2.22d1, ADR-0066 precisions U7–U8): a break of `kind` after the
@@ -1162,6 +1176,42 @@ impl MainWindow {
             self.show_input();
         }
         ran.is_ok()
+    }
+
+    /// *Repeat previous measure* (F2.22d3, ADR-0066 precisions R2–R6): a one-bar repeat sign in
+    /// every selected bar, in place of its music, or in the bars of the selected notes
+    /// ([`Selection::repeat_ranges`]), in one undo step. The notes that were selected are gone, so
+    /// the bars that got a sign become the selection (the last run of them, when picked notes were
+    /// in bars apart); the screen reader says how many signs there are now. A refusal is said and
+    /// changes nothing.
+    fn repeat_bars(&mut self, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let ranges = self.selection.repeat_ranges(document);
+        let Some(&last) = ranges.last() else {
+            return;
+        };
+        let commands: Vec<Command> = ranges.into_iter().map(Command::RepeatBars).collect();
+        if !self.run_commands(&commands, list) {
+            return;
+        }
+        self.selection = Selection::Range(last);
+        self.show_selection_now();
+        self.sync_edit_actions();
+        // One sign is read like any object, with the bar it repeats; several are counted.
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        if last.anchor != last.focus || commands.len() > 1 {
+            let count = commands.iter().fold(0_u32, |sum, command| match command {
+                Command::RepeatBars(range) => sum.saturating_add(range.cells(document)),
+                _ => sum,
+            });
+            self.say(|localizer| reading::bar_repeats(BarRepeatNews::Added, count, localizer));
+        }
     }
 
     /// *8va alta* and the other ottava lines (F2.22d2a, ADR-0066 precisions V3–V5): a line of
@@ -2025,6 +2075,7 @@ impl MainWindow {
                 // The Add menu (F2.22d2a): lines over selected music (V3), tuplets unmade (V8).
                 (ids.plain_values, state(in_tuplet)),
                 (ids.key_signature, state(keyed)),
+                (ids.repeat_bar, state(events || range)),
                 (ids.respell, state(notes)),
                 (ids.ottava_alta, state(events || range)),
                 (ids.ottava_bassa, state(events || range)),

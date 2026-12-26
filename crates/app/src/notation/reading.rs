@@ -162,6 +162,19 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
             "score-refused-ottava"
         }
         CommandError::Document(DocumentError::TieLeavesOttava(_)) => "score-refused-ottava-tie",
+        // Bar repeats (F2.22d3, precisions R6, R7): music written under a sign, then the reasons
+        // why *Repeat previous measure* cannot put one.
+        CommandError::Document(DocumentError::Invalid(Violation::BarRepeatNotEmpty(_))) => {
+            "score-refused-bar-repeat"
+        }
+        CommandError::Document(DocumentError::NothingToRepeat) => "score-refused-repeat-first",
+        CommandError::Document(DocumentError::BarRepeatLength(_)) => "score-refused-repeat-length",
+        CommandError::Document(DocumentError::Invalid(Violation::BarRepeatAcrossForm(_))) => {
+            "score-refused-repeat-form"
+        }
+        CommandError::Document(DocumentError::NotesOfAnotherStaff(_)) => {
+            "score-refused-repeat-staff"
+        }
         _ => "score-refused",
     };
     let text = localizer.format(key, None).ok()?;
@@ -239,6 +252,29 @@ pub(crate) fn bars_cleared(count: u32, localizer: &Localizer) -> Option<String> 
         &[("count", u64::from(count))],
         localizer,
     )
+}
+
+/// What happened to bar-repeat signs, for [`bar_repeats`] (F2.22d3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BarRepeatNews {
+    /// *Repeat previous measure* put them.
+    Added,
+    /// Delete took them away.
+    Removed,
+}
+
+/// What the screen reader hears after `count` bar-repeat signs were added or removed (F2.22d3,
+/// ADR-0066 precisions R3, R8).
+pub(crate) fn bar_repeats(
+    what: BarRepeatNews,
+    count: u32,
+    localizer: &Localizer,
+) -> Option<String> {
+    let key = match what {
+        BarRepeatNews::Added => "score-bar-repeats-added",
+        BarRepeatNews::Removed => "score-bar-repeats-removed",
+    };
+    news(key, &[("count", u64::from(count))], localizer)
 }
 
 /// What the screen reader hears after Enter or Primary+Enter put `count` breaks of a kind, or
@@ -723,6 +759,21 @@ impl Reader<'_> {
         out: &mut Vec<String>,
     ) -> Option<()> {
         let bars = self.doc.bars();
+        if anchor == focus
+            && let Some(source) = self
+                .doc
+                .repeated_bar(anchor.staff, bars.index_of(anchor.bar)?)
+        {
+            // A bar-repeat sign, which is all its bar shows (F2.22d3, ADR-0066 R9): "bar repeat,
+            // repeats measure 4, measure 5, Piano, upper staff".
+            out.push(self.format("score-reading-bar-repeat", &FluentArgs::new())?);
+            let mut args = FluentArgs::new();
+            args.set("bar", self.bar(source)?);
+            out.push(self.format("score-reading-bar-repeat-source", &args)?);
+            out.push(self.bar(anchor.bar)?);
+            out.push(self.staff(anchor.staff)?);
+            return Some(());
+        }
         let (a, b) = (bars.index_of(anchor.bar)?, bars.index_of(focus.bar)?);
         let (first_bar, last_bar) = if a.get() <= b.get() {
             (anchor.bar, focus.bar)

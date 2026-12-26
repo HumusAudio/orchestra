@@ -64,8 +64,8 @@
 //! cells of the bars whose beats moved. Lookups are hash maps keyed by IDs: O(1) on average.
 
 use orchestra_core_model::{
-    BarId, ChangeSet, ClefId, Document, EventId, IdMap, IdSet, InstrumentId, KeyChangeId,
-    ObjectRef, Spacing, SpacingFactor, StaffId, StemDirection,
+    BarId, BarRepeat, BarRepeatId, ChangeSet, ClefId, Document, EventId, IdMap, IdSet,
+    InstrumentId, KeyChangeId, ObjectRef, Spacing, SpacingFactor, StaffId, StemDirection,
 };
 
 use crate::drawn::DrawnIndex;
@@ -133,6 +133,9 @@ pub struct Engraver {
     clef_index: IdMap<ClefId, (StaffId, BarId)>,
     /// Where each key change or key override was: its bar, and the instrument for an override.
     key_index: IdMap<KeyChangeId, (BarId, Option<InstrumentId>)>,
+    /// Where each bar repeat was: its staff, its first and its last bar (F2.22d3). A removed run is
+    /// no longer in the document to say which cells lose their sign.
+    repeat_index: IdMap<BarRepeatId, (StaffId, BarId, BarId)>,
     /// The beat layout of every bar when last engraved: what beaming and the columns read from
     /// the meter map. Kept once per bar, not in every cell's context (the same for every staff).
     meters: IdMap<BarId, BarMeter>,
@@ -170,6 +173,7 @@ impl Engraver {
             columns: IdMap::default(),
             clef_index: IdMap::default(),
             key_index: IdMap::default(),
+            repeat_index: IdMap::default(),
             meters: IdMap::default(),
             drawn: DrawnIndex::default(),
         };
@@ -481,6 +485,22 @@ impl Engraver {
         for mark in doc.key_changes().as_slice() {
             self.key_index.insert(mark.id(), (mark.bar(), None));
         }
+        self.repeat_index.clear();
+        for track in doc.tracks() {
+            for repeat in track.instrument().bar_repeats() {
+                if let Some(place) = Self::repeat_place(doc, repeat) {
+                    self.repeat_index.insert(repeat.id(), place);
+                }
+            }
+        }
+    }
+
+    /// Where a bar repeat is: its staff, its first and its last bar. O(1) average.
+    fn repeat_place(doc: &Document, repeat: &BarRepeat) -> Option<(StaffId, BarId, BarId)> {
+        let first = doc.bars().index_of(repeat.first())?.get();
+        let last = first.checked_add(repeat.count())?.checked_sub(1)?;
+        let last = doc.bars().id_at(BarIndex::new(last))?;
+        Some((repeat.staff(), repeat.first(), last))
     }
 
     /// Applies one `ChangeSet` (from a transaction, an undo or a redo) to the caches.
@@ -781,6 +801,31 @@ impl Engraver {
                         for (s, owner) in self.instruments.iter().enumerate() {
                             if instrument.is_none_or(|i| i == *owner) {
                                 plan.dirty(s, b);
+                            }
+                        }
+                    }
+                }
+                ObjectRef::BarRepeat(id) => {
+                    // Its cells before and now: their events may not have changed (a run that
+                    // only grows or shrinks), but their sign did. A bar that is gone is taken
+                    // where the bars after it now stand.
+                    touched = true;
+                    let now = doc
+                        .tracks()
+                        .iter()
+                        .flat_map(|track| track.instrument().bar_repeats())
+                        .find(|r| r.id() == *id)
+                        .and_then(|r| Self::repeat_place(doc, r));
+                    for (staff, first, last) in
+                        self.repeat_index.get(id).copied().into_iter().chain(now)
+                    {
+                        if let (Some(s), Some(a), Some(b)) = (
+                            self.staves.iter().position(|x| *x == staff),
+                            at(&first),
+                            at(&last),
+                        ) {
+                            for bar in a.min(b)..=a.max(b).min(self.bars.len().saturating_sub(1)) {
+                                plan.dirty(s, bar);
                             }
                         }
                     }
