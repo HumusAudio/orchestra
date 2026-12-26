@@ -249,7 +249,10 @@ Ciò che hai scritto si può cambiare dopo, dentro o fuori dall'inserimento note
 
 - *Canc* (su macOS anche Backspace), oppure *Modifica → Elimina*, trasforma le note e gli accordi
   selezionati in pause della stessa durata. Una sola nota selezionata in un accordo esce
-  dall'accordo e le altre note restano.
+  dall'accordo e le altre note restano. Con un intervallo di battute selezionato le svuota: le note
+  e le pause spariscono, insieme alle dinamiche e alle forcelle che stanno tutte lì dentro, e
+  resta una pausa di battuta intera. Le battute non vengono tolte, e restano anche chiavi,
+  armature, tempi, linee d'ottava e ritornelli.
 - *1* … *9* e *.* funzionano anche fuori dall'inserimento note quando sono selezionate note o pause:
   danno loro quella durata, o aggiungono o tolgono il punto. Una nota più corta lascia delle pause
   dopo di sé; una più lunga scrive sopra quello che segue, oltre la stanghetta con una legatura se
@@ -305,12 +308,33 @@ voce. *Ctrl+Alt+1* ti riporta alla prima voce nello stesso punto.
 può fermarsi prima della fine della battuta. Una pausa della prima voce resta: tiene la battuta
 completa.
 
+=== Spostare le note in un'altra voce
+
+Le note già scritte si possono spostare. Fuori dall'inserimento note selezionale e premi
+*Ctrl+Alt+1* … *Ctrl+Alt+4* (⌘⌥1 … ⌘⌥4 su macOS): vanno in quella voce, nello stesso punto e sullo
+stesso rigo, e un lettore di schermo dice «Spostato nella voce 2». Articolazioni, legature e
+abbellimenti le seguono; al loro posto resta una pausa. Puoi spostare una sola nota di un accordo,
+o tutte le note di un intervallo di battute. Le note unite da una legatura di valore si spostano
+insieme.
+
+Le note prendono il posto delle pause dell'altra voce, e si uniscono a un accordo che comincia nello
+stesso punto con la stessa durata. Se lì c'è altra musica restano dove sono («In quella voce c'è già
+un'altra nota»); quando alcune ci stanno e altre no, le prime si spostano e il lettore di schermo dice
+quante non avevano spazio. Un gruppo irregolare si sposta solo se è selezionato per intero. Tutto si
+annulla con un solo *Ctrl+Z*.
+
+#screenshot(
+  "/dist/screenshots/score-window-moved.png",
+  [Un accordo spostato nella voce 2: dopo un clic sul primo accordo della seconda battuta,
+    Ctrl+Alt+2. Nella prima voce resta una pausa al suo posto.],
+)
+
 === Invertire i gambi
 
 Orchestra sceglie da sé la direzione di ogni gambo: secondo la posizione delle note sul rigo,
 secondo la voce quando un rigo ne ha due, secondo l'intero gruppo quando le note sono unite da una
 travatura. Quando lo vuoi dall'altra parte, seleziona le note o gli accordi e premi *X*
-(*Modifica → Inverti direzione gambi*): ogni accordo selezionato prende la direzione opposta a
+(*Formato → Inverti direzione gambi*): ogni accordo selezionato prende la direzione opposta a
 quella che aveva, e la mantiene. Nell'inserimento note *X* inverte l'accordo appena scritto. Un
 lettore di schermo dice «Gambo in su», «Gambi in giù», oppure «Gambi invertiti» quando alcuni sono
 andati in su e altri in giù.
@@ -318,7 +342,7 @@ andati in su e altri in giù.
 In un gruppo di note unite da una travatura il primo accordo di cui hai scelto la direzione decide
 per tutto il gruppo, travatura compresa; le acciaccature e le appoggiature funzionano allo stesso
 modo. Un accordo mantiene la sua direzione quando ne cambi l'altezza o lo sposti, e la perde quando
-lo cancelli. *Modifica → Direzione automatica dei gambi* restituisce gli accordi selezionati alla
+lo cancelli. *Formato → Direzione automatica dei gambi* restituisce gli accordi selezionati alla
 scelta di Orchestra. All'inizio non ha un tasto: assegnagliene uno in *Preferenze → Tastiera* se la
 usi spesso. Entrambe si annullano con un solo *Ctrl+Z*.
 
@@ -327,6 +351,24 @@ usi spesso. Entrambe si annullano con un solo *Ctrl+Z*.
   [Un gambo invertito: dopo un clic sul primo accordo della seconda battuta, X. L'accordo era il
     primo del suo gruppo, quindi tutto il gruppo si è girato, con la travatura sopra; i punti di
     staccato e la legatura sono passati dall'altra parte.],
+)
+
+=== Interruzioni di sistema e di pagina
+
+Orchestra decide da sé dove va a capo la musica. Per deciderlo tu, seleziona una nota o una battuta
+e premi *Invio* (*Formato → Interruzione di sistema*): la musica dopo quella battuta comincia su un
+nuovo sistema. *Ctrl+Invio* (⌘Invio su macOS, *Formato → Interruzione di pagina*) la fa cominciare su
+una nuova pagina. Con più battute selezionate l'interruzione va prima della prima e dopo l'ultima,
+così hanno un sistema o una pagina tutta per loro.
+
+Lo stesso tasto premuto di nuovo toglie l'interruzione; l'altro la cambia da un tipo all'altro. Per
+ora sulla partitura non c'è un segno che mostri dove sta un'interruzione: un lettore di schermo dice
+quando la aggiungi e quando la togli.
+
+#screenshot(
+  "/dist/screenshots/score-window-break.png",
+  [Un'interruzione di sistema: dopo un clic sul primo accordo della seconda battuta, Invio. La terza
+    battuta comincia un nuovo sistema.],
 )
 
 === Gruppi irregolari

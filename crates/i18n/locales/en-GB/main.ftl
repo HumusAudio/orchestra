@@ -35,10 +35,6 @@ menu-edit-paste = Paste
     .mnemonic = p
 menu-edit-delete = Delete
     .mnemonic = d
-menu-edit-flip-stem = Flip stem direction
-    .mnemonic = f
-menu-edit-auto-stem = Automatic stem direction
-    .mnemonic = m
 menu-edit-select-all = Select all
     .mnemonic = a
 menu-edit-preferences = Preferences…
@@ -53,6 +49,18 @@ menu-view-zoom-out = Zoom out
     .mnemonic = o
 menu-view-actual-size = Actual size
     .mnemonic = a
+# F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
+# stem_actions.
+menu-format = Format
+    .mnemonic = o
+menu-format-system-break = System break
+    .mnemonic = s
+menu-format-page-break = Page break
+    .mnemonic = p
+menu-format-flip-stem = Flip stem direction
+    .mnemonic = f
+menu-format-auto-stem = Automatic stem direction
+    .mnemonic = m
 # The notation view's movements of the selection (F2.21c2b1, ADR-0064 KS2): actions of the
 # notation context, in no menu (no mnemonic); their names show in the shortcut editor.
 action-notation-previous-bar = Go to previous bar
@@ -127,6 +135,32 @@ score-refused-tuplet-fit = It does not fit in the tuplet
 score-refused-tuplet-barline = A tuplet cannot cross the barline
 score-refused-tuplet-depth = Tuplets cannot be nested any deeper
 score-refused-tie = No note of the same pitch follows to tie to
+# F2.22d1 (ADR-0066 U1–U4): notes moved to another voice; $voice is its number (1 to 4), $count the
+# notes left where they were. Glossary: voice_actions.
+score-refused-voice = Another note is in the way in that voice
+score-voice-moved = Moved to voice { $voice }
+score-voice-moved-some = Moved to voice { $voice }, { $count ->
+        [one] { $count } note had no room
+       *[other] { $count } notes had no room
+    }
+# F2.22d1 (U5): Delete emptied $count bars, which stay. Glossary: measure, clear_measures.
+score-measures-cleared = { $count ->
+        [one] Bar cleared
+       *[other] Bars cleared
+    }
+# F2.22d1 (U7, U10): $count breaks added or removed. Glossary: layout_breaks.
+score-break-system = { $count ->
+        [one] System break added
+       *[other] System breaks added
+    }
+score-break-page = { $count ->
+        [one] Page break added
+       *[other] Page breaks added
+    }
+score-break-removed = { $count ->
+        [one] Break removed
+       *[other] Breaks removed
+    }
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.
 score-note-input-on = Note input, { $duration }

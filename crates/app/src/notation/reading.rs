@@ -48,8 +48,8 @@
 mod objects;
 
 use orchestra_core_model::{
-    BarId, BaseValue, CommandError, Document, DocumentError, EventRef, GraceKind, Note, NoteValue,
-    Pitch, RestValue, Selected, Selection, Staff, StaffId, Step, Tie,
+    BarId, BaseValue, BreakKind, CommandError, Document, DocumentError, EventRef, GraceKind, Note,
+    NoteValue, Pitch, RestValue, Selected, Selection, Staff, StaffId, Step, Tie,
 };
 use orchestra_core_time::{BarPosition, Duration};
 use orchestra_i18n::{FluentArgs, Localizer};
@@ -153,6 +153,8 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
         }
         CommandError::Document(DocumentError::TupletTooDeep) => "score-refused-tuplet-depth",
         CommandError::Document(DocumentError::NothingToTie) => "score-refused-tie",
+        // Primary+Alt+1–4 out of note input (F2.22d1, precision U2).
+        CommandError::Document(DocumentError::VoiceOccupied(_)) => "score-refused-voice",
         _ => "score-refused",
     };
     let text = localizer.format(key, None).ok()?;
@@ -193,6 +195,59 @@ pub(crate) fn stems(news: StemNews, localizer: &Localizer) -> Option<String> {
     let text = localizer.format(key, Some(&args)).ok()?;
     // Without the isolation marks Fluent puts around arguments, as every reading here.
     Some(text.replace(['\u{2068}', '\u{2069}'], ""))
+}
+
+/// The message `key` with whole-number arguments, without the isolation marks Fluent puts around
+/// them. `None` if it is missing (never: the catalogues' parity test checks every key).
+fn news(key: &str, numbers: &[(&'static str, u64)], localizer: &Localizer) -> Option<String> {
+    let mut args = FluentArgs::new();
+    for &(name, number) in numbers {
+        args.set(name, number);
+    }
+    let text = localizer.format(key, Some(&args)).ok()?;
+    Some(text.replace(['\u{2068}', '\u{2069}'], ""))
+}
+
+/// What the screen reader hears after notes moved to the voice of `rank` (0 is voice 1; F2.22d1,
+/// ADR-0066 precision U2): "Moved to voice 2", and how many notes, `left`, had no room there.
+pub(crate) fn moved_to_voice(rank: usize, left: usize, localizer: &Localizer) -> Option<String> {
+    // A rank is at most 3 and a count of notes far below 2⁶⁴.
+    let number = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+    let voice = ("voice", number(rank.saturating_add(1)));
+    if left == 0 {
+        news("score-voice-moved", &[voice], localizer)
+    } else {
+        news(
+            "score-voice-moved-some",
+            &[voice, ("count", number(left))],
+            localizer,
+        )
+    }
+}
+
+/// What the screen reader hears after Delete emptied `count` bars (F2.22d1, precision U5).
+pub(crate) fn bars_cleared(count: u32, localizer: &Localizer) -> Option<String> {
+    news(
+        "score-measures-cleared",
+        &[("count", u64::from(count))],
+        localizer,
+    )
+}
+
+/// What the screen reader hears after Enter or Primary+Enter put `count` breaks of a kind, or
+/// removed them with `None` (F2.22d1, precisions U7, U10).
+pub(crate) fn breaks(
+    kind: Option<BreakKind>,
+    count: usize,
+    localizer: &Localizer,
+) -> Option<String> {
+    let key = match kind {
+        Some(BreakKind::System) => "score-break-system",
+        Some(BreakKind::Page) => "score-break-page",
+        None => "score-break-removed",
+    };
+    let count = u64::try_from(count).unwrap_or(u64::MAX);
+    news(key, &[("count", count)], localizer)
 }
 
 /// What changed in note input, for [`note_input`].

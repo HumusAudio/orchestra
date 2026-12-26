@@ -14,7 +14,7 @@
 use accesskit::Role;
 use orchestra_app::{MainWindow, SceneContext};
 use orchestra_core_model::{
-    BarId, Caret, Document, EventBody, NoteValue, RestValue, Selected, VoiceId,
+    BarId, BreakKind, Caret, Document, EventBody, NoteValue, RestValue, Selected, VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Rational};
 use orchestra_test_scores::empty_piano;
@@ -815,7 +815,10 @@ fn primary_alt_digits_choose_the_voice() {
     // one undo step with the voice (M2); Primary+Alt+1 goes back to voice 1 at the same place.
     let (mut window, mut list) = window();
     let ids = window.actions().unwrap();
-    assert!(!enabled(&window, ids.voice_2), "disabled out of note input");
+    assert!(
+        !enabled(&window, ids.voice_2),
+        "nothing to move is selected"
+    );
     type_key(&mut window, &mut list, 'n');
     assert!(enabled(&window, ids.voice_2));
     for c in ['c', 'd', 'e', 'f'] {
@@ -1203,4 +1206,219 @@ fn azerty_digits_still_make_a_tuplet() {
     }
     window.layout(WINDOW, &mut list);
     assert_eq!(tuplet_count(&window), 1);
+}
+
+// ------------------------------------------------------------------------------------------------
+// F2.22d1: notes to another voice, bars emptied, breaks (ADR-0066 M7, precisions U1–U10)
+// ------------------------------------------------------------------------------------------------
+
+/// The undo steps of the window's editor.
+fn undo_steps(window: &MainWindow) -> usize {
+    window.project().unwrap().project().editor().undo_steps()
+}
+
+/// C D E F entered in bar 0, note input left, F selected.
+fn four_notes() -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = window();
+    for c in ['n', 'c', 'd', 'e', 'f'] {
+        type_key(&mut window, &mut list, c);
+    }
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    assert!(window.note_input().is_none());
+    (window, list)
+}
+
+/// The selected event of bar 0 turned into the range of that bar on the treble staff: Shift+↓
+/// extends it to the bass staff and Shift+↑ takes that one away again.
+fn select_bar_zero(window: &mut MainWindow, list: &mut DisplayList) {
+    key(window, list, NamedKey::ArrowDown, SHIFT);
+    key(window, list, NamedKey::ArrowUp, SHIFT);
+    let range = window.selection().range().unwrap();
+    assert_eq!(range.anchor, range.focus);
+    assert_eq!(range.anchor.bar, bar(window, 0));
+}
+
+#[test]
+fn primary_alt_digits_move_the_selected_notes() {
+    // M7, U1, U3: F moves to voice 2, created with a rest before it, and stays selected; voice 1
+    // keeps a rest; one undo step. Back to voice 1, voice 2 is left empty.
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    assert!(enabled(&window, ids.voice_2), "notes are selected");
+    let before = document(&window).clone();
+    let selected = window.selection().clone();
+    let steps = undo_steps(&window);
+    chord_key(&mut window, &mut list, '2', PRIMARY_ALT);
+    assert_eq!(reading(&window), "Moved to voice 2");
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/4 D5 4", "1/2 E5 4", "3/4 r 4"]
+    );
+    assert_eq!(shown_in(&window, 2, 0), ["0 r 2.", "3/4 F5 4"]);
+    assert_eq!(window.selection(), &selected);
+    assert_eq!(undo_steps(&window), steps + 1);
+    // Already there: refused, no step.
+    chord_key(&mut window, &mut list, '2', PRIMARY_ALT);
+    assert_eq!(reading(&window), "Not possible here");
+    assert_eq!(undo_steps(&window), steps + 1);
+    chord_key(&mut window, &mut list, '1', PRIMARY_ALT);
+    assert_eq!(shown_in(&window, 2, 0), Vec::<String>::new());
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/4 D5 4", "1/2 E5 4", "3/4 F5 4"]
+    );
+    for _ in 0..2 {
+        press(&mut window, &mut list, &Key::Character("z".into()), PRIMARY);
+    }
+    window.layout(WINDOW, &mut list);
+    assert!(document(&window).same_content(&before));
+}
+
+#[test]
+fn notes_without_room_stay_and_are_counted() {
+    // U2: a half note of voice 2 under C and D: on the bar's range, E and F move and the two
+    // others stay; the reader says how many.
+    let (mut window, mut list) = window();
+    type_key(&mut window, &mut list, 'n');
+    chord_key(&mut window, &mut list, '2', PRIMARY_ALT);
+    type_key(&mut window, &mut list, '6');
+    type_key(&mut window, &mut list, 'c');
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowLeft,
+        Modifiers::default(),
+    );
+    chord_key(&mut window, &mut list, '1', PRIMARY_ALT);
+    for c in ['5', 'c', 'd', 'e', 'f'] {
+        type_key(&mut window, &mut list, c);
+    }
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Escape,
+        Modifiers::default(),
+    );
+    assert_eq!(shown(&window, 0).len(), 4);
+    select_bar_zero(&mut window, &mut list);
+    chord_key(&mut window, &mut list, '2', PRIMARY_ALT);
+    assert_eq!(reading(&window), "Moved to voice 2, 2 notes had no room");
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/4 D5 4", "1/2 r 4", "3/4 r 4"]
+    );
+    assert_eq!(shown_in(&window, 2, 0)[1..], ["1/2 E5 4", "3/4 F5 4"]);
+    // Alone, C has no room at all: the reason is said and nothing changes.
+    let steps = undo_steps(&window);
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::ArrowLeft,
+        Modifiers::default(),
+    );
+    chord_key(&mut window, &mut list, '2', PRIMARY_ALT);
+    assert_eq!(reading(&window), "Another note is in the way in that voice");
+    assert_eq!(undo_steps(&window), steps);
+}
+
+#[test]
+fn a_chord_that_joins_another_leaves_that_one_selected() {
+    // U2: F in voice 2, then A in voice 1 at the same place with the same value: moving the A
+    // joins the two, and the joined chord is the selection.
+    let (mut window, mut list) = four_notes();
+    chord_key(&mut window, &mut list, '2', PRIMARY_ALT);
+    let host = *window.selection().objects().first().unwrap();
+    // The rest left in voice 1, on beat 4: from E, → is the rest; note input there writes A.
+    for named in [NamedKey::ArrowLeft, NamedKey::Escape] {
+        key(&mut window, &mut list, named, Modifiers::default());
+    }
+    for _ in 0..4 {
+        key(
+            &mut window,
+            &mut list,
+            NamedKey::ArrowRight,
+            Modifiers::default(),
+        );
+    }
+    for c in ['n', 'a', 'n'] {
+        type_key(&mut window, &mut list, c);
+    }
+    assert_eq!(shown(&window, 0)[3], "3/4 A5 4");
+    chord_key(&mut window, &mut list, '2', PRIMARY_ALT);
+    assert_eq!(shown(&window, 0)[3], "3/4 r 4");
+    assert_eq!(window.selection().objects(), [host]);
+}
+
+#[test]
+fn delete_empties_a_range() {
+    // U5: Delete on the range of bar 0 writes a whole-bar rest; the range stays selected and the
+    // reader says so; one undo brings the notes back.
+    let (mut window, mut list) = four_notes();
+    let before = document(&window).clone();
+    select_bar_zero(&mut window, &mut list);
+    let ids = window.actions().unwrap();
+    assert!(enabled(&window, ids.delete), "a range is selected");
+    let steps = undo_steps(&window);
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Delete,
+        Modifiers::default(),
+    );
+    assert_eq!(shown(&window, 0), ["0 R"]);
+    assert_eq!(document(&window).bars().len(), before.bars().len());
+    assert!(window.selection().range().is_some());
+    assert_eq!(reading(&window), "Measure cleared");
+    assert_eq!(undo_steps(&window), steps + 1);
+    press(&mut window, &mut list, &Key::Character("z".into()), PRIMARY);
+    window.layout(WINDOW, &mut list);
+    assert!(document(&window).same_content(&before));
+}
+
+#[test]
+fn enter_toggles_a_break_after_the_selection() {
+    // U7–U8, U10: Enter puts a system break after the selected bar, Primary+Enter makes it a page
+    // break, Primary+Enter again removes it; every step is said. In the last bar it is refused.
+    let ids = window().0.actions().unwrap();
+    assert!(!enabled(&window().0, ids.system_break), "nothing selected");
+    let (mut window, mut list) = four_notes();
+    let found = |window: &MainWindow| -> Vec<(BarId, BreakKind)> {
+        document(window)
+            .breaks()
+            .iter()
+            .map(|b| (b.bar(), b.kind()))
+            .collect()
+    };
+    let plain = Modifiers::default();
+    assert!(enabled(&window, ids.system_break));
+    let pages = window.notation().unwrap().page_count();
+    key(&mut window, &mut list, NamedKey::Enter, plain);
+    assert_eq!(found(&window), [(bar(&window, 1), BreakKind::System)]);
+    assert_eq!(reading(&window), "System break added");
+    key(&mut window, &mut list, NamedKey::Enter, PRIMARY);
+    assert_eq!(found(&window), [(bar(&window, 1), BreakKind::Page)]);
+    assert_eq!(reading(&window), "Page break added");
+    assert_eq!(window.notation().unwrap().page_count(), pages + 1);
+    key(&mut window, &mut list, NamedKey::Enter, PRIMARY);
+    assert_eq!(found(&window), []);
+    assert_eq!(reading(&window), "Break removed");
+    // The last bar, clicked where it is empty: its range is selected, and no bar follows it.
+    let staff = document(&window).tracks()[0].instrument().staves()[0].id();
+    let last = bar(&window, 7);
+    window.score_click(orchestra_app::ScoreClick {
+        hit: Some(orchestra_app::ScoreHit {
+            object: None,
+            cell: orchestra_core_model::BarCell { staff, bar: last },
+        }),
+        toggle: false,
+        extend: false,
+    });
+    key(&mut window, &mut list, NamedKey::Enter, plain);
+    assert_eq!(found(&window), []);
+    assert_eq!(reading(&window), "Not possible here");
 }

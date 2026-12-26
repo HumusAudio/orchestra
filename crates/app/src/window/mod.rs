@@ -785,6 +785,11 @@ impl MainWindow {
                 WindowMessage::ScorePitch(shift) => {
                     inputs.push(ScoreInput::Input(note_input::InputStep::Shift(shift)));
                 }
+                WindowMessage::ScoreBreak => {
+                    inputs.push(ScoreInput::Input(note_input::InputStep::Break(
+                        orchestra_core_model::BreakKind::System,
+                    )));
+                }
                 WindowMessage::ScoreFocused => score_focused = true,
                 // Full screen asks the window (F2.11d1), About opens its dialog (F2.12a3b), the
                 // file actions and Quit go through the open project (F2.12a5b: Quit asks about

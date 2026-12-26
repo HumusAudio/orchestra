@@ -2679,7 +2679,7 @@ fr = "Utiliser la voix 1, Voix 2, Saisie des notes, voix 2, noire"
 de = "Stimme 1 verwenden, Stimme 2, Noteneingabe, Stimme 2, Viertelnote"
 es = "Usar la voz 1, Voz 2, Introducción de notas, voz 2, negra"
 sources = ["musescore-ui"]
-note = """The voice actions of note input (action-notation-voice-1…4, F2.22c2a, ADR-0066 precisions M1, M6) and what the screen reader says when a voice is chosen (score-note-input-voice) or note input starts in a voice other than the first (score-note-input-on-voice). MuseScore Studio's handbook lists the action as 'Use voice 1' (Ctrl+Alt+1, Cmd+Option+1 on macOS; handbook.musescore.org, 'All keyboard shortcuts', read 2026-12-23); its toolbar buttons are 'Voice 1'…'Voice 4'. The noun is this glossary's 'voice' (it 'voce', fr 'voix', de 'Stimme', es 'voz'); the verb follows our other actions: it 'Usa la voce 1' (imperative, as 'Inserisci'), fr 'Utiliser la voix 1' (infinitive, as 'Saisir'), de 'Stimme 1 verwenden' (verb last, as 'Note A eingeben'), es 'Usar la voz 1' (infinitive, as 'Introducir'). The spoken 'Voice 2' is capitalised as a sentence of its own; inside 'Note input, voice 2, …' it is lower case as score-reading-voice (de 'Stimme' always capitalised). The translations of MuseScore's 'Use voice' were not found in its shipped catalogues: review by native speakers welcome."""
+note = """The voice actions of note input (action-notation-voice-1…4, F2.22c2a, ADR-0066 precisions M1, M6) and what the screen reader says when a voice is chosen (score-note-input-voice) or note input starts in a voice other than the first (score-note-input-on-voice). MuseScore Studio's handbook lists the action as 'Use voice 1' (Ctrl+Alt+1, Cmd+Option+1 on macOS; handbook.musescore.org, 'All keyboard shortcuts', read 2026-12-23); its toolbar buttons are 'Voice 1'…'Voice 4'. The noun is this glossary's 'voice' (it 'voce', fr 'voix', de 'Stimme', es 'voz'); the verb follows our other actions: it 'Usa la voce 1' (imperative, as 'Inserisci'), fr 'Utiliser la voix 1' (infinitive, as 'Saisir'), de 'Stimme 1 verwenden' (verb last, as 'Note A eingeben'), es 'Usar la voz 1' (infinitive, as 'Introducir'). The spoken 'Voice 2' is capitalised as a sentence of its own; inside 'Note input, voice 2, …' it is lower case as score-reading-voice (de 'Stimme' always capitalised). The translations of MuseScore's 'Use voice' were not found in its shipped catalogues: since F2.22d1 the same actions move the selected notes out of note input, so their names stay as they are (MuseScore's do both too), and the sentences 'Moved to voice 2' (it 'Spostato nella voce 2', fr 'Déplacé vers la voix 2', de 'In Stimme 2 verschoben', es 'Movido a la voz 2'), its variant with the notes that had no room, and the refusal score-refused-voice are ours; review by native speakers welcome."""
 review = true
 
 [[term]]
@@ -2705,7 +2705,7 @@ fr = "Changer le sens des hampes, Sens automatique des hampes, Hampe vers le hau
 de = "Halsrichtung umdrehen, Automatische Halsrichtung, Notenhals nach oben, Notenhälse nach unten, Halsrichtung umgedreht, Automatische Halsrichtung"
 es = "Invertir dirección de las plicas, Dirección automática de las plicas, Plica arriba, Plicas abajo, Plicas invertidas, Plicas automáticas"
 sources = ["musescore-ui"]
-note = """The two Edit menu items of stem directions (menu-edit-flip-stem, X; menu-edit-auto-stem, no key; F2.22c2b, ADR-0066 M10, owner's choices N4–N5) and what the screen reader says after them (score-stems-up, -down, -flipped, -auto, with plurals by $count). MuseScore Studio's 'Flip direction' (X; catalogues of branch main, read 2026-12-24) is it 'Inverti direzione gambi note', fr 'Changer de sens', de 'Richtung umdrehen', es 'Invertir dirección', en_GB 'Flip direction'; MuseScore's action flips slurs, ties and more too, ours only stems, so the menu names the stems (this glossary's 'stem'), keeping MuseScore's verbs: 'Flip stem direction', it 'Inverti direzione gambi', fr 'Changer le sens des hampes', de 'Halsrichtung umdrehen', es 'Invertir dirección de las plicas'. MuseScore has no item for the automatic direction (its Properties panel offers 'Auto', it 'Automatica', fr 'Auto', de 'Autom.', es 'Automáticamente'); we name it after its 'Stem direction' with that adjective. The spoken sentences use MuseScore's 'Up'/'Down' (it 'Su'/'Giù', fr 'Vers le haut'/'Vers le bas', de 'Nach oben'/'Nach unten', es 'Arriba'/'Abajo'). Mnemonics: en f, m; it v, d; fr h, m; de h, u; es i, a, unique in the Edit menu. Review by native speakers welcome."""
+note = """The two Format menu items of stem directions (menu-format-flip-stem, X; menu-format-auto-stem, no key; F2.22c2b, moved from the Edit to the Format menu in F2.22d1, ADR-0066 M10, owner's choices N4–N5) and what the screen reader says after them (score-stems-up, -down, -flipped, -auto, with plurals by $count). MuseScore Studio's 'Flip direction' (X; catalogues of branch main, read 2026-12-24) is it 'Inverti direzione gambi note', fr 'Changer de sens', de 'Richtung umdrehen', es 'Invertir dirección', en_GB 'Flip direction'; MuseScore's action flips slurs, ties and more too, ours only stems, so the menu names the stems (this glossary's 'stem'), keeping MuseScore's verbs: 'Flip stem direction', it 'Inverti direzione gambi', fr 'Changer le sens des hampes', de 'Halsrichtung umdrehen', es 'Invertir dirección de las plicas'. MuseScore has no item for the automatic direction (its Properties panel offers 'Auto', it 'Automatica', fr 'Auto', de 'Autom.', es 'Automáticamente'); we name it after its 'Stem direction' with that adjective. The spoken sentences use MuseScore's 'Up'/'Down' (it 'Su'/'Giù', fr 'Vers le haut'/'Vers le bas', de 'Nach oben'/'Nach unten', es 'Arriba'/'Abajo'). Mnemonics: en f, m; it v, d; fr h, m; de h, u; es i, a, unique in the Format menu. Review by native speakers welcome."""
 review = true
 
 [[term]]
@@ -2719,4 +2719,43 @@ de = "Duole, Triole, Quartole, Quintole, Sextole, Septole, Oktole, Nonole"
 es = "Dosillo, Tresillo, Cuatrillo, Quintillo, Seisillo, Septillo, Octillo, Novenillo"
 sources = ["musescore-ui"]
 note = """The eight tuplet actions of Primary+2…9 (action-notation-tuplet-2 … -9; F2.22c2c2, ADR-0066 M11, precision P9), shown only in the shortcut editor (no menu item, P10), and the two refusals of the command (score-refused-tuplet-barline, score-refused-tuplet-depth). The names are MuseScore Studio's own, from its shipped catalogues (share/locale/musescore_*.ts, branch main, read 2026-12-25), where the same eight actions carry the same keys: it 'Duina … Settimina', fr '…olet' up to 'Octolet'. Past that MuseScore says it 'Gruppo di otto', 'Gruppo di nove' and fr 'Division irrégulière de 9 notes'; the owner chose instead (2026-12-25) the single words of the series, it 'Ottina', 'Novina' and fr 'Nonolet', rarer in print but regular and as short as the others; de '…ole' throughout ('Oktole', 'Nonole'); es '…illo' throughout ('Dosillo', 'Novenillo'); en_GB the same words as en-US. The triplet agrees with this glossary's 'triplet'. The refusals are short sentences of our own with the glossary's 'tuplet' and 'barline' (it 'stanghetta', fr 'barre de mesure', de 'Taktstrich', es 'barra de compás'): en 'A tuplet cannot cross the barline' / 'Tuplets cannot be nested any deeper', it 'Un gruppo irregolare non può attraversare la stanghetta' / 'Non si possono annidare altri gruppi irregolari', fr 'Une division irrégulière ne peut pas franchir la barre de mesure' / 'Impossible d'imbriquer davantage de divisions irrégulières', de 'Eine N-tole kann den Taktstrich nicht überschreiten' / 'N-tolen können nicht tiefer verschachtelt werden', es 'Un grupillo no puede cruzar la barra de compás' / 'No se pueden anidar más grupillos'. Review by native speakers welcome."""
+review = true
+
+[[term]]
+id = "menu_format"
+category = "general"
+en-US = "Format"
+en-GB = "Format"
+it = "Formato"
+fr = "Format"
+de = "Format"
+es = "Formato"
+sources = ["musescore-ui"]
+note = """The menu of the layout of the score (menu-format, F2.22d1, ADR-0066 precision U9): breaks and stem directions. MuseScore Studio's catalogues (share/locale/musescore_*.ts, branch main, read 2026-12-26) have the menu 'F&ormat' as it 'F&ormato', fr 'F&ormat', de 'F&ormatierung', es 'F&ormato' and the noun 'Format' as de 'Format'; German takes the shorter noun, the usual menu title of German programs. Mnemonic o everywhere, MuseScore's."""
+review = false
+
+[[term]]
+id = "layout_breaks"
+category = "notation"
+en-US = "System break, Page break, System break added, Break removed"
+en-GB = "System break, Page break, System break added, Break removed"
+it = "Interruzione di sistema, Interruzione di pagina, Interruzione di sistema aggiunta, Interruzione rimossa"
+fr = "Saut de système, Saut de page, Saut de système ajouté, Saut supprimé"
+de = "Systemumbruch, Seitenumbruch, Systemumbruch hinzugefügt, Umbruch entfernt"
+es = "Salto de sistema, Salto de página, Salto de sistema añadido, Salto eliminado"
+sources = ["musescore-ui"]
+note = """The forced breaks of ADR-0059 as actions of the Format menu (menu-format-system-break, Enter; menu-format-page-break, Primary+Enter; F2.22d1) and what the screen reader says after them (score-break-system, -page, -removed, plurals by $count). The nouns are MuseScore Studio's 'System break' and 'Page break' in its shipped catalogues (branch main, read 2026-12-26); its actions are 'Add/remove system break', it 'Aggiungi/rimuovi interruzioni di sistema', fr 'Ajouter / Supprimer un saut de système', de 'Systemumbruch hinzufügen/entfernen', es 'Agregar/eliminar salto de sistema': our menu items take the noun alone, shorter, and the sentences its verbs. es 'añadir' as MuseScore's own 'añadidos manualmente' and the rest of our catalogue, not the American 'agregar'. The sentences are ours: review by native speakers welcome."""
+review = true
+
+[[term]]
+id = "clear_measures"
+category = "general"
+en-US = "Measure cleared, Measures cleared"
+en-GB = "Bar cleared, Bars cleared"
+it = "Battuta svuotata, Battute svuotate"
+fr = "Mesure vidée, Mesures vidées"
+de = "Takt geleert, Takte geleert"
+es = "Compás vaciado, Compases vaciados"
+sources = ["musescore-ui"]
+note = """What the screen reader says after Delete on a range (score-measures-cleared, F2.22d1, ADR-0066 precision U5): the music goes, the bars stay. The verb must not suggest that the bars are gone, so it is 'to empty' and not 'to delete': it 'svuotare', fr 'vider', de 'leeren' (MuseScore's German catalogue has 'Leeren' for 'Clear', read 2026-12-26), es 'vaciar'; en 'clear', MuseScore's word. The nouns are this glossary's 'measure'. Review by native speakers welcome."""
 review = true

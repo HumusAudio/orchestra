@@ -25,7 +25,7 @@
 //! | Shift+A–G, Alt+2–9 | disabled | a note or an interval above the selected chord, the added note selected (F2.22a2b, K3–K4) |
 //! | ↑ ↓, Primary+↑ ↓ | the selected notes a semitone, an octave (K1); without notes ↑ ↓ scroll | the same |
 //! | Primary+Z, Primary+Shift+Z | undo, redo (J6) | the same; the caret starts again if its place went |
-//! | Primary+Alt+1–4 | disabled | the voice written into, the caret kept in place (F2.22c2a, M1–M3) |
+//! | Primary+Alt+1–4 | the selected notes moved to that voice (F2.22d1, U1–U4) | the voice written into, the caret kept in place (F2.22c2a, M1–M3) |
 //! | Delete | chords become rests; rests of voices 2–4 go (M5); a rest of a tuplet of rests takes the tuplet away (P7, T6) | the same |
 //! | Primary+2–9 | a tuplet on each selected chord or rest, of its value, kept as the first member (F2.22c2c2, P5, T1–T5) | a tuplet of the current duration at the caret, the caret on its first rest (P4) |
 //! | X | the selected chords' stems flipped from the drawn direction (F2.22c2b, M10) | the same: the chord just entered |
@@ -63,12 +63,14 @@
 
 use orchestra_core_model::Command;
 use orchestra_core_model::{
-    BaseValue, Caret, ChangeSet, CommandError, Document, EventBody, EventChange, EventId, Move,
-    NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Pitch, PitchShift, Placement, RestValue,
-    Selected, Selection, StaffId, StemDirection, Step, Transaction, Tuplet, VoiceId,
-    holds_only_rests, interval_above, note_above, staff_voice, staff_voice_for_entry, voice_rank,
+    BarRange, BaseValue, BreakKind, Caret, ChangeSet, CommandError, Document, DocumentError,
+    EventBody, EventChange, EventId, Move, NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Pitch,
+    PitchShift, Placement, RestValue, Selected, Selection, StaffId, StemDirection, Step,
+    Transaction, Tuplet, VoiceId, holds_only_rests, interval_above, note_above, staff_voice,
+    staff_voice_for_entry, voice_move_units, voice_rank,
 };
 use orchestra_core_time::BarIndex;
+use orchestra_i18n::Localizer;
 use orchestra_invariant::ok_or_bug;
 use orchestra_ui::{ActionId, ActionState, DisplayList};
 
@@ -205,6 +207,9 @@ pub(super) enum InputStep {
     /// Primary+2–9 (F2.22c2c2, ADR-0066 M11, precisions P4, P5, T1–T5): a tuplet of that many
     /// notes (2 = a duplet … 9 = a nonuplet), with MuseScore's ratio for the number.
     Tuplet(u8),
+    /// Enter, Primary+Enter (F2.22d1, precisions U7–U8): a system or a page break after the
+    /// selected music, or no longer.
+    Break(BreakKind),
 }
 
 /// The `normal` number of MuseScore's tuplet of `actual` notes (ADR-0066 M11, checked against
@@ -236,7 +241,7 @@ pub(super) enum ScoreInput {
 }
 
 /// The step of note input the action `id` asks for, if it is one (F2.22a2a). O(1) per action of
-/// the list (41 comparisons at most).
+/// the list (a comparison per action of note input at most).
 pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
     let durations = [
         (ids.duration_64th, BaseValue::SixtyFourth),
@@ -300,35 +305,27 @@ pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
     if let Some(&(_, number)) = tuplets.iter().find(|(t, _)| *t == id) {
         return Some(InputStep::Tuplet(number));
     }
-    if id == ids.flip_stem {
-        return Some(InputStep::FlipStem);
+    // The actions that are one step each.
+    let single = [
+        (ids.flip_stem, InputStep::FlipStem),
+        (ids.auto_stem, InputStep::AutoStem),
+        (ids.system_break, InputStep::Break(BreakKind::System)),
+        (ids.page_break, InputStep::Break(BreakKind::Page)),
+        (ids.octave_up, InputStep::Shift(PitchShift::OctaveUp)),
+        (ids.octave_down, InputStep::Shift(PitchShift::OctaveDown)),
+        (ids.note_input, InputStep::Toggle),
+        (ids.dot, InputStep::Dot(1)),
+        (ids.double_dot, InputStep::Dot(2)),
+        (ids.delete, InputStep::Delete),
+        (ids.tie, InputStep::Tie),
+        (ids.enter_rest, InputStep::Rest),
+        (ids.undo, InputStep::Undo),
+        (ids.redo, InputStep::Redo),
+    ];
+    if let Some(&(_, step)) = single.iter().find(|(s, _)| *s == id) {
+        return Some(step);
     }
-    if id == ids.auto_stem {
-        return Some(InputStep::AutoStem);
-    }
-    if id == ids.octave_up {
-        return Some(InputStep::Shift(PitchShift::OctaveUp));
-    }
-    if id == ids.octave_down {
-        return Some(InputStep::Shift(PitchShift::OctaveDown));
-    }
-    if id == ids.note_input {
-        Some(InputStep::Toggle)
-    } else if id == ids.dot {
-        Some(InputStep::Dot(1))
-    } else if id == ids.double_dot {
-        Some(InputStep::Dot(2))
-    } else if id == ids.delete {
-        Some(InputStep::Delete)
-    } else if id == ids.tie {
-        Some(InputStep::Tie)
-    } else if id == ids.enter_rest {
-        Some(InputStep::Rest)
-    } else if id == ids.undo {
-        Some(InputStep::Undo)
-    } else if id == ids.redo {
-        Some(InputStep::Redo)
-    } else if let Some(&(_, base)) = durations.iter().find(|(d, _)| *d == id) {
+    if let Some(&(_, base)) = durations.iter().find(|(d, _)| *d == id) {
         Some(InputStep::Duration(base))
     } else {
         letters
@@ -497,7 +494,10 @@ impl MainWindow {
             InputStep::Shift(shift) => self.shift_pitch(shift, list),
             InputStep::Undo => self.undo_or_redo(true, list),
             InputStep::Redo => self.undo_or_redo(false, list),
-            InputStep::Voice(rank) => self.choose_voice(rank),
+            InputStep::Voice(rank) if self.caret.is_some() => self.choose_voice(rank),
+            // Out of note input the selected notes move there (F2.22d1, M7).
+            InputStep::Voice(rank) => self.move_to_voice(rank, list),
+            InputStep::Break(kind) => self.toggle_break(kind, list),
             InputStep::FlipStem => self.flip_stems(list),
             InputStep::AutoStem => self.automatic_stems(list),
             InputStep::Tuplet(number) => {
@@ -760,20 +760,15 @@ impl MainWindow {
     /// Says what X or *Automatic stem direction* did ([`reading::stems`], choice N5), after the
     /// edit's own reading of the selection, which it replaces: the selection is the same chords.
     fn say_stems(&mut self, news: reading::StemNews) {
-        if let (Some(notation), Some(localizer)) =
-            (self.notation.as_mut(), self.localizer.as_deref())
-        {
-            let text = reading::stems(news, localizer);
-            notation.announce(&mut self.ui, text);
-        }
+        self.say(|localizer| reading::stems(news, localizer));
     }
 
     /// Primary+Alt+1–4 in note input (F2.22c2a, ADR-0066 precisions M1–M3, M6): the voice of
     /// `rank` on the caret's staff. One the staff has: the caret moves into it, at the same place
     /// (back to the start of an event of that voice it would fall inside). One it lacks: the caret
     /// stays, and the next entry creates it ([`PendingVoice`]). Either way the caret shows the
-    /// voice's number and the screen reader says "Voice 2". Nothing out of note input (the keys
-    /// are disabled then; moving the selection to another voice is F2.22d's, M7).
+    /// voice's number and the screen reader says "Voice 2". Out of note input the same keys move
+    /// the selection ([`Self::move_to_voice`]).
     fn choose_voice(&mut self, rank: usize) {
         let (Some(caret), Some(flow)) = (self.caret, self.flow.as_ref()) else {
             return;
@@ -792,6 +787,176 @@ impl MainWindow {
         }
         self.say_input(InputNews::Voice);
         self.show_input();
+    }
+
+    /// Primary+Alt+1–4 out of note input (F2.22d1, ADR-0066 M7, precisions U1–U4): the notes the
+    /// selection names move to voice `rank` (0 is voice 1) of their staff, one
+    /// [`Command::MoveToVoice`] per unit of [`voice_move_units`] in one transaction: one undo step,
+    /// and a unit without room there is left where it is while the others move (U2). Only when
+    /// none can move is the transaction refused, with the first refusal's reason read aloud.
+    ///
+    /// # Afterwards
+    /// The same notes stay selected. A selected chord that joined another chord is no longer
+    /// there: the chord now holding its notes is selected instead. The screen reader says "Moved
+    /// to voice 2", and how many notes had no room.
+    ///
+    /// # Complexity
+    /// O(units × the command).
+    fn move_to_voice(&mut self, rank: usize, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let notes = self.selection.notes(document);
+        if notes.is_empty() {
+            return;
+        }
+        let units = voice_move_units(document, &notes, rank);
+        if units.is_empty() {
+            // Everything is in that voice already.
+            self.say_refusal(&DocumentError::NothingToMove.into());
+            return;
+        }
+        // Each selected object with a note of its own, to find it again if its chord joins another.
+        let selected: Vec<(Selected, Option<NoteId>)> = self
+            .selection
+            .objects()
+            .iter()
+            .map(|&object| {
+                let note = match object {
+                    Selected::Event(id) => document
+                        .event(id)
+                        .and_then(|e| e.event().chord())
+                        .and_then(|chord| chord.notes().next())
+                        .map(orchestra_core_model::Note::id),
+                    Selected::Note(_) | Selected::Object(_) => None,
+                };
+                (object, note)
+            })
+            .collect();
+        let mut left = 0_usize;
+        let ran = self.run_transaction(list, |tx| {
+            let mut refusal: Option<CommandError> = None;
+            let mut moved = false;
+            for unit in units {
+                let count = unit.len();
+                match tx.execute(&Command::MoveToVoice { notes: unit, rank }) {
+                    Ok(()) => moved = true,
+                    Err(error) => {
+                        left = left.saturating_add(count);
+                        refusal.get_or_insert(error);
+                    }
+                }
+            }
+            match refusal {
+                Some(error) if !moved => Err(error),
+                _ => Ok(()),
+            }
+        });
+        if ran.is_err() {
+            return;
+        }
+        self.select_moved(&selected);
+        self.say(|localizer| reading::moved_to_voice(rank, left, localizer));
+    }
+
+    /// After a move to another voice, selects again what `selected` named (objects, each with a
+    /// note of its chord): a chord that joined another one is replaced by that chord. Nothing for a
+    /// range, which names bars, not chords. O(selected objects²), a handful.
+    fn select_moved(&mut self, selected: &[(Selected, Option<NoteId>)]) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let mut objects: Vec<Selected> = Vec::with_capacity(selected.len());
+        for &(object, note) in selected {
+            let now = match object {
+                Selected::Event(id) if document.event(id).is_none() => note
+                    .and_then(|note| document.note(note))
+                    .map(|(event, _)| Selected::Event(event.event().id())),
+                _ => Some(object),
+            };
+            if let Some(now) = now
+                && !objects.contains(&now)
+            {
+                objects.push(now);
+            }
+        }
+        if !objects.is_empty() && objects != self.selection.objects() {
+            self.selection = Selection::Objects(objects);
+            self.show_selection_now();
+            self.sync_edit_actions();
+        }
+    }
+
+    /// Delete on a selected range (F2.22d1, ADR-0066 precisions U5–U6): its bars emptied by one
+    /// [`Command::ClearBars`], one undo step. The range stays selected, so the user can write or
+    /// delete again; the screen reader says how many bars were emptied.
+    fn clear_range(&mut self, range: BarRange, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let bars = flow.project().editor().document().bars();
+        let (Some(a), Some(b)) = (
+            bars.index_of(range.anchor.bar),
+            bars.index_of(range.focus.bar),
+        ) else {
+            return;
+        };
+        let count = a.get().abs_diff(b.get()).saturating_add(1);
+        if self.run_edit(&Command::ClearBars(range), list).is_err() {
+            return;
+        }
+        self.caret_to_selection();
+        self.say(|localizer| reading::bars_cleared(count, localizer));
+    }
+
+    /// Enter and Primary+Enter (F2.22d1, ADR-0066 precisions U7–U8): a break of `kind` after the
+    /// selected music, and before a range of several bars too ([`Selection::break_bars`]). When
+    /// every one of those places already has a break of that kind they are all removed; otherwise
+    /// they all get it, a break of the other kind changing kind. One transaction of
+    /// [`Command::SetBreak`]: one undo step.
+    ///
+    /// The screen reader says what happened: a break where a system already ended changes nothing
+    /// that can be seen (U10). After the last bar there is no place for a break: refused aloud.
+    fn toggle_break(&mut self, kind: BreakKind, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let bars = self.selection.break_bars(document);
+        if bars.is_empty() {
+            self.say_refusal(&DocumentError::PastLastBar.into());
+            return;
+        }
+        let present = bars.iter().all(|&bar| {
+            document
+                .breaks()
+                .iter()
+                .any(|b| b.bar() == bar && b.kind() == kind)
+        });
+        let wanted = (!present).then_some(kind);
+        let count = bars.len();
+        let ran = self.run_transaction(list, |tx| {
+            for bar in bars {
+                tx.execute(&Command::SetBreak { bar, kind: wanted })?;
+            }
+            Ok(())
+        });
+        if ran.is_ok() {
+            self.say(|localizer| reading::breaks(wanted, count, localizer));
+        }
+    }
+
+    /// Says a sentence of its own after an edit, replacing the reading of the selection, which
+    /// names the same objects as before. Nothing without a view or a language.
+    fn say(&mut self, text: impl FnOnce(&Localizer) -> Option<String>) {
+        if let (Some(notation), Some(localizer)) =
+            (self.notation.as_mut(), self.localizer.as_deref())
+        {
+            let text = text(localizer);
+            notation.announce(&mut self.ui, text);
+        }
     }
 
     /// The number of the voice the next entry goes into, as the user counts it: 1 for the
@@ -946,7 +1111,7 @@ impl MainWindow {
 
     /// The events the selection names, each once, in selection order (F2.22c1): a selected event
     /// itself, a selected note's chord. Ranges and other objects name none here (a range is
-    /// emptied by F2.22d). O(selected objects²) for the deduplication, a handful of objects.
+    /// emptied by [`Self::clear_range`]). O(selected objects²) for the deduplication, a handful of objects.
     fn selected_events(&self, document: &Document) -> Vec<EventId> {
         let mut events: Vec<EventId> = Vec::new();
         for object in self.selection.objects() {
@@ -1024,7 +1189,13 @@ impl MainWindow {
     /// the selection is gone afterwards, the event now standing where the last rest written or
     /// the last tuplet cleared began is selected, so the screen reader says what is there now; in
     /// note input the caret follows the selection (J5).
+    ///
+    /// A selected range is emptied instead ([`Self::clear_range`], F2.22d1).
     fn delete(&mut self, list: &mut DisplayList) {
+        if let Some(range) = self.selection.range() {
+            self.clear_range(range, list);
+            return;
+        }
         let Some(flow) = self.flow.as_ref() else {
             return;
         };
@@ -1541,11 +1712,9 @@ impl MainWindow {
             ids.interval_7,
             ids.interval_8,
             ids.interval_9,
-            ids.voice_1,
-            ids.voice_2,
-            ids.voice_3,
-            ids.voice_4,
         ];
+        // The voices (F2.22d1): in note input, or on selected notes, which move there (M7).
+        let voices = [ids.voice_1, ids.voice_2, ids.voice_3, ids.voice_4];
         let state = |enabled: bool| ActionState {
             enabled,
             checked: None,
@@ -1558,11 +1727,16 @@ impl MainWindow {
             .iter()
             .map(|&id| (id, state(on)))
             .chain(durations.iter().map(|&id| (id, state(on || events))))
+            .chain(voices.iter().map(|&id| (id, state(on || notes))))
             // The tuplets (F2.22c2c2): at the caret in note input, otherwise on selected events
             // or a range's (P5, T4).
             .chain(tuplets.iter().map(|&id| (id, state(on || events || range))))
             .chain([
-                (ids.delete, state(events)),
+                // On a range it empties the bars (F2.22d1, U5).
+                (ids.delete, state(events || range)),
+                // After the selected music (F2.22d1, U8).
+                (ids.system_break, state(events || range)),
+                (ids.page_break, state(events || range)),
                 (ids.tie, state(on || notes)),
                 // The stems of the selected chords (F2.22c2b, choice N3): only with chords
                 // selected, which is what `has_notes` asks (a rest has no note).

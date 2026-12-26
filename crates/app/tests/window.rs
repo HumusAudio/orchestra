@@ -104,8 +104,8 @@ fn without_the_systems_frame_the_menus_are_in_our_title_bar_and_close_reaches_th
     assert!(framed.ui().title_bar().is_some());
     assert_eq!(
         framed.ui().menu_bar_titles().count(),
-        4,
-        "File, Edit, View, Help"
+        5,
+        "File, Edit, View, Format, Help"
     );
     // GNOME's default: only Close, named from the catalogue.
     let buttons: Vec<WidgetId> = framed.ui().title_bar_buttons().collect();

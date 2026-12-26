@@ -227,6 +227,12 @@ pub enum DocumentError {
     /// [`crate::Command::TieForward`] found no note to tie (F2.22c1, ADR-0066 precision L4): no
     /// listed notehead has a notehead of the same pitch in the event that follows its chord.
     NothingToTie,
+    /// [`crate::Command::MoveToVoice`] would put a note over this chord of the target voice
+    /// (F2.22d1, ADR-0066 precision U2): only a chord that starts at the same place with the same
+    /// value, and without that pitch, takes the note in.
+    VoiceOccupied(EventId),
+    /// [`crate::Command::MoveToVoice`] found no note outside the target voice (F2.22d1).
+    NothingToMove,
     /// A position or a derived index disagreed with the content: a bug of the model, reported
     /// instead of panicking. Never expected. Build it with [`DocumentError::inconsistent`].
     Inconsistent {
@@ -439,6 +445,13 @@ impl fmt::Display for DocumentError {
             Self::NothingToTie => {
                 f.write_str("no note has a note of the same pitch right after it to be tied to")
             }
+            Self::VoiceOccupied(id) => write!(
+                f,
+                "chord {} of the target voice is in the way: only a chord of the same place and \
+                 value, without the same pitch, takes the note in",
+                id.get()
+            ),
+            Self::NothingToMove => f.write_str("no note is outside the target voice"),
             Self::Inconsistent { at } => write!(
                 f,
                 "the document is inconsistent (a bug of the model, detected at {}:{})",

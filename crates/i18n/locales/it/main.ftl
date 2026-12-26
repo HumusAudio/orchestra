@@ -34,10 +34,6 @@ menu-edit-paste = Incolla
     .mnemonic = i
 menu-edit-delete = Elimina
     .mnemonic = e
-menu-edit-flip-stem = Inverti direzione gambi
-    .mnemonic = v
-menu-edit-auto-stem = Direzione automatica dei gambi
-    .mnemonic = d
 menu-edit-select-all = Seleziona tutto
     .mnemonic = t
 menu-edit-preferences = Preferenze…
@@ -51,6 +47,18 @@ menu-view-zoom-in = Zoom avanti
 menu-view-zoom-out = Zoom indietro
     .mnemonic = i
 menu-view-actual-size = Dimensioni effettive
+    .mnemonic = d
+# F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
+# stem_actions.
+menu-format = Formato
+    .mnemonic = o
+menu-format-system-break = Interruzione di sistema
+    .mnemonic = s
+menu-format-page-break = Interruzione di pagina
+    .mnemonic = p
+menu-format-flip-stem = Inverti direzione gambi
+    .mnemonic = v
+menu-format-auto-stem = Direzione automatica dei gambi
     .mnemonic = d
 # The notation view's movements of the selection (F2.21c2b1, ADR-0064 KS2): actions of the
 # notation context, in no menu (no mnemonic); their names show in the shortcut editor.
@@ -126,6 +134,32 @@ score-refused-tuplet-fit = Non entra nel gruppo irregolare
 score-refused-tuplet-barline = Un gruppo irregolare non può attraversare la stanghetta
 score-refused-tuplet-depth = Non si possono annidare altri gruppi irregolari
 score-refused-tie = Nessuna nota della stessa altezza segue da legare
+# F2.22d1 (ADR-0066 U1–U4): notes moved to another voice; $voice is its number (1 to 4), $count the
+# notes left where they were. Glossary: voice_actions.
+score-refused-voice = In quella voce c'è già un'altra nota
+score-voice-moved = Spostato nella voce { $voice }
+score-voice-moved-some = Spostato nella voce { $voice }, { $count ->
+        [one] { $count } nota non aveva spazio
+       *[other] { $count } note non avevano spazio
+    }
+# F2.22d1 (U5): Delete emptied $count bars, which stay. Glossary: measure, clear_measures.
+score-measures-cleared = { $count ->
+        [one] Battuta svuotata
+       *[other] Battute svuotate
+    }
+# F2.22d1 (U7, U10): $count breaks added or removed. Glossary: layout_breaks.
+score-break-system = { $count ->
+        [one] Interruzione di sistema aggiunta
+       *[other] Interruzioni di sistema aggiunte
+    }
+score-break-page = { $count ->
+        [one] Interruzione di pagina aggiunta
+       *[other] Interruzioni di pagina aggiunte
+    }
+score-break-removed = { $count ->
+        [one] Interruzione rimossa
+       *[other] Interruzioni rimosse
+    }
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.
 score-note-input-on = Inserimento note, { $duration }

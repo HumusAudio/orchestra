@@ -231,7 +231,9 @@ What you wrote can be changed afterwards, in or out of note input:
 
 - *Delete* (the delete key; on macOS also Backspace), or *Edit → Delete*, turns the selected notes
   and chords into rests of the same length. A single note selected in a chord leaves the chord and
-  the other notes stay.
+  the other notes stay. With a range of bars selected it empties them: the notes and rests go,
+  with the dynamics and the hairpins that lie wholly inside, and a whole-bar rest stays. The bars
+  themselves are not removed, and clefs, key signatures, tempos, ottava lines and repeats stay too.
 - *1* to *9* and *.* also work outside note input when notes or rests are selected: they give
   them that duration, or add or remove the dot. A shorter note leaves rests after it; a longer one
   writes over what follows, across the barline with a tie if needed.
@@ -283,18 +285,38 @@ note and the voice together. *Ctrl+Alt+1* brings you back to the first voice at 
 *Delete* on a rest of voice 2, 3 or 4 removes it and leaves the space empty, so a second voice can
 stop before the end of the bar. A rest of the first voice stays: it keeps the bar complete.
 
+=== Moving notes to another voice
+
+Notes you have already written can move. Out of note input select them and press *Ctrl+Alt+1* to
+*Ctrl+Alt+4* (⌘⌥1 to ⌘⌥4 on macOS): they go to that voice, at the same place and on the same
+staff, and a screen reader says "Moved to voice 2". Articulations, slurs and grace notes follow
+them; a rest stays in their place. You can move a single note of a chord, or all the notes of a
+range of bars. Notes joined by a tie move together.
+
+The notes take the place of the other voice's rests, and join a chord that starts at the same place
+with the same duration. If other music is there they stay where they are ("Another note is in the
+way in that voice"); when some fit and others do not, the first move and the screen reader says how
+many had no room. A tuplet moves only when all of it is selected. Everything is a single *Ctrl+Z*
+away.
+
+#screenshot(
+  "/dist/screenshots/score-window-moved.png",
+  [A chord moved to voice 2: after a click on the first chord of the second bar, Ctrl+Alt+2. The
+    first voice has a rest in its place.],
+)
+
 === Flipping stems
 
 Orchestra chooses the direction of each stem by itself: by the position of the notes on the staff,
 by the voice when a staff has two, by the whole group when notes are beamed. When you want it the
-other way, select the notes or chords and press *X* (*Edit → Flip stem direction*): every selected
+other way, select the notes or chords and press *X* (*Format → Flip stem direction*): every selected
 chord gets the opposite of the direction it had, and keeps it. In note input *X* flips the chord
 you have just written. A screen reader says "Stem up", "Stems down", or "Stems flipped" when some
 went up and others down.
 
 In a group of beamed notes the first chord whose direction you chose decides for the whole group,
 beam included; grace notes work the same way. A chord keeps its direction when you change its
-pitch or move it, and loses it when you delete it. *Edit → Automatic stem direction* gives the
+pitch or move it, and loses it when you delete it. *Format → Automatic stem direction* gives the
 selected chords back to Orchestra's choice. It has no key at first: give it one in
 *Preferences → Keyboard* if you use it often. Both are a single *Ctrl+Z* away.
 
@@ -303,6 +325,23 @@ selected chords back to Orchestra's choice. It has no key at first: give it one 
   [A stem flipped: after a click on the first chord of the second bar, X. The chord was the first
     of its group, so the whole group turned, beam on top; the staccato dots and the slur moved to
     the other side.],
+)
+
+=== System and page breaks
+
+Orchestra decides by itself where the music goes to a new line. To decide it yourself, select a
+note or a bar and press *Enter* (*Format → System break*): the music after that bar starts on a new
+system. *Ctrl+Enter* (⌘Enter on macOS, *Format → Page break*) makes it start on a new page. With
+several bars selected the break goes before the first and after the last, so they get a system or a
+page of their own.
+
+The same key pressed again removes the break; the other one changes its kind. For now no sign on
+the score shows where a break is: a screen reader says when you add one and when you remove it.
+
+#screenshot(
+  "/dist/screenshots/score-window-break.png",
+  [A system break: after a click on the first chord of the second bar, Enter. The third bar starts
+    a new system.],
 )
 
 === Tuplets

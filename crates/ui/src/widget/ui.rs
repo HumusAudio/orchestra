@@ -534,7 +534,10 @@ impl<M: 'static> Ui<M> {
         self.removed.clear();
         let mut removed = std::mem::take(&mut self.removed);
         self.tree.remove(slot, &mut removed);
-        for gone in &removed {
+        // From the last to the first: the list keeps its segments in drawing order, parents before
+        // children, and removing one moves every later segment down a place. Backwards there is
+        // almost nothing later to move; forwards a large subtree cost O(widgets × segments).
+        for gone in removed.iter().rev() {
             list.remove(SegmentId(gone.get()));
             // An overlay segment exists only for widgets with an overlay; removing an unknown id
             // is one hash lookup.

@@ -31,7 +31,7 @@
 use std::ops::ControlFlow;
 
 use crate::document::{Document, Voice};
-use crate::id::{EventId, NoteId, StaffId, VoiceId};
+use crate::id::{BarId, EventId, NoteId, StaffId, VoiceId};
 use crate::selection::{BarCell, BarRange, Selected, Selection};
 use orchestra_core_time::{BarIndex, Duration};
 
@@ -422,6 +422,39 @@ impl Selection {
         out
     }
 
+    /// The bars **before which** *System break* and *Page break* act (F2.22d1, ADR-0066 precision
+    /// U8, owner's choice A: as MuseScore, a break goes **after** the selected bar; the document
+    /// keeps it before the bar that opens the new system, ADR-0059 BR2):
+    /// - for selected notes, chords and rests, the bar after the last picked one's;
+    /// - for a range, the bar after its last bar, and, when it spans several bars, its first bar
+    ///   too, so that the range gets a system (or a page) of its own.
+    ///
+    /// The first bar of the score is never among them (a system starts there anyway), nor is the
+    /// "bar" after the last. Empty when nothing is left: no selection, or only other objects.
+    ///
+    /// # Complexity
+    /// O(selected objects) from the end until one with a bar is found.
+    #[must_use]
+    pub fn break_bars(&self, doc: &Document) -> Vec<BarId> {
+        let mut starts: Vec<u32> = Vec::new();
+        if let Some(range) = self.range() {
+            let Ok((low, high)) = range.bars(doc) else {
+                return Vec::new();
+            };
+            if low != high {
+                starts.push(low.get());
+            }
+            starts.extend(high.get().checked_add(1));
+        } else if let Some(cursor) = cursor(doc, self) {
+            starts.extend(cursor.bar.get().checked_add(1));
+        }
+        starts
+            .into_iter()
+            .filter(|&index| index > 0)
+            .filter_map(|index| doc.bars().id_at(BarIndex::new(index)))
+            .collect()
+    }
+
     /// Calls `f` on each event of the range (grace chords included), voice after voice and in
     /// score order within a voice, until `f` breaks; answers whether it broke. Nothing without a
     /// range. The one walk over a range's cells, shared by [`Self::notes`] and
@@ -469,7 +502,7 @@ impl Selection {
 
 /// The staves in score order: tracks, then each instrument's staves top to bottom (the engraver's
 /// order, `Engraver::staves`). O(staves), one allocation.
-fn staves(doc: &Document) -> Vec<StaffId> {
+pub(crate) fn staves(doc: &Document) -> Vec<StaffId> {
     doc.tracks()
         .iter()
         .flat_map(|track| {

@@ -26,7 +26,8 @@
 //! the window a [`WindowMessage::ScoreMove`]: ← and → move the selection by an event, Shift+← and
 //! Shift+→ extend it by one, Shift+↑ and Shift+↓ extend a range to the staff above or below.
 //! With notes selected, ↑ and ↓ alone move them a semitone ([`WindowMessage::ScorePitch`],
-//! F2.22a2b). Every other key bubbles: ↑ and ↓ without notes, Page Up, Page Down, Home and End reach the scroll area, which
+//! F2.22a2b). With something selected, Enter alone puts a system break after it
+//! ([`WindowMessage::ScoreBreak`], F2.22d1). Every other key bubbles: ↑ and ↓ without notes, Page Up, Page Down, Home and End reach the scroll area, which
 //! scrolls; Escape reaches the score area; the combinations with Primary or Alt reach the
 //! actions of the notation view's context.
 
@@ -182,6 +183,7 @@ impl Widget<WindowMessage> for PageColumn {
             key: Key::Named(key),
             state: ButtonState::Pressed,
             modifiers,
+            repeat,
             ..
         } = *event
         {
@@ -205,6 +207,15 @@ impl Widget<WindowMessage> for PageColumn {
                     cx.emit(WindowMessage::ScorePitch(shift));
                     return Handled::Yes;
                 }
+            }
+            // Enter alone (F2.22d1, ADR-0066 precision U7): a fixed key too, so the view's own
+            // handling and not an action. A held key is taken but does nothing: it would put the
+            // break and remove it over and over.
+            if selected && *key == NamedKey::Enter && modifiers == Modifiers::default() {
+                if !repeat {
+                    cx.emit(WindowMessage::ScoreBreak);
+                }
+                return Handled::Yes;
             }
             return match score_move(*key, modifiers, selected) {
                 Some(step) => {

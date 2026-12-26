@@ -66,6 +66,18 @@
 //!   tuplet made plain rests (`Command::ClearTuplet`), the re-layout, the rest now there selected
 //!   and read, the layout.
 //!
+//! - `move_voice_step` (F2.22d1, ADR-0066 M7): one press of Primary+Alt+3 on the selected first
+//!   chord of the first staff, out of note input: the units found, voice 3 created (the
+//!   heavy score has two voices there already, so voice 2 would only be refused), the chord
+//!   moved with rests around it and a rest left behind (`Command::MoveToVoice`), the re-layout of
+//!   the cell, the sentence said, the layout.
+//! - `clear_range_step` (F2.22d1, precision U5): one press of Delete on the range of `select_range`
+//!   (two bars on every staff): the music and the dynamics deleted, whole-bar rests written
+//!   (`Command::ClearBars`), the re-layout of those cells, the layout.
+//! - `break_step` (F2.22d1, precision U7): one press of Enter on the selected first chord: a system
+//!   break after the first bar (`Command::SetBreak`), the lines broken again from there, the
+//!   systems in sight placed and recorded, the layout.
+//!
 //! # Budget
 //! CLAUDE.md §5: from input to frame ≤ 50 ms, scrolling at 60 fps with the GPU and ≥ 30 fps with
 //! the software renderer, measured on the reference laptop in F2.23 (about 1.5 instructions per
@@ -568,6 +580,83 @@ fn clear_tuplet_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayLi
     (window, list)
 }
 
+// A press of Primary+Alt+3 (Ctrl+Alt+3, ⌘⌥3): the selected notes to voice 3.
+fn primary_alt_three() -> InputEvent {
+    InputEvent::Key {
+        key: Key::Character("3".to_owned()),
+        physical: PhysicalKey::Digit(3),
+        state: ButtonState::Pressed,
+        repeat: false,
+        modifiers: Modifiers {
+            primary: true,
+            alt: true,
+            ..Modifiers::default()
+        },
+    }
+}
+
+// The undo steps of the window's editor.
+fn undo_steps(window: &MainWindow) -> usize {
+    window.project().unwrap().project().editor().undo_steps()
+}
+
+// `to_pitched`, where `move_voice_step` presses Primary+Alt+3. Tried first on a second window, so
+// the benchmark is known to measure a move and not a refusal (a refusal records no undo step).
+fn to_move_voice(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = to_pitched(size);
+    let before = undo_steps(&window);
+    window.input(&primary_alt_three(), &mut list);
+    assert_eq!(undo_steps(&window), before + 1);
+    to_pitched(size)
+}
+
+#[library_benchmark]
+#[bench::normal(to_move_voice(Size::Normal))]
+#[bench::heavy(to_move_voice(Size::Heavy))]
+fn move_voice_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&primary_alt_three()), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+// `to_range` with the range selected and the score's column focused: where `clear_range_step`
+// presses Delete. The focus first: a press on the score would give it.
+fn to_selected_range(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list, clicks) = to_range(size);
+    let column = window.notation().unwrap().column();
+    window.ui_mut().set_focus(Some(column), &mut list).unwrap();
+    for click in clicks {
+        window.score_click(click);
+    }
+    // Escape would clear the range; note input on and off gives the actions their states.
+    window.input(&character('n'), &mut list);
+    window.input(&character('n'), &mut list);
+    window.layout(WINDOW, &mut list);
+    assert!(window.selection().range().is_some());
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_selected_range(Size::Normal))]
+#[bench::heavy(to_selected_range(Size::Heavy))]
+fn clear_range_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&named(NamedKey::Delete)), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_pitched(Size::Normal))]
+#[bench::heavy(to_pitched(Size::Heavy))]
+fn break_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&named(NamedKey::Enter)), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 library_benchmark_group!(
     name = notation_view,
     benchmarks = [
@@ -585,7 +674,10 @@ library_benchmark_group!(
         voice_entry,
         stem_flip,
         tuplet_step,
-        clear_tuplet_step
+        clear_tuplet_step,
+        move_voice_step,
+        clear_range_step,
+        break_step
     ]
 );
 

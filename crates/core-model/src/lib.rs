@@ -114,6 +114,9 @@ mod breaks;
 mod breaks_tests;
 mod chain;
 mod change;
+mod clear_bars;
+#[cfg(test)]
+mod clear_bars_tests;
 mod command;
 #[cfg(test)]
 mod command_tests;
@@ -171,6 +174,9 @@ mod tuplet_input;
 #[cfg(test)]
 mod tuplet_input_tests;
 mod validate;
+mod voice_move;
+#[cfg(test)]
+mod voice_move_tests;
 
 pub use bar_repeat::{BarRepeat, BarRepeatSpan, PassRule};
 pub use breaks::{BreakKind, SystemBreak};
@@ -233,3 +239,4 @@ pub use tempo_mark::{GradualMark, Metronome, TempoMark, TempoMarkChange};
 pub use tolerance::{Tolerance, ToleranceSettings};
 pub use tuplet_input::holds_only_rests;
 pub use validate::Violation;
+pub use voice_move::voice_move_units;

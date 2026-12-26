@@ -10,6 +10,9 @@
   digits in the `notation` context); ADR-0064 KS2 (↑ and ↓ given to the pitch), KS3 (the voice of a
   staff).
 - **Amends:** nothing.
+- **Precisions** U1–U10 (F2.22d1, owner's approval of 2026-12-26), at the end: notes to another voice
+  (M7), bars emptied (completes L1), breaks, the Format menu (**amends M10**: the stem actions moved
+  there from Edit).
 - **Precisions** M1–M12 (F2.22c2, owner's approval of 2026-12-23): voices (M1–M7, written in
   F2.22c2a), stem direction (M8–M10, F2.22c2b, with a new ADR), tuplets (M11–M12, F2.22c2c).
 
@@ -304,7 +307,7 @@ recommended:
   its value in its place (in its tuplet, if any); a grace chord goes; a note of a chord with other
   notes leaves the chord (every note of a chord selected: the chord becomes a rest). Rests stay.
   One undo step. When nothing is left selected, the rest written last is selected and read.
-  A range is not emptied here (F2.22d).
+  A range is not emptied here (F2.22d; done in F2.22d1, U5).
 - **L2 — Durations and dots on the selection.** Out of note input, with events selected, the
   digits give them that value and the dot toggles theirs (J2 is narrowed: disabled only without
   note input and without selected events). New command `Command::ChangeDuration { event, value }`:
@@ -366,7 +369,8 @@ in F2.22c2a; M8–M12 are recorded here so that the later steps need no new anal
   voice is not the first, in `ink-selected`; the screen reader says "Voice 2" when a voice is chosen
   and "Note input, voice 2, quarter note" when note input starts in a voice other than the first.
   No colour per voice for now (themes and accessibility).
-- **M7 — Moving selected notes to another voice** (Primary+Alt+*n* out of note input) is F2.22d's.
+- **M7 — Moving selected notes to another voice** (Primary+Alt+*n* out of note input) is F2.22d's
+  (done in F2.22d1, U1–U4).
 
 ### Stem direction (F2.22c2b)
 
@@ -377,7 +381,8 @@ in F2.22c2a; M8–M12 are recorded here so that the later steps need no new anal
 - **M9 — Drawing.** The choice is per chord, grace chords included; it overrides the voice's
   direction; in a beam group the first forced member decides the group.
 - **M10 — Keys.** X flips the direction drawn (forcing it), as MuseScore; an action *Automatic
-  stem direction*, without a default key, in the Edit menu, removes the choice. The window asks the
+  stem direction*, without a default key, in the Edit menu (the Format menu since F2.22d1, U9),
+  removes the choice. The window asks the
   engraver which direction is drawn.
 
 ### Tuplets (F2.22c2c)
@@ -494,3 +499,57 @@ Found and fixed in this step: `Caret::after` moved the caret by the written leng
 so inside a tuplet it landed inside the next member and the second letter typed into a tuplet was
 refused (`InsideEvent`). The caret now moves by the entry's length times its tuplet chain's ratio.
 
+## Precisions U1–U10 (F2.22d1, owner's approval of 2026-12-26)
+
+The owner split F2.22d into **F2.22d1** (moving notes to another voice, emptying bars, breaks from the
+keyboard and the menu), **F2.22d2** (ottava leaving the notes where they are, respelling after a key
+change, tuplets into plain values) and **F2.22d3** (bar repeats). The analysis read MuseScore
+Studio's `editvoice.cpp`, `cmd.cpp`, `edit.cpp` and `shortcuts.xml` (2026-12-26) for its behaviour.
+U1–U10 approved as recommended.
+
+### Moving notes to another voice (M7)
+
+- **U1 — What moves.** The selected notes, even one of a chord or all those of a range, to the voice
+  of that number on their staff, at the same place. Notes tied together move together. Grace notes,
+  articulations, slurs, the chosen stem and the performance offsets follow. New command
+  `Command::MoveToVoice { notes, rank }`; the window sends one per *unit* (`voice_move_units`: a
+  chord's notes, a tie chain, a tuplet) in one transaction, one undo step.
+- **U2 — When the place is taken.** Rests and empty space are replaced. A chord with the same start
+  **and the same value** takes the notes in. Otherwise the notes stay and the screen reader says so:
+  `DocumentError::VoiceOccupied`. A difference from MuseScore, which merges chords of different
+  durations and so changes a written duration silently. When some units move and others do not, the
+  sentence says how many notes had no room; when none moves, the reason.
+- **U3 — What stays behind:** a rest, as in MuseScore. A voice 2–4 left with only rests in the bar
+  loses them.
+- **U4 — A tuplet moves only when selected whole;** a part of it is refused (`OverwritesTuplet`).
+
+### Emptying bars (completes L1; the first half of ADR-0026 X4)
+
+- **U5 — Delete on a range** (`Command::ClearBars(range)`): voice 1 of each staff gets a whole-bar
+  rest, voices 2–4 are left empty, the bars are not deleted. A tuplet reaching outside the range
+  refuses the command. The range stays selected.
+- **U6 — What goes with the music:** slurs and ties of the deleted notes, the dynamics in the range,
+  the hairpins wholly inside. What stays: hairpins reaching outside, ottava lines, clefs, keys, tempo
+  marks, repeats, breaks. A voice is counted by its home staff, so a cross-staff chord goes with
+  the hand it belongs to.
+
+### System and page breaks (ADR-0059)
+
+- **U7 — Keys.** Enter a system break, Primary+Enter a page break, MuseScore's keys. The same key
+  again removes the break, the other one changes its kind. **Enter alone is a fixed key** (ADR-0048
+  AM8), so it is not an action's shortcut: the score's column of pages handles it, as it does ↑ and
+  ↓ (K1), only with something selected; a held key does nothing more. The action *System break* does
+  the same from the menu, has no default key, and can be given one. *Page break* has Primary+Enter.
+- **U8 — Where:** **after** the last selected bar, as MuseScore; with a range of several bars, before
+  the first and after the last (`Selection::break_bars`). The file keeps "before bar X" (ADR-0059
+  BR2 unchanged). After the last bar of the score there is no place for a break: refused.
+- **U9 — A Format menu** between View and Help holds the two breaks and the two stem actions, which
+  leave the Edit menu (**amends M10**). The actions' identifiers do not change, so the users'
+  shortcuts stay valid.
+- **U10 — No sign on the score for now:** the screen reader says "System break added", "Page break
+  added", "Break removed". A sign seen on screen and never printed is a later step (SCALETTA).
+
+**Cost and tests.** Benchmarks `move_voice_step`, `clear_range_step`, `break_step` (`notation_view`);
+model tests of the two commands, both drawn by the property test of step input with undo and redo;
+window tests with real key presses; screenshots `score-window-moved` and `score-window-break`; both
+guides.
