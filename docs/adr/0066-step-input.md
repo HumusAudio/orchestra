@@ -10,6 +10,9 @@
   digits in the `notation` context); ADR-0064 KS2 (↑ and ↓ given to the pitch), KS3 (the voice of a
   staff).
 - **Amends:** nothing.
+- **Precisions** V1–V10 (F2.22d2, owner's approval of 2026-12-26), at the end: the Add menu
+  (**completes P10**), ottava lines, Delete on drawn objects, tuplets into plain values (written in
+  F2.22d2a), key signatures and respelling (F2.22d2b).
 - **Precisions** U1–U10 (F2.22d1, owner's approval of 2026-12-26), at the end: notes to another voice
   (M7), bars emptied (completes L1), breaks, the Format menu (**amends M10**: the stem actions moved
   there from Edit).
@@ -553,3 +556,53 @@ U1–U10 approved as recommended.
 model tests of the two commands, both drawn by the property test of step input with undo and redo;
 window tests with real key presses; screenshots `score-window-moved` and `score-window-break`; both
 guides.
+
+## Precisions V1–V10 (F2.22d2, owner's approval of 2026-12-26)
+
+The owner split F2.22d2 into **F2.22d2a** (the *Add* menu, ottava lines, Delete on objects, tuplets
+into plain values) and **F2.22d2b** (key signatures, respelling), added **F2.22f** (dynamics,
+hairpins and slurs from the window, which M2B needs and no step provided), and approved V1–V10 as
+recommended (V4 = A, V8 = A). No change of the file format.
+
+### Written in F2.22d2a
+
+- **V1 — An Add menu** between View and Format, as in MuseScore, with the submenus *Tuplets* (the
+  eight actions of P4–P5, until then reachable only by their keys: completes P10) and *Ottava lines*.
+  *Key signature…* joins them in F2.22d2b.
+- **V2 — Kinds.** 8va, 8vb, 15ma, 15mb. The 22s stay in the model and in files. No default keys; the
+  user can assign them.
+- **V3 — Where.** From the first to the last selected note (a selected rest counts), or the whole
+  range of bars; one line on each staff touched (`Selection::ottava_spans`).
+- **V4 — The notes stay where they are on the staff** and sound the line's octaves away (choice A):
+  the line and `ShiftPitch` in one transaction, as ADR-0024 §14 planned (`add_ottava_commands`).
+  This applies to **every** note under the line, in every voice drawn on the staff, not only to the
+  selected ones, or an unselected voice would jump.
+- **V5 — A line already there** on one of the staves: refused, said by the screen reader, nothing
+  replaced.
+- **V6 — Delete on an ottava line** is the exact reverse of V4: the notes stay in place on the staff
+  and sound as written (`remove_ottava_commands`).
+- **V7 — Delete on other drawn objects** removes slurs, dynamics, hairpins, clef changes, key changes
+  and an instrument's own keys. The initial clef and key cannot be removed.
+- **V8 — Tuplets into plain values** (choice A): the notes keep their written values, take more room,
+  and overwrite what follows as a lengthened note does (L2): `Command::PlainValues`, *Turn into
+  normal notes*. A tuplet that would be cut refuses it; a duplet that takes less room leaves rests.
+
+**Details settled while writing**, for cases V4, V6 and V8 did not mention:
+
+- Tied notes have one pitch, so a line that covers a note but not one tied to it is **refused**
+  (`TieLeavesOttava`). Deleting such a line, which only a file can hold, always works: the tied notes
+  keep their sound.
+- The **outermost** tuplet is the one turned into plain values, with everything nested in it.
+- Tuplets that follow one another and are selected together are written as **one run**
+  (`plain_value_runs`); one at a time, the first would be refused for cutting the second.
+
+### For F2.22d2b
+
+- **V9 — Key signature…**, a dialog with the 15 keys, major or minor, for all the instruments, from
+  the start of the first selected bar; on bar 1 it changes the initial key.
+- **V10 — Respell by the key**, a separate command of the Edit menu on the selection: it changes only
+  the spelling, never the sound; never automatic (ADR-0026 X6); microtonal notes are left alone.
+
+**Cost and tests.** Benchmarks `ottava_step` and `plain_values_step` (`notation_view`); model tests of
+both, drawn by the property test of step input with undo and redo; window tests through the menus
+with real key presses; screenshot `score-window-ottava`; both guides.

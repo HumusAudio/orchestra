@@ -29,6 +29,8 @@
 //! | Delete | chords become rests; rests of voices 2–4 go (M5); a rest of a tuplet of rests takes the tuplet away (P7, T6) | the same |
 //! | Primary+2–9 | a tuplet on each selected chord or rest, of its value, kept as the first member (F2.22c2c2, P5, T1–T5) | a tuplet of the current duration at the caret, the caret on its first rest (P4) |
 //! | X | the selected chords' stems flipped from the drawn direction (F2.22c2b, M10) | the same: the chord just entered |
+//! | *Turn into normal notes* (no key) | the selection's tuplets become plain values (F2.22d2a, V8) | the same |
+//! | *Ottava lines* (no key) | a line over the selection, its notes staying in place (F2.22d2a, V3–V5) | the same |
 //! | *Automatic stem direction* (no key) | the selected chords' stems automatic again | the same |
 //!
 //! # Voices (F2.22c2a, ADR-0066 precisions M1–M7)
@@ -61,12 +63,15 @@
 //! recording of the systems in sight; the whole path, key to recorded frame, is measured by the
 //! benchmark `note_entry` (`notation_view`).
 
+use std::num::NonZeroU64;
+
 use orchestra_core_model::Command;
 use orchestra_core_model::{
     BarRange, BaseValue, BreakKind, Caret, ChangeSet, CommandError, Document, DocumentError,
-    EventBody, EventChange, EventId, Move, NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Pitch,
-    PitchShift, Placement, RestValue, Selected, Selection, StaffId, StemDirection, Step,
-    Transaction, Tuplet, VoiceId, holds_only_rests, interval_above, note_above, staff_voice,
+    EventBody, EventChange, EventId, Move, NewBody, NewEvent, NoteId, NoteValue, ObjectRef,
+    OttavaKind, Pitch, PitchShift, Placement, RestValue, Selected, Selection, StaffId,
+    StemDirection, Step, Transaction, Tuplet, VoiceId, add_ottava_commands, holds_only_rests,
+    interval_above, note_above, plain_value_runs, remove_ottava_commands, staff_voice,
     staff_voice_for_entry, voice_move_units, voice_rank,
 };
 use orchestra_core_time::BarIndex;
@@ -163,6 +168,47 @@ fn delete_rest(
     Some(Placement::new(found.voice(), found.bar(), found.offset()))
 }
 
+/// The commands by which Delete removes the selected drawn object `raw` (F2.22d2a, ADR-0066
+/// precisions V6, V7), pushed onto `commands`; answers whether it is one Delete removes:
+/// - an ottava line goes and its notes stay where they are on the staff
+///   ([`remove_ottava_commands`]);
+/// - a slur, a dynamic, a hairpin, a clef or key change, an instrument's own key simply go;
+/// - anything else drawn with an ID (a barline, a group's bracket) stays. The initial clef and key
+///   have no ID, so they are never selected as objects.
+///
+/// O(objects of the document) to find the kind, plus the ottava's notes.
+fn delete_object(document: &Document, raw: NonZeroU64, commands: &mut Vec<Command>) -> bool {
+    match document.object(raw) {
+        Some(ObjectRef::Ottava(id)) => match remove_ottava_commands(document, id) {
+            Ok(planned) => {
+                commands.extend(planned);
+                true
+            }
+            // The line was just found: only a broken document gets here, and nothing is removed.
+            Err(_) => false,
+        },
+        Some(name) if removable(name) => {
+            commands.push(Command::RemoveMark(name));
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Whether Delete removes an object of this kind (precisions V6, V7). O(1).
+const fn removable(name: ObjectRef) -> bool {
+    matches!(
+        name,
+        ObjectRef::Ottava(_)
+            | ObjectRef::Slur(_)
+            | ObjectRef::Dynamic(_)
+            | ObjectRef::Hairpin(_)
+            | ObjectRef::ClefChange(_)
+            | ObjectRef::KeyChange(_)
+            | ObjectRef::KeyOverride(_)
+    )
+}
+
 /// `dots` toggled by a key that writes `wanted` dots (the full stop 1, the double dot 2): the
 /// same count again removes them, any other count becomes `wanted`, as MuseScore's toggles.
 const fn toggled(dots: u8, wanted: u8) -> u8 {
@@ -210,6 +256,11 @@ pub(super) enum InputStep {
     /// Enter, Primary+Enter (F2.22d1, precisions U7–U8): a system or a page break after the
     /// selected music, or no longer.
     Break(BreakKind),
+    /// *Turn into normal notes* (F2.22d2a, precision V8): the selection's tuplets become plain
+    /// values.
+    PlainValues,
+    /// *Ottava lines* (F2.22d2a, precisions V2–V5): a line of that kind over the selection.
+    Ottava(OttavaKind),
 }
 
 /// The `normal` number of MuseScore's tuplet of `actual` notes (ADR-0066 M11, checked against
@@ -311,6 +362,17 @@ pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
         (ids.auto_stem, InputStep::AutoStem),
         (ids.system_break, InputStep::Break(BreakKind::System)),
         (ids.page_break, InputStep::Break(BreakKind::Page)),
+        (ids.plain_values, InputStep::PlainValues),
+        (ids.ottava_alta, InputStep::Ottava(OttavaKind::OttavaAlta)),
+        (ids.ottava_bassa, InputStep::Ottava(OttavaKind::OttavaBassa)),
+        (
+            ids.quindicesima_alta,
+            InputStep::Ottava(OttavaKind::QuindicesimaAlta),
+        ),
+        (
+            ids.quindicesima_bassa,
+            InputStep::Ottava(OttavaKind::QuindicesimaBassa),
+        ),
         (ids.octave_up, InputStep::Shift(PitchShift::OctaveUp)),
         (ids.octave_down, InputStep::Shift(PitchShift::OctaveDown)),
         (ids.note_input, InputStep::Toggle),
@@ -498,6 +560,8 @@ impl MainWindow {
             // Out of note input the selected notes move there (F2.22d1, M7).
             InputStep::Voice(rank) => self.move_to_voice(rank, list),
             InputStep::Break(kind) => self.toggle_break(kind, list),
+            InputStep::PlainValues => self.plain_values(list),
+            InputStep::Ottava(kind) => self.add_ottava(kind, list),
             InputStep::FlipStem => self.flip_stems(list),
             InputStep::AutoStem => self.automatic_stems(list),
             InputStep::Tuplet(number) => {
@@ -948,6 +1012,86 @@ impl MainWindow {
         }
     }
 
+    /// *Turn into normal notes* (F2.22d2a, ADR-0066 precision V8): the tuplets holding the selected
+    /// chords and rests, or those of a range, become plain values: one [`Command::PlainValues`]
+    /// per run of tuplets ([`plain_value_runs`]) in one transaction, one undo step. A run that
+    /// would cut another tuplet is left as it is while the others change; only when none can is
+    /// the transaction refused, aloud. A run an earlier one overwrote is skipped. The selection
+    /// keeps its events, whose IDs stay.
+    fn plain_values(&mut self, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let mut events = self.selected_events(document);
+        events.extend(self.selection.range_events(document));
+        let runs = plain_value_runs(document, &events);
+        if runs.is_empty() {
+            return;
+        }
+        let mut count = 0_usize;
+        let ran = self.run_transaction(list, |tx| {
+            let mut refusal: Option<CommandError> = None;
+            for run in runs {
+                let size = run.len();
+                match tx.execute(&Command::PlainValues(run)) {
+                    Ok(()) => count = count.saturating_add(size),
+                    // Overwritten by an earlier run of this very command.
+                    Err(CommandError::Document(DocumentError::UnknownTuplet(_))) if count > 0 => {}
+                    Err(error) => {
+                        refusal.get_or_insert(error);
+                    }
+                }
+            }
+            match refusal {
+                Some(error) if count == 0 => Err(error),
+                _ => Ok(()),
+            }
+        });
+        if ran.is_err() {
+            return;
+        }
+        self.caret_to_selection();
+        self.say(|localizer| reading::tuplets_plain(count, localizer));
+    }
+
+    /// *8va alta* and the other ottava lines (F2.22d2a, ADR-0066 precisions V3–V5): a line of
+    /// `kind` over the selection, one per staff it touches ([`Selection::ottava_spans`]), the notes
+    /// under it staying where they are on the staff ([`add_ottava_commands`]). One transaction,
+    /// one undo step: a line already there on any of the staves refuses it all, aloud. The
+    /// selection stays, and the screen reader says that the line was added.
+    fn add_ottava(&mut self, kind: OttavaKind, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let planned = self.selection.ottava_spans(document).and_then(|spans| {
+            let mut commands: Vec<Command> = Vec::new();
+            for &(staff, start, end) in &spans {
+                commands.extend(add_ottava_commands(document, staff, start, end, kind)?);
+            }
+            Ok((spans.len(), commands))
+        });
+        let (count, commands) = match planned {
+            Ok((0, _)) => return,
+            Ok(planned) => planned,
+            Err(error) => {
+                self.say_refusal(&error.into());
+                return;
+            }
+        };
+        let ran = self.run_transaction(list, |tx| {
+            for command in &commands {
+                tx.execute(command)?;
+            }
+            Ok(())
+        });
+        if ran.is_ok() {
+            self.show_input();
+            self.say(|localizer| reading::ottavas_added(count, localizer));
+        }
+    }
+
     /// Says a sentence of its own after an edit, replacing the reading of the selection, which
     /// names the same objects as before. Nothing without a view or a language.
     fn say(&mut self, text: impl FnOnce(&Localizer) -> Option<String>) {
@@ -1180,7 +1324,7 @@ impl MainWindow {
     /// Delete (F2.22c1, ADR-0066 precision L1): each selected chord becomes a rest of its value
     /// where it stood (in its tuplet, if any), a grace chord goes, and a selected note of a chord
     /// with other notes leaves the chord; when every note of a chord is selected the chord
-    /// becomes a rest. Rests and other objects stay, but a selected rest of a tuplet holding only
+    /// becomes a rest. Rests stay, but a selected rest of a tuplet holding only
     /// rests takes that tuplet away (F2.22c2c2, precisions P7, T6: [`Command::ClearTuplet`] on the
     /// rest's own, innermost tuplet, once per tuplet), and a rest of voices 2–4 outside tuplets
     /// goes (M5). Whether a tuplet holds only rests is asked of the document **before** this
@@ -1189,6 +1333,9 @@ impl MainWindow {
     /// the selection is gone afterwards, the event now standing where the last rest written or
     /// the last tuplet cleared began is selected, so the screen reader says what is there now; in
     /// note input the caret follows the selection (J5).
+    ///
+    /// A selected drawn object goes too, if it is of a kind Delete removes ([`delete_object`],
+    /// F2.22d2a, precisions V6, V7); the screen reader says how many went.
     ///
     /// A selected range is emptied instead ([`Self::clear_range`], F2.22d1).
     fn delete(&mut self, list: &mut DisplayList) {
@@ -1203,6 +1350,10 @@ impl MainWindow {
         // The chosen chords, and the notes chosen alone, grouped by their chord.
         let mut chords: Vec<EventId> = Vec::new();
         let mut notes: Vec<(EventId, Vec<NoteId>)> = Vec::new();
+        // The drawn objects go first (F2.22d2a): a slur is still there then, whatever happens to
+        // its notes.
+        let mut commands: Vec<Command> = Vec::new();
+        let mut removed = 0_usize;
         for object in self.selection.objects() {
             match *object {
                 Selected::Event(id) => {
@@ -1220,10 +1371,13 @@ impl MainWindow {
                         None => notes.push((event, vec![note])),
                     }
                 }
-                Selected::Object(_) => {}
+                Selected::Object(raw) => {
+                    if delete_object(document, raw, &mut commands) {
+                        removed = removed.saturating_add(1);
+                    }
+                }
             }
         }
-        let mut commands: Vec<Command> = Vec::new();
         let mut last_rest: Option<Placement> = None;
         // The tuplets of rests to clear, each once, with where their selected rest stood.
         let mut cleared: Vec<orchestra_core_model::TupletId> = Vec::new();
@@ -1269,11 +1423,24 @@ impl MainWindow {
             }));
             last_rest = Some(at);
         }
+        self.run_delete(&commands, last_rest, removed, list);
+    }
+
+    /// Runs the `commands` that [`Self::delete`] planned, in one transaction, then selects what
+    /// stands at `last_rest` if the selection is gone, moves the caret there and, when nothing at
+    /// all is selected, says that `removed` drawn objects went (F2.22d2a). Nothing for no command.
+    fn run_delete(
+        &mut self,
+        commands: &[Command],
+        last_rest: Option<Placement>,
+        removed: usize,
+        list: &mut DisplayList,
+    ) {
         if commands.is_empty() {
             return;
         }
         let ran = self.run_transaction(list, |tx| {
-            for command in &commands {
+            for command in commands {
                 // A nested tuplet whose parent was cleared before it went with the parent.
                 if let Command::ClearTuplet(tuplet) = command
                     && !holds_only_rests(tx.document(), *tuplet)
@@ -1294,6 +1461,10 @@ impl MainWindow {
         }
         self.caret_to_selection();
         self.sync_edit_actions();
+        // Nothing left to read: say what happened (F2.22d2a).
+        if self.selection.is_empty() && removed > 0 {
+            self.say(|localizer| reading::objects_deleted(removed, localizer));
+        }
     }
 
     /// Selects (and shows, so the screen reader reads it) the event that now covers the place
@@ -1636,6 +1807,27 @@ impl MainWindow {
         }
     }
 
+    /// What the selection names, for the states of the actions: events (F2.22c1: Delete and the
+    /// durations out of note input, precisions L1, L2), notes (`+`, L4), tuplets (*Turn into
+    /// normal notes*, F2.22d2a, V8) and drawn objects that Delete removes (V7), in this order. All
+    /// `false` without a project. O(objects selected).
+    fn selection_kinds(&self) -> (bool, bool, bool, bool) {
+        let Some(flow) = self.flow.as_ref() else {
+            return (false, false, false, false);
+        };
+        let document = flow.project().editor().document();
+        let removes = |object: &Selected| {
+            matches!(*object, Selected::Object(raw)
+                if document.object(raw).is_some_and(removable))
+        };
+        (
+            !self.selected_events(document).is_empty(),
+            self.selection.has_notes(document),
+            self.selection.has_tuplet(document),
+            self.selection.objects().iter().any(removes),
+        )
+    }
+
     /// Sets the states of the actions that depend on the document and on note input (choices J2
     /// and J6): N checked while note input is on; the durations, the dot, the letters and the
     /// rest enabled only then; Undo and Redo enabled when the editor has a step to undo or redo.
@@ -1650,15 +1842,7 @@ impl MainWindow {
             let editor = flow.project().editor();
             (editor.undo_steps() > 0, editor.redo_steps() > 0)
         });
-        // What the selection names (F2.22c1): events for Delete and the durations out of note
-        // input (precisions L1, L2), notes for `+` (L4).
-        let (events, notes) = self.flow.as_ref().map_or((false, false), |flow| {
-            let document = flow.project().editor().document();
-            (
-                !self.selected_events(document).is_empty(),
-                self.selection.has_notes(document),
-            )
-        });
+        let (events, notes, in_tuplet, objects) = self.selection_kinds();
         let range = self.selection.range().is_some();
         let tuplets = [
             ids.tuplet_2,
@@ -1733,7 +1917,13 @@ impl MainWindow {
             .chain(tuplets.iter().map(|&id| (id, state(on || events || range))))
             .chain([
                 // On a range it empties the bars (F2.22d1, U5).
-                (ids.delete, state(events || range)),
+                (ids.delete, state(events || range || objects)),
+                // The Add menu (F2.22d2a): lines over selected music (V3), tuplets unmade (V8).
+                (ids.plain_values, state(in_tuplet)),
+                (ids.ottava_alta, state(events || range)),
+                (ids.ottava_bassa, state(events || range)),
+                (ids.quindicesima_alta, state(events || range)),
+                (ids.quindicesima_bassa, state(events || range)),
                 // After the selected music (F2.22d1, U8).
                 (ids.system_break, state(events || range)),
                 (ids.page_break, state(events || range)),

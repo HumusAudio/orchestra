@@ -355,7 +355,8 @@ Ottava { id: OttavaId, start: (BarId, offset), end: (BarId, offset), staff: Staf
 
 A command that adds a line **and** moves the notes by its octaves, so that they keep their written
 place (what a Sibelius user expects), is not a model command: it is two existing commands in one
-transaction, for step input (F2.22).
+transaction, for step input (F2.22). Written in F2.22d2a (ADR-0066 V3–V6): `add_ottava_commands`,
+and its reverse `remove_ottava_commands` for Delete.
 
 ### 15. Expressions are free-text dynamics (precision of F2.19d2, approved by the owner on 2026-12-06)
 

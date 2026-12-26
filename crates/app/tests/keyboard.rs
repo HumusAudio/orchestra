@@ -127,14 +127,14 @@ fn every_command_is_listed_with_its_shortcuts() {
     assert_eq!(
         editor.shown(),
         ids.all(),
-        "all eighty-one, in the table's order"
+        "all eighty-six, in the table's order"
     );
     assert_eq!(editor.selected(), Some(ids.new));
     let commands = demo
         .ui()
         .widget::<ListBox<orchestra_app::WindowMessage>>(editor.commands())
         .unwrap();
-    assert_eq!(commands.len(), 81);
+    assert_eq!(commands.len(), 86);
 }
 
 #[test]
@@ -398,7 +398,7 @@ fn export_writes_the_whole_keyboard() {
     let written = orchestra_io::shortcuts::load(&dir.join("Mine.orchestra-shortcuts")).unwrap();
     assert_eq!(
         written.entries.len(),
-        81,
+        86,
         "every command, defaults included"
     );
     assert_eq!(written.entries[0].action, "file.new");

@@ -233,6 +233,12 @@ pub enum DocumentError {
     VoiceOccupied(EventId),
     /// [`crate::Command::MoveToVoice`] found no note outside the target voice (F2.22d1).
     NothingToMove,
+    /// [`crate::Command::PlainValues`] was given tuplets that do not follow one another without a
+    /// gap in one voice (F2.22d2a, ADR-0066 precision V8).
+    TupletsApart,
+    /// An ottava line would cover this note but not a note tied to it (F2.22d2a, ADR-0066
+    /// precision V4): tied notes have one pitch, so they cannot all stay in place on the staff.
+    TieLeavesOttava(NoteId),
     /// A position or a derived index disagreed with the content: a bug of the model, reported
     /// instead of panicking. Never expected. Build it with [`DocumentError::inconsistent`].
     Inconsistent {
@@ -452,6 +458,14 @@ impl fmt::Display for DocumentError {
                 id.get()
             ),
             Self::NothingToMove => f.write_str("no note is outside the target voice"),
+            Self::TupletsApart => {
+                f.write_str("the tuplets do not follow one another without a gap in one voice")
+            }
+            Self::TieLeavesOttava(id) => write!(
+                f,
+                "note {} is tied to a note outside the ottava line",
+                id.get()
+            ),
             Self::Inconsistent { at } => write!(
                 f,
                 "the document is inconsistent (a bug of the model, detected at {}:{})",

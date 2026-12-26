@@ -582,6 +582,12 @@ fn every_mnemonic_is_a_letter_of_its_name_and_unique_among_its_siblings() {
         for item in &bar.items {
             if let orchestra_ui::MenuItem::Submenu { items, .. } = item {
                 check_siblings(&siblings(&registry, items), locale);
+                // The Add menu's submenus (F2.22d2a).
+                for item in &items.items {
+                    if let orchestra_ui::MenuItem::Submenu { items, .. } = item {
+                        check_siblings(&siblings(&registry, items), locale);
+                    }
+                }
             }
         }
         check_siblings(

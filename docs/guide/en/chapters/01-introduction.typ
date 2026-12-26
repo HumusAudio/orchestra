@@ -234,6 +234,8 @@ What you wrote can be changed afterwards, in or out of note input:
   the other notes stay. With a range of bars selected it empties them: the notes and rests go,
   with the dynamics and the hairpins that lie wholly inside, and a whole-bar rest stays. The bars
   themselves are not removed, and clefs, key signatures, tempos, ottava lines and repeats stay too.
+  It also takes away a slur, a dynamic, a hairpin, an ottava line, or a change of clef or key
+  that you have clicked; the clef and key at the start of the score stay.
 - *1* to *9* and *.* also work outside note input when notes or rests are selected: they give
   them that duration, or add or remove the dot. A shorter note leaves rests after it; a longer one
   writes over what follows, across the barline with a tie if needed.
@@ -369,14 +371,42 @@ at most ("Tuplets cannot be nested any deeper"); a whole-bar rest takes no tuple
 several selected notes cannot have one, the others still get theirs, all in a single *Ctrl+Z*.
 
 To take a tuplet away, delete its notes: the first *Delete* turns them into rests, a second
-*Delete* on one of its rests replaces the whole tuplet with ordinary rests. The tuplet commands
-have no menu item yet; you find them, and can change their keys, in *Preferences → Keyboard*.
+*Delete* on one of its rests replaces the whole tuplet with ordinary rests. To keep the notes
+instead, choose *Add → Tuplets → Turn into normal notes*: three triplet eighths become three ordinary
+eighths. They take more room than before and write over what follows, as a longer note does;
+tuplets that follow one another and are selected together are all kept, one after the other.
+
+The tuplets are also in the *Add → Tuplets* menu, and you can change their keys in *Preferences →
+Keyboard*.
 
 #screenshot(
   "/dist/screenshots/score-window-tuplet.png",
   [A triplet: after a click on the first chord of the second bar, N, 5 (quarter notes), Ctrl+3,
     then C, D and E. The bracket with its 3 shows three quarter notes in the time of two; the blue
     line waits after the triplet.],
+)
+
+=== Ottava lines
+
+An ottava line saves ledger lines: the notes under an 8va are written an octave lower than they
+sound. Select the notes, from the first to the last, or some bars, and choose *8va alta*, *8va
+bassa*, *15ma alta* or *15ma bassa* in *Add → Ottava lines*. The notes stay where they are on the
+staff, and sound one octave higher or lower (two for the 15ma). The line covers every voice of the
+staff; if the selection spans several staves, each gets its own.
+
+There is room for one line at a time: over another one nothing changes ("There is already an ottava
+line here"). A note tied to one outside the line stops it too ("A tied note would reach outside the
+ottava line"): select the whole tied note.
+
+To take a line away, click it and press *Delete*. The notes stay where they are on the staff again,
+so they sound as they are written.
+
+These commands have no key at first: you can give them one in *Preferences → Keyboard*.
+
+#screenshot(
+  "/dist/screenshots/score-window-ottava.png",
+  [An ottava line: after a click on the first chord of the second bar, Shift+→ five times, then
+    *Add → Ottava lines → 8va alta*. The selected notes have not moved, and sound an octave higher.],
 )
 
 #tip("Tip")[
@@ -465,7 +495,8 @@ screen reader yet.
 
 == The menu bar
 
-On Linux and Windows the menus are at the top of the window: File, Edit, View and Help. On macOS
+On Linux and Windows the menus are at the top of the window: File, Edit, View, Add, Format and Help.
+On macOS
 they are in the menu bar at the top of the screen, as in every Mac program. There the first menu
 is named Orchestra and has what every Mac program has: *About Orchestra*, *Settings…* (⌘,, the Preferences), the
 system's *Services*, *Hide Orchestra* (⌘H), *Hide Others* (⌥⌘H), *Show All* and *Quit Orchestra*

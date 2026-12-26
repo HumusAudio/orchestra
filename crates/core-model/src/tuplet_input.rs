@@ -112,7 +112,7 @@ fn within(voice: &Voice, tuplet: TupletId, ancestor: TupletId) -> bool {
 }
 
 /// How deep `tuplet` sits: 1 at the top level, 2 nested in one, … O(depth).
-fn depth(voice: &Voice, tuplet: TupletId) -> usize {
+pub(crate) fn depth(voice: &Voice, tuplet: TupletId) -> usize {
     let mut depth = 0_usize;
     let mut next = Some(tuplet);
     while let Some(current) = next {

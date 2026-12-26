@@ -147,6 +147,9 @@ mod meter_command;
 mod meter_command_tests;
 mod navigate;
 mod ottava;
+mod ottava_input;
+#[cfg(test)]
+mod ottava_input_tests;
 #[cfg(test)]
 mod ottava_tests;
 mod parts;
@@ -154,6 +157,9 @@ mod parts;
 mod parts_tests;
 mod pass_offsets;
 mod pitch;
+mod plain_values;
+#[cfg(test)]
+mod plain_values_tests;
 mod rewrite;
 mod selection;
 mod slur;
@@ -220,11 +226,13 @@ pub use marks::{Clef, ClefSign, KeyOverride, KeySignature, Mark, MarkList, Score
 pub use meter_command::MeterMode;
 pub use navigate::{Direction, Move};
 pub use ottava::{Ottava, OttavaKind};
+pub use ottava_input::{add_ottava_commands, remove_ottava_commands};
 pub use parts::{CellParts, DocumentParts, StaffParts, TrackParts, VoiceParts};
 pub use pass_offsets::{PassOffset, PassOffsets};
 pub use pitch::{
     Alteration, Interval, Key, MidiNote, Mode, Pitch, PitchError, Quality, Step, TraditionalKey,
 };
+pub use plain_values::plain_value_runs;
 pub use selection::{BarCell, BarRange, Selected, Selection};
 pub use slur::{Slur, SlurPlacement};
 pub use spacing::{

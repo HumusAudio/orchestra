@@ -3355,6 +3355,52 @@ of the score, nor one past the last. The document keeps "before bar X" (ADR-0059
 **Tests.** `voice_move_tests.rs` (6) and `clear_bars_tests.rs` (3); the property test of step input
 draws both commands too, with undo, redo and `validate` after each.
 
+#### Ottava lines and plain values (`ottava_input`, `plain_values`, F2.22d2a)
+
+What the window's *Add* menu does to the document (step F2.22d2a, ADR-0066 V3–V8).
+
+```rust
+// The window: one line per staff the selection touches, everything in one transaction.
+for (staff, start, end) in selection.ottava_spans(document)? {
+    commands.extend(add_ottava_commands(document, staff, start, end, kind)?);
+}
+// One command per run of tuplets that follow one another.
+for run in plain_value_runs(document, &events) {
+    tx.execute(&Command::PlainValues(run))?;
+}
+```
+
+**`src/ottava_input.rs`.** In the model an ottava line is **display only**: pitches are stored as they
+sound, and under an 8va the notes are drawn an octave lower (ADR-0024 §14). Whoever puts an 8va over
+notes already written wants the opposite: the notes stay where they are on the staff and sound an
+octave higher. So there is no new command, but a list of existing ones for one transaction:
+
+- `Selection::ottava_spans` says where the line goes: on each staff, from the start of the first
+  selected event to the end of the last one, or the whole bars of a range. An end on a barline is
+  given as the end of the bar before it, so the line stays with its own bars.
+- `add_ottava_commands` answers `AddMark` and then one `ShiftPitch` per octave, for **every** note
+  under the line, in every voice drawn on that staff. The line comes first: if another one is there,
+  the refusal comes before anything moves.
+- `remove_ottava_commands` is the exact reverse, for Delete.
+
+Tied notes have one pitch, so they move together. A line that would cover a note but not one tied to
+it is refused (`DocumentError::TieLeavesOttava`); removing such a line (a file may have one) leaves the
+sound of those notes alone, so a line can always be removed.
+
+**`src/plain_values.rs`.** `PlainValues(tuplets)` takes tuplets away and keeps the **written** value of
+their notes: three triplet eighths become three plain eighths. It takes the members out with their
+grace notes, removes the tuplets (nested ones first), then puts the members back one after the
+other with the same IDs, so slurs, ties, stems and the selection stay. A member that crosses a barline
+is split into tied parts (`write_parts`, shared with the change of duration). What the notes now cover
+is overwritten as by a lengthened note; what a duplet frees becomes rests.
+
+`plain_value_runs` groups the selected tuplets into **runs**: tuplets that follow one another without a
+gap are one command, because the first one alone would grow over the second and be refused. It always
+takes the outermost tuplet. `Selection::has_tuplet` tells the window whether there is anything to do.
+
+**Tests.** `ottava_input_tests.rs` (5) and `plain_values_tests.rs` (8); the property test of step input
+draws both, with undo, redo and `validate` after each.
+
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)
 
 `src/stem.rs` (step F2.22c2b, ADR-0067, ADR-0066 M8–M10, the owner's choices N1–N7 of 2026-12-24)
@@ -7863,7 +7909,7 @@ ui.add_menu_bar(
 ```
 
 `actions::menu_bar` builds File (New, Open…, Save, Save as…, Quit), Edit (Undo, Redo, Cut, Copy,
-Paste, Select all, Preferences…), View (Full screen) and Help (User guide), with Format before Help since F2.22d1; the actions that do not
+Paste, Select all, Preferences…), View (Full screen) and Help (User guide), with Format before Help since F2.22d1 and Add before Format since F2.22d2a; the actions that do not
 exist yet are shown disabled. On macOS the demonstration has no bar until `muda` (F2.11e).
 
 **The keyboard.** F10, or **Alt pressed and released alone**, puts the keyboard on the first title
@@ -10752,7 +10798,7 @@ from the menu, the actions disabled on a rest. Screenshot `score-window-stems`.
 Eight actions (`actions.rs`), `notation.tuplet-2` … `notation.tuplet-9`, on **Primary+2…9**
 (Ctrl, ⌘ on macOS), MuseScore's keys and ratios (2:3, 3:2, 4:3, 5:4, 6:4, 7:4, 8:6, 9:8,
 `tuplet_normal`). Like the voices, the digit matches by its key of the digit row, so AZERTY works.
-Not repeatable, no menu item (ADR-0066 P10): the shortcut editor lists them. Enabled in note input,
+Not repeatable, no menu item until F2.22d2a (ADR-0066 P10): the shortcut editor lists them. Enabled in note input,
 with events selected, or with a range.
 
 `note_input.rs` turns them into `InputStep::Tuplet(n)`:
@@ -10842,6 +10888,50 @@ edit that changes the pages gains.
 **Tests.** `tests/note_input.rs` adds five with real key presses: a note to voice 2 and back, notes
 without room counted, a chord joining another, a range emptied, Enter and Primary+Enter. Screenshots
 `score-window-moved` and `score-window-break`.
+
+#### The Add menu, ottava lines and Delete on objects (`window`, `actions`, F2.22d2a)
+
+The window side of F2.22d2a (ADR-0066 V1–V8).
+
+**The Add menu** (`actions::menu_bar`, V1) stands between View and Format, with two submenus: *Tuplets*
+(the eight actions of Primary+2…9, then *Turn into normal notes*) and *Ottava lines* (8va alta, 8va
+bassa, 15ma alta, 15ma bassa). The submenus' names are the last two of `TITLES`, after the bar's six
+titles. The five new actions have no default key; 86 actions in all. `action_texts` reads the
+mnemonics of the tuplets too, now that they are menu items, and the test of the mnemonics checks the
+submenus.
+
+In `note_input.rs`:
+
+- **`add_ottava`** plans the lines with the model's `ottava_spans` and `add_ottava_commands`, then runs
+  them in one transaction: one undo step, and one overlap refuses all of them.
+- **`plain_values`** sends one `PlainValues` per run; a refused run stays while the others change.
+- **`delete`** also takes selected drawn objects (`delete_object`), before the notes, so that a slur
+  is still there when its turn comes:
+
+```rust
+match document.object(raw) {
+    Some(ObjectRef::Ottava(id)) => commands.extend(remove_ottava_commands(document, id)?),
+    Some(name) if removable(name) => commands.push(Command::RemoveMark(name)),
+    _ => {}
+}
+```
+
+`removable` lists the kinds: ottava lines, slurs, dynamics, hairpins, clef and key changes, an
+instrument's own keys. A barline or a bracket stays, and Delete is disabled on it.
+
+**What the screen reader hears**: "Ottava line added", "Tuplet turned into normal notes", "Object
+deleted"; the refusals "There is already an ottava line here" and "A tied note would reach outside
+the ottava line". Six languages, glossary `menu_add`, `plain_values`, `ottava_actions`,
+`objects_deleted`.
+
+**Cost.** Benchmarks (`notation_view`), instructions on the normal and on the heavy score:
+`ottava_step` 4.34 M and 15.67 M (a range of two bars on every staff), `plain_values_step` 2.45 M and
+7.42 M; the closing of the menu is included.
+
+**Tests.** `tests/note_input.rs` adds three, through the menu with real keys: a line added, refused a
+second time and deleted; a triplet made and turned into normal notes; Delete on a slur, a dynamic, a
+key and a clef change, not on a barline. `tests/window.rs` counts the six titles of the bar in our own
+title bar. Screenshot `score-window-ottava`.
 
 #### The screenshots
 
