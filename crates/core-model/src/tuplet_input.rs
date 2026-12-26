@@ -128,7 +128,11 @@ fn depth(voice: &Voice, tuplet: TupletId) -> usize {
 /// The tuplet on the chain from `tuplet` up whose parent is `container` (the top-level tuplet of
 /// the chain for `None`): the one an entry written in `container` covers or cuts. `None` when the
 /// chain does not pass through `container`. O(depth).
-fn top_below(voice: &Voice, tuplet: TupletId, container: Option<TupletId>) -> Option<TupletId> {
+pub(crate) fn top_below(
+    voice: &Voice,
+    tuplet: TupletId,
+    container: Option<TupletId>,
+) -> Option<TupletId> {
     let mut current = tuplet;
     for _ in 0..MAX_TUPLET_DEPTH {
         let parent = voice.tuplet(current)?.parent();
@@ -481,7 +485,10 @@ fn next_start(voice: &Voice, index: BarIndex, from: Duration, bar_length: Durati
 ///
 /// # Errors
 /// The arithmetic's (a position before the bar).
-fn offset_in(bar_start: Position, position: Position) -> Result<Duration, DocumentError> {
+pub(crate) fn offset_in(
+    bar_start: Position,
+    position: Position,
+) -> Result<Duration, DocumentError> {
     Ok(position.checked_duration_since(bar_start)?)
 }
 

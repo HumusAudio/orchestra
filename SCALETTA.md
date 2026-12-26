@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.68, approvata dal proprietario il 2026-12-25.**
+> **Stato di questo documento: v1.69, approvata dal proprietario il 2026-12-26.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1328,9 +1328,11 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22c2b | **Direzione dei gambi**: X inverte, azione "automatica" senza tasto, scelta nella sezione `layout`, formato del file versione 6 con migrazione e test sui file "golden" (ADR-0066 M8–M10, nuovo ADR-0067) | ✅ PR #179 | 1 |
 | F2.22c2c1 | **Gruppi irregolari, modello**: comando che crea un gruppo al cursore (annidato se dentro un gruppo, rifiutato oltre la stanghetta), scrittura dentro un gruppo nel suo tempo, sovrascrittura di un gruppo intero o rifiutata se lo taglia, durate e pause allineate all'unità dentro un gruppo, gruppo di sole pause reso pause semplici, test a proprietà (ADR-0066 M11–M12, P1–P8, ADR-0026 §18) | ✅ PR #180 | 0,5–1 |
 | F2.22c2c2 | **Gruppi irregolari, finestra**: Ctrl+2…9 in inserimento e sulla selezione (anche intervallo: primo evento di ogni rigo), Canc su un gruppo di sole pause, nomi delle 8 azioni e rifiuti nelle 6 lingue, letture, benchmark, screenshot, guide (ADR-0066 P4, P5, P7, P9, P10; precisioni T1–T8); prova a mano fatta dal proprietario | ✅ PR #181 | 0,5–1 |
-| F2.22d | **Comandi composti e residui**: interruzioni da tastiera e da menu, 8va lasciando le note dove sono, svuotare le battute e ripetizione di battuta, ritrascrivere dopo un cambio d'armatura, gruppi irregolari in valori normali, prova a mano del salvataggio automatico che fallisce, spostare le note selezionate in un'altra voce (Ctrl+Alt+1–4 fuori dall'inserimento, ADR-0066 M7) | ⬜ | 1 |
+| F2.22d1 | **Voci, battute vuote, interruzioni**: note selezionate spostate in un'altra voce (Ctrl+Alt+1–4 fuori dall'inserimento, `Command::MoveToVoice`), Canc su un intervallo che svuota le battute (`Command::ClearBars`), interruzioni di sistema e di pagina da tastiera (Invio, Ctrl+Invio) e dal nuovo menu Formato, che riceve anche i gambi; testi nelle 6 lingue, benchmark, screenshot, guide (ADR-0066 M7, U1–U10) | ✅ PR #183 | 1 |
+| F2.22d2 | **Comandi composti**: 8va lasciando le note dove sono, ritrascrivere dopo un cambio d'armatura, gruppi irregolari in valori normali. ❓ Prima decidere da dove l'utente inserisce linee d'ottava e armature (forse un menu *Aggiungi*) | ⬜ | 1 |
+| F2.22d3 | **Ripetizione di battuta (%)**: comando (svuota le battute e mette il segno, ADR-0026 X4), disegno, lettura | ⬜ | 0,5–1 |
 | F2.22e | **Strumenti**: aggiungere e togliere strumenti da un piccolo elenco (pianoforte, voce, archi, legni…); un progetto nuovo non ne ha, e M2B ne ha bisogno | ⬜ | 1–1,5 |
-| F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi | ⬜ | 1–2 |
+| F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi; **inserire e togliere battute dalla finestra** | ⬜ | 1–2 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU | ⬜ | 1 |
 | F2.24 | **Chiusura fase**: guide, documentazione, PR | ⬜ | 1–2 |
 
@@ -1709,7 +1711,9 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 - **F2.22** Da F2.21c2a (ADR-0063 SL3): gli oggetti tornati con un annulla non vengono
   riselezionati; decidere con i comandi se farlo.
 - **F2.22** Da F2.20a3b (ADR-0059): i comandi da tastiera e da menu per mettere, cambiare e togliere
-  le interruzioni di sistema e di pagina (`Command::SetBreak` esiste già).
+  le interruzioni di sistema e di pagina (`Command::SetBreak` esiste già). Fatto in F2.22d1.
+- **Oltre F2.22d1** (ADR-0066 U10): un segno per le interruzioni forzate, visibile sullo schermo ma mai
+  stampato (come in MuseScore). Per ora le dice solo il lettore di schermo.
 - **F2.22** Da ADR-0026 §11 (X4, X6, X7), comandi composti rimandati qui: svuotare le battute e
   mettere la ripetizione di battuta; ritrascrivere le note dopo un cambio di armatura; trasformare
   le note di un gruppo irregolare in valori normali.
@@ -2100,3 +2104,4 @@ raccomandato.
 | 2026-12-24 | 1.66 | F2.22c2c diviso in F2.22c2c1 (modello) e F2.22c2c2 (finestra); precisioni P1–P10 approvate come raccomandate (ADR-0066, ADR-0026 §18); F2.22c2c1 fatto (PR #180) | proprietario |
 | 2026-12-25 | 1.67 | F2.22c2c2 fatto (PR #181; scelte T1–T8 approvate come raccomandate, precisioni dell'ADR-0066; T4 corregge P5: su un intervallo un gruppo per ogni evento, come MuseScore; T1 aggiunge `keep` a `OverwriteTuplet` nel modello); corretto il bug di `Caret::after` dentro un gruppo irregolare (di F2.22c2c1); prossimo passo F2.22d | proprietario |
 | 2026-12-25 | 1.68 | Prova a mano di F2.22c2c2 fatta dal proprietario; nomi dei gruppi irregolari: it «Ottina», «Novina» e fr «Nonolet» al posto delle frasi di MuseScore, gli altri nomi e i rifiuti approvati | proprietario |
+| 2026-12-26 | 1.69 | F2.22d diviso in F2.22d1 (voci, battute vuote, interruzioni), F2.22d2 (8va, ritrascrittura, gruppi in valori normali) e F2.22d3 (ripetizione di battuta); F2.22d1 fatto (PR #183; scelte U1–U10 approvate come raccomandate, precisioni dell'ADR-0066: menu Formato, che corregge M10); inserire e togliere battute dalla finestra aggiunto a F2.22b; nota sul segno delle interruzioni sullo schermo; prossimo passo F2.22d2 | proprietario |

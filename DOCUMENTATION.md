@@ -3310,6 +3310,51 @@ so the caret fell inside the next member and the second letter was refused. It n
 entered event at the caret and multiplies the value by its tuplet chain's ratio (`chain_ratio`).
 The `score-window-tuplet` screenshot showed the bug: only the first of three letters went in.
 
+#### Moving notes to another voice, emptying bars (`voice_move`, `clear_bars`, F2.22d1)
+
+Two composed commands of step F2.22d1 (ADR-0066 M7, the owner's precisions U1–U6 of 2026-12-26) and
+a question about the selection.
+
+```rust
+// The window: one command per unit, in one transaction; a refused unit stays where it is.
+for unit in voice_move_units(document, &notes, rank) {
+    let moved = tx.execute(&Command::MoveToVoice { notes: unit, rank });
+}
+// Delete on a range.
+editor.execute(&Command::ClearBars(range))?;
+```
+
+**`src/voice_move.rs`.** `voice_move_units` splits the selected notes into **units** that move
+together or not at all: the notes of a chord, a whole tie chain, a whole top-level tuplet. Notes
+already in the target voice, and grace notes alone, are left out. `MoveToVoice` finds the target
+voice on the chord's home staff, or creates it with those before it, then for each chord:
+
+- **All its notes move:** the event itself moves with its ID (`Edit::Replace` with another voice),
+  so slurs, articulations, the forced stem and performance offsets follow without a copy; its grace
+  notes come along (`move_graces`).
+- **Some of its notes move:** they become a new chord of the same value; noteheads keep their IDs, so
+  ties and the selection stay valid.
+- **The target already has a chord there:** same start and same value, the notes join it
+  (`join_slurs` retargets the slurs); anything else is `VoiceOccupied`. `make_room` replaces rests
+  and writes what is left of the gap with rests by the beats.
+- **Behind:** a rest of the same value; `drop_lone_rests` clears a voice 2–4 that has only rests
+  left in the bar.
+
+A tuplet goes through `move_tuplet`: every chord of it must be named whole, otherwise
+`OverwritesTuplet`; it is written again in the target voice with the same IDs.
+
+**`src/clear_bars.rs`.** `ClearBars(range)` deletes the events of the voices whose **home staff** is
+in the range, the dynamics there and the hairpins wholly inside, then writes a whole-bar rest in the
+first voice of each staff. A cell that already holds only that rest is not touched, so emptying empty
+bars records no undo step. Clefs, keys, tempos, ottavas, repeats and breaks stay.
+
+**`Selection::break_bars`** (`navigate.rs`, U8) answers the bars *before which* a break acts: the bar
+after the last selected one, and for a range of several bars its first bar too; never the first bar
+of the score, nor one past the last. The document keeps "before bar X" (ADR-0059 BR2).
+
+**Tests.** `voice_move_tests.rs` (6) and `clear_bars_tests.rs` (3); the property test of step input
+draws both commands too, with undo, redo and `validate` after each.
+
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)
 
 `src/stem.rs` (step F2.22c2b, ADR-0067, ADR-0066 M8–M10, the owner's choices N1–N7 of 2026-12-24)
@@ -7818,7 +7863,7 @@ ui.add_menu_bar(
 ```
 
 `actions::menu_bar` builds File (New, Open…, Save, Save as…, Quit), Edit (Undo, Redo, Cut, Copy,
-Paste, Select all, Preferences…), View (Full screen) and Help (User guide); the actions that do not
+Paste, Select all, Preferences…), View (Full screen) and Help (User guide), with Format before Help since F2.22d1; the actions that do not
 exist yet are shown disabled. On macOS the demonstration has no bar until `muda` (F2.11e).
 
 **The keyboard.** F10, or **Alt pressed and released alone**, puts the keyboard on the first title
@@ -10679,7 +10724,7 @@ keyboard tests count 69 actions. `caret.rs` checks the digit after the duration.
 
 #### Stem directions in the window (`window`, `notation`, F2.22c2b)
 
-Two actions of the Edit menu (`actions.rs`): **X**, `notation.flip-stem` (*Flip stem direction*),
+Two actions of the Format menu (`actions.rs`; the Edit menu until F2.22d1): **X**, `notation.flip-stem` (*Flip stem direction*),
 and `notation.auto-stem` (*Automatic stem direction*, no default key). Both are enabled only when
 the selection has notes (`has_notes`: a rest has none), and both work in and out of note input,
 where the selection is the chord just entered.
@@ -10748,6 +10793,55 @@ triplet of rests, about 3.4 M and 9.4 M (a frame's budget is about 24 M).
 undone, the barline refusal; a selected D kept as the first member, then the two Deletes; a range
 (one tuplet made, the others skipped, one undo step); a whole-bar rest refused; AZERTY.
 Screenshot `score-window-tuplet`.
+
+#### Voices, empty bars and breaks in the window (`window`, `notation`, F2.22d1)
+
+The window side of F2.22d1 (ADR-0066 U1–U10), in `note_input.rs`:
+
+- **`move_to_voice`**: Primary+Alt+1–4 out of note input. One `MoveToVoice` per unit in one
+  transaction; the refused ones stay. `select_moved` keeps the selection, replacing a chord that
+  joined another one with that one.
+- **`clear_range`**: Delete with a range selected sends `ClearBars`; the range stays selected.
+- **`toggle_break`**: a system or a page break after the selection. If every place already has a break
+  of that kind they are removed, otherwise they all get it:
+
+```rust
+let present = bars.iter().all(|&bar| {
+    document.breaks().iter().any(|b| b.bar() == bar && b.kind() == kind)
+});
+let wanted = (!present).then_some(kind);
+```
+
+**Enter is a fixed key** (ADR-0048 AM8): the registry refuses it as a shortcut. So the column of
+pages takes it, as it takes ↑ and ↓ (`notation/widgets.rs`), only with something selected, and sends
+`WindowMessage::ScoreBreak`; a held key is swallowed, or it would add and remove the break over and
+over. The action `notation.system-break` does the same from the menu, without a default key;
+`notation.page-break` has Primary+Enter, which is an ordinary shortcut.
+
+**The Format menu** (`actions::menu_bar`, U9) stands between View and Help with the two breaks and the
+two stem actions, moved from Edit. Their identifiers did not change, so saved shortcuts stay valid.
+81 actions in all.
+
+**What the screen reader hears** (`reading.rs`): "Moved to voice 2", with "2 notes had no room" when
+some stayed; "Another note is in the way in that voice"; "Measures cleared"; "System break added",
+"Page break added", "Break removed". Nothing on the score shows a break yet (U10), so the sentence
+matters. Six languages, glossary `menu_format`, `layout_breaks`, `clear_measures`.
+
+**Cost.** Benchmarks (`notation_view`), instructions on the normal and on the heavy score:
+`move_voice_step` 2.21 M / 6.60 M, `clear_range_step` 5.31 M / 7.68 M, `break_step` 3.69 M / 12.28 M (a frame's budget is about 24 M).
+`move_voice_step` presses Primary+Alt+3, not 2: in the heavy score voice 2 is already taken at that
+place, so the first version measured a refusal. Its setup now tries the move on a second window and
+checks that an undo step was recorded.
+
+**A quadratic cost found by `break_step`.** It first cost 83 M on the heavy score, over the budget:
+85 % was `DisplayList::remove`. When the pages change, `NotationView::remove_pages` removes all the
+widgets, and each removal moved every later segment down a place. `remove_pages` and
+`Ui::remove_slot` now go from the last to the first, so there is almost nothing later to move; every
+edit that changes the pages gains.
+
+**Tests.** `tests/note_input.rs` adds five with real key presses: a note to voice 2 and back, notes
+without room counted, a chord joining another, a range emptied, Enter and Primary+Enter. Screenshots
+`score-window-moved` and `score-window-break`.
 
 #### The screenshots
 

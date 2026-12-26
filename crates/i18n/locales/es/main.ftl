@@ -34,10 +34,6 @@ menu-edit-paste = Pegar
     .mnemonic = p
 menu-edit-delete = Eliminar
     .mnemonic = l
-menu-edit-flip-stem = Invertir dirección de las plicas
-    .mnemonic = i
-menu-edit-auto-stem = Dirección automática de las plicas
-    .mnemonic = a
 menu-edit-select-all = Seleccionar todo
     .mnemonic = s
 menu-edit-preferences = Preferencias…
@@ -52,6 +48,18 @@ menu-view-zoom-out = Reducir zoom
     .mnemonic = r
 menu-view-actual-size = Tamaño real
     .mnemonic = t
+# F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
+# stem_actions.
+menu-format = Formato
+    .mnemonic = o
+menu-format-system-break = Salto de sistema
+    .mnemonic = s
+menu-format-page-break = Salto de página
+    .mnemonic = p
+menu-format-flip-stem = Invertir dirección de las plicas
+    .mnemonic = i
+menu-format-auto-stem = Dirección automática de las plicas
+    .mnemonic = a
 # The notation view's movements of the selection (F2.21c2b1, ADR-0064 KS2): actions of the
 # notation context, in no menu (no mnemonic); their names show in the shortcut editor.
 action-notation-previous-bar = Ir al compás anterior
@@ -126,6 +134,32 @@ score-refused-tuplet-fit = No cabe en el grupillo
 score-refused-tuplet-barline = Un grupillo no puede cruzar la barra de compás
 score-refused-tuplet-depth = No se pueden anidar más grupillos
 score-refused-tie = No sigue ninguna nota de la misma altura para ligar
+# F2.22d1 (ADR-0066 U1–U4): notes moved to another voice; $voice is its number (1 to 4), $count the
+# notes left where they were. Glossary: voice_actions.
+score-refused-voice = Otra nota ocupa ya esa voz
+score-voice-moved = Movido a la voz { $voice }
+score-voice-moved-some = Movido a la voz { $voice }, { $count ->
+        [one] { $count } nota no tenía espacio
+       *[other] { $count } notas no tenían espacio
+    }
+# F2.22d1 (U5): Delete emptied $count bars, which stay. Glossary: measure, clear_measures.
+score-measures-cleared = { $count ->
+        [one] Compás vaciado
+       *[other] Compases vaciados
+    }
+# F2.22d1 (U7, U10): $count breaks added or removed. Glossary: layout_breaks.
+score-break-system = { $count ->
+        [one] Salto de sistema añadido
+       *[other] Saltos de sistema añadidos
+    }
+score-break-page = { $count ->
+        [one] Salto de página añadido
+       *[other] Saltos de página añadidos
+    }
+score-break-removed = { $count ->
+        [one] Salto eliminado
+       *[other] Saltos eliminados
+    }
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.
 score-note-input-on = Introducción de notas, { $duration }

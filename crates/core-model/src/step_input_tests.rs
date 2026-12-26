@@ -25,7 +25,7 @@ use crate::id::{BarId, EventId, NoteId, StaffId, TupletId, VoiceId};
 use crate::marks::Clef;
 use crate::navigate::Direction;
 use crate::pitch::{Alteration, Interval, Key, Mode, Pitch, Step};
-use crate::selection::{Selected, Selection};
+use crate::selection::{BarCell, BarRange, Selected, Selection};
 use crate::step_input::{
     Caret, PitchShift, interval_above, note_above, staff_voice, staff_voice_for_entry, voice_rank,
 };
@@ -230,7 +230,7 @@ pub(crate) fn pitch_text(pitch: Pitch) -> String {
 
 /// The events of `voice` in `bar`, each as "offset what": `"0 C4 4~"` (a quarter C4 tied on),
 /// `"1/4 r4"` (a quarter rest), `"0 R"` (a whole-bar rest).
-fn show(doc: &Document, voice: VoiceId, bar: BarId) -> Vec<String> {
+pub(crate) fn show(doc: &Document, voice: VoiceId, bar: BarId) -> Vec<String> {
     doc.events(voice, bar)
         .unwrap()
         .iter()
@@ -545,11 +545,11 @@ fn the_caret_starts_at_the_selection() {
     let lh = doc.tracks()[0].instrument().voices()[1].id();
     let lh_staff = doc.tracks()[0].instrument().staves()[1].id();
     let mut range = Selection::default();
-    range.select_bar(crate::selection::BarCell {
+    range.select_bar(BarCell {
         staff: lh_staff,
         bar: bar3,
     });
-    range.extend_to(crate::selection::BarCell {
+    range.extend_to(BarCell {
         staff: lh_staff,
         bar: bar0,
     });
@@ -974,7 +974,7 @@ fn ties_forward_and_back() {
 }
 
 /// The first notehead of event `event`.
-fn first_note_of(s: &Score, event: EventId) -> NoteId {
+pub(crate) fn first_note_of(s: &Score, event: EventId) -> NoteId {
     s.doc()
         .event(event)
         .unwrap()
@@ -992,14 +992,14 @@ fn first_note_of(s: &Score, event: EventId) -> NoteId {
 // ------------------------------------------------------------------------------------------------
 
 /// The home staff of the written voice.
-fn staff_of(s: &Score) -> StaffId {
+pub(crate) fn staff_of(s: &Score) -> StaffId {
     s.doc().voice(s.voice).unwrap().1.home_staff()
 }
 
 /// Enters `body` in voice `rank` of the written voice's staff at bar `bar`, offset `offset`, as
 /// the window does: the voices the staff lacks created, the caret moved into the voice (M3),
 /// then the overwrite, all in one transaction. Returns the voice; checks the whole document.
-fn enter_in_voice(
+pub(crate) fn enter_in_voice(
     s: &mut Score,
     rank: usize,
     bar: u32,
@@ -1195,8 +1195,11 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
         })
         .collect();
     let voice = *voices.get(a % voices.len().max(1))?;
-    if op == 0 {
-        // Notes to shift: every note of the voice's first non-empty bar, a few of them.
+    if op == 9 {
+        return random_clear_bars(doc, a, b);
+    }
+    if op == 0 || op == 8 {
+        // Notes to shift, or to move to another voice (F2.22d1): every note of the voice's first non-empty bar, a few of them.
         let notes: Vec<NoteId> = doc
             .bars()
             .ids()
@@ -1210,6 +1213,17 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
             .collect();
         if notes.is_empty() {
             return None;
+        }
+        if op == 8 {
+            // Whole units half of the time, as the window sends them; otherwise the notes as they
+            // are, which may name a part of a chord or of a tuplet.
+            let rank = b % 3;
+            let units = crate::voice_move_units(doc, &notes, rank);
+            let notes = match units.first() {
+                Some(unit) if a >= 32 => unit.clone(),
+                _ => notes,
+            };
+            return Some(Command::MoveToVoice { notes, rank });
         }
         let shift = [
             PitchShift::SemitoneUp,
@@ -1263,6 +1277,23 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
     Some(Command::Overwrite(NewEvent {
         at: caret.placement(),
         body,
+    }))
+}
+
+/// Step 9 of [`random_step`]: one or two bars emptied, on one staff or several (F2.22d1, precision
+/// U5). The focus may come before the anchor, as after a Shift+click.
+fn random_clear_bars(doc: &Document, a: usize, b: usize) -> Option<Command> {
+    let staves = crate::navigate::staves(doc);
+    let bars = doc.bars().ids();
+    let cell = |staff: usize, bar: usize| -> Option<BarCell> {
+        Some(BarCell {
+            staff: *staves.get(staff % staves.len().max(1))?,
+            bar: *bars.get(bar % bars.len().max(1))?,
+        })
+    };
+    Some(Command::ClearBars(BarRange {
+        anchor: cell(a, b)?,
+        focus: cell(a + a % 2, b + b % 2)?,
     }))
 }
 
@@ -1407,7 +1438,7 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..8, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..10, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {

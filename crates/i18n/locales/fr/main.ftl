@@ -34,10 +34,6 @@ menu-edit-paste = Coller
     .mnemonic = e
 menu-edit-delete = Supprimer
     .mnemonic = s
-menu-edit-flip-stem = Changer le sens des hampes
-    .mnemonic = h
-menu-edit-auto-stem = Sens automatique des hampes
-    .mnemonic = m
 menu-edit-select-all = Tout sélectionner
     .mnemonic = t
 menu-edit-preferences = Préférences…
@@ -52,6 +48,18 @@ menu-view-zoom-out = Diminuer le zoom
     .mnemonic = d
 menu-view-actual-size = Taille réelle
     .mnemonic = t
+# F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
+# stem_actions.
+menu-format = Format
+    .mnemonic = o
+menu-format-system-break = Saut de système
+    .mnemonic = s
+menu-format-page-break = Saut de page
+    .mnemonic = p
+menu-format-flip-stem = Changer le sens des hampes
+    .mnemonic = h
+menu-format-auto-stem = Sens automatique des hampes
+    .mnemonic = m
 # The notation view's movements of the selection (F2.21c2b1, ADR-0064 KS2): actions of the
 # notation context, in no menu (no mnemonic); their names show in the shortcut editor.
 action-notation-previous-bar = Aller à la mesure précédente
@@ -126,6 +134,32 @@ score-refused-tuplet-fit = Cela ne tient pas dans la division irrégulière
 score-refused-tuplet-barline = Une division irrégulière ne peut pas franchir la barre de mesure
 score-refused-tuplet-depth = Impossible d'imbriquer davantage de divisions irrégulières
 score-refused-tie = Aucune note de même hauteur ne suit pour la liaison
+# F2.22d1 (ADR-0066 U1–U4): notes moved to another voice; $voice is its number (1 to 4), $count the
+# notes left where they were. Glossary: voice_actions.
+score-refused-voice = Une autre note occupe déjà cette voix
+score-voice-moved = Déplacé vers la voix { $voice }
+score-voice-moved-some = Déplacé vers la voix { $voice }, { $count ->
+        [one] { $count } note n'avait pas la place
+       *[other] { $count } notes n'avaient pas la place
+    }
+# F2.22d1 (U5): Delete emptied $count bars, which stay. Glossary: measure, clear_measures.
+score-measures-cleared = { $count ->
+        [one] Mesure vidée
+       *[other] Mesures vidées
+    }
+# F2.22d1 (U7, U10): $count breaks added or removed. Glossary: layout_breaks.
+score-break-system = { $count ->
+        [one] Saut de système ajouté
+       *[other] Sauts de système ajoutés
+    }
+score-break-page = { $count ->
+        [one] Saut de page ajouté
+       *[other] Sauts de page ajoutés
+    }
+score-break-removed = { $count ->
+        [one] Saut supprimé
+       *[other] Sauts supprimés
+    }
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.
 score-note-input-on = Saisie des notes, { $duration }

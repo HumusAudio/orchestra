@@ -59,7 +59,8 @@
 //! # The menu bar and the mnemonics (F2.11d2b)
 //! [`menu_bar`] is the drawn bar of Linux and Windows (ADR-0048 AM9): File (New, Open…, Save,
 //! Save as…, Quit), Edit (Undo, Redo, Cut, Copy, Paste, Select all, Preferences…), View (Full
-//! screen, then Zoom in, Zoom out and Actual size after a separator) and Help (User guide, then About Orchestra after a separator, as GNOME, KDE and Windows
+//! screen, then Zoom in, Zoom out and Actual size after a separator), Format (System break, Page
+//! break, then the stem directions after a separator; F2.22d1) and Help (User guide, then About Orchestra after a separator, as GNOME, KDE and Windows
 //! programs place it). Each title and item has a **mnemonic**, the `.mnemonic`
 //! attribute of its message, chosen for each language from the shipped catalogues of a music program and
 //! unique among its siblings (tested in the six languages; glossary entries `menu_mnemonics`).
@@ -379,7 +380,8 @@ action_table! {
     /// `notation.interval-9`: a ninth above, Alt+9.
     interval_9 => in_score(notation, "notation.interval-9", "action-notation-interval-9", ch(ALT, '9')?),
     /// `notation.voice-1` (F2.22c2a, ADR-0066 precision M1): writes in the staff's first voice,
-    /// Primary+Alt+1 (Ctrl+Alt+1, ⌘⌥1 on macOS), MuseScore's key, in note input only. The digit
+    /// Primary+Alt+1 (Ctrl+Alt+1, ⌘⌥1 on macOS), MuseScore's key; out of note input it moves the
+    /// selected notes there (F2.22d1, precisions U1–U4). The digit
     /// is matched by its key of the digit row whatever the layout produces (`ShortcutKey::Digit`,
     /// AM5): on Windows Ctrl+Alt is the Alt Gr key, and Alt Gr+2 types "²" on a German keyboard,
     /// which the fallback by position still reads as 2. Not repeatable: a voice is chosen once.
@@ -432,7 +434,8 @@ action_table! {
     octave_down => in_score(notation, "notation.octave-down", "action-notation-octave-down",
         arrow(PRIMARY, NamedKey::ArrowDown)?),
     /// `edit.delete` (F2.22c1, ADR-0066 precision L1): the selected notes and chords become rests
-    /// of their value, a note of a chord leaves the chord. Delete, and Backspace on macOS (where
+    /// of their value, a note of a chord leaves the chord; the bars of a selected range are emptied
+    /// (F2.22d1, precision U5). Delete, and Backspace on macOS (where
     /// the key marked "delete" sends it; fn+delete sends Delete). In the notation view's context,
     /// so a text field keeps both keys; in the Edit menu after Paste, as GTK, Qt and Windows put
     /// it. Not repeatable: holding it must not eat the score.
@@ -467,20 +470,36 @@ action_table! {
     /// `notation.flip-stem` (F2.22c2b, ADR-0066 M10, ADR-0067; owner's choices N2–N4): X, as in
     /// MuseScore, matched by the character. Every chord the selection names gets the direction
     /// opposite to the one drawn (forced); in note input the last entered chord, which is the
-    /// selection. In the Edit menu, so it can be found and given another key. Not repeatable:
+    /// selection. In the Format menu (the Edit menu until F2.22d1), so it can be found and given another key. Not repeatable:
     /// holding X must not flip the stems back and forth.
-    flip_stem => in_score_once(notation, "notation.flip-stem", "menu-edit-flip-stem", ch(NONE, 'x')?),
+    flip_stem => in_score_once(notation, "notation.flip-stem", "menu-format-flip-stem", ch(NONE, 'x')?),
     /// `notation.auto-stem` (F2.22c2b, ADR-0066 M10): the selected chords' stems automatic again,
-    /// their forced directions removed. No default key (M10): it is in the Edit menu, and can be
+    /// their forced directions removed. No default key (M10): it is in the Format menu, and can be
     /// given one in the Preferences.
     auto_stem => ActionSpec {
         identifier: "notation.auto-stem",
-        name: "menu-edit-auto-stem",
+        name: "menu-format-auto-stem",
         context: notation,
         defaults: Defaults::everywhere(&[]),
         repeatable: false,
         edit: None,
     },
+    /// `notation.system-break` (F2.22d1, ADR-0066 precisions U7–U9): a new system after the
+    /// selected music, or no longer. First in the Format menu. MuseScore's key is Enter, a fixed
+    /// key that no action may have (ADR-0048 AM8): the score's column of pages takes it, as it
+    /// takes ↑ and ↓, and sends [`crate::WindowMessage::ScoreBreak`]. No default key here, so
+    /// the menu writes none; the user can add one. Not repeatable: it toggles.
+    system_break => ActionSpec {
+        identifier: "notation.system-break",
+        name: "menu-format-system-break",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.page-break` (F2.22d1): a new page after the selected music, Primary+Enter.
+    page_break => in_score_once(notation, "notation.page-break", "menu-format-page-break",
+        arrow(PRIMARY, NamedKey::Enter)?),
 }
 /// Why the program's registry could not be built: its own tables are wrong (the tests of this
 /// crate build it for the three platforms, so this never reaches a user).
@@ -779,8 +798,14 @@ impl ActionTexts {
     }
 }
 
-/// The Fluent keys of the menu bar's titles, in order: File, Edit, View, Help (F2.11d2b).
-pub const TITLES: [&str; 4] = ["menu-file", "menu-edit", "menu-view", "menu-help"];
+/// The Fluent keys of the menu bar's titles, in order: File, Edit, View, Format, Help (F2.11d2b; Format since F2.22d1).
+pub const TITLES: [&str; 5] = [
+    "menu-file",
+    "menu-edit",
+    "menu-view",
+    "menu-format",
+    "menu-help",
+];
 
 /// The mnemonic of the message `key`: the single character of its `.mnemonic` attribute
 /// (F2.11d2b, ADR-0048 AM10), or `None` when the attribute is empty or longer than one character
@@ -820,10 +845,6 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.paste)
         .action(ids.delete)
         .separator()
-        // The stems of the selected chords (F2.22c2b, ADR-0066 M10).
-        .action(ids.flip_stem)
-        .action(ids.auto_stem)
-        .separator()
         .action(ids.select_all)
         .separator()
         .action(ids.preferences)
@@ -835,6 +856,14 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.zoom_in)
         .action(ids.zoom_out)
         .action(ids.actual_size);
+    // How the music is laid out (F2.22d1, ADR-0066 precision U9): the breaks, then the stems of
+    // the selected chords, which were in the Edit menu until then (F2.22c2b).
+    let format = MenuModel::new()
+        .action(ids.system_break)
+        .action(ids.page_break)
+        .separator()
+        .action(ids.flip_stem)
+        .action(ids.auto_stem);
     let help = MenuModel::new()
         .action(ids.help)
         .separator()
@@ -845,7 +874,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         (name.to_owned(), mnemonic)
     };
     let mut bar = MenuModel::new();
-    for (index, items) in [file, edit, view, help].into_iter().enumerate() {
+    for (index, items) in [file, edit, view, format, help].into_iter().enumerate() {
         let (name, mnemonic) = title(index);
         bar = bar.submenu(name, mnemonic, items);
     }

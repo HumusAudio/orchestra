@@ -3546,6 +3546,54 @@ rifiutata. Ora trova l'evento inserito al cursore e moltiplica il valore per il 
 catena dei suoi gruppi (`chain_ratio`). Lo screenshot `score-window-tuplet` ha mostrato il bug: delle
 tre lettere entrava solo la prima.
 
+#### Spostare le note in un'altra voce, svuotare le battute (`voice_move`, `clear_bars`, F2.22d1)
+
+Due comandi composti del passo F2.22d1 (ADR-0066 M7, le precisioni U1–U6 del proprietario del
+2026-12-26) e una domanda sulla selezione.
+
+```rust
+// The window: one command per unit, in one transaction; a refused unit stays where it is.
+for unit in voice_move_units(document, &notes, rank) {
+    let moved = tx.execute(&Command::MoveToVoice { notes: unit, rank });
+}
+// Delete on a range.
+editor.execute(&Command::ClearBars(range))?;
+```
+
+**`src/voice_move.rs`.** `voice_move_units` divide le note selezionate in **unità** che si spostano
+insieme o per niente: le note di un accordo, una catena intera di legature di valore, un intero
+gruppo irregolare di primo livello. Le note già nella voce di arrivo, e gli abbellimenti da soli,
+restano fuori. `MoveToVoice` trova la voce di arrivo sul rigo di casa dell'accordo, o la crea con
+quelle prima di lei, poi per ogni accordo:
+
+- **Si spostano tutte le sue note:** si sposta l'evento stesso con il suo ID (`Edit::Replace` con
+  un'altra voce), quindi legature di portamento, articolazioni, gambo forzato e scostamenti di
+  esecuzione lo seguono senza copie; i suoi abbellimenti vengono con lui (`move_graces`).
+- **Se ne spostano alcune:** diventano un nuovo accordo dello stesso valore; le teste tengono i loro
+  ID, quindi le legature di valore e la selezione restano valide.
+- **Nella voce di arrivo c'è già un accordo:** stesso inizio e stesso valore, le note si uniscono a
+  lui (`join_slurs` riassegna le legature di portamento); ogni altro caso è `VoiceOccupied`.
+  `make_room` sostituisce le pause e scrive il resto del vuoto con pause secondo i movimenti.
+- **Al loro posto:** una pausa dello stesso valore; `drop_lone_rests` svuota una voce 2–4 a cui
+  nella battuta restano solo pause.
+
+Un gruppo irregolare passa da `move_tuplet`: ogni suo accordo dev'essere nominato per intero,
+altrimenti `OverwritesTuplet`; viene riscritto nella voce di arrivo con gli stessi ID.
+
+**`src/clear_bars.rs`.** `ClearBars(range)` cancella gli eventi delle voci il cui **rigo di casa** è
+nell'intervallo, le dinamiche lì e le forcelle che stanno tutte dentro, poi scrive una pausa di
+battuta intera nella prima voce di ogni rigo. Una cella che ha già solo quella pausa non viene
+toccata, così svuotare battute vuote non registra un passo di annullamento. Chiavi, armature, tempi,
+linee d'ottava, ritornelli e interruzioni restano.
+
+**`Selection::break_bars`** (`navigate.rs`, U8) risponde con le battute *prima delle quali* agisce
+un'interruzione: quella dopo l'ultima selezionata, e per un intervallo di più battute anche la sua
+prima; mai la prima battuta della partitura, né una oltre l'ultima. Il documento tiene "prima della
+battuta X" (ADR-0059 BR2).
+
+**Test.** `voice_move_tests.rs` (6) e `clear_bars_tests.rs` (3); il test a proprietà dell'inserimento
+note estrae anche questi due comandi, con annulla, ripristina e `validate` dopo ognuno.
+
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)
 
 `src/stem.rs` (passo F2.22c2b, ADR-0067, ADR-0066 M8–M10, le scelte N1–N7 del proprietario del
@@ -8378,7 +8426,7 @@ ui.add_menu_bar(
 
 `actions::menu_bar` costruisce File (Nuovo, Apri…, Salva, Salva come…, Esci), Modifica (Annulla,
 Ripristina, Taglia, Copia, Incolla, Seleziona tutto, Preferenze…), Vista (Schermo intero) e Aiuto
-(Guida per l'utente); le azioni che ancora non esistono sono mostrate disabilitate. Su macOS la
+(Guida per l'utente), con Formato prima di Aiuto da F2.22d1; le azioni che ancora non esistono sono mostrate disabilitate. Su macOS la
 finestra di prova non ha la barra finché non arriva `muda` (F2.11e).
 
 **La tastiera.** F10, oppure **Alt premuto e rilasciato da solo**, porta la tastiera sul primo
@@ -11417,7 +11465,7 @@ durata.
 
 #### Le direzioni dei gambi nella finestra (`window`, `notation`, F2.22c2b)
 
-Due azioni del menu Modifica (`actions.rs`): **X**, `notation.flip-stem` (*Inverti direzione
+Due azioni del menu Formato (`actions.rs`; il menu Modifica fino a F2.22d1): **X**, `notation.flip-stem` (*Inverti direzione
 gambi*), e `notation.auto-stem` (*Direzione automatica dei gambi*, senza tasto predefinito).
 Entrambe sono attive solo quando la selezione ha note (`has_notes`: una pausa non ne ha), ed
 entrambe funzionano dentro e fuori dall'inserimento note, dove la selezione è l'accordo appena
@@ -11494,6 +11542,57 @@ terzina di pause, circa 3,4 M e 9,4 M (il budget di un fotogramma è circa 24 M)
 annullata, il rifiuto alla stanghetta; un Re selezionato tenuto come primo membro, poi i due Canc;
 un intervallo (un gruppo creato, gli altri saltati, un solo passo di annullamento); una pausa di
 battuta intera rifiutata; AZERTY. Screenshot `score-window-tuplet`.
+
+#### Voci, battute vuote e interruzioni nella finestra (`window`, `notation`, F2.22d1)
+
+Il lato finestra di F2.22d1 (ADR-0066 U1–U10), in `note_input.rs`:
+
+- **`move_to_voice`**: Primario+Alt+1–4 fuori dall'inserimento note. Un `MoveToVoice` per unità in
+  una sola transazione; quelle rifiutate restano dove sono. `select_moved` tiene la selezione,
+  sostituendo un accordo che si è unito a un altro con quell'altro.
+- **`clear_range`**: Canc con un intervallo selezionato manda `ClearBars`; l'intervallo resta
+  selezionato.
+- **`toggle_break`**: un'interruzione di sistema o di pagina dopo la selezione. Se ogni posto ha già
+  un'interruzione di quel tipo si tolgono, altrimenti la ricevono tutti:
+
+```rust
+let present = bars.iter().all(|&bar| {
+    document.breaks().iter().any(|b| b.bar() == bar && b.kind() == kind)
+});
+let wanted = (!present).then_some(kind);
+```
+
+**Invio è un tasto fisso** (ADR-0048 AM8): il registro lo rifiuta come scorciatoia. Perciò lo prende
+la colonna delle pagine, come prende ↑ e ↓ (`notation/widgets.rs`), solo con qualcosa di selezionato,
+e manda `WindowMessage::ScoreBreak`; un tasto tenuto premuto viene assorbito, altrimenti metterebbe e
+toglierebbe l'interruzione di continuo. L'azione `notation.system-break` fa lo stesso dal menu, senza
+tasto predefinito; `notation.page-break` ha Primario+Invio, che è una scorciatoia normale.
+
+**Il menu Formato** (`actions::menu_bar`, U9) sta fra Vista e Aiuto con le due interruzioni e le due
+azioni dei gambi, spostate da Modifica. I loro identificatori non cambiano, quindi le scorciatoie
+salvate restano valide. In tutto 81 azioni.
+
+**Che cosa sente il lettore di schermo** (`reading.rs`): «Spostato nella voce 2», con «2 note non
+avevano spazio» quando alcune sono rimaste; «In quella voce c'è già un'altra nota»; «Battute
+svuotate»; «Interruzione di sistema aggiunta», «Interruzione di pagina aggiunta», «Interruzione
+rimossa». Sulla partitura non c'è ancora un segno (U10), quindi la frase conta. Sei lingue, glossario
+`menu_format`, `layout_breaks`, `clear_measures`.
+
+**Costo.** Benchmark (`notation_view`), istruzioni sulla partitura normale e su quella pesante:
+`move_voice_step` 2,21 M / 6,60 M, `clear_range_step` 5,31 M / 7,68 M, `break_step` 3,69 M / 12,28 M (il budget di un fotogramma è
+circa 24 M). `move_voice_step` preme Primario+Alt+3, non 2: nella partitura pesante la voce 2 è già
+occupata in quel punto, quindi la prima versione misurava un rifiuto. La sua preparazione ora prova
+lo spostamento su una seconda finestra e controlla che sia stato registrato un passo di annullamento.
+
+**Un costo quadratico trovato da `break_step`.** All'inizio costava 83 M sulla partitura pesante,
+oltre il budget: l'85 % era `DisplayList::remove`. Quando le pagine cambiano,
+`NotationView::remove_pages` toglie tutti i widget, e ogni rimozione spostava di un posto tutti i
+segmenti successivi. Ora `remove_pages` e `Ui::remove_slot` vanno dall'ultimo al primo, così dopo non
+resta quasi nulla da spostare; ci guadagna ogni modifica che cambia le pagine.
+
+**Test.** `tests/note_input.rs` ne aggiunge cinque con tasti veri: una nota alla voce 2 e ritorno, le
+note senza spazio contate, un accordo che si unisce a un altro, un intervallo svuotato, Invio e
+Primario+Invio. Screenshot `score-window-moved` e `score-window-break`.
 
 #### Gli screenshot
 

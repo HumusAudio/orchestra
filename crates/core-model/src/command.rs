@@ -72,6 +72,7 @@ use crate::marking::{
 use crate::marks::{Mark, ScorePoint, point_key};
 use crate::meter_command::{self, MeterMode};
 use crate::pitch::Pitch;
+use crate::selection::BarRange;
 use crate::spacing::{self, Spacing, SpacingFactor};
 use crate::stem::{self, StemDirection};
 use crate::step_input::{self, PitchShift};
@@ -366,6 +367,30 @@ pub enum Command {
         /// The noteheads, in any order (duplicates are harmless).
         notes: Vec<NoteId>,
     },
+    /// Moves notes to another voice of their staff (F2.22d1, ADR-0066 M7, precisions U1–U4:
+    /// Primary+Alt+1–4 out of note input). The notes tied to them go along; a chord named whole
+    /// moves with its ID, its markings, slurs, stem choice and grace notes, a chord named in part is
+    /// split; a tuplet moves only whole. The target voice is created if the staff lacks it. There
+    /// the notes replace rests, or join a chord of the same place and value; a rest stays behind
+    /// in the staff's first voice, and in the others while they still hold a note in the bar.
+    /// All or nothing: the window sends one command per unit of
+    /// [`voice_move_units`](crate::voice_move_units), so that one refusal does not stop the rest.
+    /// Refused where another chord is in the way ([`DocumentError::VoiceOccupied`]), for a part
+    /// of a tuplet ([`DocumentError::OverwritesTuplet`]) and when no note is in another voice
+    /// ([`DocumentError::NothingToMove`]).
+    MoveToVoice {
+        /// The noteheads, in any order (duplicates are harmless).
+        notes: Vec<NoteId>,
+        /// The rank of the target voice on the staff, counted from 0 (voice 2 is 1).
+        rank: usize,
+    },
+    /// Empties a range of bars, which stay (F2.22d1, ADR-0066 precisions U5–U6: Delete on a
+    /// range): the music of the voices living on its staves goes, the first voice of each staff
+    /// gets whole-bar rests, the others are left empty. The dynamics in the range and the hairpins
+    /// wholly inside it go too; everything that describes the bars stays. Refused for a tuplet
+    /// reaching outside the range ([`DocumentError::OverwritesTuplet`]). Emptying empty bars
+    /// changes nothing and records no step.
+    ClearBars(BarRange),
 }
 
 /// A new event: where it goes and what it is (the input of [`Command::EnterEvent`]).
@@ -517,6 +542,8 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         Command::ShiftPitch { notes, shift } => step_input::shift_pitch(tx, notes, *shift),
         Command::ChangeDuration { event, value } => step_input::change_duration(tx, *event, *value),
         Command::TieForward { notes } => step_input::tie_forward(tx, notes),
+        Command::MoveToVoice { notes, rank } => crate::voice_move::move_to_voice(tx, notes, *rank),
+        Command::ClearBars(range) => crate::clear_bars::clear_bars(tx, *range),
     }
 }
 

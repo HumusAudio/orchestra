@@ -247,6 +247,18 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_tuplet),
     },
     Scene {
+        name: "score-window-moved",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_moved),
+    },
+    Scene {
+        name: "score-window-break",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_break),
+    },
+    Scene {
         name: "context-menu",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1283,9 +1295,34 @@ fn record_score_window_tuplet(bounds: Rect, list: &mut DisplayList, context: &Sc
     record_typed(bounds, list, context, &keys);
 }
 
+/// A chord moved to another voice (F2.22d1, ADR-0066 M7, precisions U1–U3): `score-window`, a click
+/// on the second bar's first chord, N twice (as [`record_score_window_stems`]), then Primary+Alt+2:
+/// the chord is in voice 2 with its stem down, voice 1 has a rest in its place. The guides'
+/// *Moving notes to another voice* section shows it.
+fn record_score_window_moved(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let voice = Modifiers {
+        primary: true,
+        alt: true,
+        ..plain
+    };
+    let keys = [('n', plain), ('n', plain), ('2', voice)];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// A system break (F2.22d1, ADR-0066 precisions U7–U8): `score-window`, a click on the second
+/// bar's first chord, N twice, then Enter: the first system ends after the second bar, which is
+/// stretched to the margin with the first. The guides' *System and page breaks* section shows it.
+fn record_score_window_break(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let keys = [('n', plain), ('n', plain), ('\n', plain)];
+    record_typed(bounds, list, context, &keys);
+}
+
 /// `score-window`, a click on the second bar's first chord, the focus in the score (the notation
 /// view's actions work while it is there, ADR-0048 AM3, as after the click a user makes), then
-/// `keys` pressed and released in turn, each a character with its modifiers, with a layout after
+/// `keys` pressed and released in turn, each a character with its modifiers (a line feed stands
+/// for the Enter key, F2.22d1), with a layout after
 /// each as the event loop does. Shared by the scenes of note input.
 fn record_typed(
     bounds: Rect,
@@ -1313,7 +1350,11 @@ fn record_typed(
         for state in [ButtonState::Pressed, ButtonState::Released] {
             window.input(
                 &InputEvent::Key {
-                    key: Key::Character(c.to_string()),
+                    key: if c == '\n' {
+                        Key::Named(NamedKey::Enter)
+                    } else {
+                        Key::Character(c.to_string())
+                    },
                     physical: orchestra_ui::PhysicalKey::Other,
                     state,
                     repeat: false,
@@ -1324,6 +1365,15 @@ fn record_typed(
         }
         window.layout(bounds, list);
     }
+    // The modifiers of the last key are let go, as a user would: a held Alt would keep the menus'
+    // letters underlined in the picture (ADR-0048 AM10).
+    window.input(
+        &InputEvent::ModifiersChanged {
+            modifiers: Modifiers::default(),
+        },
+        list,
+    );
+    window.layout(bounds, list);
     // The focus goes again, so no focus ring shows (as in the other scenes of the score: the ring
     // would fall on the corner pixel `screenshots_use_studio_dark` checks); the caret is the
     // window's state and stays drawn.

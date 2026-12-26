@@ -51,6 +51,10 @@ pub enum WindowMessage {
     /// ↑ or ↓ in the view with notes selected (F2.22a2b, precision K1): the selected notes a
     /// semitone up or down. Without notes the keys scroll, and this never comes.
     ScorePitch(orchestra_core_model::PitchShift),
+    /// Enter in the view with something selected (F2.22d1, ADR-0066 precision U7): a system break
+    /// after the selected music, or no longer. Enter is a fixed key (ADR-0048 AM8), so it comes
+    /// as the score's own message and not as the action *System break*, which does the same.
+    ScoreBreak,
     /// A fixed key of the score (an arrow, Shift+arrow) moved the selection (F2.21c2b1, ADR-0064
     /// KS2); the actions with Primary or Alt come as [`WindowMessage::Action`].
     ScoreMove(Move),

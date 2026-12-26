@@ -1018,9 +1018,12 @@ impl NotationView {
         });
     }
 
-    /// Removes every page widget (and their systems with them).
+    /// Removes every page widget (and their systems with them), the last page first: the display
+    /// list holds the pages in order, and removing a segment moves all the later ones down, so
+    /// from the first page on the cost was quadratic in the systems (85 % of a system break on the
+    /// heavy reference score, F2.22d1).
     fn remove_pages(&mut self, ui: &mut Ui<WindowMessage>, list: &mut DisplayList) {
-        for page in self.pages.drain(..) {
+        for page in self.pages.drain(..).rev() {
             // Fails only for a widget that is not there: nothing to remove then.
             let _ = ui.remove(page, list);
         }

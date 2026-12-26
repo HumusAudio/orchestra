@@ -34,10 +34,6 @@ menu-edit-paste = Einfügen
     .mnemonic = i
 menu-edit-delete = Löschen
     .mnemonic = s
-menu-edit-flip-stem = Halsrichtung umdrehen
-    .mnemonic = h
-menu-edit-auto-stem = Automatische Halsrichtung
-    .mnemonic = u
 menu-edit-select-all = Alles auswählen
     .mnemonic = l
 menu-edit-preferences = Einstellungen…
@@ -52,6 +48,18 @@ menu-view-zoom-out = Verkleinern
     .mnemonic = k
 menu-view-actual-size = Tatsächliche Größe
     .mnemonic = t
+# F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
+# stem_actions.
+menu-format = Format
+    .mnemonic = o
+menu-format-system-break = Systemumbruch
+    .mnemonic = s
+menu-format-page-break = Seitenumbruch
+    .mnemonic = t
+menu-format-flip-stem = Halsrichtung umdrehen
+    .mnemonic = h
+menu-format-auto-stem = Automatische Halsrichtung
+    .mnemonic = u
 # The notation view's movements of the selection (F2.21c2b1, ADR-0064 KS2): actions of the
 # notation context, in no menu (no mnemonic); their names show in the shortcut editor.
 action-notation-previous-bar = Zum vorigen Takt gehen
@@ -126,6 +134,32 @@ score-refused-tuplet-fit = Passt nicht in die N-tole
 score-refused-tuplet-barline = Eine N-tole kann den Taktstrich nicht überschreiten
 score-refused-tuplet-depth = N-tolen können nicht tiefer verschachtelt werden
 score-refused-tie = Keine folgende Note gleicher Tonhöhe zum Binden
+# F2.22d1 (ADR-0066 U1–U4): notes moved to another voice; $voice is its number (1 to 4), $count the
+# notes left where they were. Glossary: voice_actions.
+score-refused-voice = In dieser Stimme ist eine andere Note im Weg
+score-voice-moved = In Stimme { $voice } verschoben
+score-voice-moved-some = In Stimme { $voice } verschoben, { $count ->
+        [one] { $count } Note hatte keinen Platz
+       *[other] { $count } Noten hatten keinen Platz
+    }
+# F2.22d1 (U5): Delete emptied $count bars, which stay. Glossary: measure, clear_measures.
+score-measures-cleared = { $count ->
+        [one] Takt geleert
+       *[other] Takte geleert
+    }
+# F2.22d1 (U7, U10): $count breaks added or removed. Glossary: layout_breaks.
+score-break-system = { $count ->
+        [one] Systemumbruch hinzugefügt
+       *[other] Systemumbrüche hinzugefügt
+    }
+score-break-page = { $count ->
+        [one] Seitenumbruch hinzugefügt
+       *[other] Seitenumbrüche hinzugefügt
+    }
+score-break-removed = { $count ->
+        [one] Umbruch entfernt
+       *[other] Umbrüche entfernt
+    }
 # F2.22a2a (choice J8): what the screen reader says entering and leaving note input; $duration
 # is the duration of the next entry, read as score-duration reads a note's value.
 score-note-input-on = Noteneingabe, { $duration }
