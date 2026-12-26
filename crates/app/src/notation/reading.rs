@@ -49,7 +49,7 @@ mod objects;
 
 use orchestra_core_model::{
     BarId, BaseValue, BreakKind, CommandError, Document, DocumentError, EventRef, GraceKind, Note,
-    NoteValue, Pitch, RestValue, Selected, Selection, Staff, StaffId, Step, Tie,
+    NoteValue, Pitch, RestValue, Selected, Selection, Staff, StaffId, Step, Tie, Violation,
 };
 use orchestra_core_time::{BarPosition, Duration};
 use orchestra_i18n::{FluentArgs, Localizer};
@@ -155,6 +155,12 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
         CommandError::Document(DocumentError::NothingToTie) => "score-refused-tie",
         // Primary+Alt+1–4 out of note input (F2.22d1, precision U2).
         CommandError::Document(DocumentError::VoiceOccupied(_)) => "score-refused-voice",
+        // An ottava line (F2.22d2a, precisions V4, V5): over another one of the staff, or over a
+        // note tied to one it would leave out.
+        CommandError::Document(DocumentError::Invalid(Violation::OttavaOverlap(_))) => {
+            "score-refused-ottava"
+        }
+        CommandError::Document(DocumentError::TieLeavesOttava(_)) => "score-refused-ottava-tie",
         _ => "score-refused",
     };
     let text = localizer.format(key, None).ok()?;
@@ -246,6 +252,28 @@ pub(crate) fn breaks(
         Some(BreakKind::Page) => "score-break-page",
         None => "score-break-removed",
     };
+    let count = u64::try_from(count).unwrap_or(u64::MAX);
+    news(key, &[("count", count)], localizer)
+}
+
+/// What the screen reader hears after `count` ottava lines were added, one per staff (F2.22d2a,
+/// ADR-0066 precision V3).
+pub(crate) fn ottavas_added(count: usize, localizer: &Localizer) -> Option<String> {
+    counted("score-ottava-added", count, localizer)
+}
+
+/// What the screen reader hears after `count` tuplets became normal notes (F2.22d2a, V8).
+pub(crate) fn tuplets_plain(count: usize, localizer: &Localizer) -> Option<String> {
+    counted("score-tuplets-plain", count, localizer)
+}
+
+/// What the screen reader hears after Delete removed `count` objects (F2.22d2a, V6, V7).
+pub(crate) fn objects_deleted(count: usize, localizer: &Localizer) -> Option<String> {
+    counted("score-objects-deleted", count, localizer)
+}
+
+/// The message `key`, whose one argument is `$count`.
+fn counted(key: &str, count: usize, localizer: &Localizer) -> Option<String> {
     let count = u64::try_from(count).unwrap_or(u64::MAX);
     news(key, &[("count", count)], localizer)
 }

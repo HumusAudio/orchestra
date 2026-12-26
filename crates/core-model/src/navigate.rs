@@ -422,6 +422,33 @@ impl Selection {
         out
     }
 
+    /// Whether the selection names a chord or a rest in a tuplet (F2.22d2a, ADR-0066 precision V8):
+    /// then *Turn into normal notes* has something to do. Stops at the first one found.
+    ///
+    /// # Complexity
+    /// O(selected objects), or O(events of the range) when none is in a tuplet.
+    #[must_use]
+    pub fn has_tuplet(&self, doc: &Document) -> bool {
+        let selected = self.objects().iter().any(|object| {
+            let event = match *object {
+                Selected::Event(id) => doc.event(id),
+                Selected::Note(id) => doc.note(id).map(|(event, _)| event),
+                Selected::Object(_) => None,
+            };
+            event.is_some_and(|found| found.event().tuplet().is_some())
+        });
+        selected
+            || self
+                .visit_range_events(doc, &mut |event| {
+                    if event.tuplet().is_some() {
+                        ControlFlow::Break(())
+                    } else {
+                        ControlFlow::Continue(())
+                    }
+                })
+                .is_break()
+    }
+
     /// The bars **before which** *System break* and *Page break* act (F2.22d1, ADR-0066 precision
     /// U8, owner's choice A: as MuseScore, a break goes **after** the selected bar; the document
     /// keeps it before the bar that opens the new system, ADR-0059 BR2):

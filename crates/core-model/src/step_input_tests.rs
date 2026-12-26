@@ -1239,6 +1239,9 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
     if op == 7 {
         return random_clear(doc, voice, b);
     }
+    if op == 10 {
+        return random_plain_values(doc, voice, a, b);
+    }
     // A caret walked from the start of a random bar to a random stop.
     let bar = *doc.bars().ids().get(b % doc.bars().len().max(1))?;
     let mut caret = Caret {
@@ -1335,6 +1338,67 @@ fn random_event_step(
         .map(crate::event::Note::id)
         .collect();
     Some(Command::TieForward { notes })
+}
+
+/// Step 10 of [`random_step`]: a run of the tuplets of a bar of `voice`, turned into plain values
+/// (F2.22d2a, precision V8), refused when it would cut another tuplet. `None` for a bar without.
+fn random_plain_values(doc: &Document, voice: VoiceId, a: usize, b: usize) -> Option<Command> {
+    let with_tuplets: Vec<Vec<EventId>> = doc
+        .bars()
+        .ids()
+        .iter()
+        .filter_map(|&bar| doc.events(voice, bar).ok())
+        .map(|events| {
+            events
+                .iter()
+                .filter(|placed| placed.event().tuplet().is_some())
+                .map(|placed| placed.event().id())
+                .collect()
+        })
+        .filter(|events: &Vec<EventId>| !events.is_empty())
+        .collect();
+    let events = with_tuplets.get(b % with_tuplets.len().max(1))?;
+    let mut runs = crate::plain_value_runs(doc, events);
+    let run = a % runs.len().max(1);
+    (run < runs.len()).then(|| Command::PlainValues(runs.swap_remove(run)))
+}
+
+/// Step 11 of the property test: an ottava line over one or two random cells, the notes staying in
+/// place (F2.22d2a, precisions V3–V5), or (by `a`) the first line of the document removed the same
+/// way (V6), in one transaction as the window does it. Removing always succeeds, save for a pitch
+/// that would leave the octaves. `None` when there is nothing to act on.
+fn ottava_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), CommandError>> {
+    let doc = editor.document();
+    let commands = if a.is_multiple_of(3) {
+        let line = doc.instruments().find_map(|i| i.ottavas().first())?.id();
+        crate::remove_ottava_commands(doc, line)
+    } else {
+        let Some(Command::ClearBars(range)) = random_clear_bars(doc, a, b) else {
+            return None;
+        };
+        let kind = crate::OttavaKind::ALL[b % 4];
+        Selection::Range(range).ottava_spans(doc).and_then(|spans| {
+            let mut commands = Vec::new();
+            for (staff, start, end) in spans {
+                commands.extend(crate::add_ottava_commands(doc, staff, start, end, kind)?);
+            }
+            Ok(commands)
+        })
+    };
+    let commands = match commands {
+        Ok(commands) => commands,
+        Err(error) => return Some(Err(error.into())),
+    };
+    Some(
+        editor
+            .transact(|tx| {
+                for command in &commands {
+                    tx.execute(command)?;
+                }
+                Ok(())
+            })
+            .map(|_| ()),
+    )
 }
 
 /// Step 7 of [`random_step`]: a tuplet of `voice`, by `b`, made plain rests again (F2.22c2c,
@@ -1438,17 +1502,23 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..10, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..12, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {
         let mut editor = Editor::new(rich());
         let original = editor.document().clone();
         for (step_op, step, op, a, b, action) in steps {
-            if step && step_op == 5 {
-                // An entry into voice 2–4 of a random staff, as the window does it (F2.22c2a).
+            if step && (step_op == 5 || step_op == 11) {
+                // An entry into voice 2–4 of a random staff, as the window does it (F2.22c2a), or
+                // an ottava line added or removed (F2.22d2a).
                 let before = editor.document().clone();
-                match voice_entry(&mut editor, a, b) {
+                let ran = if step_op == 5 {
+                    voice_entry(&mut editor, a, b)
+                } else {
+                    ottava_step(&mut editor, a, b)
+                };
+                match ran {
                     Some(Ok(())) => {
                         let after = editor.document().clone();
                         prop_assert!(after.validate().is_ok(), "{:?}", after.validate());
@@ -1461,7 +1531,7 @@ proptest! {
                         }
                     }
                     Some(Err(error)) => {
-                        prop_assert!(expected_refusal(error), "voice entry: {:?}", error);
+                        prop_assert!(expected_refusal(error), "step {}: {:?}", step_op, error);
                         prop_assert!(editor.document().same_content(&before));
                     }
                     None => {}

@@ -259,6 +259,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_break),
     },
     Scene {
+        name: "score-window-ottava",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_ottava),
+    },
+    Scene {
         name: "context-menu",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1319,10 +1325,37 @@ fn record_score_window_break(bounds: Rect, list: &mut DisplayList, context: &Sce
     record_typed(bounds, list, context, &keys);
 }
 
+/// An ottava line from the Add menu (F2.22d2a, ADR-0066 precisions V1–V4): `score-window`, a click on
+/// the second bar's first chord, N twice (as [`record_score_window_stems`]), Shift+→ five times
+/// (the chords after it join the selection), then Alt+A, O, A: *Add → Ottava lines → 8va alta*. The
+/// line runs over the selected chords, whose noteheads have not moved. The guides' *Ottava lines*
+/// section shows it.
+fn record_score_window_ottava(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let shift = Modifiers {
+        shift: true,
+        ..plain
+    };
+    let alt = Modifiers { alt: true, ..plain };
+    let keys = [
+        ('n', plain),
+        ('n', plain),
+        ('→', shift),
+        ('→', shift),
+        ('→', shift),
+        ('→', shift),
+        ('→', shift),
+        ('a', alt),
+        ('o', plain),
+        ('a', plain),
+    ];
+    record_typed(bounds, list, context, &keys);
+}
+
 /// `score-window`, a click on the second bar's first chord, the focus in the score (the notation
 /// view's actions work while it is there, ADR-0048 AM3, as after the click a user makes), then
 /// `keys` pressed and released in turn, each a character with its modifiers (a line feed stands
-/// for the Enter key, F2.22d1), with a layout after
+/// for the Enter key, F2.22d1, and an arrow → for the right arrow key, F2.22d2a), with a layout after
 /// each as the event loop does. Shared by the scenes of note input.
 fn record_typed(
     bounds: Rect,
@@ -1350,10 +1383,10 @@ fn record_typed(
         for state in [ButtonState::Pressed, ButtonState::Released] {
             window.input(
                 &InputEvent::Key {
-                    key: if c == '\n' {
-                        Key::Named(NamedKey::Enter)
-                    } else {
-                        Key::Character(c.to_string())
+                    key: match c {
+                        '\n' => Key::Named(NamedKey::Enter),
+                        '→' => Key::Named(NamedKey::ArrowRight),
+                        _ => Key::Character(c.to_string()),
                     },
                     physical: orchestra_ui::PhysicalKey::Other,
                     state,

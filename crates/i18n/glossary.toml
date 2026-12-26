@@ -1725,7 +1725,7 @@ fr = "Fichier F, Éditer É, Affichage A, Aide D; Nouveau N, Ouvrir O, Enregistr
 de = "Datei D, Bearbeiten B, Ansicht A, Hilfe H; Neu N, Öffnen Ö, Speichern S, Speichern unter U, Beenden B; Rückgängig R, Wiederherstellen W, Ausschneiden A, Kopieren K, Einfügen I, Alles auswählen L, Einstellungen E; Vollbild V, Vergrößern G, Verkleinern K, Tatsächliche Größe T; Benutzerhandbuch B, Über Orchestra E"
 es = "Archivo A, Editar E, Vista V, Ayuda U; Nuevo N, Abrir A, Guardar G, Guardar como C, Salir S; Deshacer D, Rehacer R, Cortar T, Copiar C, Pegar P, Seleccionar todo S, Preferencias E; Pantalla completa C, Aumentar zoom A, Reducir zoom R, Tamaño real T; Guía del usuario G, Acerca de Orchestra A"
 sources = ["musescore-ui"]
-note = """The menus' mnemonics (ADR-0048 AM10, F2.11d2b): the .mnemonic attribute of each menu message, the letter that opens a title with Alt or chooses an item in an open menu, underlined at the first word that starts with it, otherwise its first occurrence. Not terms but choices tied to the terms above, recorded here so a translator changes them knowingly. Research 2026-11-19 in MuseScore's shipped catalogues (the '&' Qt puts before the letter): its letters are kept where our name is the same word (it &File, &Modifica, A&iuto, Ta&glia, Seleziona &tutto, Salva &come; fr &Fichier, &Affichage, Ai&de, Co&uper, Coll&er, Enre&gistrer sous, Plein &écran; de &Datei, &Bearbeiten, &Ansicht, E&infügen, A&lles; es &Archivo, &Editar, Ay&uda, Cor&tar, Pantalla &completa). Where our word differs (it Vista, fr Éditer, de Speichern unter, es Vista, Salir) or two siblings would share a letter (it Annulla/Incolla, es Cortar/Seleccionar todo, Pegar/Preferencias), the letter is the word's first free letter. Unique among siblings in all six languages, tested (crates/app/tests/actions.rs). About Orchestra (F2.12a3b, 2026-11-24): Firefox's access keys of its own About item (see 'about'). The zoom items (F2.21a2, 2026-12-12): MuseScore puts them on its toolbar without letters, so each takes its word's first free letter (de Ver*g*rößern and Ver*k*leinern, whose first letters Vollbild already holds)."""
+note = """The menus' mnemonics (ADR-0048 AM10, F2.11d2b): the .mnemonic attribute of each menu message, the letter that opens a title with Alt or chooses an item in an open menu, underlined at the first word that starts with it, otherwise its first occurrence. Not terms but choices tied to the terms above, recorded here so a translator changes them knowingly. Research 2026-11-19 in MuseScore's shipped catalogues (the '&' Qt puts before the letter): its letters are kept where our name is the same word (it &File, &Modifica, A&iuto, Ta&glia, Seleziona &tutto, Salva &come; fr &Fichier, &Affichage, Ai&de, Co&uper, Coll&er, Enre&gistrer sous, Plein &écran; de &Datei, &Bearbeiten, &Ansicht, E&infügen, A&lles; es &Archivo, &Editar, Ay&uda, Cor&tar, Pantalla &completa). Where our word differs (it Vista, fr Éditer, de Speichern unter, es Vista, Salir) or two siblings would share a letter (it Annulla/Incolla, es Cortar/Seleccionar todo, Pegar/Preferencias), the letter is the word's first free letter. Unique among siblings in all six languages, tested (crates/app/tests/actions.rs). About Orchestra (F2.12a3b, 2026-11-24): Firefox's access keys of its own About item (see 'about'). The zoom items (F2.21a2, 2026-12-12): MuseScore puts them on its toolbar without letters, so each takes its word's first free letter (de Ver*g*rößern and Ver*k*leinern, whose first letters Vollbild already holds). The Add menu's letters (F2.22d2a) are in 'menu_add'."""
 review = true
 
 [[term]]
@@ -2718,7 +2718,7 @@ fr = "Duolet, Triolet, Quartolet, Quintolet, Sextolet, Septolet, Octolet, Nonole
 de = "Duole, Triole, Quartole, Quintole, Sextole, Septole, Oktole, Nonole"
 es = "Dosillo, Tresillo, Cuatrillo, Quintillo, Seisillo, Septillo, Octillo, Novenillo"
 sources = ["musescore-ui"]
-note = """The eight tuplet actions of Primary+2…9 (action-notation-tuplet-2 … -9; F2.22c2c2, ADR-0066 M11, precision P9), shown only in the shortcut editor (no menu item, P10), and the two refusals of the command (score-refused-tuplet-barline, score-refused-tuplet-depth). The names are MuseScore Studio's own, from its shipped catalogues (share/locale/musescore_*.ts, branch main, read 2026-12-25), where the same eight actions carry the same keys: it 'Duina … Settimina', fr '…olet' up to 'Octolet'. Past that MuseScore says it 'Gruppo di otto', 'Gruppo di nove' and fr 'Division irrégulière de 9 notes'; the owner chose instead (2026-12-25) the single words of the series, it 'Ottina', 'Novina' and fr 'Nonolet', rarer in print but regular and as short as the others; de '…ole' throughout ('Oktole', 'Nonole'); es '…illo' throughout ('Dosillo', 'Novenillo'); en_GB the same words as en-US. The triplet agrees with this glossary's 'triplet'. The refusals are short sentences of our own with the glossary's 'tuplet' and 'barline' (it 'stanghetta', fr 'barre de mesure', de 'Taktstrich', es 'barra de compás'): en 'A tuplet cannot cross the barline' / 'Tuplets cannot be nested any deeper', it 'Un gruppo irregolare non può attraversare la stanghetta' / 'Non si possono annidare altri gruppi irregolari', fr 'Une division irrégulière ne peut pas franchir la barre de mesure' / 'Impossible d'imbriquer davantage de divisions irrégulières', de 'Eine N-tole kann den Taktstrich nicht überschreiten' / 'N-tolen können nicht tiefer verschachtelt werden', es 'Un grupillo no puede cruzar la barra de compás' / 'No se pueden anidar más grupillos'. Review by native speakers welcome."""
+note = """The eight tuplet actions of Primary+2…9 (action-notation-tuplet-2 … -9; F2.22c2c2, ADR-0066 M11, precision P9), shown in the shortcut editor and, since F2.22d2a, in the submenu Add > Tuplets (see menu_add), and the two refusals of the command (score-refused-tuplet-barline, score-refused-tuplet-depth). The names are MuseScore Studio's own, from its shipped catalogues (share/locale/musescore_*.ts, branch main, read 2026-12-25), where the same eight actions carry the same keys: it 'Duina … Settimina', fr '…olet' up to 'Octolet'. Past that MuseScore says it 'Gruppo di otto', 'Gruppo di nove' and fr 'Division irrégulière de 9 notes'; the owner chose instead (2026-12-25) the single words of the series, it 'Ottina', 'Novina' and fr 'Nonolet', rarer in print but regular and as short as the others; de '…ole' throughout ('Oktole', 'Nonole'); es '…illo' throughout ('Dosillo', 'Novenillo'); en_GB the same words as en-US. The triplet agrees with this glossary's 'triplet'. The refusals are short sentences of our own with the glossary's 'tuplet' and 'barline' (it 'stanghetta', fr 'barre de mesure', de 'Taktstrich', es 'barra de compás'): en 'A tuplet cannot cross the barline' / 'Tuplets cannot be nested any deeper', it 'Un gruppo irregolare non può attraversare la stanghetta' / 'Non si possono annidare altri gruppi irregolari', fr 'Une division irrégulière ne peut pas franchir la barre de mesure' / 'Impossible d'imbriquer davantage de divisions irrégulières', de 'Eine N-tole kann den Taktstrich nicht überschreiten' / 'N-tolen können nicht tiefer verschachtelt werden', es 'Un grupillo no puede cruzar la barra de compás' / 'No se pueden anidar más grupillos'. Review by native speakers welcome."""
 review = true
 
 [[term]]
@@ -2733,6 +2733,58 @@ es = "Formato"
 sources = ["musescore-ui"]
 note = """The menu of the layout of the score (menu-format, F2.22d1, ADR-0066 precision U9): breaks and stem directions. MuseScore Studio's catalogues (share/locale/musescore_*.ts, branch main, read 2026-12-26) have the menu 'F&ormat' as it 'F&ormato', fr 'F&ormat', de 'F&ormatierung', es 'F&ormato' and the noun 'Format' as de 'Format'; German takes the shorter noun, the usual menu title of German programs. Mnemonic o everywhere, MuseScore's."""
 review = false
+
+[[term]]
+id = "menu_add"
+category = "general"
+en-US = "Add"
+en-GB = "Add"
+it = "Aggiungi"
+fr = "Ajouter"
+de = "Hinzufügen"
+es = "Añadir"
+sources = ["musescore-ui"]
+note = """The menu of what is written on the selection (menu-add, F2.22d2a, ADR-0066 precision V1), between View and Format: MuseScore Studio's 'Add' in its shipped catalogues (branch main, read 2026-12-26): it '&Aggiungi', fr 'A&jouter', de 'H&inzufügen', es '&Añadir'. Its first submenu, menu-add-tuplets, is the plural of this glossary's 'tuplet' (MuseScore: it 'Gruppi irregolari', fr 'Divisions irrégulières', de 'N-Tolen', es 'Grupillos'). Mnemonics: MuseScore's where free (it a, fr j, de i); es d, since a is Archivo's. The eight tuplets have theirs too since they are menu items."""
+review = false
+
+[[term]]
+id = "plain_values"
+category = "notation"
+en-US = "Turn into normal notes, Tuplet turned into normal notes"
+en-GB = "Turn into normal notes, Tuplet turned into normal notes"
+it = "Trasforma in note normali, Gruppo irregolare trasformato in note normali"
+fr = "Convertir en notes normales, Division irrégulière convertie en notes normales"
+de = "In normale Noten umwandeln, N-tole in normale Noten umgewandelt"
+es = "Convertir en notas normales, Grupillo convertido en notas normales"
+sources = ["dorico-help"]
+note = """The command that takes a tuplet away and keeps the written values of its notes (menu-add-plain-values) and what the screen reader says after it (score-tuplets-plain; F2.22d2a, ADR-0066 precision V8). The English is Dorico's: its manual calls exactly this 'Turning tuplets into normal notes', 'with the same notated duration' (steinberg.help, Dorico 2 to 4, searched 2026-12-26); MuseScore has no such command. No localised manual was found, so the other languages are our own wording of the same words: review by native speakers welcome."""
+review = true
+
+[[term]]
+id = "ottava_actions"
+category = "notation"
+en-US = "Ottava lines, 8va alta, 8va bassa, 15ma alta, 15ma bassa, Ottava line added"
+en-GB = "Ottava lines, 8va alta, 8va bassa, 15ma alta, 15ma bassa, Ottava line added"
+it = "Linee di ottava, 8va alta, 8va bassa, 15ma alta, 15ma bassa, Linea di ottava aggiunta"
+fr = "Lignes d'octave, 8va alta, 8va bassa, 15ma alta, 15ma bassa, Ligne d'octave ajoutée"
+de = "Oktavlinien, 8va alta, 8va bassa, 15ma alta, 15ma bassa, Oktavlinie hinzugefügt"
+es = "Líneas de octava, 8va alta, 8va baja, 15ma alta, 15ma baja, Línea de octava añadida"
+sources = ["musescore-ui"]
+note = """The submenu of the Add menu (menu-add-ottavas), its four items, the sentence after them (score-ottava-added) and two refusals (score-refused-ottava, a line is already there; score-refused-ottava-tie, a tied note would reach outside; F2.22d2a, ADR-0066 precisions V2-V5). The items are MuseScore Studio's palette names (branch main, read 2026-12-26), the same in every language but Spanish ('8va baja'; its '(2 octavas arriba)' is left out, as the menu is short). The line itself: fr MuseScore 'Ligne d'octave'; MuseScore says only 'Ottava' in it and de and 'Octava' in es, which alone would be read as the interval, so 'line' is added as in French. The screen reader names a line on the score in full (see 'ottava_lines'). Review by native speakers welcome."""
+review = true
+
+[[term]]
+id = "objects_deleted"
+category = "general"
+en-US = "Object deleted, Objects deleted"
+en-GB = "Object deleted, Objects deleted"
+it = "Oggetto eliminato, Oggetti eliminati"
+fr = "Objet supprimé, Objets supprimés"
+de = "Objekt gelöscht, Objekte gelöscht"
+es = "Objeto eliminado, Objetos eliminados"
+sources = ["musescore-ui"]
+note = """What the screen reader says after Delete took away selected drawn objects (a slur, a dynamic, an ottava line…; score-objects-deleted, F2.22d2a, ADR-0066 precisions V6-V7). The verbs are those of the Edit menu's Delete in each language ('Elimina', 'Supprimer', 'Löschen', 'Eliminar')."""
+review = true
 
 [[term]]
 id = "layout_breaks"

@@ -625,7 +625,10 @@ pub(crate) fn add_tuplet(
 ///
 /// # Errors
 /// [`DocumentError::UnknownTuplet`].
-fn find_tuplet(doc: &Document, id: TupletId) -> Result<(VoiceId, Tuplet), DocumentError> {
+pub(crate) fn find_tuplet(
+    doc: &Document,
+    id: TupletId,
+) -> Result<(VoiceId, Tuplet), DocumentError> {
     doc.instruments()
         .flat_map(crate::document::Instrument::voices)
         .find_map(|voice| voice.tuplet(id).map(|t| (voice.id(), *t)))

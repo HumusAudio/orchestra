@@ -252,7 +252,10 @@ Ciò che hai scritto si può cambiare dopo, dentro o fuori dall'inserimento note
   dall'accordo e le altre note restano. Con un intervallo di battute selezionato le svuota: le note
   e le pause spariscono, insieme alle dinamiche e alle forcelle che stanno tutte lì dentro, e
   resta una pausa di battuta intera. Le battute non vengono tolte, e restano anche chiavi,
-  armature, tempi, linee d'ottava e ritornelli.
+  armature, tempi, linee di ottava e ritornelli.
+  Toglie anche una legatura di portamento, una dinamica, una forcella, una linea di ottava o un
+  cambio di chiave o di armatura su cui hai fatto clic; la chiave e l'armatura all'inizio della
+  partitura restano.
 - *1* … *9* e *.* funzionano anche fuori dall'inserimento note quando sono selezionate note o pause:
   danno loro quella durata, o aggiungono o tolgono il punto. Una nota più corta lascia delle pause
   dopo di sé; una più lunga scrive sopra quello che segue, oltre la stanghetta con una legatura se
@@ -397,8 +400,13 @@ altri gruppi irregolari»); una pausa di battuta intera non riceve gruppi. Quand
 selezionate non possono averne uno, le altre lo ricevono comunque, tutto in un solo *Ctrl+Z*.
 
 Per togliere un gruppo irregolare, cancellane le note: il primo *Canc* le trasforma in pause, un
-secondo *Canc* su una delle sue pause sostituisce l'intero gruppo con pause normali. I comandi dei
-gruppi irregolari non hanno ancora una voce di menu; li trovi, e puoi cambiarne i tasti, in
+secondo *Canc* su una delle sue pause sostituisce l'intero gruppo con pause normali. Per tenere
+invece le note, scegli *Aggiungi → Gruppi irregolari → Trasforma in note normali*: tre crome di una
+terzina diventano tre crome normali. Occupano più spazio di prima e scrivono sopra quello che segue,
+come fa una nota più lunga; i gruppi che si seguono e sono selezionati insieme restano tutti, uno
+dopo l'altro.
+
+I gruppi irregolari sono anche nel menu *Aggiungi → Gruppi irregolari*, e puoi cambiarne i tasti in
 *Preferenze → Tastiera*.
 
 #screenshot(
@@ -406,6 +414,30 @@ gruppi irregolari non hanno ancora una voce di menu; li trovi, e puoi cambiarne 
   [Una terzina: dopo un clic sul primo accordo della seconda battuta, N, 5 (semiminime), Ctrl+3,
     poi Do, Re e Mi. La parentesi con il suo 3 mostra tre semiminime nel tempo di due; la linea blu
     aspetta dopo la terzina.],
+)
+
+=== Linee di ottava
+
+Una linea di ottava risparmia i tagli addizionali: le note sotto un'8va sono scritte un'ottava più in
+basso di come suonano. Seleziona le note, dalla prima all'ultima, oppure delle battute, e scegli *8va
+alta*, *8va bassa*, *15ma alta* o *15ma bassa* in *Aggiungi → Linee di ottava*. Le note restano dove
+sono sul rigo e suonano un'ottava sopra o sotto (due per la 15ma). La linea vale per tutte le voci del
+rigo; se la selezione tocca più righi, ognuno riceve la sua.
+
+C'è posto per una linea alla volta: sopra un'altra non cambia niente («Qui c'è già una linea di
+ottava»). La ferma anche una nota legata a una fuori dalla linea («Una nota legata uscirebbe dalla
+linea di ottava»): seleziona tutta la nota legata.
+
+Per togliere una linea, fai clic su di essa e premi *Canc*. Le note restano di nuovo dove sono sul
+rigo, quindi suonano come sono scritte.
+
+All'inizio questi comandi non hanno un tasto: puoi assegnarne uno in *Preferenze → Tastiera*.
+
+#screenshot(
+  "/dist/screenshots/score-window-ottava.png",
+  [Una linea di ottava: dopo un clic sul primo accordo della seconda battuta, Maiusc+→ cinque volte,
+    poi *Aggiungi → Linee di ottava → 8va alta*. Le note selezionate non si sono mosse, e suonano
+    un'ottava sopra.],
 )
 
 #tip("Suggerimento")[
@@ -500,7 +532,8 @@ schermo.
 
 == La barra dei menu
 
-Su Linux e Windows i menu sono in cima alla finestra: File, Modifica, Vista e Aiuto. Su macOS
+Su Linux e Windows i menu sono in cima alla finestra: File, Modifica, Vista, Aggiungi, Formato e
+Aiuto. Su macOS
 sono nella barra dei menu in cima allo schermo, come in ogni programma per Mac. Lì il primo menu si
 chiama Orchestra e ha ciò che ha ogni programma per Mac: *Informazioni su Orchestra*,
 *Impostazioni…* (⌘,, le Preferenze), i

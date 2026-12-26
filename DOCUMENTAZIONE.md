@@ -3594,6 +3594,53 @@ battuta X" (ADR-0059 BR2).
 **Test.** `voice_move_tests.rs` (6) e `clear_bars_tests.rs` (3); il test a proprietà dell'inserimento
 note estrae anche questi due comandi, con annulla, ripristina e `validate` dopo ognuno.
 
+#### Linee di ottava e valori normali (`ottava_input`, `plain_values`, F2.22d2a)
+
+Quello che il menu *Aggiungi* della finestra fa al documento (passo F2.22d2a, ADR-0066 V3–V8).
+
+```rust
+// The window: one line per staff the selection touches, everything in one transaction.
+for (staff, start, end) in selection.ottava_spans(document)? {
+    commands.extend(add_ottava_commands(document, staff, start, end, kind)?);
+}
+// One command per run of tuplets that follow one another.
+for run in plain_value_runs(document, &events) {
+    tx.execute(&Command::PlainValues(run))?;
+}
+```
+
+**`src/ottava_input.rs`.** Nel modello una linea di ottava è **solo visiva**: le altezze sono salvate
+come suonano, e sotto un'8va le note sono disegnate un'ottava più in basso (ADR-0024 §14). Chi mette
+un'8va sopra note già scritte vuole il contrario: le note restano dove sono sul rigo e suonano
+un'ottava sopra. Perciò non c'è un comando nuovo, ma un elenco di comandi esistenti per una sola
+transazione:
+
+- `Selection::ottava_spans` dice dove va la linea: su ogni rigo, dall'inizio del primo evento
+  selezionato alla fine dell'ultimo, oppure le battute intere di un intervallo. Una fine sulla
+  stanghetta è data come fine della battuta precedente, così la linea resta con le sue battute.
+- `add_ottava_commands` risponde con `AddMark` e poi un `ShiftPitch` per ogni ottava, per **tutte** le
+  note sotto la linea, in ogni voce disegnata su quel rigo. La linea viene per prima: se ce n'è già
+  un'altra, il rifiuto arriva prima che qualcosa si muova.
+- `remove_ottava_commands` fa l'esatto contrario, per Canc.
+
+Le note legate hanno una sola altezza, quindi si muovono insieme. Una linea che coprirebbe una nota ma
+non una legata a essa è rifiutata (`DocumentError::TieLeavesOttava`); togliere una linea così (un file
+può averla) lascia stare il suono di quelle note, perciò una linea si può sempre togliere.
+
+**`src/plain_values.rs`.** `PlainValues(tuplets)` toglie i gruppi irregolari e tiene il valore
+**scritto** delle loro note: tre crome di una terzina diventano tre crome normali. Prende fuori i
+membri con i loro abbellimenti, toglie i gruppi (prima quelli annidati), poi rimette i membri uno dopo
+l'altro con gli stessi ID, così legature, gambi e selezione restano. Un membro che attraversa la
+stanghetta è diviso in parti legate (`write_parts`, in comune con il cambio di durata). Quello che le
+note ora coprono è sovrascritto come da una nota allungata; quello che una duina libera diventa pause.
+
+`plain_value_runs` raccoglie i gruppi selezionati in **serie**: quelli che si seguono senza spazi sono
+un solo comando, perché il primo da solo crescerebbe sopra il secondo e sarebbe rifiutato. Prende
+sempre il gruppo più esterno. `Selection::has_tuplet` dice alla finestra se c'è qualcosa da fare.
+
+**Test.** `ottava_input_tests.rs` (5) e `plain_values_tests.rs` (8); il test a proprietà
+dell'inserimento li estrae entrambi, con annulla, ripristina e `validate` dopo ognuno.
+
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)
 
 `src/stem.rs` (passo F2.22c2b, ADR-0067, ADR-0066 M8–M10, le scelte N1–N7 del proprietario del
@@ -8426,7 +8473,7 @@ ui.add_menu_bar(
 
 `actions::menu_bar` costruisce File (Nuovo, Apri…, Salva, Salva come…, Esci), Modifica (Annulla,
 Ripristina, Taglia, Copia, Incolla, Seleziona tutto, Preferenze…), Vista (Schermo intero) e Aiuto
-(Guida per l'utente), con Formato prima di Aiuto da F2.22d1; le azioni che ancora non esistono sono mostrate disabilitate. Su macOS la
+(Guida per l'utente), con Formato prima di Aiuto da F2.22d1 e Aggiungi prima di Formato da F2.22d2a; le azioni che ancora non esistono sono mostrate disabilitate. Su macOS la
 finestra di prova non ha la barra finché non arriva `muda` (F2.11e).
 
 **La tastiera.** F10, oppure **Alt premuto e rilasciato da solo**, porta la tastiera sul primo
@@ -11497,7 +11544,7 @@ le azioni disattivate su una pausa. Screenshot `score-window-stems`.
 Otto azioni (`actions.rs`), da `notation.tuplet-2` a `notation.tuplet-9`, su **Primario+2…9**
 (Ctrl, ⌘ su macOS), i tasti e i rapporti di MuseScore (2:3, 3:2, 4:3, 5:4, 6:4, 7:4, 8:6, 9:8,
 `tuplet_normal`). Come per le voci, la cifra si riconosce dal suo tasto della fila dei numeri,
-quindi funziona anche con AZERTY. Non si ripetono tenendo premuto, nessuna voce di menu (ADR-0066
+quindi funziona anche con AZERTY. Non si ripetono tenendo premuto, nessuna voce di menu fino a F2.22d2a (ADR-0066
 P10): le elenca l'editor delle scorciatoie. Attive nell'inserimento note, con eventi selezionati o
 con un intervallo.
 
@@ -11593,6 +11640,52 @@ resta quasi nulla da spostare; ci guadagna ogni modifica che cambia le pagine.
 **Test.** `tests/note_input.rs` ne aggiunge cinque con tasti veri: una nota alla voce 2 e ritorno, le
 note senza spazio contate, un accordo che si unisce a un altro, un intervallo svuotato, Invio e
 Primario+Invio. Screenshot `score-window-moved` e `score-window-break`.
+
+#### Il menu Aggiungi, le linee di ottava e Canc sugli oggetti (`window`, `actions`, F2.22d2a)
+
+Il lato finestra di F2.22d2a (ADR-0066 V1–V8).
+
+**Il menu Aggiungi** (`actions::menu_bar`, V1) sta fra Vista e Formato, con due sottomenu: *Gruppi
+irregolari* (le otto azioni di Primario+2…9, poi *Trasforma in note normali*) e *Linee di ottava* (8va
+alta, 8va bassa, 15ma alta, 15ma bassa). I nomi dei sottomenu sono gli ultimi due di `TITLES`, dopo i
+sei titoli della barra. Le cinque azioni nuove non hanno un tasto predefinito; in tutto le azioni sono
+86. `action_texts` legge anche le lettere dei gruppi irregolari, ora che sono voci di menu, e il test
+delle lettere controlla i sottomenu.
+
+In `note_input.rs`:
+
+- **`add_ottava`** prepara le linee con `ottava_spans` e `add_ottava_commands` del modello, poi le
+  esegue in una transazione: un solo passo di annulla, e una sola sovrapposizione le rifiuta tutte.
+- **`plain_values`** manda un `PlainValues` per serie; una serie rifiutata resta mentre le altre cambiano.
+- **`delete`** toglie anche gli oggetti disegnati selezionati (`delete_object`), prima delle note, così
+  una legatura c'è ancora quando arriva il suo turno:
+
+```rust
+match document.object(raw) {
+    Some(ObjectRef::Ottava(id)) => commands.extend(remove_ottava_commands(document, id)?),
+    Some(name) if removable(name) => commands.push(Command::RemoveMark(name)),
+    _ => {}
+}
+```
+
+`removable` elenca i tipi: linee di ottava, legature di portamento, dinamiche, forcelle, cambi di
+chiave e di armatura, armature proprie di uno strumento. Una stanghetta o una parentesi resta, e su di
+essa Canc è disabilitato.
+
+**Cosa sente il lettore di schermo**: «Linea di ottava aggiunta», «Gruppo irregolare trasformato in note
+normali», «Oggetto eliminato»; i rifiuti «Qui c'è già una linea di ottava» e «Una nota legata uscirebbe
+dalla linea di ottava». Sei lingue, glossario `menu_add`, `plain_values`, `ottava_actions`,
+`objects_deleted`.
+
+**Costo.** Benchmark (`notation_view`), istruzioni sulla partitura normale e su quella pesante:
+`ottava_step` 4,34 M e 15,67 M (un intervallo di due battute su ogni rigo), `plain_values_step` 2,45 M e
+7,42 M; la chiusura del menu è compresa.
+
+**Test.** `tests/note_input.rs` ne aggiunge tre, dal menu con tasti veri: una linea aggiunta, rifiutata
+la seconda volta e cancellata; una terzina creata e trasformata in note normali; Canc su una legatura,
+una dinamica, un cambio di armatura e uno di chiave, non su una stanghetta. Su macOS,
+dove i menu sono del sistema, eseguono l'azione della voce invece delle sue lettere. `tests/window.rs` conta i
+sei titoli della barra dentro la nostra barra del titolo. Screenshot `score-window-ottava`.
 
 #### Gli screenshot
 

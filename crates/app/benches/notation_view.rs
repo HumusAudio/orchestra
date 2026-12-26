@@ -77,6 +77,12 @@
 //! - `break_step` (F2.22d1, precision U7): one press of Enter on the selected first chord: a system
 //!   break after the first bar (`Command::SetBreak`), the lines broken again from there, the
 //!   systems in sight placed and recorded, the layout.
+//! - `ottava_step` (F2.22d2a, precisions V3–V4): *8va alta* chosen in the open Add menu over the
+//!   range of `select_range`: a line on every staff and every note under it an octave higher, all
+//!   in one transaction, the re-layout of those cells, the menu closed, the layout.
+//! - `plain_values_step` (F2.22d2a, precision V8): *Turn into normal notes* chosen in the open Add
+//!   menu on the triplet of `clear_tuplet_step` (`Command::PlainValues`), the re-layout of the
+//!   cell, the menu closed, the layout.
 //!
 //! # Budget
 //! CLAUDE.md §5: from input to frame ≤ 50 ms, scrolling at 60 fps with the GPU and ≥ 30 fps with
@@ -657,6 +663,72 @@ fn break_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
     (window, list)
 }
 
+// The Add menu opened with Alt+A and its submenu `submenu`: what is left to press is the item's
+// letter, which the benchmarks below measure.
+fn open_add_menu(window: &mut MainWindow, list: &mut DisplayList, submenu: char) {
+    let alt_a = InputEvent::Key {
+        key: Key::Character("a".to_owned()),
+        physical: PhysicalKey::Other,
+        state: ButtonState::Pressed,
+        repeat: false,
+        modifiers: Modifiers {
+            alt: true,
+            ..Modifiers::default()
+        },
+    };
+    window.input(&alt_a, list);
+    window.layout(WINDOW, list);
+    window.input(&character(submenu), list);
+    window.layout(WINDOW, list);
+}
+
+// `to_selected_range` with the menu of the ottava lines open. Tried first on a second window, so
+// the benchmark is known to measure lines added and not a refusal.
+fn to_ottava(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = to_selected_range(size);
+    let before = undo_steps(&window);
+    open_add_menu(&mut window, &mut list, 'o');
+    window.input(&character('a'), &mut list);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(undo_steps(&window), before + 1);
+    let (mut window, mut list) = to_selected_range(size);
+    open_add_menu(&mut window, &mut list, 'o');
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_ottava(Size::Normal))]
+#[bench::heavy(to_ottava(Size::Heavy))]
+fn ottava_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&character('a')), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+// `to_tuplet_of_rests` with the menu of the tuplets open, tried first as `to_ottava`.
+fn to_plain_values(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = to_tuplet_of_rests(size);
+    let before = tuplets(&window);
+    open_add_menu(&mut window, &mut list, 't');
+    window.input(&character('r'), &mut list);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(tuplets(&window), before - 1);
+    let (mut window, mut list) = to_tuplet_of_rests(size);
+    open_add_menu(&mut window, &mut list, 't');
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_plain_values(Size::Normal))]
+#[bench::heavy(to_plain_values(Size::Heavy))]
+fn plain_values_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&character('r')), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 library_benchmark_group!(
     name = notation_view,
     benchmarks = [
@@ -677,7 +749,9 @@ library_benchmark_group!(
         clear_tuplet_step,
         move_voice_step,
         clear_range_step,
-        break_step
+        break_step,
+        ottava_step,
+        plain_values_step
     ]
 );
 

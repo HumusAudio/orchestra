@@ -48,6 +48,24 @@ menu-view-zoom-out = Diminuer le zoom
     .mnemonic = d
 menu-view-actual-size = Taille réelle
     .mnemonic = t
+# F2.22d2a (ADR-0066 V1, V2): what is written on the selection. Glossary: menu_add, tuplet,
+# plain_values, ottava_actions.
+menu-add = Ajouter
+    .mnemonic = j
+menu-add-tuplets = Divisions irrégulières
+    .mnemonic = d
+menu-add-plain-values = Convertir en notes normales
+    .mnemonic = c
+menu-add-ottavas = Lignes d'octave
+    .mnemonic = l
+menu-add-ottava-alta = 8va alta
+    .mnemonic = a
+menu-add-ottava-bassa = 8va bassa
+    .mnemonic = b
+menu-add-quindicesima-alta = 15ma alta
+    .mnemonic = m
+menu-add-quindicesima-bassa = 15ma bassa
+    .mnemonic = s
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Format
@@ -117,16 +135,24 @@ action-notation-voice-1 = Utiliser la voix 1
 action-notation-voice-2 = Utiliser la voix 2
 action-notation-voice-3 = Utiliser la voix 3
 action-notation-voice-4 = Utiliser la voix 4
-# F2.22c2c2 (ADR-0066 M11, P9): the tuplets of Primary+2…9, no menu item (P10). Glossary:
-# tuplet, tuplet_names.
+# F2.22c2c2 (ADR-0066 M11, P9): the tuplets of Primary+2…9, in the Add menu since F2.22d2a.
+# Glossary: tuplet, tuplet_names.
 action-notation-tuplet-2 = Duolet
+    .mnemonic = d
 action-notation-tuplet-3 = Triolet
+    .mnemonic = t
 action-notation-tuplet-4 = Quartolet
+    .mnemonic = q
 action-notation-tuplet-5 = Quintolet
+    .mnemonic = u
 action-notation-tuplet-6 = Sextolet
+    .mnemonic = s
 action-notation-tuplet-7 = Septolet
+    .mnemonic = e
 action-notation-tuplet-8 = Octolet
+    .mnemonic = o
 action-notation-tuplet-9 = Nonolet
+    .mnemonic = n
 score-refused = Impossible ici
 score-refused-tuplet = Cela couperait une division irrégulière
 score-refused-tuplet-fit = Cela ne tient pas dans la division irrégulière
@@ -147,6 +173,22 @@ score-measures-cleared = { $count ->
         [one] Mesure vidée
        *[other] Mesures vidées
     }
+# F2.22d2a (ADR-0066 V3–V8): $count lines added, tuplets unmade, objects removed by Delete, and two
+# refusals. Glossary: ottava_actions, plain_values, objects_deleted.
+score-ottava-added = { $count ->
+        [one] Ligne d'octave ajoutée
+       *[other] Lignes d'octave ajoutées
+    }
+score-tuplets-plain = { $count ->
+        [one] Division irrégulière convertie en notes normales
+       *[other] Divisions irrégulières converties en notes normales
+    }
+score-objects-deleted = { $count ->
+        [one] Objet supprimé
+       *[other] Objets supprimés
+    }
+score-refused-ottava = Il y a déjà une ligne d'octave ici
+score-refused-ottava-tie = Une note liée dépasserait de la ligne d'octave
 # F2.22d1 (U7, U10): $count breaks added or removed. Glossary: layout_breaks.
 score-break-system = { $count ->
         [one] Saut de système ajouté

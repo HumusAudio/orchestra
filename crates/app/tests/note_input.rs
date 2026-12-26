@@ -14,7 +14,9 @@
 use accesskit::Role;
 use orchestra_app::{MainWindow, SceneContext};
 use orchestra_core_model::{
-    BarId, BreakKind, Caret, Document, EventBody, NoteValue, RestValue, Selected, VoiceId,
+    BarId, BreakKind, Caret, Clef, Command, Document, DynamicLevel, DynamicMark, DynamicPlacement,
+    EventBody, Key as MusicalKey, MarkSpec, Mode, NoteValue, RestValue, ScorePoint, Selected,
+    SlurPlacement, VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Rational};
 use orchestra_test_scores::empty_piano;
@@ -1167,7 +1169,7 @@ fn primary_digits_on_a_range_make_every_tuplet_that_fits() {
 fn a_whole_bar_rest_takes_no_tuplet() {
     // T3: a whole-bar rest selected alone: Primary+3 is refused, and said.
     let (mut window, mut list) = window();
-    let whole = orchestra_core_model::Command::Overwrite(orchestra_core_model::NewEvent {
+    let whole = Command::Overwrite(orchestra_core_model::NewEvent {
         at: orchestra_core_model::Placement::new(treble(&window), bar(&window, 0), Duration::ZERO),
         body: orchestra_core_model::NewBody::Rest(RestValue::WholeBar),
     });
@@ -1421,4 +1423,180 @@ fn enter_toggles_a_break_after_the_selection() {
     key(&mut window, &mut list, NamedKey::Enter, plain);
     assert_eq!(found(&window), []);
     assert_eq!(reading(&window), "Not possible here");
+}
+
+// ------------------------------------------------------------------------------------------------
+// F2.22d2a: the Add menu, ottava lines, Delete on objects, plain values (ADR-0066 V1–V8)
+// ------------------------------------------------------------------------------------------------
+
+/// Chooses an item of a submenu of the Add menu by its mnemonics, as a user does from the
+/// keyboard: Alt+A, the submenu's letter, the item's letter (V1). On macOS the menus are the
+/// system's and no bar is drawn, so there the item's `action` runs as the system's menu runs it.
+fn add_menu(
+    window: &mut MainWindow,
+    list: &mut DisplayList,
+    submenu: char,
+    item: char,
+    action: orchestra_ui::ActionId,
+) {
+    if orchestra_ui::Platform::CURRENT == orchestra_ui::Platform::MacOs {
+        window.run_action(action, list);
+        window.layout(WINDOW, list);
+        return;
+    }
+    let alt = Modifiers {
+        alt: true,
+        ..Modifiers::default()
+    };
+    chord_key(window, list, 'a', alt);
+    type_key(window, list, submenu);
+    type_key(window, list, item);
+}
+
+/// Clicks the drawn object of raw ID `raw`, in bar 0 of the treble staff.
+fn click_object(window: &mut MainWindow, list: &mut DisplayList, raw: u64) {
+    let staff = document(window).tracks()[0].instrument().staves()[0].id();
+    let first = bar(window, 0);
+    window.score_click(orchestra_app::ScoreClick {
+        hit: Some(orchestra_app::ScoreHit {
+            object: std::num::NonZeroU64::new(raw),
+            cell: orchestra_core_model::BarCell { staff, bar: first },
+        }),
+        toggle: false,
+        extend: false,
+    });
+    // Note input on and off sets the actions' states, as the window does after a user's click,
+    // which this direct one skips.
+    type_key(window, list, 'n');
+    type_key(window, list, 'n');
+    window.layout(WINDOW, list);
+}
+
+#[test]
+fn an_ottava_line_from_the_add_menu() {
+    // V2–V6: over a range the notes sound an octave higher (and stay on their lines: the model's
+    // tests); a second line there is refused aloud; Delete on the line brings the sound back, and
+    // each is one undo step.
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    assert!(
+        !enabled(&self::window().0, ids.ottava_alta),
+        "nothing selected"
+    );
+    select_bar_zero(&mut window, &mut list);
+    let steps = undo_steps(&window);
+    add_menu(&mut window, &mut list, 'o', 'a', ids.ottava_alta);
+    assert_eq!(reading(&window), "Ottava line added");
+    assert_eq!(undo_steps(&window), steps + 1);
+    let high = ["0 C6 4", "1/4 D6 4", "1/2 E6 4", "3/4 F6 4"];
+    assert_eq!(shown(&window, 0), high);
+    add_menu(&mut window, &mut list, 'o', 's', ids.quindicesima_bassa);
+    assert_eq!(reading(&window), "There is already an ottava line here");
+    assert_eq!(shown(&window, 0), high);
+    let line = document(&window).tracks()[0].instrument().ottavas()[0].id();
+    click_object(&mut window, &mut list, line.get());
+    assert!(enabled(&window, ids.delete));
+    assert!(!enabled(&window, ids.ottava_alta), "a line is no music");
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Delete,
+        Modifiers::default(),
+    );
+    assert_eq!(reading(&window), "Object deleted");
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/4 D5 4", "1/2 E5 4", "3/4 F5 4"]
+    );
+    assert_eq!(
+        document(&window).tracks()[0].instrument().ottavas().len(),
+        0
+    );
+    assert_eq!(undo_steps(&window), steps + 2);
+    assert!(!enabled(&window, ids.delete), "nothing left selected");
+}
+
+#[test]
+fn a_tuplet_from_the_menu_and_back_to_normal_notes() {
+    // V1, V8: Tuplets > Triplet does what Primary+3 does; Turn into normal notes keeps the written
+    // values, which take more room, and the same note stays selected.
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    key(&mut window, &mut list, NamedKey::Home, PRIMARY);
+    assert!(!enabled(&window, ids.plain_values), "no tuplet");
+    add_menu(&mut window, &mut list, 't', 't', ids.tuplet_3);
+    assert_eq!(shown(&window, 0)[..2], ["0 C5 4", "1/6 r 4"]);
+    assert!(enabled(&window, ids.plain_values));
+    let selected = window.selection().clone();
+    let steps = undo_steps(&window);
+    add_menu(&mut window, &mut list, 't', 'r', ids.plain_values);
+    assert_eq!(reading(&window), "Tuplet turned into normal notes");
+    assert_eq!(
+        shown(&window, 0),
+        ["0 C5 4", "1/4 r 4", "1/2 r 4", "3/4 F5 4"]
+    );
+    assert_eq!(window.selection(), &selected);
+    assert_eq!(undo_steps(&window), steps + 1);
+    assert!(!enabled(&window, ids.plain_values));
+}
+
+#[test]
+fn delete_removes_drawn_objects_but_not_barlines() {
+    // V7: a slur, a dynamic, a key change and a clef change go with Delete; a barline stays.
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    let doc = document(&window);
+    let instrument = doc.tracks()[0].instrument();
+    let staff = instrument.staves()[0].id();
+    let at = ScorePoint::start_of(bar(&window, 1));
+    let events = instrument.voices()[0].events_at(BarIndex::new(0));
+    let marks = [
+        MarkSpec::Slur {
+            start: events[0].event().id(),
+            end: events[3].event().id(),
+            placement: SlurPlacement::Auto,
+        },
+        MarkSpec::Dynamic {
+            instrument: instrument.id(),
+            at,
+            placement: DynamicPlacement::instrument(staff),
+            mark: DynamicMark::Level(DynamicLevel::F),
+        },
+        MarkSpec::Key {
+            at,
+            key: MusicalKey::traditional(2, Mode::Major).unwrap(),
+        },
+        MarkSpec::Clef {
+            staff,
+            at,
+            clef: Clef::BASS,
+        },
+    ];
+    for mark in marks {
+        let before = document(&window).clone();
+        window.execute(&Command::AddMark(mark), &mut list).unwrap();
+        // The new object has the highest ID of the document.
+        let raw = (1..10_000)
+            .rev()
+            .find(|&raw| {
+                let raw = std::num::NonZeroU64::new(raw).unwrap();
+                document(&window).object(raw).is_some() && before.object(raw).is_none()
+            })
+            .unwrap();
+        click_object(&mut window, &mut list, raw);
+        assert!(enabled(&window, ids.delete));
+        key(
+            &mut window,
+            &mut list,
+            NamedKey::Delete,
+            Modifiers::default(),
+        );
+        assert_eq!(reading(&window), "Object deleted");
+        let gone = std::num::NonZeroU64::new(raw).unwrap();
+        assert_eq!(document(&window).object(gone), None);
+        assert_eq!(shown(&window, 0).len(), 4);
+    }
+    let barline = bar(&window, 0).get();
+    click_object(&mut window, &mut list, barline);
+    assert!(!enabled(&window, ids.delete));
 }

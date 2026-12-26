@@ -59,7 +59,8 @@
 //! # The menu bar and the mnemonics (F2.11d2b)
 //! [`menu_bar`] is the drawn bar of Linux and Windows (ADR-0048 AM9): File (New, Open…, Save,
 //! Save as…, Quit), Edit (Undo, Redo, Cut, Copy, Paste, Select all, Preferences…), View (Full
-//! screen, then Zoom in, Zoom out and Actual size after a separator), Format (System break, Page
+//! screen, then Zoom in, Zoom out and Actual size after a separator), Add (the submenus Tuplets and
+//! Ottava lines; F2.22d2a), Format (System break, Page
 //! break, then the stem directions after a separator; F2.22d1) and Help (User guide, then About Orchestra after a separator, as GNOME, KDE and Windows
 //! programs place it). Each title and item has a **mnemonic**, the `.mnemonic`
 //! attribute of its message, chosen for each language from the shipped catalogues of a music program and
@@ -402,7 +403,8 @@ action_table! {
     /// being the current duration; out of it on each selected chord or rest (and each event of a
     /// range), the unit being the event's value, the event its first member. The digit matches by
     /// its key of the digit row (ADR-0048 AM5), so it works on AZERTY keyboards without Shift.
-    /// Not repeatable: holding the key must not stack tuplets. No menu item (precision P10).
+    /// Not repeatable: holding the key must not stack tuplets. In the *Tuplets* submenu of the Add
+    /// menu since F2.22d2a (V1).
     tuplet_2 => in_score_once(notation, "notation.tuplet-2", "action-notation-tuplet-2",
         ch(PRIMARY, '2')?),
     /// `notation.tuplet-3`: a triplet, 3:2, Primary+3.
@@ -500,6 +502,55 @@ action_table! {
     /// `notation.page-break` (F2.22d1): a new page after the selected music, Primary+Enter.
     page_break => in_score_once(notation, "notation.page-break", "menu-format-page-break",
         arrow(PRIMARY, NamedKey::Enter)?),
+    /// `notation.plain-values` (F2.22d2a, ADR-0066 precision V8): the tuplets of the selection
+    /// turned into normal notes, which keep their written values. Last in the *Tuplets* submenu of
+    /// the Add menu. No default key; the user can give it one.
+    plain_values => ActionSpec {
+        identifier: "notation.plain-values",
+        name: "menu-add-plain-values",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.ottava-alta` (F2.22d2a, precisions V2–V4): an 8va over the selection, whose notes
+    /// stay in place on the staff and sound an octave higher. In the *Ottava lines* submenu of the
+    /// Add menu, with the three below; none has a default key (V2).
+    ottava_alta => ActionSpec {
+        identifier: "notation.ottava-alta",
+        name: "menu-add-ottava-alta",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.ottava-bassa`: an 8vb, an octave lower.
+    ottava_bassa => ActionSpec {
+        identifier: "notation.ottava-bassa",
+        name: "menu-add-ottava-bassa",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.quindicesima-alta`: a 15ma, two octaves higher.
+    quindicesima_alta => ActionSpec {
+        identifier: "notation.quindicesima-alta",
+        name: "menu-add-quindicesima-alta",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.quindicesima-bassa`: a 15mb, two octaves lower.
+    quindicesima_bassa => ActionSpec {
+        identifier: "notation.quindicesima-bassa",
+        name: "menu-add-quindicesima-bassa",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
 }
 /// Why the program's registry could not be built: its own tables are wrong (the tests of this
 /// crate build it for the three platforms, so this never reaches a user).
@@ -799,12 +850,15 @@ impl ActionTexts {
 }
 
 /// The Fluent keys of the menu bar's titles, in order: File, Edit, View, Format, Help (F2.11d2b; Format since F2.22d1).
-pub const TITLES: [&str; 5] = [
+pub const TITLES: [&str; 8] = [
     "menu-file",
     "menu-edit",
     "menu-view",
+    "menu-add",
     "menu-format",
     "menu-help",
+    "menu-add-tuplets",
+    "menu-add-ottavas",
 ];
 
 /// The mnemonic of the message `key`: the single character of its `.mnemonic` attribute
@@ -856,6 +910,24 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.zoom_in)
         .action(ids.zoom_out)
         .action(ids.actual_size);
+    // What is written on the selection (F2.22d2a, ADR-0066 precision V1), between View and Format
+    // as in MuseScore: a submenu for the tuplets, one for the ottava lines.
+    let tuplets = MenuModel::new()
+        .action(ids.tuplet_2)
+        .action(ids.tuplet_3)
+        .action(ids.tuplet_4)
+        .action(ids.tuplet_5)
+        .action(ids.tuplet_6)
+        .action(ids.tuplet_7)
+        .action(ids.tuplet_8)
+        .action(ids.tuplet_9)
+        .separator()
+        .action(ids.plain_values);
+    let ottavas = MenuModel::new()
+        .action(ids.ottava_alta)
+        .action(ids.ottava_bassa)
+        .action(ids.quindicesima_alta)
+        .action(ids.quindicesima_bassa);
     // How the music is laid out (F2.22d1, ADR-0066 precision U9): the breaks, then the stems of
     // the selected chords, which were in the Edit menu until then (F2.22c2b).
     let format = MenuModel::new()
@@ -873,8 +945,17 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         let (name, mnemonic) = texts.title(index);
         (name.to_owned(), mnemonic)
     };
+    // The names of the Add menu's submenus follow the bar's titles in `TITLES`.
+    let mut add = MenuModel::new();
+    for (index, items) in [(6, tuplets), (7, ottavas)] {
+        let (name, mnemonic) = title(index);
+        add = add.submenu(name, mnemonic, items);
+    }
     let mut bar = MenuModel::new();
-    for (index, items) in [file, edit, view, format, help].into_iter().enumerate() {
+    for (index, items) in [file, edit, view, add, format, help]
+        .into_iter()
+        .enumerate()
+    {
         let (name, mnemonic) = title(index);
         bar = bar.submenu(name, mnemonic, items);
     }
@@ -959,8 +1040,10 @@ pub fn action_texts(localizer: &Localizer) -> Result<ActionTexts, I18nError> {
             .format(key, None)?
             .replace(['\u{2068}', '\u{2069}'], "");
         // Only a menu's item has a mnemonic (AM10); the notation view's movements (F2.21c2b1,
-        // `action-…` keys) are in no menu, and their messages have no `.mnemonic`.
-        let mnemonic = if key.starts_with("menu-") {
+        // `action-…` keys) are in no menu, and their messages have no `.mnemonic`. The tuplets
+        // kept their keys when they entered the Add menu (F2.22d2a), so the test names them too.
+        let in_menu = key.starts_with("menu-") || key.starts_with("action-notation-tuplet-");
+        let mnemonic = if in_menu {
             mnemonic_of(localizer, key)?
         } else {
             None

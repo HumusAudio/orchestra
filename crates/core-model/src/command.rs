@@ -391,6 +391,15 @@ pub enum Command {
     /// reaching outside the range ([`DocumentError::OverwritesTuplet`]). Emptying empty bars
     /// changes nothing and records no step.
     ClearBars(BarRange),
+    /// Turns tuplets into plain values (F2.22d2a, ADR-0066 precision V8): the tuplets go, their
+    /// chords and rests keep their written values and their IDs, one after the other from where
+    /// the first tuplet started. What they now cover is overwritten as by a lengthened note
+    /// ([`Self::ChangeDuration`]), with bars added at the end of the score if needed; what they
+    /// free is written with rests. A tuplet is taken up to its outermost one. The tuplets must
+    /// follow one another in one voice ([`DocumentError::TupletsApart`]):
+    /// [`plain_value_runs`](crate::plain_value_runs) groups a selection so. Refused when it would
+    /// cut another tuplet ([`DocumentError::OverwritesTuplet`]). One step of undo.
+    PlainValues(Vec<TupletId>),
 }
 
 /// A new event: where it goes and what it is (the input of [`Command::EnterEvent`]).
@@ -544,6 +553,7 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         Command::TieForward { notes } => step_input::tie_forward(tx, notes),
         Command::MoveToVoice { notes, rank } => crate::voice_move::move_to_voice(tx, notes, *rank),
         Command::ClearBars(range) => crate::clear_bars::clear_bars(tx, *range),
+        Command::PlainValues(tuplets) => crate::plain_values::plain_values(tx, tuplets),
     }
 }
 
@@ -879,7 +889,9 @@ fn entry_kind(new: &NewEvent) -> Result<(PartKind<'_>, NoteValue), DocumentError
 /// # Errors
 /// [`DocumentError::PastLastBar`] past the last bar (ADR-0026 W3); the arithmetic's and the
 /// values' errors.
-fn barline_parts(
+///
+/// Shared with [`crate::plain_values`] (F2.22d2a), whose events cross barlines in the same way.
+pub(crate) fn barline_parts(
     doc: &Document,
     at: &Placement,
     index: BarIndex,
