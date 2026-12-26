@@ -163,6 +163,9 @@ mod pitch;
 mod plain_values;
 #[cfg(test)]
 mod plain_values_tests;
+mod repeat_input;
+#[cfg(test)]
+mod repeat_input_tests;
 mod rewrite;
 mod selection;
 mod slur;

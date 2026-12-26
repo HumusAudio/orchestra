@@ -10,6 +10,8 @@
   digits in the `notation` context); ADR-0064 KS2 (↑ and ↓ given to the pitch), KS3 (the voice of a
   staff).
 - **Amends:** nothing.
+- **Precisions** R1–R10 (F2.22d3, owner's approval of 2026-12-26), at the end: the one-bar repeat (%).
+  **Completes** ADR-0026 X4 and **amends U6**: Delete on a range takes bar-repeat signs away too.
 - **Precisions** Q1–Q10 (F2.22d2b, owner's approval of 2026-12-26), at the end: V9 and V10 in detail,
   the key dialog and respelling.
 - **Precisions** V1–V10 (F2.22d2, owner's approval of 2026-12-26), at the end: the Add menu
@@ -648,3 +650,35 @@ transaction.
 again) and `respell_step` (`notation_view`); model tests of both, drawn by the property test of step
 input with undo and redo; a test of the form in `ui`; window tests through the dialog with real key
 presses; screenshot `key-dialog`; both guides.
+
+## Precisions R1–R10 (F2.22d3, owner's approval of 2026-12-26)
+
+The one-bar repeat sign (%) from the window; approved as recommended (R1 = B, R7 = A, R8 = A). The
+object, its file format and its playing are ADR-0025 §6's, unchanged. New command
+`Command::RepeatBars(range)`.
+
+- **R1 — Only the one-bar sign.** The two- and four-bar signs stand on barlines and must keep their
+  bars on one system: a step of their own (F2.22g). The model and the files know them; the page does
+  not draw them yet.
+- **R2 — Repeat previous measure**, in the Add menu, no default key.
+- **R3 — Where.** A sign in every selected bar on every selected staff; for picked notes, their own bars
+  on their voice's staff, never the bars between them (`Selection::repeat_ranges`).
+- **R4 — Music there goes**, as with `ClearBars`, without a question and in one undo step.
+- **R5 — Neighbouring signs are one run**, whatever the order they come in, and all repeat the last
+  written bar. Two runs side by side would play silence: a repeated bar holds no events to repeat.
+- **R6 — Refused**, and said: the first bar; a bar of another length than its source; a repeat, a volta,
+  a marker or a jump in between; notes of another staff's voice drawn there; beside a two- or
+  four-bar sign.
+- **R7 — Writing under a sign is refused** (choice A). Rejected, B: taking the sign away, as MuseScore
+  does after a warning, since the signs after it would repeat the new bar.
+- **R8 — Delete** takes the sign **and those after it in its run**, leaving whole-bar rests, and the
+  screen reader counts them (choice A). Rejected, B: only that sign, the others then repeating a rest.
+- **R9 — A sign is selected as its bar on its staff**, a range of one cell: it is all the bar shows, and
+  the run's ID would name every sign. ← and → stop there (amends ADR-0064 KS3, which skipped every
+  empty bar), as do Primary+arrows, Primary+End and Alt+↑/↓; Shift+arrows pass over it. Read "measure
+  repeat, repeats measure 4, measure 5, Piano".
+- **R10 — Drawing.** Centred in its bar as a whole-bar rest is; no count.
+
+**Cost and tests.** Benchmark `repeat_bar_step` (`notation_view`); model tests, the command drawn by the
+property test of step input; the engraving oracle puts and empties signs; a window test with real key
+presses; screenshot `score-window-repeat`; both guides.

@@ -77,6 +77,8 @@ menu-add-quindicesima-bassa = 15ma bassa
     .mnemonic = s
 menu-add-key-signature = Key signature…
     .mnemonic = k
+menu-add-repeat-bar = Repeat previous measure
+    .mnemonic = r
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Format
@@ -200,6 +202,22 @@ score-objects-deleted = { $count ->
     }
 score-refused-ottava = There is already an ottava line here
 score-refused-ottava-tie = A tied note would reach outside the ottava line
+# F2.22d3 (ADR-0066 R1–R10): signs that repeat the previous bar (menu-add-repeat-bar): $count of them
+# added, or removed by Delete; why something cannot be written under a sign, or a sign put. A
+# selected sign is read by score-reading-bar-repeat below. Glossary: bar_repeat.
+score-bar-repeats-added = { $count ->
+        [one] Measure repeat added
+       *[other] { $count } measure repeats added
+    }
+score-bar-repeats-removed = { $count ->
+        [one] Measure repeat removed
+       *[other] { $count } measure repeats removed
+    }
+score-refused-bar-repeat = There is a measure repeat here: delete it first
+score-refused-repeat-first = There is no measure before the first one to repeat
+score-refused-repeat-length = The repeated measure has another length
+score-refused-repeat-form = A measure repeat cannot cross a repeat, an ending or a jump
+score-refused-repeat-staff = Notes of another staff are drawn here
 # F2.22d2b (ADR-0066 V9–V10, Q1–Q9): notes respelled by their key signature ($count of them, or none to
 # change), then the dialog of menu-add-key-signature: its title, how far the key reaches, what
 # happens to instruments with another key, the choice of the mode and the list of keys (named by
@@ -948,6 +966,9 @@ score-reading-barline =
         [repeat-both] end and start repeat barline
     }
 score-reading-bar-end = end of { $bar }
+# F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
+score-reading-bar-repeat = measure repeat
+score-reading-bar-repeat-source = repeats { $bar }
 score-reading-clef =
     { $clef ->
        *[treble] treble clef

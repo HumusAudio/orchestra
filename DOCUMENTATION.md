@@ -3442,6 +3442,36 @@ notes are left alone.
 keys, whose sound must not change and of which exactly 32 are respelled. The property test of step input
 draws both, with undo, redo and `validate` after each.
 
+#### The bar repeat (`repeat_input`, F2.22d3)
+
+The model has known bar repeats since F1.10b (ADR-0025 §6); this step lets the user put them (ADR-0066
+R1–R10).
+
+```rust
+editor.execute(&Command::RepeatBars(range))?;   // a sign in every bar of the range
+document.repeated_bar(staff, bar);               // the bar whose music is played there
+```
+
+**One run.** A `BarRepeat` covers several bars, and all repeat the one written bar before it. Two repeats
+side by side would be wrong: the second would repeat a bar under a sign, which holds no events, and play
+silence. `plan` therefore joins the runs that the new signs touch, on both sides, and only then checks
+that a bar comes before and that every bar is as long as it. The music goes through `clear_bars::empty`,
+shared with `ClearBars`, which can now leave nothing at all instead of a whole-bar rest (`Leave`).
+
+**Taking signs away.** `ClearBars` cuts each run at the first sign in its range (`cuts`): the signs after it
+go too, since they would repeat the rest that is left. `BarRange::bar_repeats_cleared` counts them for the
+screen reader.
+
+**Selecting a sign.** Its ID would name the whole run, so a sign is selected as its bar on its staff
+(`Selection::bar_repeat_cell`). In `navigate.rs`, `first_stop`, `last_stop` and `beyond` stop at a sign as at
+an event.
+
+**Refusals**: `NothingToRepeat`, `BarRepeatLength`, `NotesOfAnotherStaff`, `InsideBarRepeat`, and the
+violations `BarRepeatAcrossForm` and, for a note written under a sign, `BarRepeatNotEmpty`.
+
+**Tests.** `repeat_input_tests.rs` (6): the music replaced and undone, signs put in three orders, a run cut,
+every refusal, the arrows, picked notes. The property test of step input puts signs over random bars.
+
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)
 
 `src/stem.rs` (step F2.22c2b, ADR-0067, ADR-0066 M8–M10, the owner's choices N1–N7 of 2026-12-24)
@@ -11016,6 +11046,38 @@ background, or only for the systems in sight, would be a design decision still t
 **Tests.** `tests/note_input.rs` adds two: the dialog with real keys (*OK* at once, Escape, a key added,
 renamed to minor, taken away, the initial key), the respelling and its two sentences; `tests/dialogs.rs` of
 `ui` adds one for the form. Screenshot `key-dialog`.
+
+#### Repeat previous measure, drawn and read (`cell`, `engraver`, `window`, F2.22d3)
+
+**Drawing.** A cell without events asks whether it is under a one-bar sign; the usual cell pays nothing.
+
+```rust
+if events.is_empty() && under_one_bar_repeat(doc, staff, bar) {
+    engrave_bar_repeat(&mut cell);
+}
+```
+
+The sign (`repeat1Bar` of Bravura) is centred in its bar as a whole-bar rest is. Its item has no target, so
+a click finds the bar on its staff, which is how a sign is selected. The two- and four-bar signs, which
+only a file can hold, are not drawn yet (F2.22g).
+
+**Updating.** A run that only grows or shrinks changes no events, so the changed cells do not tell which
+bars gained or lost a sign. The `Engraver` keeps where every run was (`repeat_index`) and engraves again its
+bars before and after. Editing the repeated bar engraves that bar alone: the signs look the same.
+
+**In the window**, `repeat_bars` (`note_input.rs`) runs one `RepeatBars` per run of selected bars in one
+transaction, then selects the bars that got a sign, since the notes selected before are gone. The action is
+`notation.repeat-bar`, in the Add menu, without a default key; 89 actions in all.
+
+**What the screen reader hears**: on a sign, "measure repeat, repeats measure 1, measure 2, Piano"; after
+several, "3 measure repeats added"; after Delete, "2 measure repeats removed"; and a sentence for each
+refusal. Six languages, glossary `bar_repeat`.
+
+**Cost.** Benchmark `repeat_bar_step` (`notation_view`): 7.88 M instructions on the normal score and 82.60 M on
+the heavy one.
+
+**Tests.** The engraving oracle puts and empties signs at random and compares the updated page with a fresh
+one; `tests/note_input.rs` adds one with real keys. Screenshot `score-window-repeat`.
 
 #### The screenshots
 

@@ -389,8 +389,18 @@ pub enum Command {
     /// gets whole-bar rests, the others are left empty. The dynamics in the range and the hairpins
     /// wholly inside it go too; everything that describes the bars stays. Refused for a tuplet
     /// reaching outside the range ([`DocumentError::OverwritesTuplet`]). Emptying empty bars
-    /// changes nothing and records no step.
+    /// changes nothing and records no step. A bar-repeat sign in the range goes too, with the signs
+    /// after it in its run; their bars get rests (F2.22d3, R8).
     ClearBars(BarRange),
+    /// Puts a one-bar repeat sign (%) in every bar of the range, on every staff of it (F2.22d3,
+    /// ADR-0066 precisions R3–R6): the music there goes, as with [`Command::ClearBars`], and signs
+    /// that touch others join them, all repeating the last written bar. Refused in the first bar
+    /// ([`DocumentError::NothingToRepeat`]), for a bar of another length than the repeated one
+    /// ([`DocumentError::BarRepeatLength`]), across repeats and jumps
+    /// ([`Violation::BarRepeatAcrossForm`](crate::Violation::BarRepeatAcrossForm)), over notes of
+    /// another staff's voice ([`DocumentError::NotesOfAnotherStaff`]). Bars that all have their
+    /// sign already record no step.
+    RepeatBars(BarRange),
     /// Turns tuplets into plain values (F2.22d2a, ADR-0066 precision V8): the tuplets go, their
     /// chords and rests keep their written values and their IDs, one after the other from where
     /// the first tuplet started. What they now cover is overwritten as by a lengthened note
@@ -553,6 +563,7 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         Command::TieForward { notes } => step_input::tie_forward(tx, notes),
         Command::MoveToVoice { notes, rank } => crate::voice_move::move_to_voice(tx, notes, *rank),
         Command::ClearBars(range) => crate::clear_bars::clear_bars(tx, *range),
+        Command::RepeatBars(range) => crate::repeat_input::repeat_bars(tx, *range),
         Command::PlainValues(tuplets) => crate::plain_values::plain_values(tx, tuplets),
     }
 }

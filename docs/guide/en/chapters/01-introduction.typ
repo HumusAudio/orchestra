@@ -436,6 +436,29 @@ notes were respelled.
 
 These two commands have no key at first either.
 
+=== Repeating the previous measure
+
+When a measure is the same as the one before it, you can write the repeat sign instead of the notes.
+Select a note or some measures and choose *Add → Repeat previous measure*. Every selected measure gets
+the sign, on each selected staff, and the music that was there goes; *Edit → Undo* brings it back.
+Signs one after the other all repeat the last written measure, and if you change that one, what they
+play changes with it.
+
+#screenshot(
+  "/dist/screenshots/score-window-repeat.png",
+  [A measure repeat in the violin: after a click on the first chord of the second measure, *Add →
+    Repeat previous measure*.],
+)
+
+A click selects a sign, and ← and → stop at it. *Delete* takes it away and leaves a rest; the signs
+right after it go too, because they would repeat the rest. You cannot write notes in a measure with
+a sign: delete the sign first.
+
+A measure cannot be repeated if it has another length, and signs cannot stand in the first measure or
+across a repeat, an ending or a jump. With a screen reader you hear why.
+
+This command has no key at first either.
+
 #tip("Tip")[
   A new project has no instruments yet: adding them comes with the next preview, and with it note
   input on a score you start from scratch. Until then note input works in a project that already

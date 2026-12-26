@@ -79,6 +79,7 @@ impl Reader<'_> {
             | ObjectRef::Volta(_)
             | ObjectRef::Marker(_)
             | ObjectRef::Jump(_)
+            // Read as the bar it fills (F2.22d3): its items carry no ID.
             | ObjectRef::BarRepeat(_)
             | ObjectRef::PassRule(_)
             | ObjectRef::Break(_)

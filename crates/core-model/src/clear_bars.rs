@@ -15,8 +15,12 @@
 //! # What is written instead (U5)
 //! The first voice of each staff gets a whole-bar rest; the others are left empty, as a staff has
 //! them before anything is written in them. A cell that already held only its whole-bar rest is
-//! not touched, so emptying empty bars records no undo step; a cell with nothing at all stays so
-//! (it may lie under a bar repeat, which allows no event below it).
+//! not touched, so emptying empty bars records no undo step; a cell with nothing at all stays so.
+//!
+//! # Bar repeats (F2.22d3, R8)
+//! A one-bar repeat sign (%) is what its bar shows, so it goes like the notes, and so do the
+//! signs after it in its run, which would otherwise repeat the rest left here (module
+//! `crate::repeat_input`). All those bars get whole-bar rests, also outside the range.
 //!
 //! # A voice belongs to its home staff
 //! A chord of the left hand drawn on the right hand's staff (cross-staff notation) is music of the
@@ -46,6 +50,50 @@ use crate::tuplet_input::{Doomed, delete_doomed, span_of, top_below};
 /// O(events of the range's cells × tuplet depth + dynamics and hairpins of its instruments) + the
 /// edits.
 pub(crate) fn clear_bars(tx: &mut Transaction<'_>, range: BarRange) -> Result<(), CommandError> {
+    let cuts = crate::repeat_input::cuts(tx.document(), range)?;
+    empty(tx, range, Leave::Rests)?;
+    for cut in cuts {
+        let edit = cut.edit(tx.document());
+        tx.apply(edit)?;
+        let Some(voice) = first_voice(tx.document(), cut.repeat.staff()) else {
+            continue;
+        };
+        for i in cut.from..cut.end {
+            let index = BarIndex::new(i);
+            let bars = tx.document().bars();
+            let bar = bars.id_at(index).ok_or(DocumentError::PastLastBar)?;
+            let length = tx.document().meter_map().bar_length(index)?;
+            fill_rests(tx, voice, bar, Duration::ZERO, length)?;
+        }
+    }
+    Ok(())
+}
+
+/// The first voice living on `staff`, which holds the rests of an empty bar (U5). `None` for a
+/// staff no voice lives on. O(voices of the instrument).
+fn first_voice(doc: &Document, staff: StaffId) -> Option<VoiceId> {
+    let (instrument, _) = doc.staff(staff)?;
+    let mut voices = instrument.voices().iter();
+    voices.find(|v| v.home_staff() == staff).map(Voice::id)
+}
+
+/// What [`empty`] leaves in the bars it empties.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Leave {
+    /// A whole-bar rest in the first voice of each staff (U5).
+    Rests,
+    /// Nothing at all, not even the whole-bar rests that were there: the bars go under a bar
+    /// repeat, which allows no event (ADR-0025 §6).
+    Nothing,
+}
+
+/// Takes away the music of `range` and its marks (U6), leaving `leave` in its bars. Bar repeats
+/// are the caller's. Errors and cost of [`clear_bars`].
+pub(crate) fn empty(
+    tx: &mut Transaction<'_>,
+    range: BarRange,
+    leave: Leave,
+) -> Result<(), CommandError> {
     let doc = tx.document();
     let staves = range.staves(doc)?;
     let (low, high) = range.bars(doc)?;
@@ -85,7 +133,7 @@ pub(crate) fn clear_bars(tx: &mut Transaction<'_>, range: BarRange) -> Result<()
         .flat_map(crate::document::Instrument::voices)
         .filter(|voice| staves.contains(&voice.home_staff()))
     {
-        let first = voice_rank(doc, voice.id()) == Some(0);
+        let first = leave == Leave::Rests && voice_rank(doc, voice.id()) == Some(0);
         let (doomed, bars) = contents(doc, voice, low, high, (start, end), first)?;
         if !bars.is_empty() {
             work.push((voice.id(), doomed, if first { bars } else { Vec::new() }));
@@ -179,7 +227,7 @@ impl BarRange {
     ///
     /// # Errors
     /// [`DocumentError::UnknownStaff`].
-    fn staves(&self, doc: &Document) -> Result<Vec<StaffId>, DocumentError> {
+    pub(crate) fn staves(&self, doc: &Document) -> Result<Vec<StaffId>, DocumentError> {
         let order = crate::navigate::staves(doc);
         let place = |staff: StaffId| {
             order
