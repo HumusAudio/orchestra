@@ -93,6 +93,8 @@
 //! - `repeat_bar_step` (F2.22d3, precisions R3–R5): *Repeat previous measure* over the bars of
 //!   `select_range` (`Command::RepeatBars`): their music gone on every staff, a sign in each cell,
 //!   the re-layout of those cells, the layout.
+//! - `refusal_step` (F2.22h, ADR-0066 W1–W3): *Repeat previous measure* in the first bar, refused: the
+//!   reason said and shown at the bottom of the score, the layout.
 //!
 //! # Budget
 //! CLAUDE.md §5: from input to frame ≤ 50 ms, scrolling at 60 fps with the GPU and ≥ 30 fps with
@@ -836,6 +838,34 @@ fn repeat_bar_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList
     (window, list)
 }
 
+// A note selected in the first bar, where *Repeat previous measure* is refused.
+fn to_refusal(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = to_selected_range(size);
+    let doc = window.project().unwrap().project().editor().document();
+    let cell = BarCell {
+        staff: doc.tracks()[0].instrument().staves()[0].id(),
+        bar: doc.bars().ids()[0],
+    };
+    window.score_click(ScoreClick {
+        hit: Some(ScoreHit { object: None, cell }),
+        toggle: false,
+        extend: false,
+    });
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_refusal(Size::Normal))]
+#[bench::heavy(to_refusal(Size::Heavy))]
+fn refusal_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.run_action(black_box(window.actions().unwrap().repeat_bar), &mut list);
+    window.layout(WINDOW, &mut list);
+    assert!(window.ui().toast_text().is_some());
+    (window, list)
+}
+
 library_benchmark_group!(
     name = notation_view,
     benchmarks = [
@@ -861,7 +891,8 @@ library_benchmark_group!(
         plain_values_step,
         key_step,
         respell_step,
-        repeat_bar_step
+        repeat_bar_step,
+        refusal_step
     ]
 );
 

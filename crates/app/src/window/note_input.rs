@@ -85,8 +85,8 @@ use orchestra_ui::{ActionId, ActionState, DisplayList};
 use super::MainWindow;
 use crate::actions::ActionIds;
 use crate::key_dialog::{KeyDialog, KeyMessage};
-use crate::notation::ScoreClick;
 use crate::notation::reading::{self, BarRepeatNews, InputNews};
+use crate::notation::{NotationView, ScoreClick};
 
 /// The duration of the next entry (ADR-0066 SI4): a base value and its dots, none, one (the full
 /// stop) or two (the double dot of F2.22c1, precision L3).
@@ -467,6 +467,14 @@ impl MainWindow {
             && let Some(notation) = self.notation.as_mut()
         {
             notation.announce_again(&mut self.ui);
+        }
+        if said {
+            // Shown in this very batch (F2.22h). The interface ran its frame before the messages
+            // were handled, and an edit lays the view out before the selection and the toast
+            // change: without a frame here they would wait for the next event, usually the key's
+            // release, and for ever after a choice in the system's menu, which has none. What was
+            // recorded already is not recorded again: O(widgets), a flag each.
+            self.ui.frame(list);
         }
     }
 
@@ -1031,6 +1039,7 @@ impl MainWindow {
         });
         let wanted = (!present).then_some(kind);
         let count = bars.len();
+        let before = self.notation.as_ref().map(NotationView::arrangement);
         let ran = self.run_transaction(list, |tx| {
             for bar in bars {
                 tx.execute(&Command::SetBreak { bar, kind: wanted })?;
@@ -1038,7 +1047,13 @@ impl MainWindow {
             Ok(())
         });
         if ran.is_ok() {
-            self.say(|localizer| reading::breaks(wanted, count, localizer));
+            let text = |localizer: &Localizer| reading::breaks(wanted, count, localizer);
+            // Where a system or a page ended already nothing moves: shown too (F2.22h, W1).
+            if before == self.notation.as_ref().map(NotationView::arrangement) {
+                self.say_and_show(text);
+            } else {
+                self.say(text);
+            }
         }
     }
 
@@ -1158,7 +1173,10 @@ impl MainWindow {
                 return;
             }
         };
-        if commands.is_empty() || self.run_commands(&commands, list) {
+        if commands.is_empty() {
+            // Nothing changes on the page: shown too (F2.22h, W1).
+            self.say_and_show(|localizer| reading::respelled(0, localizer));
+        } else if self.run_commands(&commands, list) {
             self.say(|localizer| reading::respelled(commands.len(), localizer));
         }
     }
@@ -1724,13 +1742,27 @@ impl MainWindow {
         }
     }
 
-    /// Tells the screen reader why an edit was refused (F2.22c1, ADR-0066 precision L7):
-    /// [`reading::refusal`]. Nothing else: no sound, no dialog.
+    /// Tells the user why an edit was refused ([`reading::refusal`]): the screen reader says it
+    /// (F2.22c1, ADR-0066 precision L7) and the same words show at the bottom of the score for a
+    /// while (F2.22h, W1). No sound, no dialog.
     fn say_refusal(&mut self, error: &CommandError) {
+        self.say_and_show(|localizer| reading::refusal(error, localizer));
+    }
+
+    /// [`Self::say`], and the same words shown at the bottom of the score ([`Ui::show_toast`],
+    /// F2.22h, ADR-0066 W1): for a command after which nothing on the page changed. The message
+    /// goes away by itself, or at once when an edit is carried out ([`Self::follow_edit`]) or the
+    /// selection or the caret moves (W4).
+    ///
+    /// [`Ui::show_toast`]: orchestra_ui::Ui::show_toast
+    fn say_and_show(&mut self, text: impl FnOnce(&Localizer) -> Option<String>) {
         if let (Some(notation), Some(localizer)) =
             (self.notation.as_mut(), self.localizer.as_deref())
         {
-            let text = reading::refusal(error, localizer);
+            let text = text(localizer);
+            if let Some(text) = text.as_deref() {
+                self.ui.show_toast(text, self.score_area);
+            }
             notation.announce(&mut self.ui, text);
         }
     }
@@ -1853,6 +1885,9 @@ impl MainWindow {
     /// NV1), the selection shown again, the title (unsaved changes) and the states of Undo and
     /// Redo. Answers how many systems the view placed again.
     pub(super) fn follow_edit(&mut self, change: &ChangeSet, list: &mut DisplayList) -> usize {
+        // Something was done: the reason why an earlier command was refused is out of date (F2.22h,
+        // W4).
+        self.ui.hide_toast();
         let mut placed = 0;
         if let Some(flow) = self.flow.as_ref() {
             let document = flow.project().editor().document();
@@ -1910,12 +1945,15 @@ impl MainWindow {
     /// Shows the selection as it is now (after note input changed it): drawn, and read.
     fn show_selection_now(&mut self) {
         if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
-            let _ = notation.show_selection(
+            let changed = notation.show_selection(
                 &mut self.ui,
                 flow.project().editor().document(),
                 &self.selection,
                 self.localizer.as_deref(),
             );
+            if changed {
+                self.ui.hide_toast();
+            }
         }
     }
 
@@ -1923,13 +1961,16 @@ impl MainWindow {
     pub(super) fn show_input(&mut self) {
         let voice = self.input_voice();
         if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
-            let _ = notation.show_caret(
+            let changed = notation.show_caret(
                 &mut self.ui,
                 flow.project().editor().document(),
                 self.caret.as_ref(),
                 self.input_value.value(),
                 voice,
             );
+            if changed {
+                self.ui.hide_toast();
+            }
         }
     }
 

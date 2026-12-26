@@ -298,7 +298,8 @@ in the implementation and are shown to the owner with the step.
   bars). There are now 28 colour tokens. Values in every built-in pair: `#1a5fd0` and `#dce8fc` in
   the light halves, `#6fa6ff` and `#1f3554` in the dark halves.
 - **Two contrast pairs** join T4 (34 pairs): `ink-selected` on `paper` at 4.5:1 (*text*), `ink`
-  on `selection-fill` at 7:1 (*notation*). T5's tests also check, in every built-in instance, a
+  on `selection-fill` at 7:1 (*notation*). (35 since F2.22h: `warning` on `surface-overlay` at 3:1,
+  the border of the message over the score, ADR-0066 W3.) T5's tests also check, in every built-in instance, a
   colour difference ΔE\*ab ≥ 40 between `ink-selected` and `ink`.
 - Custom themes saved before need no migration (T7: a missing override takes the base's value).
   Details and reasons: ADR-0063 SL4.

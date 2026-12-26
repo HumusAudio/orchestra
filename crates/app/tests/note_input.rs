@@ -12,11 +12,11 @@
 )]
 
 use accesskit::Role;
-use orchestra_app::{MainWindow, SceneContext};
+use orchestra_app::{MainWindow, SceneContext, ScoreClick, ScoreHit};
 use orchestra_core_model::{
-    BarId, BreakKind, Caret, Clef, Command, Document, DynamicLevel, DynamicMark, DynamicPlacement,
-    EventBody, Key as MusicalKey, MarkSpec, Mode, NoteValue, RestValue, ScorePoint, Selected,
-    SlurPlacement, VoiceId,
+    BarCell, BarId, BreakKind, Caret, Clef, Command, Document, DynamicLevel, DynamicMark,
+    DynamicPlacement, EventBody, Key as MusicalKey, MarkSpec, Mode, NoteValue, RestValue,
+    ScorePoint, Selected, SlurPlacement, VoiceId,
 };
 use orchestra_core_time::{BarIndex, Duration, Rational};
 use orchestra_test_scores::empty_piano;
@@ -1412,10 +1412,10 @@ fn enter_toggles_a_break_after_the_selection() {
     // The last bar, clicked where it is empty: its range is selected, and no bar follows it.
     let staff = document(&window).tracks()[0].instrument().staves()[0].id();
     let last = bar(&window, 7);
-    window.score_click(orchestra_app::ScoreClick {
-        hit: Some(orchestra_app::ScoreHit {
+    window.score_click(ScoreClick {
+        hit: Some(ScoreHit {
             object: None,
-            cell: orchestra_core_model::BarCell { staff, bar: last },
+            cell: BarCell { staff, bar: last },
         }),
         toggle: false,
         extend: false,
@@ -1457,10 +1457,10 @@ fn add_menu(
 fn click_object(window: &mut MainWindow, list: &mut DisplayList, raw: u64) {
     let staff = document(window).tracks()[0].instrument().staves()[0].id();
     let first = bar(window, 0);
-    window.score_click(orchestra_app::ScoreClick {
-        hit: Some(orchestra_app::ScoreHit {
+    window.score_click(ScoreClick {
+        hit: Some(ScoreHit {
             object: std::num::NonZeroU64::new(raw),
-            cell: orchestra_core_model::BarCell { staff, bar: first },
+            cell: BarCell { staff, bar: first },
         }),
         toggle: false,
         extend: false,
@@ -1838,4 +1838,110 @@ fn repeat_previous_bar_puts_signs_and_delete_takes_them_away() {
     assert_eq!(repeats(&window), [(1, 1)]);
     assert_eq!(shown(&window, 2), ["0 R"]);
     assert_eq!(undo_steps(&window), steps + 1);
+}
+
+// ------------------------------------------------------------------------------------------------
+// F2.22h: why a command did nothing, on the screen (ADR-0066 W1–W8)
+// ------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_refusal_shows_its_reason_until_something_is_done() {
+    let plain = Modifiers::default();
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    let toast = |window: &MainWindow| window.ui().toast_text().map(str::to_owned);
+    assert_eq!(toast(&window), None);
+    // Refused: the words the screen reader hears, over the score (W1, W2).
+    window.run_action(ids.repeat_bar, &mut list);
+    let reason = "There is no measure before the first one to repeat";
+    assert_eq!(toast(&window).as_deref(), Some(reason));
+    assert_eq!(reading(&window), reason);
+    // Drawn already, with no other event and no layout after the command.
+    let (score, rect) = (
+        window.ui().rect(window.score_area()).unwrap(),
+        window.ui().toast_rect().unwrap(),
+    );
+    assert!(rect.width() > 0.0 && rect.y1 < score.y1 && rect.y0 > score.y0);
+    // The selection moves: the reason is out of date (W4).
+    key(&mut window, &mut list, NamedKey::ArrowLeft, plain);
+    assert_eq!(toast(&window), None);
+    // So it is once an edit is carried out, an undo included; the news of an edit that shows on
+    // the page is for the screen reader only.
+    window.run_action(ids.repeat_bar, &mut list);
+    assert!(toast(&window).is_some());
+    key(&mut window, &mut list, NamedKey::Delete, plain);
+    assert_eq!(toast(&window), None);
+    window.run_action(ids.repeat_bar, &mut list);
+    assert!(toast(&window).is_some());
+    chord_key(&mut window, &mut list, 'z', PRIMARY);
+    assert_eq!(toast(&window), None);
+    // By itself after five seconds; the window wakes for it (W4).
+    window.run_action(ids.repeat_bar, &mut list);
+    let now = window.ui().now();
+    assert!(
+        window
+            .next_wakeup()
+            .is_some_and(|at| at <= now + orchestra_ui::TOAST_TIME)
+    );
+    window.advance(now + orchestra_ui::TOAST_TIME, &mut list);
+    assert_eq!(toast(&window), None);
+}
+
+#[test]
+fn a_command_without_a_visible_effect_says_so_too() {
+    // W1 = A: respelling notes in order, and a break where the system ended already.
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    window.run_action(ids.respell, &mut list);
+    let shown = window.ui().toast_text().unwrap().to_owned();
+    assert_eq!(shown, reading(&window));
+    // A break after bar 1 moves the next bars to a new system: seen, so not shown.
+    window.run_action(ids.system_break, &mut list);
+    assert_eq!(reading(&window), "System break added");
+    assert_eq!(window.ui().toast_text(), None);
+    // The last bar of a system that is full: the break changes nothing on the page.
+    window.open_document(empty_piano(60), &mut list);
+    window.layout(WINDOW, &mut list);
+    let column = window.notation().unwrap().column();
+    window.ui_mut().set_focus(Some(column), &mut list).unwrap();
+    let (systems, _) = window.notation().unwrap().arrangement();
+    assert!(systems.len() > 1, "a second system follows: {systems:?}");
+    let last = bar(&window, u32::try_from(systems[0].end - 1).unwrap());
+    let staff = document(&window).tracks()[0].instrument().staves()[0].id();
+    window.score_click(ScoreClick {
+        hit: Some(ScoreHit {
+            object: None,
+            cell: BarCell { staff, bar: last },
+        }),
+        toggle: false,
+        extend: false,
+    });
+    // Enter, the key of *System break*, which also brings the states of the actions up to date.
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Enter,
+        Modifiers::default(),
+    );
+    assert_eq!(reading(&window), "System break added");
+    assert_eq!(window.ui().toast_text(), Some("System break added"));
+}
+
+#[test]
+fn a_move_of_the_selection_is_drawn_when_the_key_goes_down() {
+    // Not only at the next event, the key's release (found while writing F2.22h).
+    let (mut window, mut list) = four_notes();
+    window.layout(WINDOW, &mut list);
+    let _ = list.take_damage();
+    window.input(
+        &InputEvent::Key {
+            key: Key::Named(NamedKey::ArrowLeft),
+            physical: PhysicalKey::Other,
+            state: ButtonState::Pressed,
+            repeat: false,
+            modifiers: Modifiers::default(),
+        },
+        &mut list,
+    );
+    assert!(!list.take_damage().is_empty());
 }

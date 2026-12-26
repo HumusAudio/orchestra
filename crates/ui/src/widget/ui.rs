@@ -141,6 +141,9 @@ mod files;
 mod menus;
 mod system;
 mod title;
+mod toast;
+
+pub use toast::TOAST_TIME;
 
 use super::tooltip::Tooltip;
 use super::tree::{
@@ -294,6 +297,8 @@ pub struct Ui<M> {
     next_layer: u32,
     /// The tooltip's state (ADR-0048 AM14).
     tooltip: TooltipState,
+    /// The toast's state (F2.22h, the module `toast`).
+    toast: toast::ToastState,
     /// A press closed the menus and was consumed: its release is consumed too, so the widget
     /// under it does not get a release without a press.
     swallow_release: bool,
@@ -386,8 +391,9 @@ const TOOLTIP_DELAY: std::time::Duration = std::time::Duration::from_millis(500)
 /// For how long after a tooltip went away by a move the next one shows at once (AM14).
 const TOOLTIP_WARM: std::time::Duration = std::time::Duration::from_millis(500);
 
-/// The display-list layer of the first menu: one above the main interface's 0.
-const FIRST_MENU_LAYER: u32 = 1;
+/// The display-list layer of the first menu or dialog: one above the toast's
+/// ([`toast::TOAST_LAYER`]), which is one above the main interface's 0.
+const FIRST_MENU_LAYER: u32 = toast::TOAST_LAYER + 1;
 
 /// The display-list layer of the tooltip: above every menu.
 const TOOLTIP_LAYER: u32 = u32::MAX;
@@ -440,6 +446,7 @@ impl<M: 'static> Ui<M> {
             fine_modifier: crate::FineModifier::Primary,
             button_order: crate::ButtonOrder::AffirmativeLast,
             tooltip: TooltipState::default(),
+            toast: toast::ToastState::default(),
             swallow_release: false,
             actions: None,
             action_key: None,
@@ -578,6 +585,7 @@ impl<M: 'static> Ui<M> {
         }
         // The tooltip forgets the controls that went; one shown for a removed control is hidden.
         self.tooltip.root = alive(self.tooltip.root, tree);
+        self.toast.root = alive(self.toast.root, tree);
         self.tooltip.suppressed = alive(self.tooltip.suppressed, tree);
         self.tooltip.pending = self
             .tooltip
@@ -957,6 +965,7 @@ impl<M: 'static> Ui<M> {
     /// O(open popups) when nothing changed (one cached measure and one skipped arrange each),
     /// plus the layout of what did change.
     fn lay_out_popups(&mut self) {
+        self.lay_out_toast();
         // The dialogs first: a menu opened from inside one is placed after it.
         self.lay_out_dialogs();
         for index in 0..self.menus.len() {
@@ -992,6 +1001,10 @@ impl<M: 'static> Ui<M> {
         // Our frame's line, above the content on its layer, below every menu (ADR-0049 TB7).
         if let Some(frame) = self.frame_slot() {
             self.record_from(frame, 0, list);
+        }
+        // The toast above both (F2.22h), below every dialog and menu.
+        if let Some(root) = self.toast.root {
+            self.record_from(root, toast::TOAST_LAYER, list);
         }
         // The dialogs in their layers, below the menus opened after them (ADR-0050 DG1).
         self.record_dialogs(list);
@@ -1169,6 +1182,8 @@ impl<M: 'static> Ui<M> {
             self.submenu_due(timer, list);
             woken = true;
         }
+        // The toast's time is over (F2.22h).
+        woken |= self.toast_due();
         if woken {
             self.frame(list);
         }
@@ -1182,10 +1197,14 @@ impl<M: 'static> Ui<M> {
     #[must_use]
     pub fn next_wakeup(&self) -> Option<Instant> {
         let widgets = self.wakeups.iter().map(|&(_, at)| at).min();
-        // The tooltip's and the submenus' timers count too: the window must wake for them.
+        // The tooltip's, the submenus' and the toast's timers count too: the window must wake for
+        // them.
         let tooltip = self.tooltip.pending.map(|(_, at)| at);
         let submenu = self.submenu_timer.map(|timer| timer.at);
-        [widgets, tooltip, submenu].into_iter().flatten().min()
+        [widgets, tooltip, submenu, self.toast.until()]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// Handles one input event of the window (WA3), then runs a frame.
@@ -2410,9 +2429,9 @@ impl<M: 'static> Ui<M> {
             if !(full || slot.needs_access) {
                 continue;
             }
-            // The tooltip is not for assistive technologies (ADR-0048 AM14); the open menus are
-            // children of the window node (F2.11d2a).
-            if slot.layer == TOOLTIP_LAYER {
+            // The tooltip is not for assistive technologies (ADR-0048 AM14), nor the toast (the
+            // module `toast`); the open menus are children of the window node (F2.11d2a).
+            if slot.layer == TOOLTIP_LAYER || slot.layer == toast::TOAST_LAYER {
                 continue;
             }
             let Some(widget) = slot.widget.as_deref() else {

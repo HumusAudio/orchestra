@@ -11079,6 +11079,49 @@ the heavy one.
 **Tests.** The engraving oracle puts and empties signs at random and compares the updated page with a fresh
 one; `tests/note_input.rs` adds one with real keys. Screenshot `score-window-repeat`.
 
+#### Why a command did nothing (`toast`, `window`, F2.22h)
+
+A refused command changes nothing, and until this step only a screen reader heard why. Now a short message
+also shows at the bottom of the score (ADR-0066 W1–W8).
+
+**In the interface** (`crates/ui/src/widget/ui/toast.rs`):
+
+```rust
+self.ui.show_toast(text, self.score_area);   // five seconds, or until hide_toast
+```
+
+The box is the tooltip's widget with another look (`Look` in `tooltip.rs`): wider, larger text, a border in
+the `warning` colour. It has a root of its own and the display-list layer just above the main interface, so
+menus and dialogs cover it. Hit testing never starts from it, so clicks reach the score underneath; it
+takes no focus and no key; it is left out of the accessibility tree, because the score's live node
+already says the same words. A new message replaces the old one and the time starts again. The window sleeps
+until the time is over (`Ui::next_wakeup`), so nothing is polled.
+
+**In the window** (`note_input.rs`), every refusal already went through one function:
+
+```rust
+fn say_refusal(&mut self, error: &CommandError) {
+    self.say_and_show(|localizer| reading::refusal(error, localizer));
+}
+```
+
+`say_and_show` also serves two commands that succeed without anything to see: respelling notes that already
+follow the key, and a break where a system or a page ended anyway. The second is found by comparing
+`NotationView::arrangement` (the bars of each system, the systems of each page) before and after. The message
+is hidden by the next edit (`follow_edit`), and when the selection or the caret moves: it would speak of
+something past.
+
+**A frame at the end of the batch.** Writing the tests showed that what a key changed after the edit's own
+frame, the selection first of all, was drawn only at the next event: usually the key's release, and never
+after a choice in macOS's own menu. `score_inputs` now ends with a frame.
+
+**Cost.** Benchmark `refusal_step` (`notation_view`): 0.17 M instructions on the normal score and 0.34 M on the
+heavy one.
+
+**Tests.** `crates/ui/tests/popups.rs` (the time, the place, clicks through it, no node, a narrow window),
+`widgets_no_alloc.rs` (no allocation once warm), `crates/app/tests/note_input.rs` (three, with real keys).
+Screenshot `score-window-refusal`.
+
 #### The screenshots
 
 Step F2.05 (ADR-0041) renders the guides' screenshots with the program's own views and renderer,

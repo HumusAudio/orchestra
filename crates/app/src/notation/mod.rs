@@ -802,6 +802,22 @@ impl NotationView {
         true
     }
 
+    /// Which bars each system holds and which systems each page holds: equal before and after an
+    /// edit when no system or page break moved (F2.22h: a break put where a system ended already).
+    /// O(systems + pages).
+    #[must_use]
+    pub fn arrangement(&self) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
+        self.score.read().map_or_else(Default::default, |state| {
+            let view = state.view();
+            let systems = view.systems().iter().map(|s| {
+                let first = s.system.first;
+                first..first + s.system.bars
+            });
+            let pages = view.pages().iter().map(|page| page.systems.clone());
+            (systems.collect(), pages.collect())
+        })
+    }
+
     /// The index of the system holding bar `bar` (its index in the bar order), if any.
     /// O(log systems): the systems are in bar order.
     fn system_of_bar(&self, bar: usize) -> Option<usize> {

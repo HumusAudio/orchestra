@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.74, approvata dal proprietario il 2026-12-26.**
+> **Stato di questo documento: v1.75, approvata dal proprietario il 2026-12-26.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1332,7 +1332,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22d2a | **Menu Aggiungi, linee di ottava, Canc sugli oggetti, gruppi irregolari in note normali**: menu *Aggiungi* con i gruppi irregolari e le linee 8va, 8vb, 15ma, 15mb (le note restano ferme sul rigo e suonano un'ottava sopra o sotto); Canc toglie linee di ottava, legature, dinamiche, forcelle, cambi di chiave e d'armatura; `Command::PlainValues`; testi nelle 6 lingue, benchmark, screenshot, guide (ADR-0066 V1–V8) | ✅ PR #184 | 1 |
 | F2.22d2b | **Armature e ritrascrittura**: dialogo *Armatura di chiave…* nel menu Aggiungi (15 tonalità, maggiore o minore, tutti gli strumenti, dall'inizio della prima battuta selezionata) e comando *Riscrivi secondo l'armatura* nel menu Modifica, che cambia solo la grafia (ADR-0066 V9–V10, Q1–Q9) | ✅ | 1 |
 | F2.22d3 | **Ripetizione di battuta (%)**: comando (svuota le battute e mette il segno, ADR-0026 X4), disegno, lettura; solo il segno di una battuta (ADR-0066 R1–R10) | ✅ | 0,5–1 |
-| F2.22h | **Il motivo di un rifiuto a schermo**: un breve messaggio in basso sopra la partitura, che sparisce da solo, con le frasi che oggi sente solo il lettore di schermo (cambia ADR-0066 L7); prima di F2.22e; analisi da approvare | ⬜ | 0,5–1 |
+| F2.22h | **Il motivo di un rifiuto a schermo**: un breve messaggio in basso sopra la partitura, che sparisce da solo, con le frasi che oggi sente solo il lettore di schermo (ADR-0066 W1–W8, che cambiano L7); prima di F2.22e | 🔄 | 0,5–1 |
 | F2.22e | **Strumenti**: aggiungere e togliere strumenti da un piccolo elenco (pianoforte, voce, archi, legni…); un progetto nuovo non ne ha, e M2B ne ha bisogno | ⬜ | 1–1,5 |
 | F2.22f | **Dinamiche, forcelle e legature di portamento dalla finestra**: M2B ne ha bisogno e nessun passo le prevedeva; anche il cambio a mano della grafia di una nota (Do♯ ↔ Re♭, ADR-0066 Q10); analisi da fare | ⬜ | 1–1,5 |
 | F2.22g | **Ripetizioni di due e quattro battute**: comando, segni a cavallo delle stanghette, battute tenute sullo stesso sistema (ADR-0066 R1); analisi da fare | ⬜ | 1 |
@@ -2117,3 +2117,4 @@ raccomandato.
 | 2026-12-26 | 1.72 | F2.22d2b fatto (PR #185): prova a mano e dettagli confermati dal proprietario; in F2.23 la misura di un cambio di tonalità dalla finestra, per decidere se incidere prima solo la parte in vista | proprietario |
 | 2026-12-26 | 1.73 | Scelte R1–R10 di F2.22d3 approvate come raccomandate (precisioni dell'ADR-0066; R1 = B: solo il segno di una battuta; R7 = A; R8 = A); nuovo F2.22g per i segni di due e quattro battute; F2.22d3 scritto; prossimo passo F2.22e | proprietario |
 | 2026-12-26 | 1.74 | F2.22d3 fatto (PR #186, prova a mano ok, dettagli confermati); dalla prova: un rifiuto non dice il motivo a schermo; nuovo F2.22h (soluzione A: messaggio breve in basso), subito dopo F2.22d3 e prima di F2.22e | proprietario |
+| 2026-12-26 | 1.75 | Scelte W1–W8 di F2.22h approvate come raccomandate (precisioni dell'ADR-0066; W1 = A: anche i comandi senza effetto visibile; W4 = A: cinque secondi); F2.22h scritto; prossimo passo F2.22e | proprietario |

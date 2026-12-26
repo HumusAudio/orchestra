@@ -26,6 +26,11 @@
 //! The interface's job, not the widget's: see the tooltip section of [`Ui`](crate::Ui)'s module.
 //! This widget only lays its text out and draws it.
 //!
+//! # The toast (F2.22h)
+//! The same box says why a command did nothing, at the bottom of the score (`widget::ui::toast`):
+//! [`Tooltip::toast`] only changes its widest width, its text size and its border's colour
+//! ([`Look`]). Both are a text in a box that takes no input and is no node.
+//!
 //! # Accessibility
 //! Not a node for assistive technologies (ADR-0048 AM14): they already have the whole text of the
 //! control (ADR-0045, F2.09f). The interface keeps popups out of the accessibility tree.
@@ -40,9 +45,35 @@ use crate::theme::token::ColorToken;
 use super::layout::{Constraints, Size};
 use super::tree::{LayoutCx, RecordCx, Widget};
 
-/// The tooltip's text style: the interface family, small size, regular weight.
-const STYLE: (FamilyToken, SizeToken, Weight) =
-    (FamilyToken::Ui, SizeToken::Small, Weight::Regular);
+/// What differs between the tooltip and the toast.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Look {
+    /// The text's size; the family is the interface's, the weight regular.
+    size: SizeToken,
+    /// The widest the box may be, border and padding included, logical pixels.
+    max_width: f32,
+    /// The border's colour.
+    border: ColorToken,
+    /// Whether the padding is one step of the density larger.
+    roomy: bool,
+}
+
+/// The tooltip's look (choice 3 of F2.11c).
+const TOOLTIP: Look = Look {
+    size: SizeToken::Small,
+    max_width: MAX_WIDTH,
+    border: ColorToken::Border,
+    roomy: false,
+};
+
+/// The toast's look (F2.22h, ADR-0066 precision W3): text to be read from further away, on one
+/// line in most languages, and a border that stands out from the page without the red of an error.
+const TOAST: Look = Look {
+    size: SizeToken::Body,
+    max_width: 560.0,
+    border: ColorToken::Warning,
+    roomy: true,
+};
 
 /// The widest a tooltip may be, border and padding included, logical pixels (choice 3 of F2.11c):
 /// about fifty characters of 12 px text a line, the width the platforms' own tooltips wrap at.
@@ -61,6 +92,8 @@ pub(crate) struct Tooltip {
     /// `false` while hidden: the interface keeps the widget once created and hides it between
     /// tooltips, so showing one allocates nothing (it then records nothing, and measures zero).
     visible: bool,
+    /// The tooltip's look or the toast's.
+    look: Look,
 }
 
 impl Tooltip {
@@ -71,6 +104,16 @@ impl Tooltip {
             layout: TextLayout::new(),
             laid_out_for: None,
             visible: true,
+            look: TOOLTIP,
+        }
+    }
+
+    /// A toast without text yet, hidden.
+    pub(crate) fn toast() -> Self {
+        Self {
+            visible: false,
+            look: TOAST,
+            ..Self::new("")
         }
     }
 
@@ -95,9 +138,13 @@ impl Tooltip {
 
 /// The padding inside the tooltip's border: `(horizontal, vertical)`, logical pixels, from the
 /// theme's density (WB10): the small gap across, the extra-small gap above and below, so a
-/// one-line tooltip is about as tall as a compact control.
-fn padding(spacing: crate::theme::density::Spacing) -> (f32, f32) {
-    (spacing.gap_s, spacing.gap_xs)
+/// one-line tooltip is about as tall as a compact control. One step more for the toast.
+fn padding(look: Look, spacing: crate::theme::density::Spacing) -> (f32, f32) {
+    if look.roomy {
+        (spacing.gap_m, spacing.gap_s)
+    } else {
+        (spacing.gap_s, spacing.gap_xs)
+    }
 }
 
 impl<M: 'static> Widget<M> for Tooltip {
@@ -105,18 +152,19 @@ impl<M: 'static> Widget<M> for Tooltip {
         if !self.visible {
             return Size::ZERO;
         }
-        let (pad_x, pad_y) = padding(cx.spacing());
+        let (pad_x, pad_y) = padding(self.look, cx.spacing());
         // The room for the text: the maximum width (or the window's, if narrower) minus the
         // padding, never negative.
-        let outer = MAX_WIDTH.min(constraints.max.width);
+        let outer = self.look.max_width.min(constraints.max.width);
         let room = (outer - 2.0 * pad_x).max(0.0);
         // Laid out again only when the text, the theme's text tokens or the room changed. The
         // room is compared by its bits: it is the same computation each time, so equal widths
         // give equal bits, and an f32 key would not be `Eq`.
         let key = (cx.text_generation(), room.to_bits());
+        let style = (FamilyToken::Ui, self.look.size, Weight::Regular);
         if self.laid_out_for != Some(key) {
             if cx
-                .lay_out_text(&self.text, STYLE, Some(room), &mut self.layout)
+                .lay_out_text(&self.text, style, Some(room), &mut self.layout)
                 .is_err()
             {
                 // Impossible with the bundled faces; an empty box keeps the window usable.
@@ -142,8 +190,8 @@ impl<M: 'static> Widget<M> for Tooltip {
         recorder.fill_rounded_rect(RoundedRect::new(rect, radius), ColorToken::SurfaceOverlay);
         // The border inside the box's edge, as the button draws its own.
         let width = f32::from(cx.shape.line_width.max(1));
-        super::look::inner_border(recorder, rect, radius, width, ColorToken::Border);
-        let (pad_x, pad_y) = padding(cx.spacing);
+        super::look::inner_border(recorder, rect, radius, width, self.look.border);
+        let (pad_x, pad_y) = padding(self.look, cx.spacing);
         recorder.text(
             &self.layout,
             Point::new(rect.x0 + pad_x, rect.y0 + pad_y),

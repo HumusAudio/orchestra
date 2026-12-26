@@ -70,8 +70,9 @@ const fn graphic(foreground: ColorToken, background: ColorToken) -> ContrastPair
     }
 }
 
-/// The 34 pairs of ADR-0037 T4 (31, plus the score's ink on its paper since F2.21a1, plus the
-/// selected ink on the paper and the ink on a selected range since F2.21c2a), the only
+/// The 35 pairs of ADR-0037 T4 (31, plus the score's ink on its paper since F2.21a1, plus the
+/// selected ink on the paper and the ink on a selected range since F2.21c2a, plus the toast's
+/// border since F2.22h), the only
 /// place where they are listed.
 ///
 /// # How the list was chosen
@@ -116,6 +117,8 @@ pub const CONTRAST_PAIRS: &[ContrastPair] = {
         graphic(T::ControlBorder, T::Surface),
         graphic(T::ControlBorder, T::SurfaceRaised),
         graphic(T::ControlBorder, T::SurfaceSunken),
+        // The border of the toast, which says why a command did nothing (F2.22h).
+        graphic(T::Warning, T::SurfaceOverlay),
         // The accent as a state indicator (a toggle that is on, a slider's fill).
         graphic(T::Accent, T::Surface),
         graphic(T::Accent, T::SurfaceRaised),

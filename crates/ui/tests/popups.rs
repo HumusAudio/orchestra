@@ -15,8 +15,8 @@ use std::time::Duration;
 use orchestra_ui::{
     Button, ButtonState, ColorToken, Constraints, DisplayList, EventCx, Flex, Handled, InputEvent,
     Key, LayoutCx, LayoutProps, Length, Modifiers, NamedKey, Point, PointerButton, Popup,
-    PopupSide, RecordCx, Recorder, Rect, Size, Space, Stack, Ui, WheelDelta, Widget, WidgetEvent,
-    WidgetId,
+    PopupSide, RecordCx, Recorder, Rect, Size, Space, Stack, TOAST_TIME, Ui, WheelDelta, Widget,
+    WidgetEvent, WidgetId,
 };
 
 mod common;
@@ -611,4 +611,94 @@ fn a_menu_hides_the_tooltip_and_none_shows_while_it_is_open() {
     assert_eq!(ui.tooltip_text(), None);
     move_to(&mut ui, &mut list, x + 1.0, y);
     assert_eq!(ui.next_wakeup(), None);
+}
+
+// ------------------------------------------------------------------------------------------------
+// The toast (F2.22h, ADR-0066 W1–W8)
+// ------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_toast_stays_five_seconds_at_the_bottom_and_a_new_one_starts_again() {
+    let (mut ui, mut list, _first, _second) = two_buttons();
+    let root = ui.root();
+    let start = ui.now();
+    ui.show_toast("Not possible here", root);
+    ui.frame(&mut list);
+    assert_eq!(ui.toast_text(), Some("Not possible here"));
+    assert_eq!(ui.next_wakeup(), Some(start + TOAST_TIME));
+    // Centred at the bottom of the part it is over, inside it, on whole pixels.
+    let (area, toast) = (ui.rect(root).unwrap(), ui.toast_rect().unwrap());
+    assert!(toast.width() > 0.0 && toast.height() > 0.0);
+    assert!(toast.x0 >= area.x0 && toast.x1 <= area.x1 && toast.y0 >= area.y0);
+    assert!(toast.y1 < area.y1 && toast.y1 > area.y1 - 30.0);
+    let middle = f32::midpoint(toast.x0, toast.x1) - f32::midpoint(area.x0, area.x1);
+    assert!(middle.abs() <= 1.0, "{middle}");
+    assert_eq!((toast.x0.fract(), toast.y0.fract()), (0.0, 0.0));
+    // Another message three seconds later replaces it, and the five seconds start again (W5).
+    ui.advance(start + Duration::from_secs(3), &mut list);
+    ui.show_toast("That would cut a tuplet", root);
+    ui.frame(&mut list);
+    ui.advance(start + Duration::from_secs(7), &mut list);
+    assert_eq!(ui.toast_text(), Some("That would cut a tuplet"));
+    let _ = list.take_damage();
+    ui.advance(start + Duration::from_secs(8), &mut list);
+    assert_eq!(ui.toast_text(), None);
+    assert_eq!(ui.toast_rect(), None);
+    assert!(!list.take_damage().is_empty(), "its pixels are repainted");
+    assert_eq!(ui.next_wakeup(), None, "an idle window sleeps");
+}
+
+#[test]
+fn a_toast_lets_the_pointer_and_the_focus_through_and_is_no_node() {
+    // One button over the whole window: the toast lies over it.
+    let mut ui = stacked();
+    let root = ui.root();
+    let fill = LayoutProps::default()
+        .width(Length::Fill(1.0))
+        .height(Length::Fill(1.0));
+    let button = ui
+        .add(root, Button::new("Under", Msg::Clicked), fill)
+        .unwrap();
+    let mut list = DisplayList::new();
+    ui.layout(Rect::from_origin_size(0.0, 0.0, 400.0, 300.0), &mut list);
+    ui.set_focus(Some(button), &mut list).unwrap();
+    let nodes = ui.take_access_update().tree_update().nodes.len();
+    assert!(nodes > 0);
+    ui.show_toast("Not possible here", button);
+    ui.frame(&mut list);
+    assert_eq!(
+        ui.take_access_update().tree_update().nodes.len(),
+        0,
+        "no node (W7)"
+    );
+    assert_eq!(ui.focused(), Some(button));
+    let rect = ui.toast_rect().unwrap();
+    let position = Point::new(
+        f32::midpoint(rect.x0, rect.x1),
+        f32::midpoint(rect.y0, rect.y1),
+    );
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        ui.input(
+            &InputEvent::PointerButton {
+                button: PointerButton::Left,
+                state,
+                position,
+                clicks: 1,
+            },
+            &mut list,
+        );
+    }
+    assert_eq!(ui.take_messages().collect::<Vec<_>>(), [Msg::Clicked]);
+    assert!(
+        ui.toast_text().is_some(),
+        "a click does not hide it by itself"
+    );
+    // A narrow window wraps the text inside it (W2); a removed part takes its message along.
+    ui.show_toast("There is a measure repeat here: delete it first", button);
+    ui.layout(Rect::from_origin_size(0.0, 0.0, 200.0, 300.0), &mut list);
+    let narrow = ui.toast_rect().unwrap();
+    assert!(narrow.width() <= 152.0 && narrow.height() > rect.height());
+    ui.remove(button, &mut list).unwrap();
+    ui.frame(&mut list);
+    assert_eq!(ui.toast_text(), None);
 }

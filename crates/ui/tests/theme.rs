@@ -60,7 +60,7 @@ fn counts_match_the_adr() {
     assert_eq!(BuiltInTheme::ALL.len(), 10);
     // 31 of T4, the ink on the paper (F2.21a1), the selected ink on the paper and the ink on a
     // selected range (F2.21c2a, ADR-0063 SL4).
-    assert_eq!(CONTRAST_PAIRS.len(), 34);
+    assert_eq!(CONTRAST_PAIRS.len(), 35);
     // 24 of T3, paper and ink (F2.21a1), selected ink and range tint (F2.21c2a).
     assert_eq!(ColorToken::ALL.len(), 28);
     // 5 of ADR-0037 T3 and `dialog-frame`, added in F2.12a3a (ADR-0050 DG2 as amended).
