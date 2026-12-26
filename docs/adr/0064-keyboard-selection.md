@@ -66,7 +66,7 @@ first bar of the first system the user sees) on the first staff.
 
 Staves are in score order (the engraver's). On a staff a move uses the instrument's **first voice
 whose home staff it is**; events go by bar, then in the bar's order (grace chords before their
-main event); empty bars are skipped. Moving past the first or the last event leaves the selection
+main event); empty bars are skipped (but not one under a bar-repeat sign, ADR-0066 R9). Moving past the first or the last event leaves the selection
 as it is. Vertically, from the whole chord Alt+↑ takes its highest note and Alt+↓ its lowest; past
 the chord, the staff above or below with an event in this bar, the event sounding at the cursor's
 offset (the last starting at or before it), entering a chord by its nearest note (from below its

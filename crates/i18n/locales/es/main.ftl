@@ -70,6 +70,8 @@ menu-add-quindicesima-bassa = 15ma baja
     .mnemonic = j
 menu-add-key-signature = Armadura…
     .mnemonic = a
+menu-add-repeat-bar = Repetir el compás anterior
+    .mnemonic = r
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Formato
@@ -193,6 +195,22 @@ score-objects-deleted = { $count ->
     }
 score-refused-ottava = Ya hay una línea de octava aquí
 score-refused-ottava-tie = Una nota ligada quedaría fuera de la línea de octava
+# F2.22d3 (ADR-0066 R1–R10): signs that repeat the previous bar (menu-add-repeat-bar): $count of them
+# added, or removed by Delete; why something cannot be written under a sign, or a sign put. A
+# selected sign is read by score-reading-bar-repeat below. Glossary: bar_repeat.
+score-bar-repeats-added = { $count ->
+        [one] Repetición de compás añadida
+       *[other] { $count } repeticiones de compás añadidas
+    }
+score-bar-repeats-removed = { $count ->
+        [one] Repetición de compás eliminada
+       *[other] { $count } repeticiones de compás eliminadas
+    }
+score-refused-bar-repeat = Aquí hay una repetición de compás: elimínela primero
+score-refused-repeat-first = No hay ningún compás antes del primero para repetir
+score-refused-repeat-length = El compás que se repite tiene otra duración
+score-refused-repeat-form = Una repetición de compás no puede cruzar una repetición, una casilla o un salto
+score-refused-repeat-staff = Aquí hay notas dibujadas de otro pentagrama
 # F2.22d2b (ADR-0066 V9–V10, Q1–Q9): notes respelled by their key signature ($count of them, or none to
 # change), then the dialog of menu-add-key-signature: its title, how far the key reaches, what
 # happens to instruments with another key, the choice of the mode and the list of keys (named by
@@ -938,6 +956,9 @@ score-reading-barline =
         [repeat-both] barra de fin e inicio de repetición
     }
 score-reading-bar-end = final del { $bar }
+# F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
+score-reading-bar-repeat = repetición de compás
+score-reading-bar-repeat-source = repite el { $bar }
 score-reading-clef =
     { $clef ->
        *[treble] clave de sol

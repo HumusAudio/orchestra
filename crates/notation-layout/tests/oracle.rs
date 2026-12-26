@@ -56,13 +56,13 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use orchestra_core_model::{
-    Alteration, Arpeggio, Articulation, ArticulationSet, BarId, BaseValue, BreakKind, Clef,
-    ClefSign, Command, Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement,
-    Editor, EventChange, EventId, Fermata, Grace, GraceAttach, GraceKind, HairpinKind,
-    HairpinShape, HairpinStyle, Initial, Interval, Key, KeyOverride, KeySignature, MarkSpec,
-    MeterMode, Metronome, Mode, NewBody, NewEvent, NoteId, NoteValue, ObjectRef, Ornament,
-    OtherDynamic, OttavaKind, Pitch, Placement, RestValue, ScorePoint, SlurPlacement, Spacing,
-    SpacingFactor, StaffId, Step, TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket,
+    Alteration, Arpeggio, Articulation, ArticulationSet, BarCell, BarId, BarRange, BaseValue,
+    BreakKind, Clef, ClefSign, Command, Document, DocumentBuilder, DynamicLevel, DynamicMark,
+    DynamicPlacement, Editor, EventChange, EventId, Fermata, Grace, GraceAttach, GraceKind,
+    HairpinKind, HairpinShape, HairpinStyle, Initial, Interval, Key, KeyOverride, KeySignature,
+    MarkSpec, MeterMode, Metronome, Mode, NewBody, NewEvent, NoteId, NoteValue, ObjectRef,
+    Ornament, OtherDynamic, OttavaKind, Pitch, Placement, RestValue, ScorePoint, SlurPlacement,
+    Spacing, SpacingFactor, StaffId, Step, TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket,
     TupletDisplay, TupletId, TupletNumber, VoiceId,
 };
 use orchestra_core_time::{
@@ -81,7 +81,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
 
 /// How many kinds of step there are (see [`step`]): `0..UNDO` are commands, then undo and redo.
-const OPS: u8 = 31;
+const OPS: u8 = 32;
 
 /// The op that undoes the last command.
 const UNDO: u8 = 18;
@@ -245,6 +245,7 @@ fn step(doc: &Document, op: u8, a: usize, b: usize, known: &[TupletId]) -> Optio
         28 => slur_step(doc, a, b, bar),
         29 => tempo_step(doc, a, b, bar),
         30 => spacing_step(doc, a, b),
+        31 => repeat_step(doc, a, b, bar),
         6..=9 | 15 | 16 => mark_step(doc, op, a, b, bar),
         10..=14 => bar_step(doc, op, a, b, bar),
         _ => None,
@@ -849,6 +850,34 @@ fn ottava_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Command
             }
         }
         _ => Command::RemoveMark(ObjectRef::Ottava(lines.get(b % lines.len().max(1))?.id())),
+    })
+}
+
+/// Bar-repeat signs over one to three bars of a staff, or a range of bars emptied, the signs in it
+/// and after it included (op 31, F2.22d3).
+fn repeat_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Command> {
+    let staves: Vec<_> = doc
+        .tracks()
+        .iter()
+        .flat_map(|t| {
+            t.instrument()
+                .staves()
+                .iter()
+                .map(orchestra_core_model::Staff::id)
+        })
+        .collect();
+    let staff = *staves.get(b % staves.len().max(1))?;
+    let bars = doc.bars().ids();
+    let here = bars.iter().position(|x| *x == bar)?;
+    let end = *bars.get((here + a / 4 % 3).min(bars.len() - 1))?;
+    let range = BarRange {
+        anchor: BarCell { staff, bar },
+        focus: BarCell { staff, bar: end },
+    };
+    Some(if a.is_multiple_of(4) {
+        Command::ClearBars(range)
+    } else {
+        Command::RepeatBars(range)
     })
 }
 

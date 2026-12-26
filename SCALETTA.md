@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.71, approvata dal proprietario il 2026-12-26.**
+> **Stato di questo documento: v1.73, approvata dal proprietario il 2026-12-26.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1330,10 +1330,11 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22c2c2 | **Gruppi irregolari, finestra**: Ctrl+2…9 in inserimento e sulla selezione (anche intervallo: primo evento di ogni rigo), Canc su un gruppo di sole pause, nomi delle 8 azioni e rifiuti nelle 6 lingue, letture, benchmark, screenshot, guide (ADR-0066 P4, P5, P7, P9, P10; precisioni T1–T8); prova a mano fatta dal proprietario | ✅ PR #181 | 0,5–1 |
 | F2.22d1 | **Voci, battute vuote, interruzioni**: note selezionate spostate in un'altra voce (Ctrl+Alt+1–4 fuori dall'inserimento, `Command::MoveToVoice`), Canc su un intervallo che svuota le battute (`Command::ClearBars`), interruzioni di sistema e di pagina da tastiera (Invio, Ctrl+Invio) e dal nuovo menu Formato, che riceve anche i gambi; testi nelle 6 lingue, benchmark, screenshot, guide (ADR-0066 M7, U1–U10) | ✅ PR #183 | 1 |
 | F2.22d2a | **Menu Aggiungi, linee di ottava, Canc sugli oggetti, gruppi irregolari in note normali**: menu *Aggiungi* con i gruppi irregolari e le linee 8va, 8vb, 15ma, 15mb (le note restano ferme sul rigo e suonano un'ottava sopra o sotto); Canc toglie linee di ottava, legature, dinamiche, forcelle, cambi di chiave e d'armatura; `Command::PlainValues`; testi nelle 6 lingue, benchmark, screenshot, guide (ADR-0066 V1–V8) | ✅ PR #184 | 1 |
-| F2.22d2b | **Armature e ritrascrittura**: dialogo *Armatura di chiave…* nel menu Aggiungi (15 tonalità, maggiore o minore, tutti gli strumenti, dall'inizio della prima battuta selezionata) e comando *Riscrivi secondo l'armatura* nel menu Modifica, che cambia solo la grafia (ADR-0066 V9–V10, Q1–Q9) | 🔄 | 1 |
-| F2.22d3 | **Ripetizione di battuta (%)**: comando (svuota le battute e mette il segno, ADR-0026 X4), disegno, lettura | ⬜ | 0,5–1 |
+| F2.22d2b | **Armature e ritrascrittura**: dialogo *Armatura di chiave…* nel menu Aggiungi (15 tonalità, maggiore o minore, tutti gli strumenti, dall'inizio della prima battuta selezionata) e comando *Riscrivi secondo l'armatura* nel menu Modifica, che cambia solo la grafia (ADR-0066 V9–V10, Q1–Q9) | ✅ | 1 |
+| F2.22d3 | **Ripetizione di battuta (%)**: comando (svuota le battute e mette il segno, ADR-0026 X4), disegno, lettura; solo il segno di una battuta (ADR-0066 R1–R10) | 🔄 | 0,5–1 |
 | F2.22e | **Strumenti**: aggiungere e togliere strumenti da un piccolo elenco (pianoforte, voce, archi, legni…); un progetto nuovo non ne ha, e M2B ne ha bisogno | ⬜ | 1–1,5 |
 | F2.22f | **Dinamiche, forcelle e legature di portamento dalla finestra**: M2B ne ha bisogno e nessun passo le prevedeva; anche il cambio a mano della grafia di una nota (Do♯ ↔ Re♭, ADR-0066 Q10); analisi da fare | ⬜ | 1–1,5 |
+| F2.22g | **Ripetizioni di due e quattro battute**: comando, segni a cavallo delle stanghette, battute tenute sullo stesso sistema (ADR-0066 R1); analisi da fare | ⬜ | 1 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi; **inserire e togliere battute dalla finestra** | ⬜ | 1–2 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU | ⬜ | 1 |
 | F2.24 | **Chiusura fase**: guide, documentazione, PR | ⬜ | 1–2 |
@@ -1452,6 +1453,9 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   30 000 celle e 1 000 colonne, stimato ≈ 1,4 s, molto oltre i 16 ms (misurato: dieci battute dalla
   fine 12,1 milioni di istruzioni). ❓ Da decidere qui: incidere solo le battute in vista (EG6 esteso
   alle celle) oppure ottimizzare celle e colonne.
+  **Misurato in F2.22d2b** (benchmark `key_step`, tonalità iniziale cambiata dalla finestra): 57
+  milioni di istruzioni sulla partitura di riferimento, dentro il budget di 50 ms; 1737 milioni sulla
+  pesante, circa un secondo. Il costo è lineare nelle celle e il profilo non mostra sprechi.
 - **F2.19a1** **Fatto il 2026-12-04.** F2.19 diviso dal proprietario in a1, a2, b, c. Scelte:
   tutti i segni che il modello tiene sugli accordi; posizioni di Gould (*Behind Bars*); bequadri
   solo verso un'armatura senza alterazioni (anche nel prefisso); arpeggi come segmenti di Bravura
@@ -2109,3 +2113,5 @@ raccomandato.
 | 2026-12-26 | 1.69 | F2.22d diviso in F2.22d1 (voci, battute vuote, interruzioni), F2.22d2 (8va, ritrascrittura, gruppi in valori normali) e F2.22d3 (ripetizione di battuta); F2.22d1 fatto (PR #183; scelte U1–U10 approvate come raccomandate, precisioni dell'ADR-0066: menu Formato, che corregge M10); inserire e togliere battute dalla finestra aggiunto a F2.22b; nota sul segno delle interruzioni sullo schermo; prossimo passo F2.22d2 | proprietario |
 | 2026-12-26 | 1.70 | Prova a mano di F2.22d1 fatta dal proprietario; F2.22d2 diviso in F2.22d2a (menu Aggiungi, linee di ottava, Canc sugli oggetti, gruppi in note normali) e F2.22d2b (armature e ritrascrittura); nuovo F2.22f (dinamiche, forcelle, legature dalla finestra, necessarie a M2B); scelte V1–V10 approvate come raccomandate (precisioni dell'ADR-0066; V1 completa P10); F2.22d2a fatto (PR #184) e provato a mano dal proprietario, dettagli confermati; prossimo passo F2.22d2b | proprietario |
 | 2026-12-26 | 1.71 | Scelte Q1–Q10 di F2.22d2b approvate come raccomandate (precisioni dell'ADR-0066; Q6 = B: si riscrivono solo le note estranee alla tonalità); il cambio a mano della grafia di una nota aggiunto a F2.22f; F2.22d2b scritto; prossimo passo F2.22d3 | proprietario |
+| 2026-12-26 | 1.72 | F2.22d2b fatto (PR #185): prova a mano e dettagli confermati dal proprietario; in F2.23 la misura di un cambio di tonalità dalla finestra, per decidere se incidere prima solo la parte in vista | proprietario |
+| 2026-12-26 | 1.73 | Scelte R1–R10 di F2.22d3 approvate come raccomandate (precisioni dell'ADR-0066; R1 = B: solo il segno di una battuta; R7 = A; R8 = A); nuovo F2.22g per i segni di due e quattro battute; F2.22d3 scritto; prossimo passo F2.22e | proprietario |

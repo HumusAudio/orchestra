@@ -561,6 +561,16 @@ action_table! {
         repeatable: false,
         edit: None,
     },
+    /// `notation.repeat-bar` (F2.22d3, ADR-0066 precisions R2–R6): a one-bar repeat sign (%) in place
+    /// of the music of every selected bar. In the Add menu. No default key.
+    repeat_bar => ActionSpec {
+        identifier: "notation.repeat-bar",
+        name: "menu-add-repeat-bar",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
     /// `notation.respell` (F2.22d2b, precisions V10, Q6–Q9): the selected notes foreign to their key
     /// spelled by it. In the Edit menu. No default key.
     respell => ActionSpec {
@@ -933,7 +943,8 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.zoom_out)
         .action(ids.actual_size);
     // What is written on the selection (F2.22d2a, ADR-0066 precision V1), between View and Format
-    // as in MuseScore: a submenu for the tuplets, one for the ottava lines, the key (F2.22d2b).
+    // as in MuseScore: a submenu for the tuplets, one for the ottava lines, the key (F2.22d2b),
+    // the repeat of the previous bar (F2.22d3).
     let tuplets = MenuModel::new()
         .action(ids.tuplet_2)
         .action(ids.tuplet_3)
@@ -973,7 +984,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         let (name, mnemonic) = title(index);
         add = add.submenu(name, mnemonic, items);
     }
-    let add = add.action(ids.key_signature);
+    let add = add.action(ids.key_signature).action(ids.repeat_bar);
     let mut bar = MenuModel::new();
     for (index, items) in [file, edit, view, add, format, help]
         .into_iter()

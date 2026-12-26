@@ -265,6 +265,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_ottava),
     },
     Scene {
+        name: "score-window-repeat",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_repeat),
+    },
+    Scene {
         name: "key-dialog",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1355,6 +1361,16 @@ fn record_score_window_ottava(bounds: Rect, list: &mut DisplayList, context: &Sc
         ('o', plain),
         ('a', plain),
     ];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// A bar repeat (F2.22d3, ADR-0066 precisions R2–R10): `score-window`, a click on the second bar's
+/// first chord, then Alt+A, R (*Add → Repeat previous measure*): the bar shows the sign and is
+/// selected. The guides' *Repeating the previous measure* section shows it.
+fn record_score_window_repeat(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let alt = Modifiers { alt: true, ..plain };
+    let keys = [('n', plain), ('n', plain), ('a', alt), ('r', plain)];
     record_typed(bounds, list, context, &keys);
 }
 

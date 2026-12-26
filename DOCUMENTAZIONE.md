@@ -3682,6 +3682,38 @@ comincia (`chain_start`); le note microtonali non si toccano.
 tonalità, il cui suono non deve cambiare e di cui esattamente 32 vengono riscritte. Il test a proprietà
 dell'inserimento li estrae entrambi, con annulla, ripristina e `validate` dopo ognuno.
 
+#### La ripetizione di battuta (`repeat_input`, F2.22d3)
+
+Il modello conosce le ripetizioni di battuta da F1.10b (ADR-0025 §6); questo passo permette all'utente di
+metterle (ADR-0066 R1–R10).
+
+```rust
+editor.execute(&Command::RepeatBars(range))?;   // a sign in every bar of the range
+document.repeated_bar(staff, bar);               // the bar whose music is played there
+```
+
+**Una sola serie.** Un `BarRepeat` copre più battute, e tutte ripetono l'unica battuta scritta prima di lui.
+Due ripetizioni affiancate sarebbero sbagliate: la seconda ripeterebbe una battuta sotto un segno, che non
+contiene eventi, e suonerebbe silenzio. Per questo `plan` unisce le serie toccate dai segni nuovi, da
+entrambi i lati, e solo dopo controlla che prima ci sia una battuta e che tutte durino quanto lei. La
+musica se ne va con `clear_bars::empty`, condivisa con `ClearBars`, che ora può non lasciare proprio niente
+invece di una pausa di battuta intera (`Leave`).
+
+**Togliere i segni.** `ClearBars` taglia ogni serie al primo segno nell'intervallo (`cuts`): spariscono anche i
+segni dopo, che ripeterebbero la pausa rimasta. `BarRange::bar_repeats_cleared` li conta per il lettore di
+schermo.
+
+**Selezionare un segno.** Il suo ID indicherebbe tutta la serie, quindi un segno si seleziona come la sua
+battuta sul suo rigo (`Selection::bar_repeat_cell`). In `navigate.rs`, `first_stop`, `last_stop` e `beyond` si
+fermano su un segno come su un evento.
+
+**Rifiuti**: `NothingToRepeat`, `BarRepeatLength`, `NotesOfAnotherStaff`, `InsideBarRepeat`, e le violazioni
+`BarRepeatAcrossForm` e, per una nota scritta sotto un segno, `BarRepeatNotEmpty`.
+
+**Test.** `repeat_input_tests.rs` (6): la musica sostituita e annullata, i segni messi in tre ordini diversi,
+una serie tagliata, ogni rifiuto, le frecce, le note scelte. Il test a proprietà dell'inserimento mette
+segni su battute a caso.
+
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)
 
 `src/stem.rs` (passo F2.22c2b, ADR-0067, ADR-0066 M8–M10, le scelte N1–N7 del proprietario del
@@ -11770,6 +11802,41 @@ da prendere.
 **Test.** `tests/note_input.rs` ne aggiunge due: la finestra con tasti veri (*OK* subito, Esc, una tonalità
 aggiunta, rinominata in minore, tolta, quella iniziale), la ritrascrittura e le sue due frasi;
 `tests/dialogs.rs` di `ui` ne aggiunge uno per la domanda con controlli. Screenshot `key-dialog`.
+
+#### Ripeti la battuta precedente, disegnata e letta (`cell`, `engraver`, `window`, F2.22d3)
+
+**Il disegno.** Una cella senza eventi chiede se è sotto un segno di una battuta; la cella normale non paga
+niente.
+
+```rust
+if events.is_empty() && under_one_bar_repeat(doc, staff, bar) {
+    engrave_bar_repeat(&mut cell);
+}
+```
+
+Il segno (`repeat1Bar` di Bravura) è centrato nella battuta come una pausa di battuta intera. Il suo elemento
+non ha un bersaglio, quindi un clic trova la battuta sul suo rigo, ed è così che un segno si seleziona. I
+segni di due e quattro battute, che solo un file può contenere, non sono ancora disegnati (F2.22g).
+
+**L'aggiornamento.** Una serie che solo cresce o si accorcia non cambia eventi, quindi le celle cambiate non
+dicono quali battute hanno preso o perso il segno. L'`Engraver` ricorda dov'era ogni serie (`repeat_index`) e
+incide di nuovo le sue battute di prima e di adesso. Modificare la battuta ripetuta incide solo quella: i
+segni restano uguali.
+
+**Nella finestra**, `repeat_bars` (`note_input.rs`) esegue un `RepeatBars` per ogni gruppo di battute
+selezionate in una transazione, poi seleziona le battute che hanno ricevuto il segno, perché le note
+selezionate prima non ci sono più. L'azione è `notation.repeat-bar`, nel menu Aggiungi, senza tasto
+predefinito; in tutto le azioni sono 89.
+
+**Cosa sente il lettore di schermo**: su un segno, «ripetizione di battuta, ripete la battuta 1, battuta 2,
+Pianoforte»; dopo più segni, «3 ripetizioni di battuta aggiunte»; dopo Canc, «2 ripetizioni di battuta
+tolte»; e una frase per ogni rifiuto. Sei lingue, glossario `bar_repeat`.
+
+**Costo.** Benchmark `repeat_bar_step` (`notation_view`): 7,88 M di istruzioni sulla partitura normale e 82,60 M
+su quella pesante.
+
+**Test.** L'oracolo dell'incisione mette e svuota segni a caso e confronta la pagina aggiornata con una nuova;
+`tests/note_input.rs` ne aggiunge uno con tasti veri. Screenshot `score-window-repeat`.
 
 #### Gli screenshot
 

@@ -1198,6 +1198,13 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
     if op == 9 {
         return random_clear_bars(doc, a, b);
     }
+    if op == 13 {
+        // Bar repeats over the same random bars (F2.22d3).
+        return match random_clear_bars(doc, a, b)? {
+            Command::ClearBars(range) => Some(Command::RepeatBars(range)),
+            _ => None,
+        };
+    }
     if op == 0 || op == 8 {
         // Notes to shift, or to move to another voice (F2.22d1): every note of the voice's first non-empty bar, a few of them.
         let notes: Vec<NoteId> = doc
@@ -1534,7 +1541,7 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..13, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..14, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {

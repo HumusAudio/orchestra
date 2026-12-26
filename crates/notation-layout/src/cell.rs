@@ -98,8 +98,9 @@ use std::num::NonZeroU64;
 use std::ops::Range;
 
 use orchestra_core_model::{
-    Alteration, BaseValue, Clef, Document, EventBody, EventId, GraceAttach, Instrument, Interval,
-    KeySignature, Pitch, RestValue, StaffId, StemDirection, Step, Tie, TupletId, TupletNumber,
+    Alteration, BarRepeatSpan, BaseValue, Clef, Document, EventBody, EventId, GraceAttach,
+    Instrument, Interval, KeySignature, Pitch, RestValue, StaffId, StemDirection, Step, Tie,
+    TupletId, TupletNumber,
 };
 use orchestra_core_time::{BarIndex, BarPosition, Duration, Meter, Rational};
 use orchestra_invariant::ok_or_bug;
@@ -1235,12 +1236,12 @@ pub fn engrave(
         clef_at: &clef_at,
         stem_item: vec![None; events.len()],
         stem_marks: Vec::new(),
-        anchors: if has_tuplets {
-            vec![None; events.len()]
-        } else {
-            Vec::new()
-        },
+        // An empty vector does not allocate.
+        anchors: vec![None; if has_tuplets { events.len() } else { 0 }],
     };
+    if events.is_empty() && under_one_bar_repeat(doc, staff, bar) {
+        engrave_bar_repeat(&mut cell);
+    }
     // The accidental state of the bar: (diatonic index, alteration), carried-in first (S6).
     let state: Vec<(i64, Alteration)> = cell.context.carried.to_vec();
     // The clef and key changes inside the bar, in offset order (F2.19a1).
@@ -1328,6 +1329,42 @@ pub fn engrave(
         ));
     }
     cell.finish()
+}
+
+/// Whether the cell is under a one-bar repeat sign (F2.22d3). Asked only of a cell without events,
+/// so the usual cell pays nothing for it. The two- and four-bar signs, which only a file can hold
+/// today, stand on barlines between cells: they are not drawn yet (ADR-0066 R1). Cost of
+/// [`Document::bar_repeat_at`].
+fn under_one_bar_repeat(doc: &Document, staff: StaffId, bar: BarIndex) -> bool {
+    doc.bar_repeat_at(staff, bar)
+        .is_some_and(|repeat| repeat.span() == BarRepeatSpan::One)
+}
+
+/// Draws the one-bar repeat sign (%, F2.22d3, ADR-0066 R10): centred in its bar like a whole-bar
+/// rest (its column is marked, R8) and on the staff's middle line, where SMuFL puts its origin.
+///
+/// It has **no target**: a click on it finds its bar on its staff, which is how a sign is selected
+/// (ADR-0066 R9); the ID of the repeat would name the whole run of signs. O(1).
+fn engrave_bar_repeat(cell: &mut Draft) {
+    /// The middle line of the staff, staff spaces from its top line.
+    const MIDDLE_LINE: f32 = 2.0;
+    open_column(cell, Duration::ZERO);
+    let glyph = Glyph::Repeat1Bar;
+    cell.items.push(Item::glyph(glyph, 0.0, MIDDLE_LINE, None));
+    let (top, bottom) = glyph_span(glyph, MIDDLE_LINE);
+    cell.top = cell.top.min(top);
+    cell.bottom = cell.bottom.max(bottom);
+    // It lasts the whole bar: the columns give it the room of a whole-bar rest.
+    cell.spans.push(Span {
+        length: cell.context.bar_length,
+        column: 0,
+    });
+    let end = item_index(cell.items.len());
+    if let Some(column) = cell.columns.last_mut() {
+        column.right = glyph.metrics().bbox.ne.x;
+        column.items.end = end;
+        column.centred = true;
+    }
 }
 
 /// What engraving the events of a cell carries from one column to the next: the events with their

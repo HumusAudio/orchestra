@@ -1429,14 +1429,13 @@ fn enter_toggles_a_break_after_the_selection() {
 // F2.22d2a: the Add menu, ottava lines, Delete on objects, plain values (ADR-0066 V1–V8)
 // ------------------------------------------------------------------------------------------------
 
-/// Chooses an item of a submenu of the Add menu by its mnemonics, as a user does from the
-/// keyboard: Alt+A, the submenu's letter, the item's letter (V1). On macOS the menus are the
+/// Chooses an item of the Add menu by its mnemonics, as a user does from the keyboard: Alt+A, the
+/// submenu's letter if it is in one, the item's letter (V1). On macOS the menus are the
 /// system's and no bar is drawn, so there the item's `action` runs as the system's menu runs it.
 fn add_menu(
     window: &mut MainWindow,
     list: &mut DisplayList,
-    submenu: char,
-    item: char,
+    letters: &[char],
     action: orchestra_ui::ActionId,
 ) {
     if orchestra_ui::Platform::CURRENT == orchestra_ui::Platform::MacOs {
@@ -1449,8 +1448,9 @@ fn add_menu(
         ..Modifiers::default()
     };
     chord_key(window, list, 'a', alt);
-    type_key(window, list, submenu);
-    type_key(window, list, item);
+    for &letter in letters {
+        type_key(window, list, letter);
+    }
 }
 
 /// Clicks the drawn object of raw ID `raw`, in bar 0 of the treble staff.
@@ -1485,12 +1485,12 @@ fn an_ottava_line_from_the_add_menu() {
     );
     select_bar_zero(&mut window, &mut list);
     let steps = undo_steps(&window);
-    add_menu(&mut window, &mut list, 'o', 'a', ids.ottava_alta);
+    add_menu(&mut window, &mut list, &['o', 'a'], ids.ottava_alta);
     assert_eq!(reading(&window), "Ottava line added");
     assert_eq!(undo_steps(&window), steps + 1);
     let high = ["0 C6 4", "1/4 D6 4", "1/2 E6 4", "3/4 F6 4"];
     assert_eq!(shown(&window, 0), high);
-    add_menu(&mut window, &mut list, 'o', 's', ids.quindicesima_bassa);
+    add_menu(&mut window, &mut list, &['o', 's'], ids.quindicesima_bassa);
     assert_eq!(reading(&window), "There is already an ottava line here");
     assert_eq!(shown(&window, 0), high);
     let line = document(&window).tracks()[0].instrument().ottavas()[0].id();
@@ -1524,12 +1524,12 @@ fn a_tuplet_from_the_menu_and_back_to_normal_notes() {
     let ids = window.actions().unwrap();
     key(&mut window, &mut list, NamedKey::Home, PRIMARY);
     assert!(!enabled(&window, ids.plain_values), "no tuplet");
-    add_menu(&mut window, &mut list, 't', 't', ids.tuplet_3);
+    add_menu(&mut window, &mut list, &['t', 't'], ids.tuplet_3);
     assert_eq!(shown(&window, 0)[..2], ["0 C5 4", "1/6 r 4"]);
     assert!(enabled(&window, ids.plain_values));
     let selected = window.selection().clone();
     let steps = undo_steps(&window);
-    add_menu(&mut window, &mut list, 't', 'r', ids.plain_values);
+    add_menu(&mut window, &mut list, &['t', 'r'], ids.plain_values);
     assert_eq!(reading(&window), "Tuplet turned into normal notes");
     assert_eq!(
         shown(&window, 0),
@@ -1750,5 +1750,92 @@ fn respelling_changes_the_foreign_notes_and_says_how_many() {
         reading(&window),
         "The notes are already spelled by the key signature"
     );
+    assert_eq!(undo_steps(&window), steps + 1);
+}
+
+// ------------------------------------------------------------------------------------------------
+// F2.22d3: the bar repeat (%) (ADR-0066 R1–R10)
+// ------------------------------------------------------------------------------------------------
+
+/// The treble staff's bar-repeat runs, as (first bar, count).
+fn repeats(window: &MainWindow) -> Vec<(u32, u32)> {
+    let doc = document(window);
+    doc.tracks()[0]
+        .instrument()
+        .bar_repeats()
+        .iter()
+        .map(|r| (doc.bars().index_of(r.first()).unwrap().get(), r.count()))
+        .collect()
+}
+
+#[test]
+fn repeat_previous_bar_puts_signs_and_delete_takes_them_away() {
+    let plain = Modifiers::default();
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    assert!(
+        !enabled(&self::window().0, ids.repeat_bar),
+        "nothing selected"
+    );
+    // The first bar has nothing to repeat: said, nothing changes (R6).
+    let steps = undo_steps(&window);
+    assert!(enabled(&window, ids.repeat_bar));
+    window.run_action(ids.repeat_bar, &mut list);
+    assert_eq!(
+        reading(&window),
+        "There is no measure before the first one to repeat"
+    );
+    assert_eq!(undo_steps(&window), steps);
+    // From the menu (Add, R), on the second bar: its sign is selected and read (R2, R9).
+    select_bar_zero(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::ArrowRight, PRIMARY);
+    add_menu(&mut window, &mut list, &['r'], ids.repeat_bar);
+    assert_eq!(repeats(&window), [(1, 1)]);
+    assert_eq!(undo_steps(&window), steps + 1);
+    let sign = reading(&window);
+    assert!(
+        sign.starts_with("measure repeat, repeats measure 1, measure 2, "),
+        "{sign}"
+    );
+    // Two more bars: one run, counted.
+    key(&mut window, &mut list, NamedKey::ArrowRight, PRIMARY);
+    let primary_shift = Modifiers {
+        shift: true,
+        ..PRIMARY
+    };
+    key(&mut window, &mut list, NamedKey::ArrowRight, primary_shift);
+    window.run_action(ids.repeat_bar, &mut list);
+    assert_eq!(repeats(&window), [(1, 3)]);
+    assert_eq!(reading(&window), "2 measure repeats added");
+    // The arrows stop at each sign and leave them (R9).
+    key(&mut window, &mut list, NamedKey::Home, PRIMARY);
+    for _ in 0..4 {
+        key(&mut window, &mut list, NamedKey::ArrowRight, plain);
+    }
+    assert!(
+        reading(&window).starts_with("measure repeat, repeats measure 1, measure 2, "),
+        "{}",
+        reading(&window)
+    );
+    // Nothing is written under a sign (R7).
+    let steps = undo_steps(&window);
+    key(&mut window, &mut list, NamedKey::ArrowRight, plain);
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'c');
+    assert_eq!(
+        reading(&window),
+        "There is a measure repeat here: delete it first"
+    );
+    assert_eq!(undo_steps(&window), steps);
+    key(&mut window, &mut list, NamedKey::Escape, plain);
+    // Delete on the second sign: it and the one after it go, whole-bar rests stay (R8).
+    key(&mut window, &mut list, NamedKey::Home, PRIMARY);
+    for _ in 0..5 {
+        key(&mut window, &mut list, NamedKey::ArrowRight, plain);
+    }
+    key(&mut window, &mut list, NamedKey::Delete, plain);
+    assert_eq!(reading(&window), "2 measure repeats removed");
+    assert_eq!(repeats(&window), [(1, 1)]);
+    assert_eq!(shown(&window, 2), ["0 R"]);
     assert_eq!(undo_steps(&window), steps + 1);
 }

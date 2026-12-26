@@ -70,6 +70,8 @@ menu-add-quindicesima-bassa = 15ma bassa
     .mnemonic = s
 menu-add-key-signature = Armure…
     .mnemonic = a
+menu-add-repeat-bar = Répéter la mesure précédente
+    .mnemonic = r
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Format
@@ -193,6 +195,22 @@ score-objects-deleted = { $count ->
     }
 score-refused-ottava = Il y a déjà une ligne d'octave ici
 score-refused-ottava-tie = Une note liée dépasserait de la ligne d'octave
+# F2.22d3 (ADR-0066 R1–R10): signs that repeat the previous bar (menu-add-repeat-bar): $count of them
+# added, or removed by Delete; why something cannot be written under a sign, or a sign put. A
+# selected sign is read by score-reading-bar-repeat below. Glossary: bar_repeat.
+score-bar-repeats-added = { $count ->
+        [one] Répétition de mesure ajoutée
+       *[other] { $count } répétitions de mesure ajoutées
+    }
+score-bar-repeats-removed = { $count ->
+        [one] Répétition de mesure supprimée
+       *[other] { $count } répétitions de mesure supprimées
+    }
+score-refused-bar-repeat = Il y a une répétition de mesure ici : supprimez-la d'abord
+score-refused-repeat-first = Aucune mesure à répéter avant la première
+score-refused-repeat-length = La mesure à répéter n'a pas la même durée
+score-refused-repeat-form = Une répétition de mesure ne peut pas franchir une reprise, une volta ou un renvoi
+score-refused-repeat-staff = Des notes d'une autre portée sont dessinées ici
 # F2.22d2b (ADR-0066 V9–V10, Q1–Q9): notes respelled by their key signature ($count of them, or none to
 # change), then the dialog of menu-add-key-signature: its title, how far the key reaches, what
 # happens to instruments with another key, the choice of the mode and the list of keys (named by
@@ -1017,6 +1035,9 @@ score-reading-barline =
         [repeat-both] barre de fin et de début de reprise
     }
 score-reading-bar-end = fin de la { $bar }
+# F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
+score-reading-bar-repeat = répétition de mesure
+score-reading-bar-repeat-source = répète la { $bar }
 score-reading-clef =
     { $clef ->
        *[treble] clé de sol

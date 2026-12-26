@@ -21,7 +21,9 @@
 //! Staves in score order (tracks, then each instrument's staves top to bottom: the engraver's
 //! order); on a staff, the instrument's first voice whose home staff it is (ADR-0064 KS3); events
 //! in a voice by bar, then by their order in the bar's chunk (offset, then slot: grace chords
-//! before their main event). Empty bars are skipped.
+//! before their main event). Empty bars are skipped, except those under a **bar repeat** (%,
+//! F2.22d3, ADR-0066 R9): the sign is a stop of its own, selected as its bar on its staff (a range
+//! of one cell), since the bar holds no event. Moves of single events (Shift+arrows) pass over it.
 //!
 //! # Cost
 //! A move is O(staves) to list the staves, plus O(bars skipped) for empty bars and O(events of a
@@ -132,20 +134,26 @@ impl Selection {
             // anchor's staff, as a text selection collapses to an end.
             let (low, high) = bar_span(doc, range)?;
             let voice = voice_of(doc, range.anchor.staff)?;
-            let event = match direction {
-                Direction::Previous => first_in(voice, low, high),
-                Direction::Next => last_in(voice, low, high),
-            }?;
-            return Some(Self::event(event));
+            if self.bar_repeat_cell(doc).is_some() {
+                // A bar-repeat sign: on to the stop beside it.
+                return beyond(doc, voice, low, direction, last_bar(doc)?);
+            }
+            return match direction {
+                Direction::Previous => first_stop(doc, voice, low, high),
+                Direction::Next => last_stop(doc, voice, low, high),
+            };
         }
         let Some(cursor) = cursor(doc, self) else {
             // Nothing (or an object without a cursor): the first event in sight, top staff.
             let voice = voice_of(doc, *staves.first()?)?;
             let start = in_sight.unwrap_or(BarIndex::FIRST);
-            return first_in(voice, start, last_bar(doc)?).map(Self::event);
+            return first_stop(doc, voice, start, last_bar(doc)?);
         };
         let (_, voice) = doc.voice(cursor.voice)?;
-        neighbour(voice, &cursor, direction, last_bar(doc)?).map(Self::event)
+        match beside_in_bar(voice, &cursor, direction) {
+            Some(event) => Some(Self::event(event)),
+            None => beyond(doc, voice, cursor.bar, direction, last_bar(doc)?),
+        }
     }
 
     /// [`Move::ExtendEvent`].
@@ -207,16 +215,15 @@ impl Selection {
             Direction::Previous if !at_start => bar,
             _ => step_bar(bar, direction, last)?,
         };
-        // The first event of that bar, or of the nearest bar with events that way.
-        let event = match direction {
-            Direction::Next => first_in(voice, target, last),
+        // The first event of that bar (or its bar-repeat sign), or of the nearest bar with one
+        // that way.
+        match direction {
+            Direction::Next => first_stop(doc, voice, target, last),
             Direction::Previous => (0..=target.get())
                 .rev()
                 .map(BarIndex::new)
-                .find_map(|index| voice.events_at(index).first())
-                .map(|placed| placed.event().id()),
-        }?;
-        Some(Self::event(event))
+                .find_map(|index| first_stop(doc, voice, index, index)),
+        }
     }
 
     /// [`Move::ExtendBar`].
@@ -264,6 +271,11 @@ impl Selection {
 
     /// [`Move::Vertical`].
     fn vertical(&self, doc: &Document, staves: &[StaffId], direction: Direction) -> Option<Self> {
+        if let Some(cell) = self.bar_repeat_cell(doc) {
+            // From a bar-repeat sign: the start of the same bar on another staff.
+            let bar = doc.bars().index_of(cell.bar)?;
+            return other_staff(doc, staves, (cell.staff, bar, Duration::ZERO), direction);
+        }
         let cursor = cursor(doc, self)?;
         let placed = doc.event(cursor.event)?;
         // Within the chord first: the next note up (Previous) or down (Next).
@@ -287,30 +299,13 @@ impl Selection {
                 return Some(Self::Objects(vec![Selected::Note(note)]));
             }
         }
-        // Then the staves that way, the nearest with an event in this bar: the event sounding at
-        // the cursor's offset (the last one starting at or before it).
-        let at = staves.iter().position(|&s| s == cursor.staff)?;
-        let mut others: Box<dyn Iterator<Item = &StaffId>> = match direction {
-            Direction::Previous => Box::new(staves.get(..at)?.iter().rev()),
-            Direction::Next => Box::new(staves.get(at.checked_add(1)?..)?.iter()),
-        };
-        others.find_map(|&staff| {
-            let voice = voice_of(doc, staff)?;
-            let events = voice.events_at(cursor.bar);
-            let placed = events
-                .iter()
-                .rev()
-                .find(|placed| placed.offset() <= cursor.offset)
-                .or_else(|| events.first())?;
-            Some(match placed.event().chord() {
-                // Entering a chord from below, its lowest note; from above, its highest.
-                Some(chord) => Self::Objects(vec![Selected::Note(match direction {
-                    Direction::Previous => chord.notes().next()?.id(),
-                    Direction::Next => chord.notes().last()?.id(),
-                })]),
-                None => Self::event(placed.event().id()),
-            })
-        })
+        // Then the staves that way.
+        other_staff(
+            doc,
+            staves,
+            (cursor.staff, cursor.bar, cursor.offset),
+            direction,
+        )
     }
 
     /// [`Move::First`] and [`Move::Last`].
@@ -322,12 +317,11 @@ impl Selection {
         };
         let voice = voice_of(doc, staff)?;
         let end = last_bar(doc)?;
-        let event = if last {
-            last_in(voice, BarIndex::FIRST, end)
+        if last {
+            last_stop(doc, voice, BarIndex::FIRST, end)
         } else {
-            first_in(voice, BarIndex::FIRST, end)
-        }?;
-        Some(Self::event(event))
+            first_stop(doc, voice, BarIndex::FIRST, end)
+        }
     }
 
     /// The selection of one event.
@@ -527,6 +521,89 @@ impl Selection {
     }
 }
 
+/// What Alt+↑ or Alt+↓ selects past the staff of `from` (a staff, a bar and an offset in it): on
+/// the nearest staff that way with something in this bar, the event sounding at that offset (the
+/// last one starting at or before it), or its bar-repeat sign. O(staves + events of the bar).
+fn other_staff(
+    doc: &Document,
+    staves: &[StaffId],
+    from: (StaffId, BarIndex, Duration),
+    direction: Direction,
+) -> Option<Selection> {
+    let (staff, bar, offset) = from;
+    let at = staves.iter().position(|&s| s == staff)?;
+    let mut others: Box<dyn Iterator<Item = &StaffId>> = match direction {
+        Direction::Previous => Box::new(staves.get(..at)?.iter().rev()),
+        Direction::Next => Box::new(staves.get(at.checked_add(1)?..)?.iter()),
+    };
+    others.find_map(|&staff| {
+        let voice = voice_of(doc, staff)?;
+        let events = voice.events_at(bar);
+        let Some(placed) = events
+            .iter()
+            .rev()
+            .find(|placed| placed.offset() <= offset)
+            .or_else(|| events.first())
+        else {
+            return sign(doc, staff, bar);
+        };
+        Some(match placed.event().chord() {
+            // Entering a chord from below, its lowest note; from above, its highest.
+            Some(chord) => Selection::Objects(vec![Selected::Note(match direction {
+                Direction::Previous => chord.notes().next()?.id(),
+                Direction::Next => chord.notes().last()?.id(),
+            })]),
+            None => Selection::event(placed.event().id()),
+        })
+    })
+}
+
+/// The selection of the bar-repeat sign of `bar` on `staff`, `None` without one (F2.22d3, R9).
+/// Cost of [`Document::bar_repeat_at`].
+fn sign(doc: &Document, staff: StaffId, bar: BarIndex) -> Option<Selection> {
+    doc.bar_repeat_at(staff, bar)?;
+    let bar = doc.bars().id_at(bar)?;
+    Some(Selection::Range(BarRange::single(BarCell { staff, bar })))
+}
+
+/// The first stop of `voice` from bar `from` to bar `to` (both included): an event, or the
+/// bar-repeat sign of a bar without events. O(bars skipped × log of the bar repeats).
+fn first_stop(doc: &Document, voice: &Voice, from: BarIndex, to: BarIndex) -> Option<Selection> {
+    (from.get()..=to.get())
+        .map(BarIndex::new)
+        .find_map(|bar| match voice.events_at(bar).first() {
+            Some(placed) => Some(Selection::event(placed.event().id())),
+            None => sign(doc, voice.home_staff(), bar),
+        })
+}
+
+/// The last stop of `voice` from bar `from` to bar `to` (both included), as [`first_stop`].
+fn last_stop(doc: &Document, voice: &Voice, from: BarIndex, to: BarIndex) -> Option<Selection> {
+    (from.get()..=to.get())
+        .rev()
+        .map(BarIndex::new)
+        .find_map(|bar| match voice.events_at(bar).last() {
+            Some(placed) => Some(Selection::event(placed.event().id())),
+            None => sign(doc, voice.home_staff(), bar),
+        })
+}
+
+/// The nearest stop of `voice` in the bars before or after `bar`, `None` past the ends. Cost of
+/// [`first_stop`].
+fn beyond(
+    doc: &Document,
+    voice: &Voice,
+    bar: BarIndex,
+    direction: Direction,
+    last: BarIndex,
+) -> Option<Selection> {
+    let next = step_bar(bar, direction, last)?;
+    match direction {
+        Direction::Previous => last_stop(doc, voice, BarIndex::FIRST, next),
+        Direction::Next => first_stop(doc, voice, next, last),
+    }
+}
+
 /// The staves in score order: tracks, then each instrument's staves top to bottom (the engraver's
 /// order, `Engraver::staves`). O(staves), one allocation.
 pub(crate) fn staves(doc: &Document) -> Vec<StaffId> {
@@ -591,6 +668,20 @@ fn last_in(voice: &Voice, from: BarIndex, to: BarIndex) -> Option<EventId> {
         .map(|placed| placed.event().id())
 }
 
+/// The event before or after the cursor in its own bar, `None` at either end of the bar. O(events
+/// of the bar).
+fn beside_in_bar(voice: &Voice, cursor: &Cursor, direction: Direction) -> Option<EventId> {
+    let events = voice.events_at(cursor.bar);
+    let at = events
+        .iter()
+        .position(|placed| placed.event().id() == cursor.event)?;
+    let beside = match direction {
+        Direction::Previous => at.checked_sub(1),
+        Direction::Next => at.checked_add(1),
+    }?;
+    events.get(beside).map(|placed| placed.event().id())
+}
+
 /// The event before or after the cursor in its voice, across bars (empty bars skipped), `None`
 /// at either end of the voice. O(events of the bar + bars skipped).
 fn neighbour(
@@ -599,16 +690,8 @@ fn neighbour(
     direction: Direction,
     last: BarIndex,
 ) -> Option<EventId> {
-    let events = voice.events_at(cursor.bar);
-    let at = events
-        .iter()
-        .position(|placed| placed.event().id() == cursor.event)?;
-    let in_bar = match direction {
-        Direction::Previous => at.checked_sub(1).and_then(|i| events.get(i)),
-        Direction::Next => events.get(at.checked_add(1)?),
-    };
-    if let Some(placed) = in_bar {
-        return Some(placed.event().id());
+    if let Some(event) = beside_in_bar(voice, cursor, direction) {
+        return Some(event);
     }
     match direction {
         Direction::Previous => {
@@ -739,15 +822,24 @@ mod tests {
         assert!(selection.navigate(&doc, Move::Bar(Direction::Previous), None));
         assert_eq!(selection, event(bar0[0]), "first the start of the bar");
         assert!(!selection.navigate(&doc, Move::Bar(Direction::Previous), None));
-        // The flute: bar 3, bar 4, then nothing (bars 5–7 are empty).
+        // The flute: bar 3, bar 4, then its bar-repeat sign (F2.22d3), then nothing.
         let flute3 = events(&doc, 1, 0, 3)[0];
         let flute4 = events(&doc, 1, 0, 4)[0];
         let mut selection = event(flute3);
         assert!(selection.navigate(&doc, Move::Bar(Direction::Next), None));
         assert_eq!(selection, event(flute4));
-        assert!(!selection.navigate(&doc, Move::Bar(Direction::Next), None));
+        assert!(selection.navigate(&doc, Move::Bar(Direction::Next), None));
+        let repeat = doc.tracks()[1].instrument().bar_repeats()[0];
+        assert_eq!(
+            selection,
+            Selection::Range(BarRange::single(BarCell {
+                staff: repeat.staff(),
+                bar: repeat.first(),
+            }))
+        );
         // Primary+End and Primary+Home on the cursor's staff.
-        assert!(!selection.navigate(&doc, Move::Last, None));
+        let _ = selection.navigate(&doc, Move::Last, None);
+        assert!(selection.bar_repeat_cell(&doc).is_some(), "the last sign");
         assert!(selection.navigate(&doc, Move::First, None));
         assert_eq!(selection, event(flute3));
     }

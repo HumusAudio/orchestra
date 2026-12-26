@@ -2761,6 +2761,19 @@ note = """The command that takes a tuplet away and keeps the written values of i
 review = true
 
 [[term]]
+id = "bar_repeat"
+category = "notation"
+en-US = "measure repeat, Repeat previous measure"
+en-GB = "bar repeat, Repeat previous bar"
+it = "ripetizione di battuta, Ripeti la battuta precedente"
+fr = "répétition de mesure, Répéter la mesure précédente"
+de = "Taktwiederholung, Vorherigen Takt wiederholen"
+es = "repetición de compás, Repetir el compás anterior"
+sources = ["musescore-ui"]
+note = """The one-bar repeat sign (%) and the command of the Add menu that puts it (menu-add-repeat-bar, score-bar-repeats-*, score-refused-bar-repeat, score-refused-repeat-*, score-reading-bar-repeat*; F2.22d3, ADR-0066 precisions R1-R10). MuseScore Studio's shipped catalogues (branch main, read 2026-12-26) say 'Measure repeat' (en-GB 'Bar repeat'), 'Ripetizione della battuta', 'Répétition de mesure', 'Taktwiederholung', 'Repetición de compás', and for the command 'Repeat last bar', 'Ripeti ultima battuta', 'Répéter la dernière mesure', 'Letzten Takt wiederholen', 'Repetir ultimo compas'. We say 'previous' rather than 'last', which could be read as the last bar of the score. Mnemonics: r everywhere, v in de. Not to be confused with 'repeat' (the repeated section between two repeat barlines). Review by native speakers welcome."""
+review = true
+
+[[term]]
 id = "respell"
 category = "notation"
 en-US = "Respell by key signature, 1 note respelled"
