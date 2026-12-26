@@ -10930,7 +10930,8 @@ the ottava line". Six languages, glossary `menu_add`, `plain_values`, `ottava_ac
 
 **Tests.** `tests/note_input.rs` adds three, through the menu with real keys: a line added, refused a
 second time and deleted; a triplet made and turned into normal notes; Delete on a slur, a dynamic, a
-key and a clef change, not on a barline. `tests/window.rs` counts the six titles of the bar in our own
+key and a clef change, not on a barline. On macOS, whose
+menus are the system's, they run the item's action instead of its letters. `tests/window.rs` counts the six titles of the bar in our own
 title bar. Screenshot `score-window-ottava`.
 
 #### The screenshots

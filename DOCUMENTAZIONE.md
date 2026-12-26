@@ -11683,7 +11683,8 @@ dalla linea di ottava». Sei lingue, glossario `menu_add`, `plain_values`, `otta
 
 **Test.** `tests/note_input.rs` ne aggiunge tre, dal menu con tasti veri: una linea aggiunta, rifiutata
 la seconda volta e cancellata; una terzina creata e trasformata in note normali; Canc su una legatura,
-una dinamica, un cambio di armatura e uno di chiave, non su una stanghetta. `tests/window.rs` conta i
+una dinamica, un cambio di armatura e uno di chiave, non su una stanghetta. Su macOS,
+dove i menu sono del sistema, eseguono l'azione della voce invece delle sue lettere. `tests/window.rs` conta i
 sei titoli della barra dentro la nostra barra del titolo. Screenshot `score-window-ottava`.
 
 #### Gli screenshot

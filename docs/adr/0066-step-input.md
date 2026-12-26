@@ -587,7 +587,8 @@ recommended (V4 = A, V8 = A). No change of the file format.
   and overwrite what follows as a lengthened note does (L2): `Command::PlainValues`, *Turn into
   normal notes*. A tuplet that would be cut refuses it; a duplet that takes less room leaves rests.
 
-**Details settled while writing**, for cases V4, V6 and V8 did not mention:
+**Details settled while writing**, for cases V4, V6 and V8 did not mention, confirmed by the owner on
+2026-12-26:
 
 - Tied notes have one pitch, so a line that covers a note but not one tied to it is **refused**
   (`TieLeavesOttava`). Deleting such a line, which only a file can hold, always works: the tied notes

@@ -1430,8 +1430,20 @@ fn enter_toggles_a_break_after_the_selection() {
 // ------------------------------------------------------------------------------------------------
 
 /// Chooses an item of a submenu of the Add menu by its mnemonics, as a user does from the
-/// keyboard: Alt+A, the submenu's letter, the item's letter (V1).
-fn add_menu(window: &mut MainWindow, list: &mut DisplayList, submenu: char, item: char) {
+/// keyboard: Alt+A, the submenu's letter, the item's letter (V1). On macOS the menus are the
+/// system's and no bar is drawn, so there the item's `action` runs as the system's menu runs it.
+fn add_menu(
+    window: &mut MainWindow,
+    list: &mut DisplayList,
+    submenu: char,
+    item: char,
+    action: orchestra_ui::ActionId,
+) {
+    if orchestra_ui::Platform::CURRENT == orchestra_ui::Platform::MacOs {
+        window.run_action(action, list);
+        window.layout(WINDOW, list);
+        return;
+    }
     let alt = Modifiers {
         alt: true,
         ..Modifiers::default()
@@ -1473,12 +1485,12 @@ fn an_ottava_line_from_the_add_menu() {
     );
     select_bar_zero(&mut window, &mut list);
     let steps = undo_steps(&window);
-    add_menu(&mut window, &mut list, 'o', 'a');
+    add_menu(&mut window, &mut list, 'o', 'a', ids.ottava_alta);
     assert_eq!(reading(&window), "Ottava line added");
     assert_eq!(undo_steps(&window), steps + 1);
     let high = ["0 C6 4", "1/4 D6 4", "1/2 E6 4", "3/4 F6 4"];
     assert_eq!(shown(&window, 0), high);
-    add_menu(&mut window, &mut list, 'o', 's');
+    add_menu(&mut window, &mut list, 'o', 's', ids.quindicesima_bassa);
     assert_eq!(reading(&window), "There is already an ottava line here");
     assert_eq!(shown(&window, 0), high);
     let line = document(&window).tracks()[0].instrument().ottavas()[0].id();
@@ -1512,12 +1524,12 @@ fn a_tuplet_from_the_menu_and_back_to_normal_notes() {
     let ids = window.actions().unwrap();
     key(&mut window, &mut list, NamedKey::Home, PRIMARY);
     assert!(!enabled(&window, ids.plain_values), "no tuplet");
-    add_menu(&mut window, &mut list, 't', 't');
+    add_menu(&mut window, &mut list, 't', 't', ids.tuplet_3);
     assert_eq!(shown(&window, 0)[..2], ["0 C5 4", "1/6 r 4"]);
     assert!(enabled(&window, ids.plain_values));
     let selected = window.selection().clone();
     let steps = undo_steps(&window);
-    add_menu(&mut window, &mut list, 't', 'r');
+    add_menu(&mut window, &mut list, 't', 'r', ids.plain_values);
     assert_eq!(reading(&window), "Tuplet turned into normal notes");
     assert_eq!(
         shown(&window, 0),
