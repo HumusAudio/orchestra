@@ -11838,6 +11838,51 @@ su quella pesante.
 **Test.** L'oracolo dell'incisione mette e svuota segni a caso e confronta la pagina aggiornata con una nuova;
 `tests/note_input.rs` ne aggiunge uno con tasti veri. Screenshot `score-window-repeat`.
 
+#### Perché un comando non ha fatto niente (`toast`, `window`, F2.22h)
+
+Un comando rifiutato non cambia niente, e fino a questo passo solo un lettore di schermo sentiva il perché.
+Ora un breve messaggio compare anche in basso sulla partitura (ADR-0066 W1–W8).
+
+**Nell'interfaccia** (`crates/ui/src/widget/ui/toast.rs`):
+
+```rust
+self.ui.show_toast(text, self.score_area);   // five seconds, or until hide_toast
+```
+
+Il riquadro è il widget del suggerimento con un altro aspetto (`Look` in `tooltip.rs`): più largo, testo più
+grande, un bordo nel colore `warning`. Ha una radice sua e lo strato della lista di disegno subito sopra
+l'interfaccia principale, quindi menu e dialoghi lo coprono. La ricerca di che cosa sta sotto il puntatore
+non parte mai da lui, quindi i clic arrivano alla partitura; non prende né il focus né i tasti; resta fuori
+dall'albero di accessibilità, perché il nodo vivo della partitura dice già le stesse parole. Un messaggio
+nuovo sostituisce il vecchio e il tempo riparte. La finestra dorme finché il tempo non è finito
+(`Ui::next_wakeup`), quindi non c'è nessun controllo periodico.
+
+**Nella finestra** (`note_input.rs`) tutti i rifiuti passavano già da una sola funzione:
+
+```rust
+fn say_refusal(&mut self, error: &CommandError) {
+    self.say_and_show(|localizer| reading::refusal(error, localizer));
+}
+```
+
+`say_and_show` serve anche a due comandi che riescono senza che si veda niente: riscrivere note che seguono
+già la tonalità, e un'interruzione dove un sistema o una pagina finivano comunque. Il secondo caso si trova
+confrontando `NotationView::arrangement` (le battute di ogni sistema, i sistemi di ogni pagina) prima e dopo.
+Il messaggio è nascosto dalla modifica successiva (`follow_edit`) e quando si sposta la selezione o il
+cursore: parlerebbe di una cosa passata.
+
+**Un fotogramma alla fine del gruppo di eventi.** Scrivendo i test si è visto che ciò che un tasto cambiava
+dopo il fotogramma della modifica, prima di tutto la selezione, era disegnato solo all'evento successivo: di
+solito il rilascio del tasto, e mai dopo una scelta nel menu di sistema di macOS. Ora `score_inputs` finisce
+con un fotogramma.
+
+**Costo.** Benchmark `refusal_step` (`notation_view`): 0,17 M di istruzioni sulla partitura normale e 0,34 M su
+quella pesante.
+
+**Test.** `crates/ui/tests/popups.rs` (il tempo, la posizione, i clic che passano, nessun nodo, una finestra
+stretta), `widgets_no_alloc.rs` (nessuna allocazione a regime), `crates/app/tests/note_input.rs` (tre, con
+tasti veri). Screenshot `score-window-refusal`.
+
 #### Gli screenshot
 
 Il passo F2.05 (ADR-0041) disegna gli screenshot delle guide con le viste e il renderer del

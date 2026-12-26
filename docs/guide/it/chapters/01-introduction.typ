@@ -277,7 +277,7 @@ nell'inserimento note l'annullamento riporta la linea blu dove cominciavano le n
 puoi riscriverle. Il segno delle modifiche non salvate nel titolo sparisce quando annulli fino allo
 stato che avevi salvato l'ultima volta. Quando qualcosa non si può fare (scrivere sopra una parte di un
 gruppo irregolare, o una legatura senza una nota della stessa altezza dopo), non cambia niente e un
-lettore di schermo dice perché.
+messaggio dice perché (vedi _Quando un comando non si può eseguire_).
 
 Dentro un gruppo irregolare, come una terzina, scrivi come in qualunque altro punto: porta la linea
 blu su una delle sue note o pause e digita. La nota si scrive nel tempo del gruppo, così una croma in
@@ -366,7 +366,8 @@ così hanno un sistema o una pagina tutta per loro.
 
 Lo stesso tasto premuto di nuovo toglie l'interruzione; l'altro la cambia da un tipo all'altro. Per
 ora sulla partitura non c'è un segno che mostri dove sta un'interruzione: un lettore di schermo dice
-quando la aggiungi e quando la togli.
+quando la aggiungi e quando la togli, e dove un sistema finiva già, quindi niente si sposta, lo dice un
+messaggio in basso sulla partitura.
 
 #screenshot(
   "/dist/screenshots/score-window-break.png",
@@ -487,9 +488,28 @@ i segni subito dopo, perché ripeterebbero la pausa. In una battuta con il segno
 note: togli prima il segno.
 
 Una battuta non si può ripetere se ha un'altra durata, e i segni non possono stare nella prima battuta
-né a cavallo di un ritornello, di una volta o di un salto. Con un lettore di schermo senti il motivo.
+né a cavallo di un ritornello, di una volta o di un salto. Un messaggio dice il motivo.
 
 Neanche questo comando ha un tasto all'inizio.
+
+=== Quando un comando non si può eseguire
+
+A volte un comando non può fare quello che chiedi: una nota sotto una ripetizione di battuta, un gruppo
+irregolare a cavallo di una stanghetta, una voce dove c'è già un'altra nota. Allora non cambia niente, e
+un breve messaggio in basso sulla partitura dice perché.
+
+#screenshot(
+  "/dist/screenshots/score-window-refusal.png",
+  [N e C in una battuta con il segno di ripetizione: la nota non viene scritta, e il messaggio dice
+    perché.],
+)
+
+Il messaggio sparisce da solo dopo cinque secondi, oppure appena selezioni qualcos'altro o un comando
+riesce. Non devi chiuderlo: puoi continuare a scrivere, e un clic sul messaggio arriva alla partitura
+che c'è sotto. Se ti è sfuggito, ripeti il comando. Con un lettore di schermo senti le stesse parole.
+
+Un comando che non trova niente da cambiare lo dice allo stesso modo: per esempio *Riscrivi secondo
+l'armatura* quando tutte le note seguono già la tonalità.
 
 #tip("Suggerimento")[
   Un progetto nuovo non ha ancora strumenti: aggiungerli arriva con la prossima anteprima, e con

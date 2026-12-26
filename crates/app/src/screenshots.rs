@@ -271,6 +271,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_repeat),
     },
     Scene {
+        name: "score-window-refusal",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_refusal),
+    },
+    Scene {
         name: "key-dialog",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1371,6 +1377,23 @@ fn record_score_window_repeat(bounds: Rect, list: &mut DisplayList, context: &Sc
     let plain = Modifiers::default();
     let alt = Modifiers { alt: true, ..plain };
     let keys = [('n', plain), ('n', plain), ('a', alt), ('r', plain)];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// Why a command did nothing (F2.22h, ADR-0066 precisions W1–W3): the bar repeat of
+/// `score-window-repeat`, then N and C, a note written under the sign: refused, and the reason shows
+/// at the bottom of the score. The guides' *When a command cannot be carried out* section shows it.
+fn record_score_window_refusal(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let alt = Modifiers { alt: true, ..plain };
+    let keys = [
+        ('n', plain),
+        ('n', plain),
+        ('a', alt),
+        ('r', plain),
+        ('n', plain),
+        ('c', plain),
+    ];
     record_typed(bounds, list, context, &keys);
 }
 

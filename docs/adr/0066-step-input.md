@@ -10,6 +10,8 @@
   digits in the `notation` context); ADR-0064 KS2 (↑ and ↓ given to the pitch), KS3 (the voice of a
   staff).
 - **Amends:** nothing.
+- **Precisions** W1–W8 (F2.22h, owner's approval of 2026-12-26), at the end: refusals on the screen.
+  **Amends L7**: the reason is shown as well as said.
 - **Precisions** R1–R10 (F2.22d3, owner's approval of 2026-12-26), at the end: the one-bar repeat (%).
   **Completes** ADR-0026 X4 and **amends U6**: Delete on a range takes bar-repeat signs away too.
 - **Precisions** Q1–Q10 (F2.22d2b, owner's approval of 2026-12-26), at the end: V9 and V10 in detail,
@@ -339,7 +341,7 @@ recommended:
   state.
 - **L7 — Refusals are said.** The screen reader hears a short reason ("Tuplets cannot be
   overwritten yet", "No note of the same pitch follows to tie to") or "Not possible here"; no
-  sound, no dialog.
+  sound, no dialog. (Since F2.22h also shown on the screen: W1.)
 - **L8 — Cost and tests.** Benchmarks `delete_step` and `duration_step` (`notation_view`); model
   tests of both commands, the history state and the property test with them; window tests with
   real key presses; screenshot `score-window-tie`; both guides.
@@ -682,3 +684,34 @@ object, its file format and its playing are ADR-0025 §6's, unchanged. New comma
 **Cost and tests.** Benchmark `repeat_bar_step` (`notation_view`); model tests, the command drawn by the
 property test of step input; the engraving oracle puts and empties signs; a window test with real key
 presses; screenshot `score-window-repeat`; both guides.
+
+## Precisions W1–W8 (F2.22h, owner's approval of 2026-12-26)
+
+Found by the owner's check of F2.22d3: a refused command did nothing, and only a screen reader heard why.
+Approved as recommended (W1 = A, W4 = A).
+
+- **W1 — What is shown.** Every refusal of L7, and the news of a command that changed nothing on the
+  page (choice A): *Respell by key signature* with nothing to respell, a break put or removed where a
+  system or a page ends anyway. News of an edit that shows on the page stay for the screen reader
+  only. Rejected, B: refusals only.
+- **W2 — Where.** At the bottom centre of the score, 24 px from its edge, wrapping when the window is
+  narrow. Rejected: a status bar (a larger project, and it takes room for good) and a dialog (it stops
+  whoever is writing).
+- **W3 — Looks.** The tooltip's box, larger: `text` on `surface-overlay`, a `warning` border (a new
+  contrast pair, ADR-0037 T4). No shadow, no animation.
+- **W4 — How long** (choice A): five seconds, or until an edit is carried out or the selection or the
+  caret moves. Rejected, B: until any key, too short for a fast writer; C: until closed.
+- **W5 — One at a time.** A new message replaces the old one and the five seconds start again.
+- **W6 — Never in the way.** No focus, no key taken; the pointer reaches what is under it. Menus and
+  dialogs cover it.
+- **W7 — The screen reader** hears the words once, through the score's live node as before; the box is
+  no accessibility node.
+- **W8 — No sound.**
+
+**Drawn at once.** The window now runs a frame after the steps of note input: before, what they changed
+after the edit's own frame (the selection, now the message) waited for the next event, usually the key's
+release.
+
+**Cost and tests.** Benchmark `refusal_step` (`notation_view`); tests of the box in `ui` (time, place,
+clicks through it, no node, no allocation) and of the window with real keys; screenshot
+`score-window-refusal`; both guides.

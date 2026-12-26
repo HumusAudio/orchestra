@@ -388,6 +388,34 @@ fn showing_and_hiding_tooltips_never_allocates() {
     assert_no_allocations(|| round(&mut ui, &mut list));
 }
 
+/// Showing and hiding the toast allocates nothing once warm (F2.22h): its widget is kept hidden.
+#[test]
+fn showing_and_hiding_the_toast_never_allocates() {
+    let theme = *BuiltInTheme::Studio.pair().instance(Appearance::Light);
+    let mut ui: Ui<()> = Ui::new(
+        Flex::row(Space::None, Space::None),
+        &theme,
+        orchestra_text::Faces::bundled().unwrap(),
+    );
+    let root = ui.root();
+    let mut list = DisplayList::new();
+    ui.layout(Rect::from_origin_size(0.0, 0.0, 600.0, 400.0), &mut list);
+    let mut at = ui.now();
+    let mut round = |ui: &mut Ui<()>, list: &mut DisplayList| {
+        for text in ["That would cut a tuplet", "Not possible here"] {
+            ui.show_toast(text, root);
+            ui.frame(list);
+        }
+        at += orchestra_ui::TOAST_TIME;
+        ui.advance(at, list);
+        assert!(ui.toast_text().is_none());
+        black_box(list.take_damage());
+    };
+    round(&mut ui, &mut list);
+    round(&mut ui, &mut list);
+    assert_no_allocations(|| round(&mut ui, &mut list));
+}
+
 #[test]
 fn running_actions_from_the_keyboard_never_allocates() {
     use orchestra_ui::{

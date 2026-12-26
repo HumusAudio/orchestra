@@ -254,7 +254,7 @@ After *Ctrl+Z* or *Ctrl+Shift+Z* what came back or went again is selected, and i
 undo brings the blue line back to where the undone notes began, so you can write them again. The
 mark of unsaved changes in the title goes away when you undo back to the state you last saved.
 When something cannot be done (writing over part of a tuplet, or a tie with no note of the same
-pitch after it), nothing changes and a screen reader says why.
+pitch after it), nothing changes and a message says why (see _When a command cannot be carried out_).
 
 Inside a tuplet, such as a triplet, you write as anywhere else: put the blue line on one of its
 notes or rests and type. The note is written in the tuplet's time, so an eighth note in a triplet
@@ -338,7 +338,8 @@ several bars selected the break goes before the first and after the last, so the
 page of their own.
 
 The same key pressed again removes the break; the other one changes its kind. For now no sign on
-the score shows where a break is: a screen reader says when you add one and when you remove it.
+the score shows where a break is: a screen reader says when you add one and when you remove it, and
+where a system ended already, so that nothing moves, a message at the bottom of the score says it.
 
 #screenshot(
   "/dist/screenshots/score-window-break.png",
@@ -455,9 +456,27 @@ right after it go too, because they would repeat the rest. You cannot write note
 a sign: delete the sign first.
 
 A measure cannot be repeated if it has another length, and signs cannot stand in the first measure or
-across a repeat, an ending or a jump. With a screen reader you hear why.
+across a repeat, an ending or a jump. A message says why.
 
 This command has no key at first either.
+
+=== When a command cannot be carried out
+
+Sometimes a command cannot do what you ask: a note under a measure repeat, a tuplet across a barline, a
+voice where another note is in the way. Then nothing changes, and a short message at the bottom of the
+score says why.
+
+#screenshot(
+  "/dist/screenshots/score-window-refusal.png",
+  [N and C in a measure with a repeat sign: the note is not written, and the message says why.],
+)
+
+The message goes away by itself after five seconds, or as soon as you select something else or a
+command succeeds. You do not have to close it: you can go on writing, and a click on it reaches the
+score underneath. If you missed it, give the command again. With a screen reader you hear the same words.
+
+A command that finds nothing to change says so in the same way: for example *Respell by key signature*
+when every note already follows the key.
 
 #tip("Tip")[
   A new project has no instruments yet: adding them comes with the next preview, and with it note

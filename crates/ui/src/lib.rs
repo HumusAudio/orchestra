@@ -156,7 +156,7 @@ pub use widget::tree::{
     AsAny, EventCx, Handled, LayoutCx, MAX_WIDGET_IMAGES, RecordCx, ScrollDirection, Widget,
     WidgetEvent, WidgetId,
 };
-pub use widget::ui::{TextInput, Ui, UiError};
+pub use widget::ui::{TOAST_TIME, TextInput, Ui, UiError};
 pub use window::input::{
     ButtonState, FineModifier, ImeEvent, InputEvent, Key, Modifiers, NamedKey, PhysicalKey,
     PointerButton, WheelDelta, WindowState,

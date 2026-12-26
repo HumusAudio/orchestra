@@ -439,12 +439,16 @@ impl MainWindow {
             },
         }
         if let Some(notation) = self.notation.as_mut() {
-            let _ = notation.show_selection(
+            let changed = notation.show_selection(
                 &mut self.ui,
                 document,
                 &self.selection,
                 self.localizer.as_deref(),
             );
+            // The message about an earlier command is out of date (F2.22h, W4).
+            if changed {
+                self.ui.hide_toast();
+            }
         }
     }
 
@@ -471,12 +475,16 @@ impl MainWindow {
         if !self.selection.navigate(document, step, in_sight) {
             return;
         }
-        let _ = notation.show_selection(
+        let changed = notation.show_selection(
             &mut self.ui,
             document,
             &self.selection,
             self.localizer.as_deref(),
         );
+        // The message about an earlier command is out of date (F2.22h, W4).
+        if changed {
+            self.ui.hide_toast();
+        }
         if let Some(bar) = cursor_bar(document, &self.selection) {
             let _ = notation.reveal_bar(&mut self.ui, bar);
         }
