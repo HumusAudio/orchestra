@@ -83,6 +83,13 @@
 //! - `plain_values_step` (F2.22d2a, precision V8): *Turn into normal notes* chosen in the open Add
 //!   menu on the triplet of `clear_tuplet_step` (`Command::PlainValues`), the re-layout of the
 //!   cell, the menu closed, the layout.
+//! - `key_step` (F2.22d2b, precisions Q2–Q3): Enter in the *Key signature…* dialog opened on the
+//!   first bar, one sharp more chosen: the initial key changed, so **every bar** up to the next key
+//!   change is engraved again, on every staff; the systems in sight placed and recorded, the
+//!   dialog closed. The heaviest edit of all: it is measured against the budget below.
+//! - `respell_step` (F2.22d2b, precision Q6): *Respell by key signature* over the range of
+//!   `select_range`, each note looked at and those foreign to the key respelled, the re-layout of
+//!   those cells, the layout.
 //!
 //! # Budget
 //! CLAUDE.md §5: from input to frame ≤ 50 ms, scrolling at 60 fps with the GPU and ≥ 30 fps with
@@ -729,6 +736,82 @@ fn plain_values_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayLi
     (window, list)
 }
 
+// `to_pitched` moved to the start of the score, with the key dialog open and one sharp more
+// chosen. Tried first on a second window, so a key known to change is measured.
+fn to_key(size: Size) -> (MainWindow, DisplayList) {
+    let ready = || {
+        let (mut window, mut list) = to_pitched(size);
+        window.input(
+            &InputEvent::Key {
+                key: Key::Named(NamedKey::Home),
+                physical: PhysicalKey::Other,
+                state: ButtonState::Pressed,
+                repeat: false,
+                modifiers: Modifiers {
+                    primary: true,
+                    ..Modifiers::default()
+                },
+            },
+            &mut list,
+        );
+        window.layout(WINDOW, &mut list);
+        let ids = window.actions().unwrap();
+        window.run_action(ids.key_signature, &mut list);
+        window.input(&named(NamedKey::ArrowDown), &mut list);
+        window.layout(WINDOW, &mut list);
+        (window, list)
+    };
+    let (mut window, mut list) = ready();
+    let before = undo_steps(&window);
+    window.input(&named(NamedKey::Enter), &mut list);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(undo_steps(&window), before + 1);
+    ready()
+}
+
+#[library_benchmark]
+#[bench::normal(to_key(Size::Normal))]
+#[bench::heavy(to_key(Size::Heavy))]
+fn key_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&named(NamedKey::Enter)), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+// `to_selected_range` in a score whose key has just gone six fifths away, so many notes are foreign
+// to it. Tried first as `to_key`.
+fn to_respell(size: Size) -> (MainWindow, DisplayList) {
+    let ready = || {
+        let (mut window, mut list) = to_selected_range(size);
+        let ids = window.actions().unwrap();
+        window.run_action(ids.key_signature, &mut list);
+        for _ in 0..6 {
+            window.input(&named(NamedKey::ArrowUp), &mut list);
+        }
+        window.input(&named(NamedKey::Enter), &mut list);
+        window.layout(WINDOW, &mut list);
+        window.finish_view(&mut list);
+        window.layout(WINDOW, &mut list);
+        (window, list)
+    };
+    let (mut window, mut list) = ready();
+    let before = undo_steps(&window);
+    window.run_action(window.actions().unwrap().respell, &mut list);
+    assert_eq!(undo_steps(&window), before + 1);
+    ready()
+}
+
+#[library_benchmark]
+#[bench::normal(to_respell(Size::Normal))]
+#[bench::heavy(to_respell(Size::Heavy))]
+fn respell_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.run_action(black_box(window.actions().unwrap().respell), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 library_benchmark_group!(
     name = notation_view,
     benchmarks = [
@@ -751,7 +834,9 @@ library_benchmark_group!(
         clear_range_step,
         break_step,
         ottava_step,
-        plain_values_step
+        plain_values_step,
+        key_step,
+        respell_step
     ]
 );
 

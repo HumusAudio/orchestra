@@ -39,14 +39,14 @@ use std::num::NonZeroU64;
 
 use orchestra_core_model::{
     Clef, ClefId, ClefSign, DynamicId, DynamicLevel, DynamicMark, GroupId, GroupKind, HairpinId,
-    HairpinKind, HairpinStyle, Key, KeyChangeId, KeyOverride, KeySignature, Mode, ObjectRef,
-    OttavaId, OttavaKind, ScorePoint, SlurId,
+    HairpinKind, HairpinStyle, KeyChangeId, KeyOverride, KeySignature, ObjectRef, OttavaId,
+    OttavaKind, ScorePoint, SlurId,
 };
 use orchestra_core_time::BarIndex;
 use orchestra_i18n::FluentArgs;
 use orchestra_notation_layout::primitive::Barline;
 
-use super::{Reader, step_word};
+use super::Reader;
 
 impl Reader<'_> {
     /// The segments of the object holding the raw ID `raw` (RD9), or `None` when its kind has no
@@ -346,46 +346,8 @@ impl Reader<'_> {
             return Some(());
         };
         out.push(self.format("score-reading-key-signature", &FluentArgs::new())?);
-        let Key::Traditional(key) = key;
-        if let Some((step, alteration)) = key.tonic() {
-            // The tonic as a pitch class: the step and its accidental, without an octave.
-            let alter = match alteration.semitones().numerator() {
-                1 => "sharp",
-                -1 => "flat",
-                2 => "double-sharp",
-                -2 => "double-flat",
-                3 => "triple-sharp",
-                -3 => "triple-flat",
-                _ => "natural",
-            };
-            let mode = match key.mode() {
-                Mode::Major => "major",
-                Mode::Minor => "minor",
-                Mode::Dorian => "dorian",
-                Mode::Phrygian => "phrygian",
-                Mode::Lydian => "lydian",
-                Mode::Mixolydian => "mixolydian",
-                Mode::Locrian => "locrian",
-                Mode::None => "none",
-            };
-            let mut args = FluentArgs::new();
-            args.set("step", step_word(step));
-            args.set("alter", alter);
-            args.set("mode", mode);
-            out.push(self.format("score-key", &args)?);
-        }
-        let fifths = key.fifths();
-        let mut args = FluentArgs::new();
-        args.set("count", u64::from(fifths.unsigned_abs()));
-        args.set(
-            "kind",
-            match fifths.signum() {
-                1 => "sharps",
-                -1 => "flats",
-                _ => "none",
-            },
-        );
-        out.push(self.format("score-reading-key-accidentals", &args)?);
+        out.extend(super::key_name(key, self.localizer));
+        out.push(super::key_accidentals(key, self.localizer)?);
         Some(())
     }
 

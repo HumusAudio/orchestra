@@ -3641,6 +3641,47 @@ sempre il gruppo più esterno. `Selection::has_tuplet` dice alla finestra se c'�
 **Test.** `ottava_input_tests.rs` (5) e `plain_values_tests.rs` (8); il test a proprietà
 dell'inserimento li estrae entrambi, con annulla, ripristina e `validate` dopo ognuno.
 
+#### Armature di chiave e ritrascrittura (`key_input`, F2.22d2b)
+
+Quello che *Armatura di chiave…* e *Riscrivi secondo l'armatura* fanno al documento (passo F2.22d2b,
+ADR-0066 V9–V10, Q1–Q9). Come per le linee di ottava non c'è un comando nuovo: due funzioni preparano
+comandi esistenti, e la finestra li esegue in una transazione.
+
+```rust
+// The key from the start of `bar` to the next change: no command, or one.
+let commands = key_commands(document, bar, key)?;
+// One pitch change per note foreign to its key.
+let commands = respell_commands(document, &selection.notes(document))?;
+```
+
+**Una nuova tonalità.** `Selection::key_bar` risponde con la prima battuta selezionata. `key_commands` non
+risponde niente se la tonalità è già in vigore lì; sulla prima battuta `SetInitial`; altrove `AddMark`,
+oppure `ChangeMark` quando in quel punto c'è già un cambio, oppure `RemoveMark` quando la nuova tonalità è
+quella in vigore subito prima, perché il cambio non direbbe niente.
+
+**La ritrascrittura.** Ogni grafia ha un posto sulla **linea delle quinte** (… Si♭, Fa, Do, Sol, Re …, poi
+i diesis). Le sette note di una tonalità sono sette posti di seguito; intorno ci sono le due grafie comuni
+degli altri cinque suoni, sei posti in giù e cinque in su. Una nota dentro quei diciassette posti resta
+come l'ha scritta l'utente: in Do maggiore sia Do♯ sia Re♭.
+
+```rust
+// The ordinary spellings of a key of `fifths`, on the line of fifths.
+if (fifths - 6..=fifths + 10).contains(&place) {
+    return 0;
+}
+```
+
+Una nota fuori (Mi♯, Do♭, un doppio diesis) prende la grafia che l'inserimento MIDI darebbe al suo suono
+(ADR-0023 §6). Due grafie di un suono distano dodici quinte, e dodici quinte in giù sono un grado in su
+sul rigo: riscrivere è trasportare di qualche **grado** e di **zero semitoni**, quindi il suono non può
+cambiare, e Si♯3 diventa Do4 da solo. La tonalità e la grafia sono quelle che legge l'esecutore, così un
+clarinetto è riscritto nella sua armatura. Una catena di note legate è una nota sola, guardata dove
+comincia (`chain_start`); le note microtonali non si toccano.
+
+**Test.** `key_input_tests.rs` (8): fra questi tutte le 49 grafie fino alla tripla alterazione nelle trenta
+tonalità, il cui suono non deve cambiare e di cui esattamente 32 vengono riscritte. Il test a proprietà
+dell'inserimento li estrae entrambi, con annulla, ripristina e `validate` dopo ognuno.
+
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)
 
 `src/stem.rs` (passo F2.22c2b, ADR-0067, ADR-0066 M8–M10, le scelte N1–N7 del proprietario del
@@ -11686,6 +11727,49 @@ la seconda volta e cancellata; una terzina creata e trasformata in note normali;
 una dinamica, un cambio di armatura e uno di chiave, non su una stanghetta. Su macOS,
 dove i menu sono del sistema, eseguono l'azione della voce invece delle sue lettere. `tests/window.rs` conta i
 sei titoli della barra dentro la nostra barra del titolo. Screenshot `score-window-ottava`.
+
+#### La finestra dell'armatura e la ritrascrittura (`key_dialog`, `window`, F2.22d2b)
+
+Il lato finestra di F2.22d2b (ADR-0066 Q1–Q9).
+
+**Una domanda con dei controlli.** Finora le finestre di dialogo erano domande con soli pulsanti, oppure le
+grandi Preferenze senza *OK*. `Ui::open_form` (`ui/dialogs.rs`) apre una domanda con una colonna vuota fra i
+testi e i pulsanti, che l'applicazione riempie; condivide tutto il codice con `open_dialog`
+(`open_question`). Invio in un controllo che non lo usa preme *OK*, Esc annulla.
+
+```rust
+let (panel, content) = ui.open_form(spec, list)?;
+let keys = ui.add(content, ListBox::new(names, row, message).details(accidentals), props)?;
+ui.set_focus(Some(keys), list)?;
+```
+
+**`src/key_dialog.rs`.** `KeyDialog` tiene la battuta, la scelta con cui si è aperta e la scelta di adesso. Il
+modo è un `RadioGroup`, le quindici tonalità una `ListBox` con il numero di alterazioni come dettaglio di
+ogni riga; i nomi vengono dagli stessi messaggi che il lettore di schermo usa per un'armatura sulla
+partitura (`key_name` e `key_accidentals` in `reading.rs`, tolti da `objects.rs`). Cambiare il modo rinomina
+le righe e tiene quella scelta. `answer` è `None` quando la scelta è quella con cui si è aperta, così un *OK*
+premuto subito non trasforma mai una tonalità dorica in maggiore (Q3).
+
+**In `note_input.rs`**, `open_key_dialog`, `key_message` e `respell`; `run_commands` esegue un elenco preparato
+in una transazione, anche per le linee di ottava. Le due azioni, `notation.key-signature` nel menu Aggiungi
+e `notation.respell` nel menu Modifica, non hanno un tasto predefinito; in tutto le azioni sono 88.
+`input_step` è stata divisa (`single_step`).
+
+**Cosa sente il lettore di schermo**: «armatura di chiave, Re maggiore, 2 diesis» dopo *OK*; «3 note
+riscritte», oppure «Le note sono già scritte secondo l'armatura», e allora nessun passo di annulla. Sei
+lingue, glossario `respell`, `key_dialog`.
+
+**Costo.** Benchmark (`notation_view`), istruzioni sulla partitura normale e su quella pesante: `key_step`
+57,12 M e 1737 M (la tonalità di tutta la partitura: ogni battuta è incisa di nuovo), `respell_step`
+2,83 M e 17,09 M. Il primo cresce con la partitura, circa 58.000 istruzioni per battuta e rigo: la partitura di
+riferimento (100 battute × 10 righi) resta nel budget di 50 ms, circa 75 M; quella pesante (1.000 battute
+× 30 righi, trenta volte le celle) richiede circa un secondo. Il profilo non mostra sprechi, solo
+incisione; farla in secondo piano, o solo per i sistemi in vista, sarebbe una decisione di progetto ancora
+da prendere.
+
+**Test.** `tests/note_input.rs` ne aggiunge due: la finestra con tasti veri (*OK* subito, Esc, una tonalità
+aggiunta, rinominata in minore, tolta, quella iniziale), la ritrascrittura e le sue due frasi;
+`tests/dialogs.rs` di `ui` ne aggiunge uno per la domanda con controlli. Screenshot `key-dialog`.
 
 #### Gli screenshot
 

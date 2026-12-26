@@ -10,6 +10,8 @@
   digits in the `notation` context); ADR-0064 KS2 (↑ and ↓ given to the pitch), KS3 (the voice of a
   staff).
 - **Amends:** nothing.
+- **Precisions** Q1–Q10 (F2.22d2b, owner's approval of 2026-12-26), at the end: V9 and V10 in detail,
+  the key dialog and respelling.
 - **Precisions** V1–V10 (F2.22d2, owner's approval of 2026-12-26), at the end: the Add menu
   (**completes P10**), ottava lines, Delete on drawn objects, tuplets into plain values (written in
   F2.22d2a), key signatures and respelling (F2.22d2b).
@@ -607,3 +609,42 @@ recommended (V4 = A, V8 = A). No change of the file format.
 **Cost and tests.** Benchmarks `ottava_step` and `plain_values_step` (`notation_view`); model tests of
 both, drawn by the property test of step input with undo and redo; window tests through the menus
 with real key presses; screenshot `score-window-ottava`; both guides.
+
+## Precisions Q1–Q10 (F2.22d2b, owner's approval of 2026-12-26)
+
+V9 and V10 in detail; approved as recommended (Q6 = B, Q10 in F2.22f). No change of the file format, and
+no new command of the model: `key_commands` and `respell_commands` plan existing ones for one
+transaction.
+
+### Key signature… (V9)
+
+- **Q1 — The dialog.** *Major* / *Minor* and the list of the fifteen keys with their accidentals, *OK* and
+  *Cancel*. Changing mode keeps the number of accidentals. It opens on the key in force there.
+  `Ui::open_form` is new in `ui`: a question of ADR-0050 DG2 with controls between texts and buttons.
+- **Q2 — Where.** From the start of the first selected bar to the next key change, even when fewer bars
+  are selected (`Selection::key_bar`; a selected key change stands for its bar). Disabled without a
+  selection.
+- **Q3 — A change already at the start of that bar** is replaced; choosing the key in force just before
+  removes it. *OK* without another choice does nothing, so a church mode read from a file is never
+  turned into major by accident.
+- **Q4 — Instruments.** One with a key of its own keeps it. The key is chosen at concert pitch; the
+  transposing instruments' own is derived (ADR-0023 §7). The dialog says so.
+- **Q5 — Notes** change neither sound nor spelling (ADR-0026 X6).
+
+### Respell by key signature (V10)
+
+- **Q6 — Only the notes foreign to the key** (choice B). In a key of `k` fifths the places
+  `[k − 6, k + 10]` of the line of fifths hold its seven notes and both ordinary spellings of the five
+  others: those stay as the user wrote them. The rest take the spelling of ADR-0023 §6. Rejected, A:
+  one spelling per sound, which would turn every D♭ of C major into a C♯.
+- **Q7 — Transposing instruments** are respelled as the player reads, in the written key, as ↑ and ↓.
+- **Q8 — Tied notes** change together, by the key where the first one stands.
+- **Q9 — The outcome** is said by the screen reader: how many notes, or that there were none to change
+  (then no undo step). No default key.
+- **Q10 — Changing one note's spelling by hand** (C♯ ↔ D♭, MuseScore's *Change enharmonic spelling*) is
+  a part of F2.22f.
+
+**Cost and tests.** Benchmarks `key_step` (the initial key of a whole score changed: every bar engraved
+again) and `respell_step` (`notation_view`); model tests of both, drawn by the property test of step
+input with undo and redo; a test of the form in `ui`; window tests through the dialog with real key
+presses; screenshot `key-dialog`; both guides.

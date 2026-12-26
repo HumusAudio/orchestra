@@ -76,6 +76,36 @@ impl<M: Clone + std::fmt::Debug + 'static> Ui<M> {
         spec: DialogSpec<M>,
         list: &mut DisplayList,
     ) -> Result<WidgetId, UiError> {
+        self.open_question(spec, false, list)
+            .map(|(panel, _)| panel)
+    }
+
+    /// Opens a question whose answer is chosen among controls (*Key signature…*, F2.22d2b): the
+    /// dialog of [`Ui::open_dialog`] with an empty column, its **content area**, between the
+    /// texts and the buttons. Answers the IDs of the panel and of the content: the application
+    /// adds its widgets there with [`Ui::add`], then puts the focus on the one to start from
+    /// ([`Ui::set_focus`]); until then it is on the default button. Enter in a control that does
+    /// not use it presses the default button, as everywhere in a dialog. In a low window the
+    /// texts and the content scroll together, the buttons stay (C2).
+    ///
+    /// # Errors
+    /// As [`Ui::open_dialog`].
+    pub fn open_form(
+        &mut self,
+        spec: DialogSpec<M>,
+        list: &mut DisplayList,
+    ) -> Result<(WidgetId, WidgetId), UiError> {
+        self.open_question(spec, true, list)
+    }
+
+    /// The common part of [`Ui::open_dialog`] and [`Ui::open_form`]: the panel and, with `form`,
+    /// the content area (without, the second ID is the panel's again, and not used).
+    fn open_question(
+        &mut self,
+        spec: DialogSpec<M>,
+        form: bool,
+        list: &mut DisplayList,
+    ) -> Result<(WidgetId, WidgetId), UiError> {
         let order = spec.display_order(self.button_order);
         let default = spec.default_button();
         let cancel = spec.cancel_button();
@@ -126,6 +156,13 @@ impl<M: Clone + std::fmt::Debug + 'static> Ui<M> {
             let detail = Label::new(detail).color(ColorToken::TextMuted).wrapping();
             self.tree.insert(Some(column), Box::new(detail), fill);
         }
+        let content = form.then(|| {
+            self.tree.insert(
+                Some(column),
+                Box::new(Flex::column(Space::M, Space::None)),
+                fill,
+            )
+        });
         // The buttons in their display order; the default one in the accent.
         let mut focus = None;
         // Each button taken once, by its index in the specification.
@@ -158,8 +195,11 @@ impl<M: Clone + std::fmt::Debug + 'static> Ui<M> {
             }
         }
         self.open_pushed_dialog(root, focus.map(|(_, slot)| slot), list);
-        self.id_of(panel)
-            .ok_or(UiError::UnknownWidget(WidgetId::placeholder()))
+        let id = |slot: usize| {
+            self.id_of(slot)
+                .ok_or(UiError::UnknownWidget(WidgetId::placeholder()))
+        };
+        Ok((id(panel)?, id(content.unwrap_or(panel))?))
     }
 
     /// Opens a large dialog (the Preferences, ADR-0050 DG8–DG9, F2.12a4a) and answers the IDs

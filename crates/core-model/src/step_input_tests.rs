@@ -109,7 +109,7 @@ fn tempo(bpm: i64) -> Tempo {
 
 /// A document of `bars` bars of `meter` (bar 0 made `first` if given) in the key of `fifths`
 /// major, with an instrument of `transposition` on `clef` and a second one on a treble clef.
-fn score_with(
+pub(crate) fn score_with(
     meter: Meter,
     first: Option<IrregularBar>,
     bars: usize,
@@ -1401,6 +1401,38 @@ fn ottava_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), Com
     )
 }
 
+/// Step 12 of the property test (F2.22d2b): a key from the start of a random bar to the next change
+/// (precisions Q2–Q3), or, by `a`, the notes of one or two random cells respelled by their keys (Q6),
+/// in one transaction as the window does it. Respelling is never refused. `None` when there is
+/// nothing to do.
+fn key_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), CommandError>> {
+    let doc = editor.document();
+    let commands = if a.is_multiple_of(2) {
+        let bar = *doc.bars().ids().get(b % doc.bars().len().max(1))?;
+        let fifths = i8::try_from(a % 15).ok()? - 7;
+        let mode = [Mode::Major, Mode::Minor][b % 2];
+        crate::key_commands(doc, bar, Key::traditional(fifths, mode).ok()?).ok()?
+    } else {
+        let Some(Command::ClearBars(range)) = random_clear_bars(doc, a, b) else {
+            return None;
+        };
+        crate::respell_commands(doc, &Selection::Range(range).notes(doc)).ok()?
+    };
+    if commands.is_empty() {
+        return None;
+    }
+    Some(
+        editor
+            .transact(|tx| {
+                for command in &commands {
+                    tx.execute(command)?;
+                }
+                Ok(())
+            })
+            .map(|_| ()),
+    )
+}
+
 /// Step 7 of [`random_step`]: a tuplet of `voice`, by `b`, made plain rests again (F2.22c2c,
 /// precision P7; refused when it holds a note). `None` for a voice without tuplets.
 fn random_clear(doc: &Document, voice: VoiceId, b: usize) -> Option<Command> {
@@ -1502,21 +1534,21 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..12, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..13, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {
         let mut editor = Editor::new(rich());
         let original = editor.document().clone();
         for (step_op, step, op, a, b, action) in steps {
-            if step && (step_op == 5 || step_op == 11) {
+            if step && matches!(step_op, 5 | 11 | 12) {
                 // An entry into voice 2–4 of a random staff, as the window does it (F2.22c2a), or
-                // an ottava line added or removed (F2.22d2a).
+                // an ottava line added or removed (F2.22d2a), or a key or a respelling (F2.22d2b).
                 let before = editor.document().clone();
-                let ran = if step_op == 5 {
-                    voice_entry(&mut editor, a, b)
-                } else {
-                    ottava_step(&mut editor, a, b)
+                let ran = match step_op {
+                    5 => voice_entry(&mut editor, a, b),
+                    11 => ottava_step(&mut editor, a, b),
+                    _ => key_step(&mut editor, a, b),
                 };
                 match ran {
                     Some(Ok(())) => {

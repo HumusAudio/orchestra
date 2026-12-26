@@ -36,6 +36,8 @@ menu-edit-delete = Löschen
     .mnemonic = s
 menu-edit-select-all = Alles auswählen
     .mnemonic = l
+menu-edit-respell = Enharmonische Schreibweise nach Tonart
+    .mnemonic = n
 menu-edit-preferences = Einstellungen…
     .mnemonic = e
 menu-view = Ansicht
@@ -66,6 +68,8 @@ menu-add-quindicesima-alta = 15ma alta
     .mnemonic = m
 menu-add-quindicesima-bassa = 15ma bassa
     .mnemonic = s
+menu-add-key-signature = Tonart…
+    .mnemonic = t
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Format
@@ -189,6 +193,23 @@ score-objects-deleted = { $count ->
     }
 score-refused-ottava = Hier ist schon eine Oktavlinie
 score-refused-ottava-tie = Eine gebundene Note würde über die Oktavlinie hinausreichen
+# F2.22d2b (ADR-0066 V9–V10, Q1–Q9): notes respelled by their key signature ($count of them, or none to
+# change), then the dialog of menu-add-key-signature: its title, how far the key reaches, what
+# happens to instruments with another key, the choice of the mode and the list of keys (named by
+# score-key and score-reading-key-accidentals), with dialog-ok and dialog-cancel. Glossary:
+# respell, key_dialog, key_signature.
+score-respelled = { $count ->
+        [one] { $count } Note umgeschrieben
+       *[other] { $count } Noten umgeschrieben
+    }
+score-respelled-none = Die Noten sind bereits nach der Tonart geschrieben
+key-dialog-title = Tonart
+key-dialog-message = Die Tonart gilt vom Anfang des ersten ausgewählten Takts bis zum nächsten Tonartwechsel.
+key-dialog-instruments = Dies ist die klingende Tonart: Transponierende Instrumente zeigen ihre eigene. Instrumente mit eigener Tonart behalten sie.
+key-dialog-mode = Tongeschlecht
+key-dialog-major = Dur
+key-dialog-minor = Moll
+key-dialog-keys = Tonart
 # F2.22d1 (U7, U10): $count breaks added or removed. Glossary: layout_breaks.
 score-break-system = { $count ->
         [one] Systemumbruch hinzugefügt

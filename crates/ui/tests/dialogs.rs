@@ -264,6 +264,43 @@ fn pointer_and_focused_button() {
     assert_eq!(bench.ui.dialogs().count(), 0);
 }
 
+/// A form (F2.22d2b): the content goes between the texts and the buttons; Enter in a control that
+/// does not use it presses the default button, the arrows stay the control's, Escape cancels.
+#[test]
+fn a_form_holds_the_applications_controls() {
+    use orchestra_ui::{LayoutProps, ListBox};
+    let mut bench = Bench::new(ButtonOrder::AffirmativeLast);
+    for (last, answer) in [(NamedKey::Enter, "ok"), (NamedKey::Escape, "cancel")] {
+        let spec = DialogSpec::new(DialogKind::Question, "Key", "Which one?")
+            .button("OK", ButtonRole::Affirmative, Msg::Answer("ok"))
+            .button("Cancel", ButtonRole::Cancel, Msg::Answer("cancel"));
+        let (panel, content) = bench.ui.open_form(spec, &mut bench.list).unwrap();
+        assert_ne!(panel, content);
+        assert_eq!(bench.focused_text().as_deref(), Some("OK"), "until told");
+        let items = vec!["C".to_owned(), "G".to_owned()];
+        let keys = bench
+            .ui
+            .add(
+                content,
+                ListBox::new(items, 0, |_| Msg::Answer("chosen")),
+                LayoutProps::default(),
+            )
+            .unwrap();
+        bench.ui.set_focus(Some(keys), &mut bench.list).unwrap();
+        bench.ui.frame(&mut bench.list);
+        let (rect, ok) = (
+            bench.ui.rect(keys).unwrap(),
+            bench.ui.rect(bench.buttons(panel)[1].0).unwrap(),
+        );
+        assert!(rect.height() > 0.0 && rect.y1 <= ok.y0, "{rect:?} {ok:?}");
+        bench.named(NamedKey::ArrowDown);
+        assert_eq!(bench.messages(), [Msg::Answer("chosen")]);
+        bench.named(last);
+        assert_eq!(bench.messages(), [Msg::Answer(answer)]);
+        assert_eq!(bench.ui.dialogs().count(), 0);
+    }
+}
+
 /// An error over a question: Escape closes only the error, and the focus goes back to the
 /// question's button.
 #[test]

@@ -3401,6 +3401,47 @@ takes the outermost tuplet. `Selection::has_tuplet` tells the window whether the
 **Tests.** `ottava_input_tests.rs` (5) and `plain_values_tests.rs` (8); the property test of step input
 draws both, with undo, redo and `validate` after each.
 
+#### Key signatures and respelling (`key_input`, F2.22d2b)
+
+What *Key signature…* and *Respell by key signature* do to the document (step F2.22d2b, ADR-0066 V9–V10,
+Q1–Q9). As for the ottava lines there is no new command: two functions plan existing ones, and the
+window runs them in one transaction.
+
+```rust
+// The key from the start of `bar` to the next change: no command, or one.
+let commands = key_commands(document, bar, key)?;
+// One pitch change per note foreign to its key.
+let commands = respell_commands(document, &selection.notes(document))?;
+```
+
+**A new key.** `Selection::key_bar` answers the first selected bar. `key_commands` answers nothing if the
+key is already in force there; on the first bar, `SetInitial`; elsewhere `AddMark`, or `ChangeMark` when a
+change is already at that point, or `RemoveMark` when the new key is the one in force just before, since
+the change would say nothing.
+
+**Respelling.** Every spelling has a place on the **line of fifths** (… B♭, F, C, G, D …, then the sharps).
+A key's seven notes are seven places in a row; around them are the two ordinary spellings of the five
+other sounds, six places down and five up. A note inside those seventeen places stays as the user wrote
+it: in C major both C♯ and D♭.
+
+```rust
+// The ordinary spellings of a key of `fifths`, on the line of fifths.
+if (fifths - 6..=fifths + 10).contains(&place) {
+    return 0;
+}
+```
+
+A note outside (E♯, C♭, a double sharp) takes the spelling MIDI input would give its sound (ADR-0023 §6).
+Two spellings of a sound are twelve fifths apart, and twelve fifths down are one step up the staff:
+respelling is a transposition by some **steps** and **zero semitones**, so it cannot change the sound,
+and B♯3 becomes C4 by itself. The key and the spelling are the ones the player reads, so a clarinet is
+respelled in its own key. A tie chain is one note, looked at where it starts (`chain_start`); microtonal
+notes are left alone.
+
+**Tests.** `key_input_tests.rs` (8): among them all 49 spellings up to a triple alteration in the thirty
+keys, whose sound must not change and of which exactly 32 are respelled. The property test of step input
+draws both, with undo, redo and `validate` after each.
+
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)
 
 `src/stem.rs` (step F2.22c2b, ADR-0067, ADR-0066 M8–M10, the owner's choices N1–N7 of 2026-12-24)
@@ -10933,6 +10974,48 @@ second time and deleted; a triplet made and turned into normal notes; Delete on 
 key and a clef change, not on a barline. On macOS, whose
 menus are the system's, they run the item's action instead of its letters. `tests/window.rs` counts the six titles of the bar in our own
 title bar. Screenshot `score-window-ottava`.
+
+#### The key dialog and respelling (`key_dialog`, `window`, F2.22d2b)
+
+The window side of F2.22d2b (ADR-0066 Q1–Q9).
+
+**A question with controls.** The dialogs so far were either questions with buttons only, or the large
+Preferences without *OK*. `Ui::open_form` (`ui/dialogs.rs`) opens a question with an empty column between
+the texts and the buttons, for the application to fill; it shares all its code with `open_dialog`
+(`open_question`). Enter in a control that does not use it presses *OK*, Escape cancels.
+
+```rust
+let (panel, content) = ui.open_form(spec, list)?;
+let keys = ui.add(content, ListBox::new(names, row, message).details(accidentals), props)?;
+ui.set_focus(Some(keys), list)?;
+```
+
+**`src/key_dialog.rs`.** `KeyDialog` holds the bar, the choice it opened on and the choice now. The mode is a
+`RadioGroup`, the fifteen keys a `ListBox` with the number of accidentals as the detail of each row; the
+names come from the same messages the screen reader uses for a key on the score (`key_name` and
+`key_accidentals` in `reading.rs`, taken out of `objects.rs`). Changing the mode renames the rows and keeps
+the chosen one. `answer` is `None` when the choice is the one it opened on, so *OK* pressed at once never
+turns a Dorian key into a major one (Q3).
+
+**In `note_input.rs`**, `open_key_dialog`, `key_message` and `respell`; `run_commands` runs a planned list in
+one transaction, for the ottava lines too. The two actions, `notation.key-signature` in the Add menu and
+`notation.respell` in the Edit menu, have no default key; 88 actions in all. `input_step` was split
+(`single_step`).
+
+**What the screen reader hears**: "key signature, D major, 2 sharps" after *OK*; "3 notes respelled", or "The
+notes are already spelled by the key signature", and then no undo step. Six languages, glossary `respell`,
+`key_dialog`.
+
+**Cost.** Benchmarks (`notation_view`), instructions on the normal and on the heavy score: `key_step`
+57.12 M and 1737 M (the key of a whole score: every bar is engraved again), `respell_step` 2.83 M and
+17.09 M. The first grows with the score, about 58,000 instructions per bar and staff: the reference score
+(100 bars × 10 staves) stays within the 50 ms budget, about 75 M; the heavy one (1,000 bars × 30 staves,
+thirty times the cells) takes about a second. The profile shows no waste, only engraving; doing it in the
+background, or only for the systems in sight, would be a design decision still to be taken.
+
+**Tests.** `tests/note_input.rs` adds two: the dialog with real keys (*OK* at once, Escape, a key added,
+renamed to minor, taken away, the initial key), the respelling and its two sentences; `tests/dialogs.rs` of
+`ui` adds one for the form. Screenshot `key-dialog`.
 
 #### The screenshots
 

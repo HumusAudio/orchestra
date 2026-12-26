@@ -2761,6 +2761,32 @@ note = """The command that takes a tuplet away and keeps the written values of i
 review = true
 
 [[term]]
+id = "respell"
+category = "notation"
+en-US = "Respell by key signature, 1 note respelled"
+en-GB = "Respell by key signature, 1 note respelled"
+it = "Riscrivi secondo l'armatura, 1 nota riscritta"
+fr = "Réécrire les notes selon l'armure, 1 note réécrite"
+de = "Enharmonische Schreibweise nach Tonart, 1 Note umgeschrieben"
+es = "Enarmonizar según la armadura, 1 nota enarmonizada"
+sources = ["musescore-ui"]
+note = """The Edit command that spells the notes foreign to their key by it (menu-edit-respell) and what the screen reader says after it (score-respelled, score-respelled-none; F2.22d2b, ADR-0066 precisions V10, Q6-Q9). From MuseScore Studio's 'Respell pitches with sharps / flats' in its shipped catalogues (branch main, read 2026-12-26): it 'Riscrivi suoni con i diesis', de 'Enharmonische Schreibweise mit Kreuzen', es 'Enarmonizar con sostenidos'; fr says 'Échanger les notes enharmoniques avec des dièses', which cannot take 'by the key', so our own 'réécrire'. MuseScore has no command that follows the key signature. Mnemonics: en k, it s, fr n, de n, es n, the first letters free in the Edit menu that belong to the word that tells the command apart, where one is free. Review by native speakers welcome."""
+review = true
+
+[[term]]
+id = "key_dialog"
+category = "notation"
+en-US = "Key signature…, Mode, Major, Minor, Key"
+en-GB = "Key signature…, Mode, Major, Minor, Key"
+it = "Armatura di chiave…, Modo, Maggiore, Minore, Tonalità"
+fr = "Armure…, Mode, Majeur, Mineur, Tonalité"
+de = "Tonart…, Tongeschlecht, Dur, Moll, Tonart"
+es = "Armadura…, Modo, Mayor, Menor, Tonalidad"
+sources = ["musescore-ui", "wikipedia"]
+note = """The dialog that sets the key (menu-add-key-signature, key-dialog-*; F2.22d2b, ADR-0066 precisions V9, Q1-Q4). The title is this glossary's 'key_signature' (MuseScore: 'Armatura di chiave', 'Armure', 'Tonart', 'Armadura'); the list names keys, not signatures, so it is 'tonalità', 'tonalité', 'tonalidad'. de: major against minor is 'Tongeschlecht' (Wikipedia 'Tongeschlecht': 'Dur und Moll'), while 'Modus' means the church modes. The rows reuse score-key and score-reading-key-accidentals (see 'key_names'). 'At concert pitch' follows 'concert_pitch', turned into an adjective of the key in fr ('tonalité réelle'), de ('klingende Tonart') and es ('tonalidad real'). Review by native speakers welcome."""
+review = true
+
+[[term]]
 id = "ottava_actions"
 category = "notation"
 en-US = "Ottava lines, 8va alta, 8va bassa, 15ma alta, 15ma bassa, Ottava line added"

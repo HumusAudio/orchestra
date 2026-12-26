@@ -440,6 +440,34 @@ All'inizio questi comandi non hanno un tasto: puoi assegnarne uno in *Preferenze
     un'ottava sopra.],
 )
 
+=== Armature di chiave
+
+Per cambiare tonalità, seleziona una nota o una battuta e scegli *Aggiungi → Armatura di chiave…*.
+Scegli *Maggiore* o *Minore*, poi una delle quindici tonalità: ogni riga dice quanti diesis o bemolli
+ha. Premi *Invio*, oppure *OK*. La tonalità vale dall'inizio della prima battuta selezionata fino al
+cambio di armatura successivo, per tutti gli strumenti; sulla prima battuta è la tonalità della
+partitura. Se scegli la tonalità che c'era già subito prima, il cambio sparisce, perché non direbbe
+niente.
+
+Gli strumenti traspositori, come il clarinetto, mostrano la loro armatura: nell'elenco scegli la
+tonalità come suona. Uno strumento che ha un'armatura propria la tiene. Per togliere un cambio di
+armatura puoi anche farci clic e premere *Canc*.
+
+#screenshot(
+  "/dist/screenshots/key-dialog.png",
+  [La finestra Armatura di chiave: dopo un clic su una nota della seconda battuta, *Aggiungi →
+    Armatura di chiave…*, poi ↓ per passare da Sol maggiore a Re maggiore.],
+)
+
+Le note tengono suono e nome, e ricevono le alterazioni che servono. Se alcune ora sembrano strane,
+selezionale e scegli *Modifica → Riscrivi secondo l'armatura*: le note estranee alla tonalità
+prendono i suoi nomi. In Do maggiore un Mi♯ diventa Fa e un Fa doppio diesis Sol; passando da Re♭
+maggiore a Re maggiore, Sol♭ diventa Fa♯. Le alterazioni comuni restano come le hai scritte: in Do
+maggiore vanno bene sia Do♯ sia Re♭. Il suono non cambia mai, e le note legate cambiano insieme. Con un
+lettore di schermo senti quante note sono state riscritte.
+
+Neanche questi due comandi hanno un tasto all'inizio.
+
 #tip("Suggerimento")[
   Un progetto nuovo non ha ancora strumenti: aggiungerli arriva con la prossima anteprima, e con
   essa l'inserimento note in una partitura cominciata da zero. Fino ad allora l'inserimento note

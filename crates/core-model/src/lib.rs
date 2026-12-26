@@ -137,6 +137,9 @@ mod group;
 mod group_tests;
 mod id;
 mod jump;
+mod key_input;
+#[cfg(test)]
+mod key_input_tests;
 mod mark_command;
 #[cfg(test)]
 mod mark_command_tests;
@@ -217,6 +220,7 @@ pub use id::{
     SlurId, StaffId, TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
 };
 pub use jump::{Jump, JumpFires, JumpSpec, JumpTarget, Marker, MarkerKind, RepeatsAfterJump};
+pub use key_input::{key_commands, respell_commands};
 pub use mark_command::{MarkSpec, NewVolta};
 pub use marking::{
     Arpeggio, Articulation, ArticulationSet, Fermata, Grace, GraceAttach, GraceKind, Ornament,
