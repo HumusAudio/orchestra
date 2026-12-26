@@ -36,6 +36,8 @@ menu-edit-delete = Eliminar
     .mnemonic = l
 menu-edit-select-all = Seleccionar todo
     .mnemonic = s
+menu-edit-respell = Enarmonizar según la armadura
+    .mnemonic = n
 menu-edit-preferences = Preferencias…
     .mnemonic = e
 menu-view = Vista
@@ -66,6 +68,8 @@ menu-add-quindicesima-alta = 15ma alta
     .mnemonic = m
 menu-add-quindicesima-bassa = 15ma baja
     .mnemonic = j
+menu-add-key-signature = Armadura…
+    .mnemonic = a
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Formato
@@ -189,6 +193,23 @@ score-objects-deleted = { $count ->
     }
 score-refused-ottava = Ya hay una línea de octava aquí
 score-refused-ottava-tie = Una nota ligada quedaría fuera de la línea de octava
+# F2.22d2b (ADR-0066 V9–V10, Q1–Q9): notes respelled by their key signature ($count of them, or none to
+# change), then the dialog of menu-add-key-signature: its title, how far the key reaches, what
+# happens to instruments with another key, the choice of the mode and the list of keys (named by
+# score-key and score-reading-key-accidentals), with dialog-ok and dialog-cancel. Glossary:
+# respell, key_dialog, key_signature.
+score-respelled = { $count ->
+        [one] { $count } nota enarmonizada
+       *[other] { $count } notas enarmonizadas
+    }
+score-respelled-none = Las notas ya están escritas según la armadura
+key-dialog-title = Armadura
+key-dialog-message = La tonalidad vale desde el principio del primer compás seleccionado hasta el siguiente cambio de armadura.
+key-dialog-instruments = Es la tonalidad real: los instrumentos transpositores muestran la suya. Los instrumentos con armadura propia la conservan.
+key-dialog-mode = Modo
+key-dialog-major = Mayor
+key-dialog-minor = Menor
+key-dialog-keys = Tonalidad
 # F2.22d1 (U7, U10): $count breaks added or removed. Glossary: layout_breaks.
 score-break-system = { $count ->
         [one] Salto de sistema añadido

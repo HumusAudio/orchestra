@@ -1600,3 +1600,155 @@ fn delete_removes_drawn_objects_but_not_barlines() {
     click_object(&mut window, &mut list, barline);
     assert!(!enabled(&window, ids.delete));
 }
+
+// ------------------------------------------------------------------------------------------------
+// F2.22d2b: key signatures and respelling (ADR-0066 V9–V10, Q1–Q9)
+// ------------------------------------------------------------------------------------------------
+
+/// The keys in force at the start of the first `count` bars, as (fifths, mode).
+fn keys(window: &MainWindow, count: u32) -> Vec<(i8, Mode)> {
+    (0..count)
+        .map(|i| {
+            let MusicalKey::Traditional(key) = document(window)
+                .key_at(bar(window, i), Duration::ZERO)
+                .unwrap();
+            (key.fifths(), key.mode())
+        })
+        .collect()
+}
+
+/// Opens *Key signature…*; answers whether a dialog is open.
+fn open_keys(window: &mut MainWindow, list: &mut DisplayList) -> bool {
+    let ids = window.actions().unwrap();
+    window.run_action(ids.key_signature, list);
+    window.layout(WINDOW, list);
+    window.ui().dialogs().count() == 1
+}
+
+/// What the list of the open dialog says to a screen reader: the key chosen.
+fn chosen_key(window: &mut MainWindow) -> Option<String> {
+    let update = window.access_update(true).unwrap();
+    let nodes = &update.tree_update().nodes;
+    let list = nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::ListBox)?;
+    list.1.value().map(str::to_owned)
+}
+
+#[test]
+fn the_key_dialog_sets_the_key_from_the_first_selected_bar() {
+    // V9, Q1–Q3: opened on the key in force, moved with the arrows, Enter sets it; one undo step.
+    use orchestra_core_model::Mode::{Major, Minor};
+    let plain = Modifiers::default();
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    let (mut empty, mut empty_list) = self::window();
+    assert!(!enabled(&empty, ids.key_signature), "nothing selected");
+    assert!(!open_keys(&mut empty, &mut empty_list));
+    select_bar_zero(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::ArrowRight, PRIMARY);
+    assert!(enabled(&window, ids.key_signature));
+    let selected = window.selection().clone();
+    let steps = undo_steps(&window);
+    // OK at once, then Escape after a choice: nothing changes.
+    assert!(open_keys(&mut window, &mut list));
+    assert_eq!(
+        chosen_key(&mut window).as_deref(),
+        Some("C major, no sharps or flats")
+    );
+    key(&mut window, &mut list, NamedKey::Enter, plain);
+    assert!(open_keys(&mut window, &mut list), "closed, and open again");
+    key(&mut window, &mut list, NamedKey::ArrowDown, plain);
+    key(&mut window, &mut list, NamedKey::Escape, plain);
+    assert_eq!(window.ui().dialogs().count(), 0);
+    assert_eq!(undo_steps(&window), steps);
+    // Two sharps down the list: D major from the selected bar on.
+    open_keys(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::ArrowDown, plain);
+    key(&mut window, &mut list, NamedKey::ArrowDown, plain);
+    assert_eq!(
+        chosen_key(&mut window).as_deref(),
+        Some("D major, 2 sharps")
+    );
+    key(&mut window, &mut list, NamedKey::Enter, plain);
+    assert_eq!(window.ui().dialogs().count(), 0);
+    assert_eq!(reading(&window), "key signature, D major, 2 sharps");
+    assert_eq!(keys(&window, 3), [(0, Major), (2, Major), (2, Major)]);
+    assert_eq!(undo_steps(&window), steps + 1);
+    assert_eq!(window.selection(), &selected);
+    // The mode (Shift+Tab from the list): the same signature, another name.
+    open_keys(&mut window, &mut list);
+    let shift = Modifiers {
+        shift: true,
+        ..plain
+    };
+    key(&mut window, &mut list, NamedKey::Tab, shift);
+    key(&mut window, &mut list, NamedKey::ArrowRight, plain);
+    assert_eq!(
+        chosen_key(&mut window).as_deref(),
+        Some("B minor, 2 sharps")
+    );
+    key(&mut window, &mut list, NamedKey::Enter, plain);
+    assert_eq!(keys(&window, 3), [(0, Major), (2, Minor), (2, Minor)]);
+    // Back to C major: the change goes, as it would say nothing.
+    open_keys(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::ArrowUp, plain);
+    key(&mut window, &mut list, NamedKey::ArrowUp, plain);
+    key(&mut window, &mut list, NamedKey::Tab, shift);
+    key(&mut window, &mut list, NamedKey::ArrowLeft, plain);
+    key(&mut window, &mut list, NamedKey::Enter, plain);
+    assert_eq!(document(&window).key_changes().len(), 0);
+    // On the first bar: the initial key.
+    key(&mut window, &mut list, NamedKey::ArrowLeft, PRIMARY);
+    open_keys(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::ArrowUp, plain);
+    key(&mut window, &mut list, NamedKey::Enter, plain);
+    assert_eq!(keys(&window, 2), [(-1, Major), (-1, Major)]);
+    assert_eq!(document(&window).key_changes().len(), 0);
+}
+
+#[test]
+fn respelling_changes_the_foreign_notes_and_says_how_many() {
+    // V10, Q6, Q9: E♯ becomes F, D♯ stays; a second time there is nothing to do.
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    let doc = document(&window);
+    let events = doc.events(treble(&window), bar(&window, 0)).unwrap();
+    let sharpen: Vec<Command> = [1, 2]
+        .into_iter()
+        .map(|i| {
+            let event = events[i].event();
+            let note = event.chord().unwrap().notes().next().unwrap();
+            let pitch = note.pitch();
+            let sharp = orchestra_core_model::Alteration::chromatic(1).unwrap();
+            Command::ChangeEvent {
+                event: event.id(),
+                change: orchestra_core_model::EventChange::Pitch {
+                    note: note.id(),
+                    pitch: orchestra_core_model::Pitch::new(pitch.step(), sharp, pitch.octave()),
+                },
+            }
+        })
+        .collect();
+    for command in &sharpen {
+        window.execute(command, &mut list).unwrap();
+    }
+    let pitches = |window: &MainWindow| -> Vec<Vec<String>> {
+        (1..3).map(|nth| chord_pitches(window, 0, nth)).collect()
+    };
+    let before = pitches(&window);
+    assert!(before.iter().flatten().all(|pitch| pitch != "F5"));
+    assert!(!enabled(&self::window().0, ids.respell), "nothing selected");
+    select_bar_zero(&mut window, &mut list);
+    assert!(enabled(&window, ids.respell));
+    let steps = undo_steps(&window);
+    window.run_action(ids.respell, &mut list);
+    assert_eq!(reading(&window), "1 note respelled");
+    assert_eq!(pitches(&window), [before[0].clone(), vec!["F5".to_owned()]]);
+    window.run_action(ids.respell, &mut list);
+    assert_eq!(
+        reading(&window),
+        "The notes are already spelled by the key signature"
+    );
+    assert_eq!(undo_steps(&window), steps + 1);
+}

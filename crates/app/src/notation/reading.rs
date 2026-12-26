@@ -48,8 +48,9 @@
 mod objects;
 
 use orchestra_core_model::{
-    BarId, BaseValue, BreakKind, CommandError, Document, DocumentError, EventRef, GraceKind, Note,
-    NoteValue, Pitch, RestValue, Selected, Selection, Staff, StaffId, Step, Tie, Violation,
+    BarId, BaseValue, BreakKind, CommandError, Document, DocumentError, EventRef, GraceKind, Key,
+    Mode, Note, NoteValue, Pitch, RestValue, Selected, Selection, Staff, StaffId, Step, Tie,
+    Violation,
 };
 use orchestra_core_time::{BarPosition, Duration};
 use orchestra_i18n::{FluentArgs, Localizer};
@@ -289,6 +290,79 @@ pub(crate) enum InputNews {
     Duration,
     /// The voice of the next entry was chosen (Primary+Alt+1–4, F2.22c2a, precision M6).
     Voice,
+}
+
+/// What the screen reader hears after *Respell by key signature* changed `count` notes, or found
+/// them all in order (F2.22d2b, ADR-0066 precision Q9).
+pub(crate) fn respelled(count: usize, localizer: &Localizer) -> Option<String> {
+    if count == 0 {
+        news("score-respelled-none", &[], localizer)
+    } else {
+        counted("score-respelled", count, localizer)
+    }
+}
+
+/// What the screen reader hears after a new key was set (F2.22d2b, precision Q3): "key signature,
+/// D major, 2 sharps", the words it uses for a key signature on the score (ADR-0065 RD9).
+pub(crate) fn key_set(key: Key, localizer: &Localizer) -> Option<String> {
+    let mut segments = vec![news("score-reading-key-signature", &[], localizer)?];
+    segments.extend(key_name(key, localizer));
+    segments.push(key_accidentals(key, localizer)?);
+    let separator = localizer.format("score-reading-separator", None).ok()?;
+    Some(segments.join(&separator))
+}
+
+/// The name of `key`, "D major"; `None` when its mode gives it no tonic. Shared by the readings
+/// and the *Key signature…* dialog.
+pub(crate) fn key_name(key: Key, localizer: &Localizer) -> Option<String> {
+    let Key::Traditional(key) = key;
+    let (step, alteration) = key.tonic()?;
+    // The tonic as a pitch class: the step and its accidental, without an octave.
+    let alter = match alteration.semitones().numerator() {
+        1 => "sharp",
+        -1 => "flat",
+        2 => "double-sharp",
+        -2 => "double-flat",
+        3 => "triple-sharp",
+        -3 => "triple-flat",
+        _ => "natural",
+    };
+    let mode = match key.mode() {
+        Mode::Major => "major",
+        Mode::Minor => "minor",
+        Mode::Dorian => "dorian",
+        Mode::Phrygian => "phrygian",
+        Mode::Lydian => "lydian",
+        Mode::Mixolydian => "mixolydian",
+        Mode::Locrian => "locrian",
+        Mode::None => "none",
+    };
+    let mut args = FluentArgs::new();
+    args.set("step", step_word(step));
+    args.set("alter", alter);
+    args.set("mode", mode);
+    let text = localizer.format("score-key", Some(&args)).ok()?;
+    Some(text.replace(['\u{2068}', '\u{2069}'], ""))
+}
+
+/// How many accidentals `key` has: "2 sharps", "no accidentals".
+pub(crate) fn key_accidentals(key: Key, localizer: &Localizer) -> Option<String> {
+    let Key::Traditional(key) = key;
+    let fifths = key.fifths();
+    let mut args = FluentArgs::new();
+    args.set("count", u64::from(fifths.unsigned_abs()));
+    args.set(
+        "kind",
+        match fifths.signum() {
+            1 => "sharps",
+            -1 => "flats",
+            _ => "none",
+        },
+    );
+    let text = localizer
+        .format("score-reading-key-accidentals", Some(&args))
+        .ok()?;
+    Some(text.replace(['\u{2068}', '\u{2069}'], ""))
 }
 
 /// The word Fluent selects on for a step (`$step`: c, d, e, f, g, a, b), shared by a pitch and a

@@ -45,6 +45,7 @@ mod actions;
 mod autosave_dialogs;
 mod file_failure;
 mod files;
+mod key_dialog;
 mod notation;
 mod preferences;
 mod project;
@@ -69,6 +70,7 @@ pub use files::{
     FileTexts, NameTemplate, ProjectTexts, open_request, project_error_dialog, replace_dialog,
     save_changes_dialog, save_request, unavailable_dialog, window_title,
 };
+pub use key_dialog::KeyMessage;
 pub use notation::{
     ACTUAL_SIZE, NotationView, PIXELS_PER_MM, ScoreClick, ScoreHit, ScoreState, ZOOM_STEPS,
     ZoomRequest, zoom_factor,

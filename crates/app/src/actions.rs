@@ -551,6 +551,26 @@ action_table! {
         repeatable: false,
         edit: None,
     },
+    /// `notation.key-signature` (F2.22d2b, ADR-0066 precisions V9, Q1–Q5): the dialog that sets the
+    /// key from the first selected bar on. In the Add menu. No default key.
+    key_signature => ActionSpec {
+        identifier: "notation.key-signature",
+        name: "menu-add-key-signature",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.respell` (F2.22d2b, precisions V10, Q6–Q9): the selected notes foreign to their key
+    /// spelled by it. In the Edit menu. No default key.
+    respell => ActionSpec {
+        identifier: "notation.respell",
+        name: "menu-edit-respell",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
 }
 /// Why the program's registry could not be built: its own tables are wrong (the tests of this
 /// crate build it for the three platforms, so this never reaches a user).
@@ -901,6 +921,8 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .separator()
         .action(ids.select_all)
         .separator()
+        .action(ids.respell)
+        .separator()
         .action(ids.preferences)
         .role(MenuRole::Preferences);
     // Full screen, then the notation view's zoom (F2.21a2, ADR-0061 NV4) after a separator.
@@ -911,7 +933,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.zoom_out)
         .action(ids.actual_size);
     // What is written on the selection (F2.22d2a, ADR-0066 precision V1), between View and Format
-    // as in MuseScore: a submenu for the tuplets, one for the ottava lines.
+    // as in MuseScore: a submenu for the tuplets, one for the ottava lines, the key (F2.22d2b).
     let tuplets = MenuModel::new()
         .action(ids.tuplet_2)
         .action(ids.tuplet_3)
@@ -951,6 +973,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         let (name, mnemonic) = title(index);
         add = add.submenu(name, mnemonic, items);
     }
+    let add = add.action(ids.key_signature);
     let mut bar = MenuModel::new();
     for (index, items) in [file, edit, view, add, format, help]
         .into_iter()

@@ -44,6 +44,7 @@ use crate::about::{AboutTexts, about_dialog};
 use crate::actions::{self, ActionIds};
 use crate::autosave_dialogs::AutosavePlace;
 use crate::files::{FileTexts, ProjectTexts};
+use crate::key_dialog::KeyDialog;
 use crate::notation::{ACTUAL_SIZE, NotationView, ScoreClick, ZoomRequest};
 use crate::preferences::{
     self, PreferencesTexts, PreferencesView, SavingWidgets, Section, ShortcutEditor, ThemeEditor,
@@ -144,6 +145,8 @@ pub struct MainWindow {
     /// The language's drop-down while the Language section is shown (F2.13): its first value
     /// follows the system's language when that is read again.
     language_choice: Option<WidgetId>,
+    /// The *Key signature…* dialog while it is open (F2.22d2b).
+    key_dialog: Option<KeyDialog>,
     /// The settings of the session (ADR-0050 DG6): the program hands its store in with
     /// [`MainWindow::attach_settings`]; until then (tests, screenshots) defaults that are never written.
     settings: SettingsStore,
@@ -257,6 +260,7 @@ impl MainWindow {
             requests: VecDeque::new(),
             about: texts.about.clone(),
             preferences_texts: texts.preferences.clone(),
+            key_dialog: None,
             preferences: None,
             playback_labels: Vec::new(),
             shortcut_editor: None,
@@ -779,6 +783,7 @@ impl MainWindow {
                 // Primary+wheel over the score (F2.21a2): applied once the queue is drained, it
                 // only changes the view (the interface lays it out at the next frame).
                 WindowMessage::Zoom(request) => zooms.push(Some(request)),
+                WindowMessage::Key(message) => inputs.push(ScoreInput::Key(message)),
                 WindowMessage::ScoreClick(click) => inputs.push(ScoreInput::Click(click)),
                 WindowMessage::ScoreMove(step) => inputs.push(ScoreInput::Move(step)),
                 WindowMessage::ScoreEscape => inputs.push(ScoreInput::Escape),

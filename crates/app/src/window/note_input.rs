@@ -30,6 +30,8 @@
 //! | Primary+2–9 | a tuplet on each selected chord or rest, of its value, kept as the first member (F2.22c2c2, P5, T1–T5) | a tuplet of the current duration at the caret, the caret on its first rest (P4) |
 //! | X | the selected chords' stems flipped from the drawn direction (F2.22c2b, M10) | the same: the chord just entered |
 //! | *Turn into normal notes* (no key) | the selection's tuplets become plain values (F2.22d2a, V8) | the same |
+//! | *Key signature…* (no key) | the dialog that sets the key from the first selected bar (F2.22d2b, V9) | the same |
+//! | *Respell by key signature* (no key) | the selected notes foreign to their key spelled by it (F2.22d2b, V10) | the same |
 //! | *Ottava lines* (no key) | a line over the selection, its notes staying in place (F2.22d2a, V3–V5) | the same |
 //! | *Automatic stem direction* (no key) | the selected chords' stems automatic again | the same |
 //!
@@ -71,16 +73,17 @@ use orchestra_core_model::{
     EventBody, EventChange, EventId, Move, NewBody, NewEvent, NoteId, NoteValue, ObjectRef,
     OttavaKind, Pitch, PitchShift, Placement, RestValue, Selected, Selection, StaffId,
     StemDirection, Step, Transaction, Tuplet, VoiceId, add_ottava_commands, holds_only_rests,
-    interval_above, note_above, plain_value_runs, remove_ottava_commands, staff_voice,
-    staff_voice_for_entry, voice_move_units, voice_rank,
+    interval_above, key_commands, note_above, plain_value_runs, remove_ottava_commands,
+    respell_commands, staff_voice, staff_voice_for_entry, voice_move_units, voice_rank,
 };
-use orchestra_core_time::BarIndex;
+use orchestra_core_time::{BarIndex, Duration};
 use orchestra_i18n::Localizer;
 use orchestra_invariant::ok_or_bug;
 use orchestra_ui::{ActionId, ActionState, DisplayList};
 
 use super::MainWindow;
 use crate::actions::ActionIds;
+use crate::key_dialog::{KeyDialog, KeyMessage};
 use crate::notation::ScoreClick;
 use crate::notation::reading::{self, InputNews};
 
@@ -261,6 +264,10 @@ pub(super) enum InputStep {
     PlainValues,
     /// *Ottava lines* (F2.22d2a, precisions V2–V5): a line of that kind over the selection.
     Ottava(OttavaKind),
+    /// *Key signature…* (F2.22d2b, precision V9): the dialog that sets the key.
+    KeySignature,
+    /// *Respell by key signature* (F2.22d2b, precision V10).
+    Respell,
 }
 
 /// The `normal` number of MuseScore's tuplet of `actual` notes (ADR-0066 M11, checked against
@@ -289,6 +296,8 @@ pub(super) enum ScoreInput {
     Escape,
     /// A step of note input, or Undo and Redo.
     Input(InputStep),
+    /// A choice in the *Key signature…* dialog, or its closing (F2.22d2b).
+    Key(KeyMessage),
 }
 
 /// The step of note input the action `id` asks for, if it is one (F2.22a2a). O(1) per action of
@@ -356,13 +365,27 @@ pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
     if let Some(&(_, number)) = tuplets.iter().find(|(t, _)| *t == id) {
         return Some(InputStep::Tuplet(number));
     }
-    // The actions that are one step each.
+    if let Some(&(_, base)) = durations.iter().find(|(d, _)| *d == id) {
+        Some(InputStep::Duration(base))
+    } else {
+        letters
+            .iter()
+            .find(|(l, _)| *l == id)
+            .map(|&(_, step)| InputStep::Note(step))
+            .or_else(|| single_step(ids, id))
+    }
+}
+
+/// The part of [`input_step`] for the actions that are one step each. O(their number).
+fn single_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
     let single = [
         (ids.flip_stem, InputStep::FlipStem),
         (ids.auto_stem, InputStep::AutoStem),
         (ids.system_break, InputStep::Break(BreakKind::System)),
         (ids.page_break, InputStep::Break(BreakKind::Page)),
         (ids.plain_values, InputStep::PlainValues),
+        (ids.key_signature, InputStep::KeySignature),
+        (ids.respell, InputStep::Respell),
         (ids.ottava_alta, InputStep::Ottava(OttavaKind::OttavaAlta)),
         (ids.ottava_bassa, InputStep::Ottava(OttavaKind::OttavaBassa)),
         (
@@ -384,17 +407,7 @@ pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
         (ids.undo, InputStep::Undo),
         (ids.redo, InputStep::Redo),
     ];
-    if let Some(&(_, step)) = single.iter().find(|(s, _)| *s == id) {
-        return Some(step);
-    }
-    if let Some(&(_, base)) = durations.iter().find(|(d, _)| *d == id) {
-        Some(InputStep::Duration(base))
-    } else {
-        letters
-            .iter()
-            .find(|(l, _)| *l == id)
-            .map(|&(_, step)| InputStep::Note(step))
-    }
+    single.iter().find(|(s, _)| *s == id).map(|&(_, step)| step)
 }
 
 impl MainWindow {
@@ -437,6 +450,7 @@ impl MainWindow {
                 ScoreInput::Move(step) => self.move_in_input(step),
                 ScoreInput::Escape => self.escape(),
                 ScoreInput::Input(step) => self.input(step, list),
+                ScoreInput::Key(message) => self.key_message(message, list),
             }
         }
         // The selection may have changed: Delete, `+` and the durations follow what it names
@@ -562,6 +576,8 @@ impl MainWindow {
             InputStep::Break(kind) => self.toggle_break(kind, list),
             InputStep::PlainValues => self.plain_values(list),
             InputStep::Ottava(kind) => self.add_ottava(kind, list),
+            InputStep::KeySignature => self.open_key_dialog(list),
+            InputStep::Respell => self.respell(list),
             InputStep::FlipStem => self.flip_stems(list),
             InputStep::AutoStem => self.automatic_stems(list),
             InputStep::Tuplet(number) => {
@@ -1055,6 +1071,99 @@ impl MainWindow {
         self.say(|localizer| reading::tuplets_plain(count, localizer));
     }
 
+    /// *Key signature…* (F2.22d2b, ADR-0066 precisions V9, Q1–Q2): opens the dialog on the key in
+    /// force at the start of the first selected bar. Nothing without a selection (the action is
+    /// disabled then).
+    fn open_key_dialog(&mut self, list: &mut DisplayList) {
+        let (Some(flow), Some(localizer)) = (self.flow.as_ref(), self.localizer.as_deref()) else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let Some(bar) = self.selection.key_bar(document) else {
+            return;
+        };
+        let Ok(key) = document.key_at(bar, Duration::ZERO) else {
+            return;
+        };
+        self.key_dialog = KeyDialog::open(&mut self.ui, (bar, key), localizer, list);
+    }
+
+    /// A message of the *Key signature…* dialog: a choice is kept (and the names of the keys
+    /// follow the mode); *OK* sets the key chosen, if it is another one, from the dialog's bar to
+    /// the next key change ([`key_commands`], precisions Q2–Q3), in one undo step, and the screen
+    /// reader says it. The selection stays.
+    fn key_message(&mut self, message: KeyMessage, list: &mut DisplayList) {
+        let Some(dialog) = self.key_dialog.as_mut() else {
+            return;
+        };
+        match message {
+            KeyMessage::Mode(_) | KeyMessage::Signature(_) => {
+                if let Some(localizer) = self.localizer.as_deref() {
+                    dialog.choose(&mut self.ui, message, localizer, list);
+                }
+            }
+            KeyMessage::Cancelled => self.key_dialog = None,
+            KeyMessage::Confirmed => {
+                let answer = dialog.answer();
+                self.key_dialog = None;
+                let (Some((bar, key)), Some(flow)) = (answer, self.flow.as_ref()) else {
+                    return;
+                };
+                let document = flow.project().editor().document();
+                let commands = match key_commands(document, bar, key) {
+                    Ok(commands) => commands,
+                    Err(error) => {
+                        self.say_refusal(&error.into());
+                        return;
+                    }
+                };
+                if self.run_commands(&commands, list) {
+                    self.say(|localizer| reading::key_set(key, localizer));
+                }
+            }
+        }
+    }
+
+    /// *Respell by key signature* (F2.22d2b, ADR-0066 precisions V10, Q6–Q9): the selected notes
+    /// foreign to their key spelled by it ([`respell_commands`]), in one undo step; the screen
+    /// reader says how many changed, or that there was nothing to change (then no undo step). The
+    /// selection stays. Nothing without notes.
+    fn respell(&mut self, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let notes = self.selection.notes(document);
+        if notes.is_empty() {
+            return;
+        }
+        let commands = match respell_commands(document, &notes) {
+            Ok(commands) => commands,
+            Err(error) => {
+                self.say_refusal(&error.into());
+                return;
+            }
+        };
+        if commands.is_empty() || self.run_commands(&commands, list) {
+            self.say(|localizer| reading::respelled(commands.len(), localizer));
+        }
+    }
+
+    /// Runs `commands` in one transaction (one undo step) and shows note input again; answers
+    /// whether they ran (a refusal is said aloud and changes nothing).
+    fn run_commands(&mut self, commands: &[Command], list: &mut DisplayList) -> bool {
+        let ran = self.run_transaction(list, |tx| {
+            for command in commands {
+                tx.execute(command)?;
+            }
+            Ok(())
+        });
+        if ran.is_ok() {
+            self.show_input();
+        }
+        ran.is_ok()
+    }
+
     /// *8va alta* and the other ottava lines (F2.22d2a, ADR-0066 precisions V3–V5): a line of
     /// `kind` over the selection, one per staff it touches ([`Selection::ottava_spans`]), the notes
     /// under it staying where they are on the staff ([`add_ottava_commands`]). One transaction,
@@ -1080,14 +1189,7 @@ impl MainWindow {
                 return;
             }
         };
-        let ran = self.run_transaction(list, |tx| {
-            for command in &commands {
-                tx.execute(command)?;
-            }
-            Ok(())
-        });
-        if ran.is_ok() {
-            self.show_input();
+        if self.run_commands(&commands, list) {
             self.say(|localizer| reading::ottavas_added(count, localizer));
         }
     }
@@ -1623,7 +1725,7 @@ impl MainWindow {
         let mut first_touched = None;
         if let Some(flow) = self.flow.as_ref() {
             let document = flow.project().editor().document();
-            let mut touched: Vec<(u32, orchestra_core_time::Duration, EventId)> = Vec::new();
+            let mut touched: Vec<(u32, Duration, EventId)> = Vec::new();
             for object in change.inserted().iter().chain(change.replaced()) {
                 if let ObjectRef::Event(id) = *object
                     && let Some(found) = document.event(id)
@@ -1809,23 +1911,25 @@ impl MainWindow {
 
     /// What the selection names, for the states of the actions: events (F2.22c1: Delete and the
     /// durations out of note input, precisions L1, L2), notes (`+`, L4), tuplets (*Turn into
-    /// normal notes*, F2.22d2a, V8) and drawn objects that Delete removes (V7), in this order. All
-    /// `false` without a project. O(objects selected).
-    fn selection_kinds(&self) -> (bool, bool, bool, bool) {
+    /// normal notes*, F2.22d2a, V8), drawn objects that Delete removes (V7) and a bar for *Key
+    /// signature…* (F2.22d2b, Q2), in this order. All `false` without a project. O(objects
+    /// selected).
+    fn selection_kinds(&self) -> [bool; 5] {
         let Some(flow) = self.flow.as_ref() else {
-            return (false, false, false, false);
+            return [false; 5];
         };
         let document = flow.project().editor().document();
         let removes = |object: &Selected| {
             matches!(*object, Selected::Object(raw)
                 if document.object(raw).is_some_and(removable))
         };
-        (
+        [
             !self.selected_events(document).is_empty(),
             self.selection.has_notes(document),
             self.selection.has_tuplet(document),
             self.selection.objects().iter().any(removes),
-        )
+            self.selection.key_bar(document).is_some(),
+        ]
     }
 
     /// Sets the states of the actions that depend on the document and on note input (choices J2
@@ -1842,7 +1946,7 @@ impl MainWindow {
             let editor = flow.project().editor();
             (editor.undo_steps() > 0, editor.redo_steps() > 0)
         });
-        let (events, notes, in_tuplet, objects) = self.selection_kinds();
+        let [events, notes, in_tuplet, objects, keyed] = self.selection_kinds();
         let range = self.selection.range().is_some();
         let tuplets = [
             ids.tuplet_2,
@@ -1920,6 +2024,8 @@ impl MainWindow {
                 (ids.delete, state(events || range || objects)),
                 // The Add menu (F2.22d2a): lines over selected music (V3), tuplets unmade (V8).
                 (ids.plain_values, state(in_tuplet)),
+                (ids.key_signature, state(keyed)),
+                (ids.respell, state(notes)),
                 (ids.ottava_alta, state(events || range)),
                 (ids.ottava_bassa, state(events || range)),
                 (ids.quindicesima_alta, state(events || range)),

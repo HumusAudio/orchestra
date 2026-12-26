@@ -43,6 +43,8 @@ menu-edit-delete = Delete
     .mnemonic = d
 menu-edit-select-all = Select all
     .mnemonic = a
+menu-edit-respell = Respell by key signature
+    .mnemonic = k
 menu-edit-preferences = Preferences…
     .mnemonic = n
 menu-view = View
@@ -73,6 +75,8 @@ menu-add-quindicesima-alta = 15ma alta
     .mnemonic = m
 menu-add-quindicesima-bassa = 15ma bassa
     .mnemonic = s
+menu-add-key-signature = Key signature…
+    .mnemonic = k
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Format
@@ -196,6 +200,23 @@ score-objects-deleted = { $count ->
     }
 score-refused-ottava = There is already an ottava line here
 score-refused-ottava-tie = A tied note would reach outside the ottava line
+# F2.22d2b (ADR-0066 V9–V10, Q1–Q9): notes respelled by their key signature ($count of them, or none to
+# change), then the dialog of menu-add-key-signature: its title, how far the key reaches, what
+# happens to instruments with another key, the choice of the mode and the list of keys (named by
+# score-key and score-reading-key-accidentals), with dialog-ok and dialog-cancel. Glossary:
+# respell, key_dialog, key_signature.
+score-respelled = { $count ->
+        [one] { $count } note respelled
+       *[other] { $count } notes respelled
+    }
+score-respelled-none = The notes are already spelled by the key signature
+key-dialog-title = Key signature
+key-dialog-message = The key holds from the start of the first selected measure to the next key change.
+key-dialog-instruments = This is the key at concert pitch: transposing instruments show their own. Instruments with a key signature of their own keep it.
+key-dialog-mode = Mode
+key-dialog-major = Major
+key-dialog-minor = Minor
+key-dialog-keys = Key
 # F2.22d1 (U7, U10): $count breaks added or removed. Glossary: layout_breaks.
 score-break-system = { $count ->
         [one] System break added

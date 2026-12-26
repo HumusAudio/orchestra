@@ -265,6 +265,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_ottava),
     },
     Scene {
+        name: "key-dialog",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_key_dialog),
+    },
+    Scene {
         name: "context-menu",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1352,10 +1358,26 @@ fn record_score_window_ottava(bounds: Rect, list: &mut DisplayList, context: &Sc
     record_typed(bounds, list, context, &keys);
 }
 
+/// The *Key signature…* dialog (F2.22d2b, ADR-0066 precisions V9, Q1): `score-window`, a click on
+/// the second bar's first chord, N twice, Alt+A, K (*Add → Key signature…*), then ↓: from the
+/// score's G major to D major. The guides' *Key signatures* section shows it.
+fn record_key_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let alt = Modifiers { alt: true, ..plain };
+    let keys = [
+        ('n', plain),
+        ('n', plain),
+        ('a', alt),
+        ('k', plain),
+        ('↓', plain),
+    ];
+    record_typed(bounds, list, context, &keys);
+}
+
 /// `score-window`, a click on the second bar's first chord, the focus in the score (the notation
 /// view's actions work while it is there, ADR-0048 AM3, as after the click a user makes), then
 /// `keys` pressed and released in turn, each a character with its modifiers (a line feed stands
-/// for the Enter key, F2.22d1, and an arrow → for the right arrow key, F2.22d2a), with a layout after
+/// for the Enter key, F2.22d1, and the arrows → and ↓ for their keys, F2.22d2a), with a layout after
 /// each as the event loop does. Shared by the scenes of note input.
 fn record_typed(
     bounds: Rect,
@@ -1386,6 +1408,7 @@ fn record_typed(
                     key: match c {
                         '\n' => Key::Named(NamedKey::Enter),
                         '→' => Key::Named(NamedKey::ArrowRight),
+                        '↓' => Key::Named(NamedKey::ArrowDown),
                         _ => Key::Character(c.to_string()),
                     },
                     physical: orchestra_ui::PhysicalKey::Other,

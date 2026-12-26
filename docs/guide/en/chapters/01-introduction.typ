@@ -409,6 +409,33 @@ These commands have no key at first: you can give them one in *Preferences → K
     *Add → Ottava lines → 8va alta*. The selected notes have not moved, and sound an octave higher.],
 )
 
+=== Key signatures
+
+To change key, select a note or a bar and choose *Add → Key signature…*. Choose *Major* or *Minor*,
+then one of the fifteen keys: each row says how many sharps or flats it has. Press *Enter*, or *OK*.
+The key holds from the start of the first selected bar to the next key change, for all the
+instruments; on the first bar it is the key of the score. If you choose the key that was there just
+before, the change goes, because it would say nothing.
+
+Transposing instruments, such as a clarinet, show their own key signature: in the list choose the
+key as it sounds. An instrument that has a key signature of its own keeps it. To take a key change
+away you can also click it and press *Delete*.
+
+#screenshot(
+  "/dist/screenshots/key-dialog.png",
+  [The Key signature dialog: after a click on a note of the second bar, *Add → Key signature…*, then
+    ↓ to go from G major to D major.],
+)
+
+The notes keep their sound and their name, and get the accidentals they need. If some now look odd,
+select them and choose *Edit → Respell by key signature*: the notes foreign to the key are written
+with its names. In C major an E♯ becomes an F and an F double sharp a G; coming from D♭ major to D
+major, G♭ becomes F♯. The usual accidentals stay as you wrote them: in C major both C♯ and D♭ are
+fine. The sound never changes, and tied notes change together. With a screen reader you hear how many
+notes were respelled.
+
+These two commands have no key at first either.
+
 #tip("Tip")[
   A new project has no instruments yet: adding them comes with the next preview, and with it note
   input on a score you start from scratch. Until then note input works in a project that already
