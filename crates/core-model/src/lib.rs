@@ -136,6 +136,9 @@ mod group;
 #[cfg(test)]
 mod group_tests;
 mod id;
+mod instrument;
+#[cfg(test)]
+mod instrument_tests;
 mod jump;
 mod key_input;
 #[cfg(test)]
@@ -222,6 +225,7 @@ pub use id::{
     IdSet, InstrumentId, JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId,
     SlurId, StaffId, TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
 };
+pub use instrument::{InstrumentFamily, InstrumentKind, NewInstrument};
 pub use jump::{Jump, JumpFires, JumpSpec, JumpTarget, Marker, MarkerKind, RepeatsAfterJump};
 pub use key_input::{key_commands, respell_commands};
 pub use mark_command::{MarkSpec, NewVolta};

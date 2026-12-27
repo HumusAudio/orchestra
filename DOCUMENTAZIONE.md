@@ -2699,7 +2699,8 @@ prima le sotto-parentesi al suo interno, tutto in un passo che l'annullamento ri
 risultato che viola la regola 14 viene **rifiutato**, mai riparato: restringere una parentesi così
 che una sotto-parentesi sporga viene rifiutato, non seguito da una sotto-parentesi ristretta, come
 per le marcature. La modifica primitiva (`Object::Group`) controlla solo che le due tracce esistano
-(oggi le tracce non si tolgono mai, quindi l'annullamento può sempre rimettere un gruppo); il resto
+(una traccia nominata da un gruppo non si può togliere, quindi l'annullamento può sempre rimettere
+il gruppo); il resto
 è il controllo locale dopo il comando, che guarda tutti i gruppi ogni volta che uno è cambiato,
 rimozioni comprese. Il builder ha `add_group(kind, first, last)` e controlla le regole quando
 costruisce, quindi una sotto-parentesi può essere aggiunta prima della sua parentesi.
@@ -2710,11 +2711,11 @@ celle né forma, quindi la riproduzione lì non legge nulla. `ChangeSet` ora ha 
 indipendenti (forma, gruppi, tolleranza, mappa dei tempi); il lint `struct_excessive_bools` di
 clippy è zittito con `#[expect]` e questo motivo, perché ogni combinazione è possibile.
 
-**Quando le tracce arrivano e se ne vanno.** Nessun comando aggiunge, toglie o riordina ancora le
-tracce. L'ADR-0058 GR7 dice già cosa dovranno fare quei comandi: togliere la prima o l'ultima
-traccia di un gruppo lo restringe, un gruppo rimasto vuoto sparisce (una parentesi con le sue
-sotto-parentesi), una traccia inserita dentro un gruppo ne fa parte, e uno spostamento che
-spezzerebbe un gruppo deve dire cosa gli succede.
+**Quando le tracce arrivano e se ne vanno.** L'ADR-0058 GR7 dice cosa succede ai gruppi, e da
+F2.22e1 i comandi sugli strumenti lo fanno (vedi `instrument` più avanti): togliere la prima o
+l'ultima traccia di un gruppo lo restringe, un gruppo rimasto vuoto sparisce, una traccia inserita
+dentro un gruppo ne fa parte. Nessun comando riordina ancora le tracce; uno spostamento che
+spezzerebbe un gruppo dovrà dire cosa gli succede.
 
 **Test.** `src/group_tests.rs` (7 casi, su una piccola orchestra di sette tracce con un pianoforte
 in mezzo): una disposizione orchestrale costruita passo per passo, con change set che nominano il
@@ -3772,6 +3773,73 @@ abbellimento con il suo accordo principale, sovrascrittura, `DeleteBars`) e mant
 l'accordo si sposta o cambia altezza; il costruttore e il caricatore; le funzioni sulle direzioni.
 Il test a proprietà dei comandi estrae un 28° tipo di comando (`op` 27): da uno a tre eventi, in
 su, in giù o automatici.
+
+#### Strumenti: tipo, aggiunta e rimozione (`instrument`, `edit`, F2.22e1)
+
+`src/instrument.rs` (passo F2.22e1, ADR-0068, le scelte Z1–Z7 del proprietario del 2026-12-27)
+dice **che cos'è** uno strumento e contiene i due comandi che ne aggiungono e ne tolgono uno. Prima
+gli strumenti li faceva solo il builder, e il modello ne conosceva solo il nome.
+
+```rust
+let kind = InstrumentKind::Violin;
+let instrument = NewInstrument::of_kind(kind, "Violino")?;
+let at = kind.score_position(editor.document());
+editor.execute(&Command::AddInstrument { instrument, at })?;
+editor.execute(&Command::RemoveInstrument(track))?;
+```
+
+**Il tipo.** Il nome è testo dell'utente ("Vl. 1"); `Instrument::kind()` è un
+`Option<InstrumentKind>` che dice che è un violino, comunque si chiami e in qualunque lingua. I
+tipi sono 30, in ordine di partitura (l'ordine delle varianti, quindi quello di `Ord`), divisi in
+cinque famiglie: legni, ottoni, tastiere e corde pizzicate, voci, archi. `None` vuol dire "non si
+sa" ed è valido quanto gli altri: è il caso di ogni strumento di un file più vecchio. Il tipo
+**descrive e non comanda**: dà righi, chiavi e trasposizione di partenza a uno strumento *nuovo*;
+dopo, quei dati sono dello strumento e nessuno li confronta con il tipo. Perciò la tabella non è una
+seconda copia di nulla. Chitarra e tenore hanno la chiave di violino con l'8 sotto, che contiene già
+l'ottava, e quindi non traspongono; ottavino e contrabbasso hanno chiavi normali e traspongono di
+un'ottava.
+
+**Il posto in partitura.** `score_position` risponde: dopo l'ultima traccia il cui tipo non viene
+più tardi (così un secondo violino va sotto il primo); se non c'è, prima della prima traccia di tipo
+noto; se nessun tipo è noto, in fondo. Le tracce senza tipo non si confrontano e non si spostano. Il
+comando accetta qualunque posizione: l'ordine è una proposta, non una regola del documento.
+
+**Aggiungere.** `AddInstrument` controlla la posizione e i righi prima di prendere ID, costruisce la
+traccia intera con `Track::empty` (la stessa funzione usata dal builder, così i due non possono
+divergere), scrive una pausa di battuta intera in ogni battuta di ogni rigo e la inserisce con
+**una sola modifica**.
+
+**Togliere.** `RemoveInstrument` toglie prima ciò che nomina la traccia da fuori: i gruppi che
+iniziano o finiscono lì si restringono (o spariscono, se erano solo quella traccia), la sua
+tolleranza, le direzioni dei gambi dei suoi accordi; poi la traccia. Si può togliere anche l'ultima.
+Undo applica le modifiche inverse in ordine inverso, quindi la traccia torna prima di ciò che ne ha
+bisogno, con gli stessi ID.
+
+**Sotto: `Object::Track { at, track }`.** Il livello delle modifiche riceve la traccia intera, in
+una `Box` perché le altre modifiche restino piccole. La cronologia tiene la traccia stessa, spostata
+e mai copiata, e `Track::heap_bytes` ne conta la musica nel limite di memoria. L'indice delle voci
+contiene la **posizione** della traccia, quindi `place_track` e `take_track` reindicizzano le voci
+delle tracce più in basso; eventi, note, legature di valore e di portamento entrano ed escono dai
+loro indici. `take_track` rifiuta (`TrackInUse`) una traccia che un gruppo o una tolleranza nomina
+ancora: rimetterli conterebbe su una traccia che non c'è.
+
+**Chi ascolta.** `ChangeSet::tracks_changed()` è vero quando una traccia è arrivata o se n'è andata.
+L'esecuzione prima confrontava il **numero** delle tracce, quindi non avrebbe visto uno strumento
+tolto e uno aggiunto nello stesso passo: ora legge questo flag e ricalcola tutto. L'incisore
+confronta già l'elenco dei righi. Se la traccia ha ripetizioni di battuta o regole di passaggio
+risulta cambiata anche la forma, perché il percorso srotolato le legge.
+
+**Costo** (`benches/editor.rs`, istruzioni, partitura normale / pesante): `add_instrument`, un
+pianoforte in mezzo, 0,47 / 1,66 milioni; `remove_instrument`, il primo strumento con la sua musica,
+0,34 / 3,57 milioni. La reincisione di tutta la partitura che ne segue si misurerà in F2.23.
+
+**Test.** `src/instrument_tests.rs` (13 casi): la tabella in ordine e con gli intervalli chiamati
+per nome; ogni tipo al suo posto qualunque sia l'ordine di aggiunta; le tracce di tipo ignoto; le
+pause; i rifiuti che non consumano ID; i gruppi attorno e quelli che si restringono; ogni strumento
+del documento ricco tolto e rimesso; la modifica primitiva che rifiuta una traccia in uso o doppia.
+Il test a proprietà dei comandi estrae un 29° tipo di comando (`op` 28), fino a una partitura senza
+strumenti; lo fanno anche l'oracolo dell'incisione (op 32) e `tests/update_props.rs`
+dell'esecuzione, che ha in più il caso fisso dello strumento sostituito.
 
 ### orchestra-text
 
@@ -5783,10 +5851,10 @@ gli altri; da F2.05 è una libreria più due binari, `orchestra` e lo strumento 
 
 #### Il file di progetto
 
-`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 6** (ADR-0029, con le
+`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 7** (ADR-0029, con le
 scelte I1–I10 del proprietario del 2026-11-06; la versione 2 ha aggiunto le linee d'ottava in
 F2.19c2a, la versione 3 i gruppi di strumenti in F2.20a2b1, la versione 4 la sezione `layout` con
-le interruzioni forzate in F2.20a3b, la versione 5 la spaziatura in quella sezione in F2.20b1, la versione 6 le direzioni dei gambi lì in F2.22c2b): un solo file JSON UTF-8, `.orchestra`, scritto con
+le interruzioni forzate in F2.20a3b, la versione 5 la spaziatura in quella sezione in F2.20b1, la versione 6 le direzioni dei gambi lì in F2.22c2b, la versione 7 il tipo degli strumenti in F2.22e1): un solo file JSON UTF-8, `.orchestra`, scritto con
 `serde` e `serde_json`, che usa solo questo crate (il modello non ha dipendenze di
 serializzazione, S4). L'API pubblica è fatta di quattro funzioni:
 
@@ -5864,7 +5932,7 @@ ornamenti `"trill[1]"`, `"tremolo[3]"`; tutto ciò che è raro è un oggetto con
   variante Rust non cambi mai il file.
 - `schema.rs`: le struct serde della versione corrente, tutte con `deny_unknown_fields`. Il
   suffisso di un record è la versione in cui sono cambiati per l'ultima volta **i suoi campi**: la
-  versione 2 ha aggiunto l'elenco `ottavas` a una traccia, quindi solo `TrackV2` e il nuovo
+  versione 2 ha aggiunto l'elenco `ottavas` a una traccia, quindi il record della traccia (allora `TrackV2`) e il nuovo
   `OttavaV2` (`{"id", "bar", "at", "end_bar", "end_at", "staff", "kind"}`, il tipo scritto come
   il segno stampato, da `"8va"` a `"22mb"`) portano un 2; la versione 3 ha aggiunto l'elenco
   `groups` al documento, quindi `DocumentV3` e il nuovo `GroupV3` portano un 3 (`{"id", "kind",
@@ -5879,7 +5947,12 @@ ornamenti `"trill[1]"`, `"tremolo[3]"`; tutto ciò che è raro è un oggetto con
   centesimi interi, tutti e tre obbligatori, omesso quando è il predefinito;
   `"bar_spacing": [{"bar", "factor"}]`, un record per battuta in ordine di partitura, omesso quando
   è vuoto; `FileV4` tiene il suo nome, i suoi campi non sono cambiati). La migrazione `v4 → v5`
-  alza solo il numero di versione, e `tests/golden/v5/` contiene `spacing` e l'`everything` di quella versione; la versione 6 ha aggiunto le direzioni dei gambi a quella sezione (ADR-0067), quindi `LayoutV6` e il nuovo `StemV6` portano un 6 (`"stems": [{"event", "stem"}]`, `stem` `"up"` o `"down"`, un record per accordo in ordine di ID dell'evento, omesso quando è vuoto). La migrazione `v5 → v6` alza solo il numero di versione, e `tests/golden/v6/` contiene `stems` e l'`everything` di oggi. Ogni altro
+  alza solo il numero di versione, e `tests/golden/v5/` contiene `spacing` e l'`everything` di quella versione; la versione 6 ha aggiunto le direzioni dei gambi a quella sezione (ADR-0067), quindi `LayoutV6` e il nuovo `StemV6` portano un 6 (`"stems": [{"event", "stem"}]`, `stem` `"up"` o `"down"`, un record per accordo in ordine di ID dell'evento, omesso quando è vuoto). La migrazione `v5 → v6` alza solo il numero di versione, e `tests/golden/v6/` contiene `stems` e l'`everything` di quella versione; la versione 7 ha
+  aggiunto a una traccia che cos'è il suo strumento (ADR-0068), quindi `TrackV2` è diventato
+  `TrackV7` (`"kind": "violin"`, uno di 30 nomi inglesi, omesso quando non si sa; un altro nome è
+  un errore di schema). La migrazione `v6 → v7` alza solo il numero di versione, e
+  `tests/golden/v7/` contiene `instrument_kinds`, con uno strumento per tipo, e l'`everything` di
+  oggi. Ogni altro
   record tiene il suo nome `V1`; le assenze
   strutturali (nessun punto, nessuna legatura, scostamenti a zero, elenchi vuoti) si omettono, le
   impostazioni (la tolleranza, lo stile di numerazione, parentesi e numero di un gruppo
@@ -5950,10 +6023,9 @@ Un file di una versione più vecchia segue una strada più lenta quando viene ca
 generico, la catena delle migrazioni di `src/project/migrate.rs` (`MIGRATIONS[k]` migra dalla
 versione `k + 1` alla `k + 2`, ognuna una funzione pura sull'albero; il motore,
 `src/migration.rs`, in comune con il file delle impostazioni da F2.12a2, imposta `orchestra_format`
-dopo ogni passo), poi lo schema corrente. La catena ha tre passi, `v1 → v2`, `v2 → v3` e `v3 → v4`, che
-non cambiano nulla tranne il numero di versione (un file della versione 1 non ha linee d'ottava,
-uno della versione 2 non ha gruppi, uno della versione 3 non ha interruzioni, e ogni albero è già
-un albero valido della versione successiva);
+dopo ogni passo), poi lo schema corrente. La catena ha sei passi, da `v1 → v2` a `v6 → v7`, che
+non cambiano nulla tranne il numero di versione (ogni versione ha solo aggiunto elenchi o campi
+facoltativi, quindi ogni albero è già un albero valido della versione successiva);
 ognuno è comunque una funzione, così la lunghezza della catena si
 controlla contro `FORMAT_VERSION` e un passo dimenticato è un errore. Perché una versione nuova
 per un elenco facoltativo: un lettore della versione 1 rifiuta i campi sconosciuti (S8), quindi un
@@ -12109,7 +12181,9 @@ ritrovati rimettendo il byte a `2`), e il 2026-12-09 (F2.20a3b, versione 4) anco
 (F2.20b1, versione 5) per tutte e sei (`"orchestra_format": 5`, lunghezze invariate, i vecchi hash
 ritrovati rimettendo il byte a `4`: il preset non ha scelte di spaziatura), e il 2026-12-24
 (F2.22c2b, versione 6) di nuovo per tutte e sei (`"orchestra_format": 6`, lunghezze invariate, i
-vecchi hash ritrovati rimettendo il byte a `5`: i preset non hanno scelte di gambi). Quei giorni le
+vecchi hash ritrovati rimettendo il byte a `5`: i preset non hanno scelte di gambi), e il 2026-12-27
+(F2.22e1, versione 7) ancora per tutte e sei (`"orchestra_format": 7`, i vecchi hash di nuovo con
+il byte a `6`: gli strumenti di quelle partiture sono di tipo ignoto). Quei giorni le
 partiture "full" sono cambiate anche per motivi propri, ognuno controllato allo stesso modo:
 togliendo gli oggetti nuovi (i gruppi in F2.20a2b1, le interruzioni forzate in F2.20a3b:
 un'interruzione di pagina prima della sezione C e prima di ogni movimento tranne il primo, una di

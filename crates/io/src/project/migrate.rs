@@ -33,9 +33,11 @@
 //! - **`v5 → v6`** (F2.22c2b, ADR-0067): version 6 adds the stem directions forced on chords to
 //!   the `layout` section, omitted when there are none. A version-5 tree is already a valid
 //!   version-6 tree where every stem is automatic ([`v5_to_v6`]).
+//! - **`v6 → v7`** (F2.22e1, ADR-0068): version 7 adds to a track what its instrument is, omitted
+//!   when unknown. A version-6 tree is already a valid version-7 tree ([`v6_to_v7`]).
 //!
-//! The golden files of versions 1 to 5 (`tests/golden/v1/` to `tests/golden/v5/`) are read
-//! through the chain in the tests, those of version 6 (`tests/golden/v6/`) directly. The machinery itself is also tested with a test-only
+//! The golden files of versions 1 to 6 (`tests/golden/v1/` to `tests/golden/v6/`) are read
+//! through the chain in the tests, those of version 7 (`tests/golden/v7/`) directly. The machinery itself is also tested with a test-only
 //! chain below (ADR-0029 S11).
 //!
 //! # Cost
@@ -51,7 +53,8 @@ pub use crate::migration::MigrationError;
 
 /// The chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Its length is always
 /// `FORMAT_VERSION - 1` (checked by a unit test).
-pub(crate) const MIGRATIONS: [Migration; 5] = [v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6];
+pub(crate) const MIGRATIONS: [Migration; 6] =
+    [v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7];
 
 /// `v1 → v2` (F2.19c2a): nothing to change. Version 2 only added the optional `ottavas` list of a
 /// track, which a version-1 file never has; the machinery then sets `orchestra_format` to 2.
@@ -125,6 +128,17 @@ fn v4_to_v5(tree: Value) -> Result<Value, MigrationError> {
 /// # Errors
 /// [`MigrationError::NotAnObject`] if the tree is not an object.
 fn v5_to_v6(tree: Value) -> Result<Value, MigrationError> {
+    v1_to_v2(tree)
+}
+
+/// `v6 → v7` (F2.22e1, ADR-0068, owner's choice Z3): nothing to change. Version 7 only added one
+/// optional entry to a track (`kind`, what its instrument is), which a version-6 file never has: it
+/// reads as a version-7 file whose instruments are all of unknown kind; the machinery then sets
+/// `orchestra_format` to 7. O(1).
+///
+/// # Errors
+/// [`MigrationError::NotAnObject`] if the tree is not an object.
+fn v6_to_v7(tree: Value) -> Result<Value, MigrationError> {
     v1_to_v2(tree)
 }
 

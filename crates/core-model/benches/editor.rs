@@ -24,6 +24,10 @@
 //! - `undo_paste`: the undo of a transaction of 200 notes (a paste).
 //! - `insert_bar` and `delete_bar`: one bar in the middle of the score (O(bars × voices) pointer
 //!   moves, the meter map, the tempo map; deletion also clips, carries and cascades).
+//! - `add_instrument` and `remove_instrument` (F2.22e1, ADR-0068): a piano added in the middle of
+//!   the score (a whole-bar rest per bar and staff, the indices of its events, the positions of
+//!   the voices below), and the first instrument removed with all its music, which moves into the
+//!   history. Rare actions: they must only stay well within the time of the new layout they cause.
 //! - `change_meter` and `irregular_bar` (F1.11c, `KeepBars`): a 3/4 at the middle bar (on the
 //!   heavy score its section lasts 60 bars, each now overfull, whose ties are checked:
 //!   ADR-0026 Y7), and the middle bar made a bar of two quarters.
@@ -68,8 +72,9 @@ use std::hint::black_box;
 use gungraun::prelude::*;
 use orchestra_core_model::{
     Alteration, BaseValue, Command, Document, DynamicLevel, DynamicMark, DynamicPlacement, Editor,
-    EventChange, EventId, MarkSpec, MeterMode, MoveMode, MovePlayed, NewBody, NewEvent, NoteId,
-    NoteValue, OttavaKind, Pitch, Placement, ResizePlayed, ScorePoint, Step, Tie,
+    EventChange, EventId, InstrumentKind, MarkSpec, MeterMode, MoveMode, MovePlayed, NewBody,
+    NewEvent, NewInstrument, NoteId, NoteValue, OttavaKind, Pitch, Placement, ResizePlayed,
+    ScorePoint, Step, Tie,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, Duration, IrregularBar, Meter, MeterChange, Rational,
@@ -315,6 +320,43 @@ fn delete_bar(input: Editor) -> Editor {
     editor
 }
 
+// The editor of the score, with the command that adds a piano in the middle of its instruments.
+fn piano_command(size: Size) -> (Editor, Command) {
+    let editor = editor(size);
+    let command = Command::AddInstrument {
+        instrument: NewInstrument::of_kind(InstrumentKind::Piano, "Piano").unwrap(),
+        at: editor.document().tracks().len() / 2,
+    };
+    (editor, command)
+}
+
+// One instrument added.
+#[library_benchmark]
+#[bench::normal(piano_command(Size::Normal))]
+#[bench::heavy(piano_command(Size::Heavy))]
+fn add_instrument(input: (Editor, Command)) -> (Editor, Command) {
+    let (mut editor, command) = input;
+    let _ = black_box(editor.execute(black_box(&command)));
+    (editor, command)
+}
+
+// The editor of the score, with the command that removes its first instrument.
+fn removal_command(size: Size) -> (Editor, Command) {
+    let editor = editor(size);
+    let command = Command::RemoveInstrument(editor.document().tracks().first().unwrap().id());
+    (editor, command)
+}
+
+// One instrument removed with all its music.
+#[library_benchmark]
+#[bench::normal(removal_command(Size::Normal))]
+#[bench::heavy(removal_command(Size::Heavy))]
+fn remove_instrument(input: (Editor, Command)) -> (Editor, Command) {
+    let (mut editor, command) = input;
+    let _ = black_box(editor.execute(black_box(&command)));
+    (editor, command)
+}
+
 // An editor and the `Rewrite` meter change to 3/4 at the middle bar, checked to succeed outside
 // the measured region: on the heavy score it rewrites the 60 bars up to the 6/8 of bar 560, on the
 // normal score the 10 bars up to the 6/8 of bar 60.
@@ -521,6 +563,8 @@ library_benchmark_group!(
         undo_paste,
         insert_bar,
         delete_bar,
+        add_instrument,
+        remove_instrument,
         change_meter,
         irregular_bar,
         rewrite_meter,

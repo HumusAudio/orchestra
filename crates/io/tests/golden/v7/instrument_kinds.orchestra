@@ -1,0 +1,756 @@
+{
+  "orchestra_format": 7,
+  "written_by": "Orchestra 0.0.0",
+  "next_id": 137,
+  "document": {
+    "meter": {
+      "initial": {
+        "meter": "4/4"
+      }
+    },
+    "bars": [
+      2
+    ],
+    "tempo": {
+      "id": 1,
+      "change": {
+        "immediate": {
+          "unit": "1/4",
+          "bpm": "100",
+          "shown": true
+        }
+      }
+    },
+    "key": {
+      "fifths": 0,
+      "mode": "major"
+    },
+    "numbering": "continue"
+  },
+  "tracks": [
+    {
+      "id": 3,
+      "instrument": 4,
+      "name": "Flute",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 5,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 6,
+          "home_staff": 5
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "instrument": 8,
+      "name": "Piccolo",
+      "kind": "piccolo",
+      "transposition": {
+        "steps": 7,
+        "semitones": "12"
+      },
+      "staves": [
+        {
+          "id": 9,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 10,
+          "home_staff": 9
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "instrument": 12,
+      "name": "Flute",
+      "kind": "flute",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 13,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 14,
+          "home_staff": 13
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "instrument": 16,
+      "name": "Oboe",
+      "kind": "oboe",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 17,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 18,
+          "home_staff": 17
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "instrument": 20,
+      "name": "EnglishHorn",
+      "kind": "english_horn",
+      "transposition": {
+        "steps": -4,
+        "semitones": "-7"
+      },
+      "staves": [
+        {
+          "id": 21,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 22,
+          "home_staff": 21
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "instrument": 24,
+      "name": "Clarinet",
+      "kind": "clarinet",
+      "transposition": {
+        "steps": -1,
+        "semitones": "-2"
+      },
+      "staves": [
+        {
+          "id": 25,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 26,
+          "home_staff": 25
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "instrument": 28,
+      "name": "BassClarinet",
+      "kind": "bass_clarinet",
+      "transposition": {
+        "steps": -8,
+        "semitones": "-14"
+      },
+      "staves": [
+        {
+          "id": 29,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 30,
+          "home_staff": 29
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "instrument": 32,
+      "name": "AltoSaxophone",
+      "kind": "alto_saxophone",
+      "transposition": {
+        "steps": -5,
+        "semitones": "-9"
+      },
+      "staves": [
+        {
+          "id": 33,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 34,
+          "home_staff": 33
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "instrument": 36,
+      "name": "TenorSaxophone",
+      "kind": "tenor_saxophone",
+      "transposition": {
+        "steps": -8,
+        "semitones": "-14"
+      },
+      "staves": [
+        {
+          "id": 37,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 38,
+          "home_staff": 37
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "instrument": 40,
+      "name": "BaritoneSaxophone",
+      "kind": "baritone_saxophone",
+      "transposition": {
+        "steps": -12,
+        "semitones": "-21"
+      },
+      "staves": [
+        {
+          "id": 41,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 42,
+          "home_staff": 41
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "instrument": 44,
+      "name": "Bassoon",
+      "kind": "bassoon",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 45,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 46,
+          "home_staff": 45
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "instrument": 48,
+      "name": "Horn",
+      "kind": "horn",
+      "transposition": {
+        "steps": -4,
+        "semitones": "-7"
+      },
+      "staves": [
+        {
+          "id": 49,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 50,
+          "home_staff": 49
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "instrument": 52,
+      "name": "Trumpet",
+      "kind": "trumpet",
+      "transposition": {
+        "steps": -1,
+        "semitones": "-2"
+      },
+      "staves": [
+        {
+          "id": 53,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 54,
+          "home_staff": 53
+        }
+      ]
+    },
+    {
+      "id": 55,
+      "instrument": 56,
+      "name": "Trombone",
+      "kind": "trombone",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 57,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 58,
+          "home_staff": 57
+        }
+      ]
+    },
+    {
+      "id": 59,
+      "instrument": 60,
+      "name": "Euphonium",
+      "kind": "euphonium",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 61,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 62,
+          "home_staff": 61
+        }
+      ]
+    },
+    {
+      "id": 63,
+      "instrument": 64,
+      "name": "Tuba",
+      "kind": "tuba",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 65,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 66,
+          "home_staff": 65
+        }
+      ]
+    },
+    {
+      "id": 67,
+      "instrument": 68,
+      "name": "Piano",
+      "kind": "piano",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 69,
+          "clef": "G2"
+        },
+        {
+          "id": 70,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 71,
+          "home_staff": 69
+        },
+        {
+          "id": 72,
+          "home_staff": 70
+        }
+      ]
+    },
+    {
+      "id": 73,
+      "instrument": 74,
+      "name": "Harpsichord",
+      "kind": "harpsichord",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 75,
+          "clef": "G2"
+        },
+        {
+          "id": 76,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 77,
+          "home_staff": 75
+        },
+        {
+          "id": 78,
+          "home_staff": 76
+        }
+      ]
+    },
+    {
+      "id": 79,
+      "instrument": 80,
+      "name": "Organ",
+      "kind": "organ",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 81,
+          "clef": "G2"
+        },
+        {
+          "id": 82,
+          "clef": "F4"
+        },
+        {
+          "id": 83,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 84,
+          "home_staff": 81
+        },
+        {
+          "id": 85,
+          "home_staff": 82
+        },
+        {
+          "id": 86,
+          "home_staff": 83
+        }
+      ]
+    },
+    {
+      "id": 87,
+      "instrument": 88,
+      "name": "Harp",
+      "kind": "harp",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 89,
+          "clef": "G2"
+        },
+        {
+          "id": 90,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 91,
+          "home_staff": 89
+        },
+        {
+          "id": 92,
+          "home_staff": 90
+        }
+      ]
+    },
+    {
+      "id": 93,
+      "instrument": 94,
+      "name": "Guitar",
+      "kind": "guitar",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 95,
+          "clef": "G2-1"
+        }
+      ],
+      "voices": [
+        {
+          "id": 96,
+          "home_staff": 95
+        }
+      ]
+    },
+    {
+      "id": 97,
+      "instrument": 98,
+      "name": "Soprano",
+      "kind": "soprano",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 99,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 100,
+          "home_staff": 99
+        }
+      ]
+    },
+    {
+      "id": 101,
+      "instrument": 102,
+      "name": "MezzoSoprano",
+      "kind": "mezzo_soprano",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 103,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 104,
+          "home_staff": 103
+        }
+      ]
+    },
+    {
+      "id": 105,
+      "instrument": 106,
+      "name": "Alto",
+      "kind": "alto",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 107,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 108,
+          "home_staff": 107
+        }
+      ]
+    },
+    {
+      "id": 109,
+      "instrument": 110,
+      "name": "Tenor",
+      "kind": "tenor",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 111,
+          "clef": "G2-1"
+        }
+      ],
+      "voices": [
+        {
+          "id": 112,
+          "home_staff": 111
+        }
+      ]
+    },
+    {
+      "id": 113,
+      "instrument": 114,
+      "name": "Baritone",
+      "kind": "baritone",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 115,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 116,
+          "home_staff": 115
+        }
+      ]
+    },
+    {
+      "id": 117,
+      "instrument": 118,
+      "name": "Bass",
+      "kind": "bass",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 119,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 120,
+          "home_staff": 119
+        }
+      ]
+    },
+    {
+      "id": 121,
+      "instrument": 122,
+      "name": "Violin",
+      "kind": "violin",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 123,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 124,
+          "home_staff": 123
+        }
+      ]
+    },
+    {
+      "id": 125,
+      "instrument": 126,
+      "name": "Viola",
+      "kind": "viola",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 127,
+          "clef": "C3"
+        }
+      ],
+      "voices": [
+        {
+          "id": 128,
+          "home_staff": 127
+        }
+      ]
+    },
+    {
+      "id": 129,
+      "instrument": 130,
+      "name": "Cello",
+      "kind": "cello",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 131,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 132,
+          "home_staff": 131
+        }
+      ]
+    },
+    {
+      "id": 133,
+      "instrument": 134,
+      "name": "DoubleBass",
+      "kind": "double_bass",
+      "transposition": {
+        "steps": -7,
+        "semitones": "-12"
+      },
+      "staves": [
+        {
+          "id": 135,
+          "clef": "F4"
+        }
+      ],
+      "voices": [
+        {
+          "id": 136,
+          "home_staff": 135
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "tolerance": "1/32"
+  }
+}

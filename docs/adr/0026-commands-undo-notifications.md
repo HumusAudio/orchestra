@@ -481,6 +481,23 @@ F2.22e.
   ID instead of being overwritten (new error `NotTupletStart`). Still one composed command, one
   step of undo; several of them in one transaction make one step (T2).
 
+### 19. Precision made in F2.22e1: instruments added and removed (approved by the owner on 2026-12-27)
+
+- **One new kind of object**, `Object::Track { at, track }` (reference `ObjectRef::Track`): the
+  whole track with its position, boxed so that the other edits stay small. It is inserted and
+  removed, never replaced. The voices of the tracks below are indexed again, since that index
+  stores positions.
+- **Two commands**, `AddInstrument` and `RemoveInstrument` (ADR-0068). A removed track is moved into
+  the history, and its music counts towards the history's memory limit (§3).
+- **The rule "an insertion checks only what no other edit can take away" for tracks.** Groups and tolerance overrides are inserted relying on their
+  track, so a track they still name is not removed (`TrackInUse`): the command removes or shrinks
+  them first. Staves still go only with their whole track.
+- **The change set** has one flag more, `tracks_changed()`; the cells of the track are not listed.
+  A track with bar repeats or pass rules also reports the form as changed.
+- **Tests.** `instrument_tests` (13 cases); the property test of the commands draws a 29th kind
+  (`op` 28), down to a score without tracks and back; the engraving oracle (op 32) and the
+  playback property test do the same with their own checks.
+
 ## Alternatives rejected
 
 - **Trait objects with hand-written `do`/`undo`** (classic command pattern): every command carries

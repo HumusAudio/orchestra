@@ -157,6 +157,14 @@ pub enum DocumentError {
     /// no event, no tuplet, no dynamic, hairpin or pass rule applying to it alone (F2.22c2a, ADR-0066
     /// precision M2). Only an undo removes a voice, and it always finds it so.
     VoiceNotRemovable(VoiceId),
+    /// A track still named by a group or by a tolerance override cannot be removed: those go
+    /// first, as `Command::RemoveInstrument` does (F2.22e1, ADR-0068).
+    TrackInUse(TrackId),
+    /// A track cannot be inserted at this position: the score has fewer tracks.
+    TrackPositionOutOfRange(usize),
+    /// A track being inserted does not have one cell per bar of the document in every voice (only
+    /// an edit written by hand can ask for this).
+    TrackBarsMismatch(TrackId),
     /// An event's exact place in its chunk would break the chunk's order (only an undo gives a
     /// place, and it always fits).
     PlaceOutOfOrder,
@@ -381,6 +389,19 @@ impl fmt::Display for DocumentError {
             }
             Self::NotAMark(o) => write!(f, "{o:?} is not a mark: it has commands of its own"),
             Self::TupletInUse(id) => write!(f, "tuplet {} is still in use", id.get()),
+            Self::TrackInUse(id) => write!(
+                f,
+                "track {} is still named by a group or a tolerance",
+                id.get()
+            ),
+            Self::TrackPositionOutOfRange(at) => {
+                write!(f, "no track can be inserted at position {at}")
+            }
+            Self::TrackBarsMismatch(id) => write!(
+                f,
+                "track {} does not have one cell per bar of the document",
+                id.get()
+            ),
             Self::VoiceNotRemovable(id) => write!(
                 f,
                 "voice {} is not the last of its instrument or is not empty",

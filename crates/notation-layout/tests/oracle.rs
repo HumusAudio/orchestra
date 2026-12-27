@@ -27,7 +27,8 @@
 //! the lines. Since F2.20a3b forced breaks too (op 27): a system break, a page break or none
 //! before any bar (the first bar's is refused), which the page view's breaking must follow like
 //! a fresh one. Since F2.20b2 the spacing too (op 30): the global spacing and the factors of
-//! passages of bars, which rescale or rebuild the columns and move the systems' breaks. The beat layout is there because
+//! passages of bars, which rescale or rebuild the columns and move the systems' breaks. Since F2.22e1 the instruments
+//! too (op 32): added and removed, down to none. The beat layout is there because
 //! the oracle's first run found a bug in it: a 3/4 bar rewritten as 6/8 keeps its length, so no
 //! note moves, yet every beam changes; the cell's context now carries the bar's beat counting.
 //!
@@ -59,11 +60,11 @@ use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarCell, BarId, BarRange, BaseValue,
     BreakKind, Clef, ClefSign, Command, Document, DocumentBuilder, DynamicLevel, DynamicMark,
     DynamicPlacement, Editor, EventChange, EventId, Fermata, Grace, GraceAttach, GraceKind,
-    HairpinKind, HairpinShape, HairpinStyle, Initial, Interval, Key, KeyOverride, KeySignature,
-    MarkSpec, MeterMode, Metronome, Mode, NewBody, NewEvent, NoteId, NoteValue, ObjectRef,
-    Ornament, OtherDynamic, OttavaKind, Pitch, Placement, RestValue, ScorePoint, SlurPlacement,
-    Spacing, SpacingFactor, StaffId, Step, TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket,
-    TupletDisplay, TupletId, TupletNumber, VoiceId,
+    HairpinKind, HairpinShape, HairpinStyle, Initial, InstrumentKind, Interval, Key, KeyOverride,
+    KeySignature, MarkSpec, MeterMode, Metronome, Mode, NewBody, NewEvent, NewInstrument, NoteId,
+    NoteValue, ObjectRef, Ornament, OtherDynamic, OttavaKind, Pitch, Placement, RestValue,
+    ScorePoint, SlurPlacement, Spacing, SpacingFactor, StaffId, Step, TempoMark, Tie,
+    TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletId, TupletNumber, VoiceId,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -81,7 +82,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
 
 /// How many kinds of step there are (see [`step`]): `0..UNDO` are commands, then undo and redo.
-const OPS: u8 = 32;
+const OPS: u8 = 33;
 
 /// The op that undoes the last command.
 const UNDO: u8 = 18;
@@ -234,6 +235,13 @@ fn step(doc: &Document, op: u8, a: usize, b: usize, known: &[TupletId]) -> Optio
     // The bar the command acts on, for every kind of step.
     let bars = doc.bars().ids();
     let bar = *bars.get(b % bars.len())?;
+    if op == 32 {
+        return instrument_step(doc, a, b);
+    }
+    // Every other step picks a staff, a voice or an event: nothing fits a score without tracks.
+    if doc.tracks().is_empty() {
+        return None;
+    }
     match op {
         0..=5 => event_step(doc, op, a, b, bar),
         17 => marks_step(doc, a, b),
@@ -344,6 +352,22 @@ fn spacing_step(doc: &Document, a: usize, b: usize) -> Option<Command> {
     Some(Command::SetBarSpacing {
         bars: passage,
         factor,
+    })
+}
+
+/// The step on instruments (op 32, F2.22e1, ADR-0068): one of any kind added anywhere in the
+/// score, or one removed with its music, down to a score without instruments, which the engine
+/// and the page views must follow like a fresh one.
+fn instrument_step(doc: &Document, a: usize, b: usize) -> Option<Command> {
+    let tracks = doc.tracks();
+    if b.is_multiple_of(3) {
+        let track = tracks.get(a % tracks.len().max(1))?;
+        return Some(Command::RemoveInstrument(track.id()));
+    }
+    let kind = InstrumentKind::ALL[a % InstrumentKind::ALL.len()];
+    Some(Command::AddInstrument {
+        instrument: NewInstrument::of_kind(kind, "New").ok()?,
+        at: b % (tracks.len() + 1),
     })
 }
 

@@ -25,12 +25,12 @@ use crate::id::{
     InstrumentId, JumpId, KeyChangeId, MarkerId, NoteId, OttavaId, PassRuleId, RepeatId, SlurId,
     StaffId, TempoMarkId, TrackId, TupletId, VoiceId, VoltaId,
 };
+use crate::instrument::InstrumentKind;
 use crate::jump::{Jump, JumpSpec, Marker, MarkerKind};
 use crate::mark_command::check_text;
 use crate::marking::{Arpeggio, ArticulationSet, Fermata, Grace, Ornament, PerformanceOffsets};
 use crate::marks::{Clef, KeyOverride, Mark, MarkList, ScorePoint};
 use crate::ottava::{Ottava, OttavaKind};
-use crate::pass_offsets::PassOffsets;
 use crate::pitch::{Interval, Key, Pitch};
 use crate::slur::{Slur, SlurPlacement};
 use crate::spacing::{Spacing, SpacingFactor};
@@ -38,7 +38,7 @@ use crate::stem::StemDirection;
 use crate::tempo_mark::{TempoMark, TempoMarkChange};
 use crate::tolerance::{Tolerance, ToleranceSettings};
 
-use super::{BarList, DocumentError, Instrument, Staff, Track, Voice, index_tie, unindex_tie};
+use super::{BarList, DocumentError, Track, TrackSpec, Voice, index_tie, unindex_tie};
 use super::{
     Document, EventLocation, MAX_STAVES_PER_INSTRUMENT, MAX_TRACKS, MAX_VOICES_PER_INSTRUMENT,
 };
@@ -223,10 +223,36 @@ impl DocumentBuilder {
         transposition: Interval,
         clefs: &[Clef],
     ) -> Result<TrackId, DocumentError> {
-        self.insert_instrument_track(name.into(), transposition, clefs, true)
+        self.insert_instrument_track(TrackSpec {
+            kind: None,
+            name: name.into(),
+            transposition,
+            clefs,
+            with_voices: true,
+        })
     }
 
-    /// The body of [`add_instrument_track`](Self::add_instrument_track). With `with_voices` false
+    /// Says what the instrument of `track` is, or that it is not known (ADR-0068 IN1). Its name,
+    /// staves and transposition stay as they are. O(tracks).
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownTrack`]; the builder is unchanged on error.
+    pub fn set_instrument_kind(
+        &mut self,
+        track: TrackId,
+        kind: Option<InstrumentKind>,
+    ) -> Result<(), DocumentError> {
+        let target = self
+            .doc
+            .tracks
+            .iter_mut()
+            .find(|t| t.id == track)
+            .ok_or(DocumentError::UnknownTrack(track))?;
+        target.instrument.kind = kind;
+        Ok(())
+    }
+
+    /// The body of [`add_instrument_track`](Self::add_instrument_track). With `spec.with_voices` false
     /// the instrument gets **no** voice and takes 2 + staves IDs: loading a saved document
     /// ([`Document::from_parts`]) adds its voices one by one with [`add_voice`](Self::add_voice),
     /// in their saved order and with their saved home staves, which need not be one per staff.
@@ -236,17 +262,14 @@ impl DocumentBuilder {
     /// [`DocumentError::TooManyTracks`] beyond [`MAX_TRACKS`].
     pub(crate) fn insert_instrument_track(
         &mut self,
-        name: String,
-        transposition: Interval,
-        clefs: &[Clef],
-        with_voices: bool,
+        spec: TrackSpec<'_>,
     ) -> Result<TrackId, DocumentError> {
         // A technical limit against corrupt files (ADR-0029 S9), checked here so that no path,
         // builder or file, creates a document that could not be opened again.
         if self.doc.tracks.len() >= MAX_TRACKS {
             return Err(DocumentError::TooManyTracks);
         }
-        let staves = clefs.len();
+        let staves = spec.clefs.len();
         if staves == 0 {
             return Err(DocumentError::NoStaves);
         }
@@ -255,7 +278,7 @@ impl DocumentBuilder {
         }
         // One track ID, one instrument ID, one per staff, one per voice (if any). `staves` ≤ 16,
         // so the conversion and the arithmetic cannot fail; `checked_*` keeps that visible anyway.
-        let per_staff = if with_voices { 2 } else { 1 };
+        let per_staff = if spec.with_voices { 2 } else { 1 };
         let needed = u64::try_from(staves)
             .ok()
             .and_then(|s| s.checked_mul(per_staff))
@@ -265,54 +288,18 @@ impl DocumentBuilder {
             return Err(DocumentError::IdsExhausted);
         }
 
-        // From here on every `next()` succeeds (checked just above); the `?` stays because the
+        // From here on every ID is granted (checked just above); the `?` stays because the
         // compiler cannot know that, and an unwrap is not allowed in library code.
         let bars = self.doc.bars.len();
         let ids = &mut self.doc.ids;
-        let track_id = TrackId::from_counter(issue(ids)?);
-        let instrument_id = InstrumentId::from_counter(issue(ids)?);
-        let mut staff_list = Vec::with_capacity(staves);
-        for &clef in clefs {
-            let id = StaffId::from_counter(issue(ids)?);
-            staff_list.push(Staff {
-                id,
-                initial_clef: clef,
-                clef_changes: MarkList::default(),
-            });
-        }
-        let mut voices = Vec::with_capacity(staves);
-        for staff in staff_list.iter().filter(|_| with_voices) {
-            let id = VoiceId::from_counter(issue(ids)?);
-            voices.push(Voice {
-                id,
-                home_staff: staff.id,
-                content: VoiceContent::with_bars(bars),
-            });
-        }
-
+        let track = Track::empty(spec, bars, || issue(ids))?;
+        let track_id = track.id;
         // The new track goes last: its voices are indexed at that position.
         let t = self.doc.tracks.len();
-        for (v, voice) in voices.iter().enumerate() {
+        for (v, voice) in track.instrument.voices.iter().enumerate() {
             self.doc.voice_index.insert(voice.id, (t, v));
         }
-        self.doc.tracks.push(Track {
-            id: track_id,
-            instrument: Instrument {
-                id: instrument_id,
-                name,
-                transposition,
-                staves: staff_list,
-                voices,
-                key_overrides: MarkList::default(),
-                slurs: Vec::new(),
-                dynamics: Vec::new(),
-                hairpins: Vec::new(),
-                ottavas: Vec::new(),
-                bar_repeats: Vec::new(),
-                pass_rules: Vec::new(),
-                pass_offsets: PassOffsets::default(),
-            },
-        });
+        self.doc.tracks.push(track);
         Ok(track_id)
     }
 

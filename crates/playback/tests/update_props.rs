@@ -4,7 +4,7 @@
 //! H12; SCALETTA F1.13c part 2): on random scores with every extra and dynamics, a random sequence
 //! of commands of the editor (entering, deleting, moving and changing events, ties, articulations,
 //! offsets, dynamics, hairpins, inserted bars, DAW moves of every pass or of one pass, DAW resizes
-//! and moves split at barlines, ADR-0028)
+//! and moves split at barlines, ADR-0028, instruments added and removed, ADR-0068)
 //! with undos and redos; after each one the path is
 //! updated, then the performance, and the result must be **identical** to a performance computed
 //! from scratch on the new document: the same notes in the same order, the same extras, the same
@@ -20,10 +20,11 @@ mod common;
 
 use common::{Extras, random};
 use orchestra_core_model::{
-    Alteration, Articulation, ArticulationSet, BarId, BaseValue, Command, Document, DynamicLevel,
-    DynamicMark, DynamicPlacement, Editor, EventChange, EventId, Grace, GraceAttach, GraceKind,
-    HairpinShape, MarkSpec, MoveMode, MovePlayed, NewBody, NewEvent, NoteId, NoteValue, ObjectRef,
-    PerformanceOffsets, Pitch, Placement, ResizePlayed, ScorePoint, Step, Tie,
+    Alteration, Articulation, ArticulationSet, BarId, BaseValue, ChangeSet, Command, Document,
+    DynamicLevel, DynamicMark, DynamicPlacement, Editor, EventChange, EventId, Grace, GraceAttach,
+    GraceKind, HairpinShape, InstrumentKind, MarkSpec, MoveMode, MovePlayed, NewBody, NewEvent,
+    NewInstrument, NoteId, NoteValue, ObjectRef, PerformanceOffsets, Pitch, Placement,
+    ResizePlayed, ScorePoint, Step, Tie,
 };
 use orchestra_core_time::{BarIndex, Duration, Rational};
 use orchestra_playback::{Performance, Unrolled};
@@ -72,7 +73,7 @@ fn command(doc: &Document, kind: u8, x: u8, y: u8) -> Option<Command> {
     let pick = |k: u8| list.get(usize::from(k) % list.len().max(1)).copied();
     let eighth = d(i64::from(y % 8), 8);
     let beat = d(i64::from(y % 4), 4);
-    Some(match kind % 15 {
+    Some(match kind % 16 {
         0 => Command::DeleteEvent(pick(x)?.1),
         1 => Command::ChangeEvent {
             event: pick(x)?.1,
@@ -232,10 +233,22 @@ fn command(doc: &Document, kind: u8, x: u8, y: u8) -> Option<Command> {
             grid: d(1, 16),
             mode: MoveMode::SplitAtBarlines,
         }),
-        _ => Command::InsertBars {
+        14 => Command::InsertBars {
             at: BarIndex::new(u32::from(x) % 3),
             count: 1,
         },
+        // An instrument added below or above, or the first one removed while another is there
+        // (F2.22e1, ADR-0068): the other commands then go on with the new first one.
+        _ => {
+            if doc.tracks().len() > 1 && y.is_multiple_of(2) {
+                Command::RemoveInstrument(doc.tracks()[0].id())
+            } else {
+                Command::AddInstrument {
+                    instrument: NewInstrument::of_kind(InstrumentKind::Clarinet, "New").ok()?,
+                    at: usize::from(x) % (doc.tracks().len() + 1),
+                }
+            }
+        }
     })
 }
 
@@ -271,6 +284,40 @@ proptest! {
             prop_assert_eq!(&performance, &full, "after {:?}", changes);
         }
     }
+}
+
+/// One transaction that removes an instrument and adds another leaves as many tracks as before
+/// (F2.22e1, ADR-0068 IN5): the performance must follow the tracks, not their number.
+#[test]
+fn a_replaced_instrument_is_followed() {
+    let extras = Extras {
+        any: false,
+        dynamics: false,
+    };
+    let mut editor = Editor::new(random(3, &[7; 24], extras));
+    let mut path = Unrolled::new(editor.document()).unwrap();
+    let mut performance = Performance::new(editor.document(), &path).unwrap();
+    let first = editor.document().tracks()[0].id();
+    let changes = editor
+        .transact(|tx| {
+            tx.execute(&Command::RemoveInstrument(first))?;
+            tx.execute(&Command::AddInstrument {
+                instrument: NewInstrument::of_kind(InstrumentKind::Flute, "New")?,
+                at: 0,
+            })
+        })
+        .unwrap();
+    let mut follow = |editor: &Editor, changes: &ChangeSet| {
+        path.update(editor.document(), changes).unwrap();
+        performance
+            .update(editor.document(), &path, changes)
+            .unwrap();
+        let full = Performance::new(editor.document(), &path).unwrap();
+        assert_eq!(performance, full);
+    };
+    follow(&editor, &changes);
+    let undone = editor.undo().unwrap().unwrap();
+    follow(&editor, &undone);
 }
 
 /// The case found on macOS CI on 2026-11-23 (fixed the same day): after a DAW move of a note with

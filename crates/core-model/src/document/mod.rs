@@ -94,6 +94,7 @@ mod structure;
 
 pub use builder::{ChordIds, DocumentBuilder, Placement};
 pub use error::DocumentError;
+pub(crate) use structure::TrackSpec;
 pub use structure::{BarList, Instrument, Staff, Track, Voice};
 
 // ------------------------------------------------------------------------------------------------
@@ -249,8 +250,8 @@ pub struct Document {
     /// entry. Rebuilt at load, never saved.
     pub(crate) tie_index: IdMap<NoteId, IdRefs<NoteId>>,
     /// Derived index: where each voice is, as (its track's position in `tracks`, its position in
-    /// its instrument's voices). Voices and tracks are only ever appended, by the builder, so the
-    /// positions never move. Rebuilt at load, never saved.
+    /// its instrument's voices). Voices are only ever appended; a track inserted or removed moves
+    /// those below it, whose voices are then indexed again (`crate::edit`). Rebuilt at load, never saved.
     ///
     /// # Why an index?
     /// Voices are few, but every event placed, looked up or edited needs its voice: scanning every

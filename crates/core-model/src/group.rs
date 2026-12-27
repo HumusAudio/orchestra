@@ -44,9 +44,9 @@
 //! barlines follow the bracket around it, so a sub-bracket cannot contradict its bracket.
 //!
 //! # Only explicit groups (G3)
-//! Nothing groups the instruments automatically by family: the model does not know an
-//! instrument's family yet. Automatic groups come with the library of instruments (SCALETTA, note
-//! of F2.20a2b), as a command that adds these same groups, never as a second kind of group.
+//! Nothing groups the instruments automatically by family. An instrument may say its family
+//! since F2.22e1 (`crate::instrument`); automatic groups, when they come (SCALETTA, note of
+//! F2.20a2b), are a command that adds these same groups, never a second kind of group.
 
 use crate::document::{Document, DocumentError};
 use crate::edit::{Edit, Object, ObjectRef};

@@ -47,6 +47,12 @@
 //! with that one byte set back to `5` the two hashes are exactly the previous ones
 //! (`0x9d81_920e_1d20_d4a6` and `0x111f_f264_328e_b661`), checked that day.
 //!
+//! Updated on 2026-12-27 (F2.22e1) for the project file's **version 7** (ADR-0068), not for the
+//! preset, whose instruments are of unknown kind: the saved bytes now start with
+//! `"orchestra_format": 7`. The lengths are the same, and with that one byte set back to `6` the
+//! two hashes are exactly the previous ones (`0x5368_b719_c18f_c4fb` and
+//! `0x0d2e_5b90_8601_6552`), checked that day.
+//!
 //! # Cost
 //! Dominated by the heavy score: generation and saving take a few seconds in a debug build.
 
@@ -61,7 +67,7 @@ fn the_normal_full_score_is_unchanged() {
         "full(Normal)",
         &full(Size::Normal),
         510_187,
-        0x5368_b719_c18f_c4fb,
+        0xf330_5715_94ed_df94,
     );
 }
 
@@ -72,6 +78,6 @@ fn the_heavy_full_score_is_unchanged() {
         "full(Heavy)",
         &full(Size::Heavy),
         11_999_200,
-        0x0d2e_5b90_8601_6552,
+        0x198e_9744_a215_e47b,
     );
 }
