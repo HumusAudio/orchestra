@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.77, approvata dal proprietario il 2026-12-27.**
+> **Stato di questo documento: v1.78, approvata dal proprietario il 2026-12-27.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1333,7 +1333,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22d2b | **Armature e ritrascrittura**: dialogo *Armatura di chiave…* nel menu Aggiungi (15 tonalità, maggiore o minore, tutti gli strumenti, dall'inizio della prima battuta selezionata) e comando *Riscrivi secondo l'armatura* nel menu Modifica, che cambia solo la grafia (ADR-0066 V9–V10, Q1–Q9) | ✅ | 1 |
 | F2.22d3 | **Ripetizione di battuta (%)**: comando (svuota le battute e mette il segno, ADR-0026 X4), disegno, lettura; solo il segno di una battuta (ADR-0066 R1–R10) | ✅ | 0,5–1 |
 | F2.22h | **Il motivo di un rifiuto a schermo**: un breve messaggio in basso sopra la partitura, che sparisce da solo, con le frasi che oggi sente solo il lettore di schermo (ADR-0066 W1–W8, che cambiano L7); prima di F2.22e | ✅ | 0,5–1 |
-| F2.22e1 | **Strumenti, modello**: tipo di strumento (30 tipi in ordine di partitura, dall'ottavino al contrabbasso), comandi per aggiungere e togliere una traccia intera in un passo di annullamento, pause di battuta intera, gruppi che si restringono, posizione automatica, formato del file versione 7 con migrazione e file "golden" (nuovo ADR-0068, scelte Z1–Z4, Z6, Z7) | 🔄 scritto | 1 |
+| F2.22e1 | **Strumenti, modello**: tipo di strumento (30 tipi in ordine di partitura, dall'ottavino al contrabbasso), comandi per aggiungere e togliere una traccia intera in un passo di annullamento, pause di battuta intera, gruppi che si restringono, posizione automatica, formato del file versione 7 con migrazione e file "golden" (nuovo ADR-0068, scelte Z1–Z4, Z6, Z7) | ✅ PR #188 | 1 |
 | F2.22e2 | **Strumenti, finestra**: dialogo *Strumenti…* nel menu Aggiungi (elenco e strumenti della partitura, OK applica tutto come un solo passo), messaggio nella partitura vuota, nomi nella lingua dell'interfaccia, testi nelle 6 lingue con ricerca terminologica e verifica dell'ordine di partitura sulle fonti, screenshot, guide (ADR-0068 IN8, scelte Z5, Z8–Z10); M2B ne ha bisogno | ⬜ | 1 |
 | F2.22e3 | **Nomi degli strumenti sulla partitura**: per intero al primo sistema, abbreviati ai seguenti, rientro del margine, cambio del nome (scelta Z11); prima di chiudere F2B; analisi da fare | ⬜ | 1 |
 | F2.22f | **Dinamiche, forcelle e legature di portamento dalla finestra**: M2B ne ha bisogno e nessun passo le prevedeva; anche il cambio a mano della grafia di una nota (Do♯ ↔ Re♭, ADR-0066 Q10); analisi da fare | ⬜ | 1–1,5 |
@@ -2122,3 +2122,4 @@ raccomandato.
 | 2026-12-26 | 1.75 | Scelte W1–W8 di F2.22h approvate come raccomandate (precisioni dell'ADR-0066; W1 = A: anche i comandi senza effetto visibile; W4 = A: cinque secondi); F2.22h scritto; prossimo passo F2.22e | proprietario |
 | 2026-12-26 | 1.76 | F2.22h fatto (PR #187, prova a mano ok, dettagli confermati); prossimo passo F2.22e | proprietario |
 | 2026-12-27 | 1.77 | F2.22e diviso in F2.22e1 (modello) e F2.22e2 (finestra), nuovo F2.22e3 (nomi sulla partitura); scelte Z1–Z11 approvate come raccomandate (nuovo ADR-0068), con cinque strumenti aggiunti dal proprietario all'elenco (clarinetto basso, sax baritono, eufonio, mezzosoprano, baritono); in F2.23 la misura di uno strumento aggiunto o tolto, che reincide tutta la partitura; riordino a mano degli strumenti rimandato a un passo da pianificare; F2.22e1 scritto | proprietario |
+| 2026-12-27 | 1.78 | F2.22e1 fatto (PR #188, dettagli confermati); prossimo passo F2.22e2 | proprietario |
