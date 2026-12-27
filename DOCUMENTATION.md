@@ -253,9 +253,12 @@ Claude Code sandbox.
   as ADR-0036 B7 foresaw. Exit: a new `png`.
 - `[advisories] ignore`: RUSTSEC-2026-0370, -0371 and -0372, the "unmaintained" notices of
   `zvariant`, `zbus_names` and `zvariant_derive`. zbus 6 merged them into `zbus` itself. They are
-  not vulnerabilities, and only these three IDs are ignored, so a real security advisory on the
+  not vulnerabilities, and an ignored ID covers itself alone, so a new security advisory on the
   same crates still fails the check. We stay on zbus 5.19 because AccessKit does (ADR-0038 S7).
   Exit: AccessKit moving to zbus 6, and us with it in the same step.
+- `[advisories] ignore`: RUSTSEC-2026-0724, a real vulnerability of `zbus` before 6.9.0, accepted by
+  the owner (ADR-0038 S8): a program on the same computer can cut Orchestra off from D-Bus; no file
+  and no data is exposed. No zbus 5 has the fix. Same exit, with zbus 6.9.0 or later.
 
 ### Line endings and ignored files
 

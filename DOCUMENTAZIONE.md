@@ -270,9 +270,13 @@ sandbox di Claude Code è in sola lettura.
   attraverso `flate2`, come prevedeva ADR-0036 B7. Uscita: un `png` nuovo.
 - `[advisories] ignore`: RUSTSEC-2026-0370, -0371 e -0372, gli avvisi "non più mantenuto" di
   `zvariant`, `zbus_names` e `zvariant_derive`. zbus 6 li ha incorporati in `zbus` stesso. Non
-  sono vulnerabilità, e sono ignorati solo questi tre ID, quindi un vero avviso di sicurezza sugli
+  sono vulnerabilità, e un ID ignorato vale solo per sé, quindi un nuovo avviso di sicurezza sugli
   stessi crate fa ancora fallire il controllo. Restiamo su zbus 5.19 perché ci resta AccessKit
   (ADR-0038 S7). Uscita: AccessKit che passa a zbus 6, e noi con lui nello stesso passo.
+- `[advisories] ignore`: RUSTSEC-2026-0724, una vera vulnerabilità di `zbus` prima della 6.9.0,
+  accettata dal proprietario (ADR-0038 S8): un programma sullo stesso computer può tagliare fuori
+  Orchestra da D-Bus; nessun file e nessun dato è esposto. Nessuno zbus 5 ha la correzione. Stessa
+  uscita, con zbus 6.9.0 o successivo.
 
 ### Fine riga e file ignorati
 
