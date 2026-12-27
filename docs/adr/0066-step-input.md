@@ -273,7 +273,7 @@ The interface of step input, as the owner approved it before F2.22a2a:
 - **J10 — No menu** for note input yet; its nineteen actions are in the Preferences → Keyboard.
 - **J11 — The check by hand** uses `cargo run -p orchestra-app --example empty-piano`, which writes
   a project with an empty piano (`orchestra-test-scores::empty_piano`) until F2.22e brings the
-  instruments.
+  instruments. (Removed with F2.22e2, ADR-0068 AA9.)
 - **J12 — Cost and tests.** The benchmark `note_entry` (`notation_view`) measures one keystroke,
   key to recorded frame, on the normal and heavy scores; the window's tests drive N, the durations,
   the letters, Escape, the arrows, Undo and Redo through real key presses, headless.

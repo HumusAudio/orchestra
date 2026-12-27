@@ -338,6 +338,32 @@ pub(crate) fn respelled(count: usize, localizer: &Localizer) -> Option<String> {
     }
 }
 
+/// What an empty score shows, and what N says there (F2.22e2, ADR-0068 AA6): the score has no
+/// instruments yet, and the command that adds one.
+pub(crate) fn no_instruments(localizer: &Localizer) -> Option<String> {
+    news("score-no-instruments", &[], localizer)
+}
+
+/// What the screen reader hears after the *Instruments…* dialog (F2.22e2, ADR-0068 AA7): how many
+/// instruments were `added` and how many `removed`, each said only if there are any.
+pub(crate) fn instruments_changed(
+    added: usize,
+    removed: usize,
+    localizer: &Localizer,
+) -> Option<String> {
+    let mut segments = Vec::new();
+    for (key, number) in [
+        ("score-instruments-added", added),
+        ("score-instruments-removed", removed),
+    ] {
+        if number > 0 {
+            segments.push(counted(key, number, localizer)?);
+        }
+    }
+    let separator = localizer.format("score-reading-separator", None).ok()?;
+    Some(segments.join(&separator))
+}
+
 /// What the screen reader hears after a new key was set (F2.22d2b, precision Q3): "key signature,
 /// D major, 2 sharps", the words it uses for a key signature on the score (ADR-0065 RD9).
 pub(crate) fn key_set(key: Key, localizer: &Localizer) -> Option<String> {

@@ -177,7 +177,8 @@ fn the_main_window_shows_the_score_area() {
     let area = window.ui().rect(window.score_area()).unwrap();
     let paper = theme().color(ColorToken::Paper);
     let column = (f32::midpoint(area.x0, area.x1) * SCALE) as u32;
-    let row = (f32::midpoint(area.y0, area.y1) * SCALE) as u32;
+    // A quarter of the way down: the empty score's notice is over the middle (F2.22e2).
+    let row = ((area.y0 + (area.y1 - area.y0) / 4.0) * SCALE) as u32;
     let [red, green, blue, _] = image.pixel(column, row).unwrap();
     assert_eq!((red, green, blue), (paper.r, paper.g, paper.b));
     let sunken = theme().color(ColorToken::SurfaceSunken);

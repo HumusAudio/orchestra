@@ -460,6 +460,14 @@ pub trait Widget<M>: AsAny + std::fmt::Debug {
         Point::default()
     }
 
+    /// The part of the widget, laid out in `rect`, to bring into view when it gets the focus or is
+    /// asked for (F2.22e2); all of it by default. A widget that may be longer than the area it
+    /// scrolls in answers where the user is in it: a list, its selected row. Without this, Tab
+    /// onto a long list went back to its first rows and left the selected one out of sight.
+    fn focus_part(&self, rect: Rect) -> Rect {
+        rect
+    }
+
     /// The shape the pointer should take at `point` (logical pixels of the window), or `None`
     /// (the default) to let the parent decide (F2.09e, a precision of ADR-0045 WA3).
     ///

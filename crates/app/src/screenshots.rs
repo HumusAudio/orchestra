@@ -283,6 +283,18 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_key_dialog),
     },
     Scene {
+        name: "empty-score",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_empty_score),
+    },
+    Scene {
+        name: "instruments-dialog",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_instruments_dialog),
+    },
+    Scene {
         name: "context-menu",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1395,6 +1407,71 @@ fn record_score_window_refusal(bounds: Rect, list: &mut DisplayList, context: &S
         ('c', plain),
     ];
     record_typed(bounds, list, context, &keys);
+}
+
+/// A new project in the main window (F2.22e2, ADR-0068 AA6): the blank page and the notice that
+/// offers the *Instruments…* dialog. The guides' *Instruments* section shows it.
+fn record_empty_score(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let _ = new_project_window(bounds, list, context, &[]);
+}
+
+/// The *Instruments…* dialog (F2.22e2, ADR-0068 AA1): a new project, I, then a piano and two
+/// violins added with the arrows and the space bar. The guides' *Instruments* section shows it.
+fn record_instruments_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let position = |kind| {
+        orchestra_core_model::InstrumentKind::ALL
+            .iter()
+            .position(|k| *k == kind)
+            .unwrap_or(0)
+    };
+    let piano = position(orchestra_core_model::InstrumentKind::Piano);
+    let violin = position(orchestra_core_model::InstrumentKind::Violin);
+    let mut keys = vec![Key::Character("i".to_owned())];
+    keys.extend(std::iter::repeat_n(Key::Named(NamedKey::ArrowDown), piano));
+    keys.push(Key::Named(NamedKey::Space));
+    let further = violin.saturating_sub(piano);
+    keys.extend(std::iter::repeat_n(
+        Key::Named(NamedKey::ArrowDown),
+        further,
+    ));
+    keys.extend([Key::Named(NamedKey::Space), Key::Named(NamedKey::Space)]);
+    let _ = new_project_window(bounds, list, context, &keys);
+}
+
+/// The main window with a new project, laid out in `bounds`, the focus in the score, after `keys`
+/// pressed and released in turn without modifiers, a layout after each.
+fn new_project_window(
+    bounds: Rect,
+    list: &mut DisplayList,
+    context: &SceneContext,
+    keys: &[Key],
+) -> MainWindow {
+    let mut window = MainWindow::new(
+        &context.faces,
+        &theme(),
+        &context.app_name,
+        &context.window_texts,
+    );
+    window.layout(bounds, list);
+    if let Some(column) = window.notation().map(crate::NotationView::column) {
+        let _ = window.ui_mut().set_focus(Some(column), list);
+    }
+    for key in keys {
+        for state in [ButtonState::Pressed, ButtonState::Released] {
+            window.input(
+                &InputEvent::Key {
+                    key: key.clone(),
+                    physical: orchestra_ui::PhysicalKey::Other,
+                    state,
+                    repeat: false,
+                    modifiers: Modifiers::default(),
+                },
+                list,
+            );
+        }
+        window.layout(bounds, list);
+    }
+    window
 }
 
 /// The *Key signature…* dialog (F2.22d2b, ADR-0066 precisions V9, Q1): `score-window`, a click on

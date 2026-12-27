@@ -55,6 +55,8 @@ menu-view-actual-size = Actual size
 # plain_values, ottava_actions.
 menu-add = Add
     .mnemonic = a
+menu-add-instruments = Instruments…
+    .mnemonic = i
 menu-add-tuplets = Tuplets
     .mnemonic = t
 menu-add-plain-values = Turn into normal notes
@@ -212,6 +214,73 @@ score-refused-repeat-first = There is no bar before the first one to repeat
 score-refused-repeat-length = The repeated bar has another length
 score-refused-repeat-form = A bar repeat cannot cross a repeat, a volta or a jump
 score-refused-repeat-staff = Notes of another stave are drawn here
+# F2.22e2 (ADR-0068 AA1–AA7): what a score without instruments shows over its page and N says there
+# (it names menu-add-instruments, the button beside it), then what the screen reader says after the
+# Instruments dialog: $count instruments added or removed. Glossary: instruments_dialog.
+score-no-instruments = The score has no instruments yet. Add one with Instruments… to start writing.
+score-instruments-added = { $count ->
+        [one] { $count } instrument added
+       *[other] { $count } instruments added
+    }
+score-instruments-removed = { $count ->
+        [one] { $count } instrument removed
+       *[other] { $count } instruments removed
+    }
+# The dialog of menu-add-instruments: the list of kinds under their families, the score's list, a
+# button under each, and what was just added or removed ($name is the instrument's name).
+instruments-dialog-title = Instruments
+instruments-dialog-message = New instruments go to their usual place in the score, and get a rest in every bar.
+instruments-dialog-available = Available instruments
+instruments-dialog-score = In the score
+instruments-dialog-add = Add
+instruments-dialog-remove = Remove
+instruments-dialog-added = Added: { $name }
+instruments-dialog-removed = Removed: { $name }
+# The families, headings of the list. Glossary: instrument_families.
+instrument-family-woodwinds = Woodwinds
+instrument-family-brass = Brass
+instrument-family-keyboards-plucked = Keyboards and plucked strings
+instrument-family-voices = Voices
+instrument-family-strings = Strings
+# The key of a transposing instrument, beside its name in the list; in words, because the
+# interface font has no flat sign. Glossary: instrument_keys.
+instrument-in-b-flat = in B flat
+instrument-in-e-flat = in E flat
+instrument-in-f = in F
+# An instrument's name with its number when the score has several: "Violin 2".
+instrument-numbered = { $name } { $number }
+# The instruments: the name a new one gets, then the user's own text. The singing voices end in
+# -voice: French writes the viola and the alto voice alike. Glossary: instrument_names.
+instrument-piccolo = Piccolo
+instrument-flute = Flute
+instrument-oboe = Oboe
+instrument-english-horn = Cor anglais
+instrument-clarinet = Clarinet
+instrument-bass-clarinet = Bass clarinet
+instrument-alto-saxophone = Alto saxophone
+instrument-tenor-saxophone = Tenor saxophone
+instrument-baritone-saxophone = Baritone saxophone
+instrument-bassoon = Bassoon
+instrument-horn = Horn
+instrument-trumpet = Trumpet
+instrument-trombone = Trombone
+instrument-euphonium = Euphonium
+instrument-tuba = Tuba
+instrument-piano = Piano
+instrument-harpsichord = Harpsichord
+instrument-organ = Organ
+instrument-harp = Harp
+instrument-guitar = Guitar
+instrument-soprano-voice = Soprano
+instrument-mezzo-soprano-voice = Mezzo-soprano
+instrument-alto-voice = Alto
+instrument-tenor-voice = Tenor
+instrument-baritone-voice = Baritone
+instrument-bass-voice = Bass
+instrument-violin = Violin
+instrument-viola = Viola
+instrument-cello = Cello
+instrument-double-bass = Double bass
 # F2.22d2b (ADR-0066 V9–V10, Q1–Q9): notes respelled by their key signature ($count of them, or none to
 # change), then the dialog of menu-add-key-signature: its title, how far the key reaches, what
 # happens to instruments with another key, the choice of the mode and the list of keys (named by

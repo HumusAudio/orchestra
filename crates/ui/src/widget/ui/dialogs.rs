@@ -39,7 +39,7 @@ use crate::theme::text::{FamilyToken, SizeToken, Weight};
 use crate::theme::token::ColorToken;
 use crate::widget::button::{Button, ButtonKind};
 use crate::widget::dialog::{
-    DialogPanel, DialogRoot, DialogSpec, LOGO_SIDE, LargeDialog, PanelSize,
+    DialogButton, DialogPanel, DialogRoot, DialogSpec, LOGO_SIDE, LargeDialog, PanelSize,
 };
 use crate::widget::label::Label;
 use crate::widget::layout::{Align, Constraints, Flex, LayoutProps, Length, Size, Space};
@@ -163,11 +163,29 @@ impl<M: Clone + std::fmt::Debug + 'static> Ui<M> {
                 fill,
             )
         });
-        // The buttons in their display order; the default one in the accent.
+        let focus = self.add_dialog_buttons(panel, spec.buttons, &order, (default, cancel));
+        self.open_pushed_dialog(root, focus, list);
+        let id = |slot: usize| {
+            self.id_of(slot)
+                .ok_or(UiError::UnknownWidget(WidgetId::placeholder()))
+        };
+        Ok((id(panel)?, id(content.unwrap_or(panel))?))
+    }
+
+    /// Adds `buttons` to `panel` in their display `order`, the `default` one in the accent, and
+    /// answers the one the focus starts on: the default, or the cancel button, or the first one
+    /// drawn (C4). Shared by the questions, the forms and the large forms.
+    fn add_dialog_buttons(
+        &mut self,
+        panel: usize,
+        buttons: Vec<DialogButton<M>>,
+        order: &[usize],
+        (default, cancel): (Option<usize>, Option<usize>),
+    ) -> Option<usize> {
         let mut focus = None;
         // Each button taken once, by its index in the specification.
-        let mut taken: Vec<Option<_>> = spec.buttons.into_iter().map(Some).collect();
-        for &index in &order {
+        let mut taken: Vec<Option<_>> = buttons.into_iter().map(Some).collect();
+        for &index in order {
             let Some(button) = taken.get_mut(index).and_then(Option::take) else {
                 continue;
             };
@@ -194,12 +212,69 @@ impl<M: Clone + std::fmt::Debug + 'static> Ui<M> {
                 focus = Some((rank, slot));
             }
         }
-        self.open_pushed_dialog(root, focus.map(|(_, slot)| slot), list);
+        focus.map(|(_, slot)| slot)
+    }
+
+    /// Opens a **large form** (the *Instruments…* dialog, F2.22e2): a question as
+    /// [`Ui::open_form`], with its OK and Cancel, in a panel as large as the Preferences'
+    /// ([`Ui::open_large_dialog`]). Answers the IDs of the panel and of the content area, which
+    /// fills the room between the texts and the buttons: what the application adds there may fill
+    /// it too, and scrolls by itself where it must. The title and the message are drawn above it
+    /// (an empty message takes no room); the logo and the details of `spec` are not. The focus
+    /// is on the default button until the application moves it.
+    ///
+    /// # Errors
+    /// As [`Ui::open_dialog`].
+    pub fn open_large_form(
+        &mut self,
+        spec: DialogSpec<M>,
+        list: &mut DisplayList,
+    ) -> Result<(WidgetId, WidgetId), UiError> {
+        let order = spec.display_order(self.button_order);
+        let (default, cancel) = (spec.default_button(), spec.cancel_button());
+        let message_of = |index: Option<usize>| {
+            index
+                .and_then(|i| spec.buttons.get(i))
+                .map(|button| button.message.clone())
+        };
+        let panel = DialogPanel::new(
+            spec.kind,
+            spec.title.clone(),
+            spec.message.clone(),
+            message_of(default),
+            message_of(cancel),
+        )
+        .sized(PanelSize::Large);
+        let (root, panel) = self.push_dialog(Box::new(panel));
+        let wide = LayoutProps::default().width(Length::Fill(1.0));
+        let fill = wide.height(Length::Fill(1.0));
+        let column = self.tree.insert(
+            Some(panel),
+            Box::new(Flex::column(Space::M, Space::None)),
+            fill,
+        );
+        let title =
+            Label::new(spec.title).styled(FamilyToken::Ui, SizeToken::Subheading, Weight::SemiBold);
+        self.tree.insert(Some(column), Box::new(title), wide);
+        if !spec.message.is_empty() {
+            self.tree.insert(
+                Some(column),
+                Box::new(Label::new(spec.message).wrapping()),
+                wide,
+            );
+        }
+        let content = self.tree.insert(
+            Some(column),
+            Box::new(Flex::column(Space::M, Space::None)),
+            fill,
+        );
+        let focus = self.add_dialog_buttons(panel, spec.buttons, &order, (default, cancel));
+        self.open_pushed_dialog(root, focus, list);
         let id = |slot: usize| {
             self.id_of(slot)
                 .ok_or(UiError::UnknownWidget(WidgetId::placeholder()))
         };
-        Ok((id(panel)?, id(content.unwrap_or(panel))?))
+        Ok((id(panel)?, id(content)?))
     }
 
     /// Opens a large dialog (the Preferences, ADR-0050 DG8–DG9, F2.12a4a) and answers the IDs

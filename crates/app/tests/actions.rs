@@ -108,7 +108,8 @@ fn the_registry_builds_on_every_platform_with_its_defaults() {
         );
         // Choice E: only Quit, Full screen, the zoom (F2.21a2), About (F2.12a3b), Preferences
         // (F2.12a4a), Open and Save as (F2.12a5a), New and Save (F2.12a5b) and the notation
-        // view's movements (F2.21c2b1) and note input's toggle (F2.22a2a, unchecked) are enabled
+        // view's movements (F2.21c2b1), the Instruments dialog (F2.22e2: a new score has none)
+        // and note input's toggle (F2.22a2a, unchecked) are enabled
         // outside a field; note input's other keys wait for it to be on, Undo and Redo for a
         // step to undo or redo (choices J2, J6).
         for id in ids.all() {
@@ -133,6 +134,7 @@ fn the_registry_builds_on_every_platform_with_its_defaults() {
                 ids.open,
                 ids.save,
                 ids.save_as,
+                ids.instruments,
                 ids.note_input,
                 ids.octave_up,
                 ids.octave_down,

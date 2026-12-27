@@ -123,7 +123,7 @@ use std::time::Instant;
 
 use gungraun::prelude::*;
 use orchestra_app::{MainWindow, SceneContext, ScoreClick, ScoreHit, ZoomRequest};
-use orchestra_core_model::{BarCell, Document};
+use orchestra_core_model::{BarCell, Document, InstrumentKind};
 use orchestra_notation_layout::item::Shape;
 use orchestra_test_scores::{Instruments, Size, plain};
 use orchestra_ui::{
@@ -838,6 +838,40 @@ fn repeat_bar_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList
     (window, list)
 }
 
+// The *Instruments…* dialog open with a violin chosen on the left and added: Enter puts it in the
+// score, which is engraved again from the start (ADR-0068; its time is for F2.23 to judge).
+fn to_instruments(size: Size) -> (MainWindow, DisplayList) {
+    let ready = || {
+        let (mut window, mut list) = to_selected_range(size);
+        window.run_action(window.actions().unwrap().instruments, &mut list);
+        let violin = InstrumentKind::ALL
+            .iter()
+            .position(|kind| *kind == InstrumentKind::Violin)
+            .unwrap();
+        for _ in 0..violin {
+            window.input(&named(NamedKey::ArrowDown), &mut list);
+        }
+        window.input(&named(NamedKey::Space), &mut list);
+        window.layout(WINDOW, &mut list);
+        (window, list)
+    };
+    let (mut window, mut list) = ready();
+    let before = undo_steps(&window);
+    window.input(&named(NamedKey::Enter), &mut list);
+    assert_eq!(undo_steps(&window), before + 1);
+    ready()
+}
+
+#[library_benchmark]
+#[bench::normal(to_instruments(Size::Normal))]
+#[bench::heavy(to_instruments(Size::Heavy))]
+fn instruments_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&named(NamedKey::Enter)), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 // A note selected in the first bar, where *Repeat previous measure* is refused.
 fn to_refusal(size: Size) -> (MainWindow, DisplayList) {
     let (mut window, mut list) = to_selected_range(size);
@@ -892,6 +926,7 @@ library_benchmark_group!(
         key_step,
         respell_step,
         repeat_bar_step,
+        instruments_step,
         refusal_step
     ]
 );

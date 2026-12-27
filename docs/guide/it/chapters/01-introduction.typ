@@ -33,7 +33,7 @@ sviluppo, e questo capitolo mostrerà allora le due viste una accanto all'altra.
 
 Quando Orchestra si avvia, la sua finestra ha i menu in alto e, sotto, l'area in cui si vede la
 partitura. Un progetto nuovo non ha ancora strumenti, quindi la sua partitura è una sola pagina
-bianca.
+bianca, con una breve nota al centro che dice come aggiungerne uno (vedi _Strumenti_ più sotto).
 
 #screenshot(
   "/dist/screenshots/main-window.png",
@@ -172,6 +172,42 @@ dove si trovano e a che cosa appartengono.
 Un cambio di armatura di tutta la partitura si legge in suoni reali, come è memorizzato. Le
 indicazioni di tempo, le volte, i segni di ripetizione e i salti non si possono ancora cliccare;
 quando si potrà, verranno letti anche loro.
+
+== Strumenti
+
+Una partitura nuova è vuota: per prima cosa scegli chi la suona. Premi il pulsante *Strumenti…* al
+centro della pagina, oppure il tasto *I*, oppure scegli *Aggiungi → Strumenti…*.
+
+#screenshot(
+  "/dist/screenshots/empty-score.png",
+  [Un progetto nuovo: la pagina resta bianca finché la partitura non ha uno strumento.],
+)
+
+La finestra ha due elenchi. A sinistra ci sono gli strumenti che puoi aggiungere, divisi per famiglia;
+accanto a uno strumento traspositore vedi la sua tonalità, per esempio _in Si bemolle_. A destra ci sono gli
+strumenti della tua partitura, nell'ordine che avranno sulla pagina.
+
+- Per aggiungerne uno, selezionalo a sinistra e premi *Aggiungi*, oppure fai doppio clic, oppure premi
+  la barra spaziatrice. Fallo due volte per due violini: diventano _Violino 1_ e _Violino 2_.
+- Per toglierne uno, selezionalo a destra e premi *Rimuovi*, oppure il tasto *Canc*.
+- *OK* (o *Invio*) cambia la partitura; *Annulla* (o *Esc*) la lascia com'era.
+
+#screenshot(
+  "/dist/screenshots/instruments-dialog.png",
+  [La finestra Strumenti dopo aver aggiunto un pianoforte e due violini.],
+)
+
+Ogni strumento nuovo va al suo posto abituale: i legni in alto, poi gli ottoni, le tastiere e le corde
+pizzicate, le voci, e gli archi in basso. Riceve le sue chiavi e una pausa in ogni battuta, pronto per
+scriverci. Se non c'era niente di selezionato, viene selezionata la sua prima battuta: premi *N* e
+scrivi.
+
+Togliere uno strumento toglie anche la sua musica. Orchestra non chiede conferma, perché *Modifica →
+Annulla* riporta tutto, e un solo *Annulla* disfa tutto quello che hai fatto nella finestra. Uno
+strumento già in partitura tiene il suo nome: un secondo violino accanto a _Violino_ si chiama _Violino
+2_. I nomi sono nella lingua che ha Orchestra quando aggiungi lo strumento. Li senti con un lettore di
+schermo; sulla partitura non sono ancora disegnati, e non puoi ancora cambiarli né spostare uno
+strumento a mano.
 
 == Scrivere le note
 
@@ -511,12 +547,6 @@ che c'è sotto. Se ti è sfuggito, ripeti il comando. Con un lettore di schermo 
 Un comando che non trova niente da cambiare lo dice allo stesso modo: per esempio *Riscrivi secondo
 l'armatura* quando tutte le note seguono già la tonalità.
 
-#tip("Suggerimento")[
-  Un progetto nuovo non ha ancora strumenti: aggiungerli arriva con la prossima anteprima, e con
-  essa l'inserimento note in una partitura cominciata da zero. Fino ad allora l'inserimento note
-  funziona in un progetto che ha già degli strumenti.
-]
-
 == Aspetto chiaro e scuro
 
 Orchestra ha un aspetto chiaro e uno scuro. In modo predefinito segue l'impostazione del tuo
@@ -738,7 +768,8 @@ Tutto quello che scrivi in Orchestra sta in un *progetto*: un solo file che fini
 progetto ha modifiche non ancora salvate, il titolo comincia con un pallino: *• Brano — Orchestra*.
 
 - *File → Nuovo* (Ctrl+N, ⌘N) comincia un progetto vuoto: una battuta vuota in 4/4, a ♩ = 120, in
-  Do maggiore. Una finestra per scegliere questi valori arriverà più avanti.
+  Do maggiore, senza strumenti (vedi _Strumenti_ più sopra). Una finestra per scegliere questi valori
+  arriverà più avanti.
 - *File → Apri…* (Ctrl+O, ⌘O) apre un progetto che scegli. Prende il posto di quello che avevi
   aperto.
 - *File → Salva* (Ctrl+S, ⌘S) scrive il progetto sopra il suo file. La prima volta chiede dove

@@ -2013,8 +2013,8 @@ impl<M: 'static> Ui<M> {
     }
 
     /// Scrolls the scroll areas around `index` so that it can be seen (WF5): each ancestor,
-    /// from the innermost out, is asked to bring the widget's rectangle (with room for its focus
-    /// ring) into its viewport; an ancestor that moves its content is arranged again at the next
+    /// from the innermost out, is asked to bring the widget's rectangle, or the part of it that
+    /// matters ([`Widget::focus_part`]), with room for its focus ring, into its viewport; an ancestor that moves its content is arranged again at the next
     /// frame, and the rectangle moves with it before the next ancestor is asked.
     ///
     /// # Complexity
@@ -2023,8 +2023,22 @@ impl<M: 'static> Ui<M> {
         let Some(slot) = self.tree.slot(index) else {
             return;
         };
-        let target = slot.rect.inflate(DRAW_MARGIN);
-        self.reveal_rect(index, target);
+        let part = slot
+            .widget
+            .as_deref()
+            .map_or(slot.rect, |widget| widget.focus_part(slot.rect));
+        self.reveal_rect(index, part.inflate(DRAW_MARGIN));
+    }
+
+    /// Scrolls the areas around the widget `id` so that it can be seen, or the part of it that
+    /// matters ([`Widget::focus_part`]), at the next frame (F2.22e2): the row the application
+    /// selected in a [`ListBox`](crate::ListBox), which no key press of the user revealed. The
+    /// widget must be laid out. Nothing for a widget that is not there. O(depth), plus the
+    /// re-arranging of the areas that moved.
+    pub fn bring_into_view(&mut self, id: WidgetId) {
+        if let Some(index) = self.tree.slot_of(id) {
+            self.reveal(index);
+        }
     }
 
     /// [`Ui::reveal`] of `target` (logical pixels, the room for a focus ring already added)

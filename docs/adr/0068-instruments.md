@@ -108,6 +108,29 @@ the version number. Details in ADR-0029's precision "version 7".
 - **F2.22e3, the names on the score** (Z11): the full name before the first system, the
   abbreviation before the others, the indentation they need, renaming.
 
+### Precisions of F2.22e2, the window (owner, 2026-12-27: AA1–AA9 approved as recommended)
+
+- **AA1 — The dialog** is a large form: on the left the thirty kinds in score order under the names of
+  the five families, on the right the score's instruments, *Add* and *Remove* under them. No search,
+  no reordering by hand.
+- **AA2 — Keys.** A double click or Space on the left adds, Delete on the right removes. The arrows
+  pass over the families' names; Enter is always *OK*.
+- **AA3 — A plan until OK.** The right list shows the final order and the final names at each change;
+  the document changes only on *OK*, in one transaction (removals first). A plan that ends as it began
+  makes no undo step.
+- **AA4 — Numbers.** Several new instruments of one kind are numbered from 1; one alone has no number.
+  Beside one the score already has, which keeps its name (an unnumbered one counts as 1), they go on
+  from the highest number. Only instruments of the same kind, or of unknown kind, are compared: the
+  French *Alto* is both the viola and a voice.
+- **AA5 — The key** of a transposing instrument ("in B flat") stands beside its name in the list, never in
+  the instrument's name. In words: the interface font has no flat sign.
+- **AA6 — The empty score** shows a sentence and an *Instruments…* button over the middle of the view
+  for as long as there is no instrument, also after an undo; N shows the same sentence.
+- **AA7 — After OK** the first bar of the first added instrument is selected if nothing else is; note
+  input on a removed instrument is left; the screen reader says how many were added and removed.
+- **AA8 — Key I**, as in MuseScore; no confirmation before removing.
+- **AA9 — The example `empty-piano`** of ADR-0066 J11 is removed: the program does its work now.
+
 ## Alternatives rejected
 
 - **One edit per object** when an instrument is removed (every event, mark and voice): the edits
