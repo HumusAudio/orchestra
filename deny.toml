@@ -33,6 +33,11 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant, merged into zbus 6; we stay on zbus 5 with AccessKit (ADR-0038 S7)" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names, merged into zbus 6; we stay on zbus 5 with AccessKit (ADR-0038 S7)" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive, merged into zbus 6; we stay on zbus 5 with AccessKit (ADR-0038 S7)" },
+    # A real vulnerability, accepted for now by the owner (2026-12-27, ADR-0038 S8): a program on
+    # the same computer can cut ours off from D-Bus (denial of service; no data is exposed). It is
+    # fixed only in zbus 6.9.0, and AccessKit's latest `accesskit_unix` (0.24.2) requires zbus 5.
+    # Exit: the same as above, when AccessKit moves to zbus 6.
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5, local denial of service, fixed only in 6.9.0; we stay on zbus 5 with AccessKit (ADR-0038 S8)" },
 ]
 
 [licenses]

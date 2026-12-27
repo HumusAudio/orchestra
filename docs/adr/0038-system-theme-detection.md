@@ -1,7 +1,7 @@
 # ADR-0038 — Reading the system's light/dark preference: our portal code on Linux, winit elsewhere
 
 - **Status:** Accepted (owner, 2026-11-10; S4 option (a) and S5's 250 ms chosen by the owner; S7
-  added with the owner's approval the same day)
+  added with the owner's approval the same day, S8 by the owner on 2026-12-27)
 - **Date:** 2026-11-10
 - **Implements:** ADR-0014 §5 (system preference detection in `platform/`, changes observed while
   the program runs), within ADR-0006 §2 (platform code only in `platform/` behind traits) and
@@ -132,6 +132,20 @@ and zbus 6.2 is under two weeks old.
 zbus 5 also brings `syn` 2 next to the tree's `syn` 3, at build time only (`enumflags2_derive`,
 `tracing-attributes`): the duplicate ADR-0036 B7 foresaw, now listed in `deny.toml`'s `skip` with
 its exit (those proc macros moving to syn 3, or zbus 6).
+
+### S8 — A vulnerability of zbus 5, accepted until AccessKit moves (owner, 2026-12-27)
+
+RUSTSEC-2026-0724 (published 2026-12-26): zbus before 6.9.0 stops reading from the bus at a message
+whose header has an unknown field. A program of the same computer can so cut Orchestra off from
+D-Bus: screen readers and the desktop's settings stop reaching it until it is restarted. No file and
+no data is exposed.
+
+There is no fixed zbus 5, and the latest `accesskit_unix` (0.24.2) requires zbus 5. The owner chose
+to ignore **this one ID** in `deny.toml`. **Exit:** that of S7, zbus 6.9.0 or later as soon as
+AccessKit moves; to be checked at every update of the dependencies.
+
+Rejected: zbus 6 for our own part now. Two copies would be in the tree and AccessKit's would still be
+vulnerable.
 
 ## Alternatives rejected
 
