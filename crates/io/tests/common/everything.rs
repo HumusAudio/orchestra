@@ -18,7 +18,8 @@
 //! the flute and the horn with separate barlines, a sub-bracket of the flute inside it), version 4
 //! forced breaks (a system break and a page break), version 5 the spacing (a global spacing that
 //! is not the default, a passage of two bars and one bar alone), version 6 forced stem directions
-//! (a grace chord and two chords of the piano's first voice).
+//! (a grace chord and two chords of the piano's first voice), version 7 the kinds of two instruments
+//! (the flute and the horn; the piano's stays unknown).
 //!
 //! # One document per version
 //! [`everything`] is the document of the **current** format version, with every object that
@@ -26,8 +27,8 @@
 //! later versions added: `build(1)` without the ottava lines, the groups, the breaks and the
 //! spacing, `build(2)` without the groups, the breaks and the spacing, `build(3)` without the
 //! breaks and the spacing, `build(4)` without the spacing and the stem directions, `build(5)`
-//! without the stem directions. Those are the documents of the older golden files, which are never
-//! written again (`golden_docs::everything_v1` to `everything_v5`, kept there because only the golden test uses them). The objects of each version are added after those of the previous ones, so the
+//! without the stem directions, `build(6)` without the kinds. Those are the documents of the older golden files, which are never
+//! written again (`golden_docs::everything_v1` to `everything_v6`, kept there because only the golden test uses them). The objects of each version are added after those of the previous ones, so the
 //! documents share every ID up to them.
 
 #![expect(
@@ -41,11 +42,11 @@ use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, ArticulationSet, BarNumbering, BarRepeatSpan, BaseValue,
     BreakKind, Clef, Document, DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement,
     DynamicScope, Fermata, Grace, GraceAttach, GraceKind, GradualMark, GroupKind, HairpinKind,
-    HairpinShape, HairpinStyle, Interval, JumpFires, JumpSpec, JumpTarget, Key, KeyOverride,
-    KeySignature, MarkerKind, Metronome, Mode, NoteValue, Ornament, OtherDynamic, OttavaKind,
-    PassSet, PerformanceOffsets, Pitch, Placement, RepeatsAfterJump, RestValue, ScorePoint,
-    SlurPlacement, Spacing, SpacingFactor, StemDirection, Step, TempoMark, TempoMarkChange, Tie,
-    Tolerance, TremoloStrokes, Tuplet,
+    HairpinShape, HairpinStyle, InstrumentKind, Interval, JumpFires, JumpSpec, JumpTarget, Key,
+    KeyOverride, KeySignature, MarkerKind, Metronome, Mode, NoteValue, Ornament, OtherDynamic,
+    OttavaKind, PassSet, PerformanceOffsets, Pitch, Placement, RepeatsAfterJump, RestValue,
+    ScorePoint, SlurPlacement, Spacing, SpacingFactor, StemDirection, Step, TempoMark,
+    TempoMarkChange, Tie, Tolerance, TremoloStrokes, Tuplet,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -106,7 +107,7 @@ fn meters() -> MeterMap {
 
 /// The document of the current format version (see the module documentation).
 pub(crate) fn everything() -> Document {
-    build(6)
+    build(7)
 }
 
 /// The document as format version `version` knew it (see the module documentation).
@@ -568,6 +569,13 @@ pub(crate) fn build(version: u32) -> Document {
             .unwrap();
         b.set_stem(plain[0], StemDirection::Up).unwrap();
         b.set_stem(grace, StemDirection::Down).unwrap();
+    }
+
+    // Version 7: what two of the instruments are (ADR-0068). A kind spends no ID.
+    if version >= 7 {
+        for (track, kind) in [(flute, InstrumentKind::Flute), (horn, InstrumentKind::Horn)] {
+            b.set_instrument_kind(track, Some(kind)).unwrap();
+        }
     }
     b.build().unwrap()
 }

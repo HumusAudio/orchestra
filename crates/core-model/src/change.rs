@@ -93,6 +93,8 @@ pub struct ChangeSet {
     /// replaced: engraving places every row again, since a group changes which barlines join and
     /// what stands left of the staves. Playback reads nothing here: a group changes no sound.
     groups: bool,
+    /// Whether a track was inserted or removed (F2.22e1, ADR-0068 IN5).
+    tracks: bool,
     /// The bars whose forced break (ADR-0059) was set, changed or removed, sorted, without
     /// duplicates: engraving breaks the lines again from the earliest of them. Read from the break
     /// itself while the edit applies it, since a removed break no longer says where it was. A bar
@@ -175,6 +177,18 @@ impl ChangeSet {
         self.groups
     }
 
+    /// Whether a track was inserted or removed (F2.22e1, ADR-0068 IN5): every reader that keeps
+    /// something per track, staff or voice starts again from the document. The music of the track is
+    /// **not** listed in [`cells`](Self::cells): the track itself is in
+    /// [`inserted`](Self::inserted) or [`removed`](Self::removed).
+    ///
+    /// A flag, rather than comparing the number of tracks: one transaction may remove a track and
+    /// add another. O(1).
+    #[must_use]
+    pub const fn tracks_changed(&self) -> bool {
+        self.tracks
+    }
+
     /// The bars whose forced break was set, changed or removed, sorted (ADR-0059). O(1).
     #[must_use]
     pub fn breaks_changed(&self) -> &[BarId] {
@@ -200,6 +214,7 @@ impl ChangeSet {
             && self.dynamics.is_empty()
             && self.ottavas.is_empty()
             && !self.groups
+            && !self.tracks
             && self.breaks.is_empty()
             && !self.tolerance
     }
@@ -225,6 +240,7 @@ impl ChangeSet {
             dynamics,
             ottavas,
             groups,
+            tracks,
             breaks,
             tolerance,
             tempo_dirty,
@@ -240,6 +256,7 @@ impl ChangeSet {
         dynamics.clear();
         ottavas.clear();
         *groups = false;
+        *tracks = false;
         breaks.clear();
         *tolerance = false;
         *tempo_dirty = false;
@@ -290,6 +307,12 @@ impl ChangeSet {
         self.tolerance = true;
     }
 
+    /// Records that the form changed without a form marking of its own being named: a track that
+    /// came or went with its bar repeats or pass rules (F2.22e1). O(1).
+    pub(crate) const fn form(&mut self) {
+        self.form = true;
+    }
+
     /// Records an inserted object. O(1) amortised.
     pub(crate) fn insert(&mut self, object: ObjectRef) {
         self.note_kind(object);
@@ -332,6 +355,7 @@ impl ChangeSet {
             ObjectRef::Numbering | ObjectRef::Bar(_) => self.form = true,
             o if o.is_form_marking() => self.form = true,
             ObjectRef::Group(_) => self.groups = true,
+            ObjectRef::Track(_) => self.tracks = true,
             _ => {}
         }
     }
@@ -349,6 +373,7 @@ impl ChangeSet {
         }
         self.form |= other.form;
         self.groups |= other.groups;
+        self.tracks |= other.tracks;
         self.tolerance |= other.tolerance;
         for instrument in other.dynamics {
             self.dynamics(instrument);

@@ -422,6 +422,21 @@ fn breaks_are_read_strictly() {
     }
 }
 
+/// The kinds of instrument (version 7, F2.22e1, ADR-0068): a name the format does not have is a
+/// schema error, never read as "unknown"; without the field the kind is unknown and all the rest
+/// is the same.
+#[test]
+fn instrument_kinds_are_read_strictly() {
+    let text = everything_text();
+    let error = refused(&edit(&text, "\"kind\": \"flute\"", "\"kind\": \"kazoo\""));
+    assert!(matches!(error, LoadError::Schema { .. }), "{error:?}");
+    let without = edit(&text, "\"kind\": \"flute\",", "");
+    let doc = from_bytes(without.as_bytes()).unwrap();
+    let mut parts = everything::everything().to_parts();
+    parts.tracks[1].kind = None;
+    assert_eq!(doc.to_parts(), parts);
+}
+
 /// Forced stem directions (version 6, F2.22c2b, ADR-0067): an unknown direction, a missing field
 /// or an unknown field of a choice are schema errors; a choice on a rest, on an event the document
 /// does not have, or out of event-ID order is refused by the model with its typed error. In the

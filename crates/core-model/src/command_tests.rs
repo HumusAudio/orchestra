@@ -41,6 +41,7 @@ use crate::event::{BaseValue, EventBody, NoteValue, RestValue, Tie, Tuplet};
 use crate::form::PassSet;
 use crate::group::{GroupKind, GroupSpec};
 use crate::id::{BarId, EventId, NoteId, StaffId, TupletId, VoiceId};
+use crate::instrument::{InstrumentKind, NewInstrument};
 use crate::jump::{JumpSpec, MarkerKind};
 use crate::mark_command::{MarkSpec, NewVolta};
 use crate::marking::{Fermata, Grace, GraceAttach, GraceKind};
@@ -1080,7 +1081,11 @@ pub(crate) fn random_command(doc: &Document, op: u8, a: usize, b: usize) -> Opti
         })
         .collect();
     let bar = *bars.get(a % bars.len())?;
-    let voice = *voices.get(b % voices.len())?;
+    if op % OPS == 28 {
+        // Before a voice is picked: a score left without instruments can still gain one.
+        return random_instrument_command(doc, a, b);
+    }
+    let voice = *voices.get(b % voices.len().max(1))?;
     let offset = d(i64::try_from(b % 8).ok()?, 8);
     let values = [
         BaseValue::Whole,
@@ -1199,8 +1204,8 @@ fn tempo(bpm: i64) -> Tempo {
 /// How many kinds of random command there are: 9 on events and bars (part 2a), 12 on marks,
 /// form markings, tuplets and per-bar data (part 2b), 2 on bar lengths (F1.11c), 1 on ottava
 /// lines (F2.19c2a), 1 on instrument groups (F2.20a2b1), 1 on forced breaks (F2.20a3b), 1 on the
-/// spacing (F2.20b1), 1 on stem directions (F2.22c2b).
-pub(crate) const OPS: u8 = 28;
+/// spacing (F2.20b1), 1 on stem directions (F2.22c2b), 1 on instruments (F2.22e1).
+pub(crate) const OPS: u8 = 29;
 
 /// Every mark and form marking of the document, in a stable order: what a random
 /// [`Command::ChangeMark`] or [`Command::RemoveMark`] picks from.
@@ -1348,6 +1353,26 @@ fn random_break_command(doc: &Document, a: usize, b: usize) -> Option<Command> {
         _ => None,
     };
     Some(Command::SetBreak { bar, kind })
+}
+
+/// One random command on the instruments (`op` 28, F2.22e1, ADR-0068): a new one of any kind, or
+/// of none, at any position (one past the last included, and sometimes beyond it: refused), or
+/// one removed with all its music, down to the last.
+fn random_instrument_command(doc: &Document, a: usize, b: usize) -> Option<Command> {
+    let tracks = doc.tracks();
+    if b.is_multiple_of(3) {
+        let track = tracks.get(a % tracks.len().max(1))?;
+        return Some(Command::RemoveInstrument(track.id()));
+    }
+    let kind = InstrumentKind::ALL[a % InstrumentKind::ALL.len()];
+    let mut instrument = NewInstrument::of_kind(kind, "New").ok()?;
+    if b.is_multiple_of(5) {
+        instrument.kind = None;
+    }
+    Some(Command::AddInstrument {
+        instrument,
+        at: b % (tracks.len() + 2),
+    })
 }
 
 /// One random command on instrument groups (`op` 24, F2.20a2b1, ADR-0058): a new bracket or

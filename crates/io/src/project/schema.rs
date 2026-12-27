@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The schema of the current version of the project file, version 6 (ADR-0029; owner's choices
+//! The schema of the current version of the project file, version 7 (ADR-0029; owner's choices
 //! I1–I6 of 2026-11-06; version 2: F2.19c2a, ADR-0029 precision of 2026-12-06; version 3:
 //! F2.20a2b1, ADR-0058; version 4: F2.20a3b, ADR-0059; version 5: F2.20b1, ADR-0060; version 6:
-//! F2.22c2b, ADR-0067).
+//! F2.22c2b, ADR-0067; version 7: F2.22e1, ADR-0068).
 //!
 //! # What this is
 //! Plain structs with serde derives that mirror the JSON text one to one. They are **not** the
@@ -24,15 +24,15 @@
 //!   `crate::project::codec`.
 //!
 //! # The version in a struct's name
-//! The suffix of a record's name (`SlurV1`, `TrackV2`) is the format version in which **its own
+//! The suffix of a record's name (`SlurV1`, `TrackV7`) is the format version in which **its own
 //! fields** last changed, not the current version: version 2 added one list to a track, so only
-//! [`TrackV2`] and the new [`OttavaV2`] carry a 2, and every record that version 2 left as it was
+//! `TrackV2` and the new [`OttavaV2`] carry a 2, and every record that version 2 left as it was
 //! keeps its name (and its diff stays empty); version 3 added one list to the document, so
 //! [`DocumentV3`] and the new [`GroupV3`] carry a 3; version 4 added one section to the file, so
 //! [`FileV4`] and the new `LayoutV4` and [`BreakV4`] carry a 4; version 5 added two entries to the
 //! layout section, so `LayoutV5` and the new [`SpacingV5`] and [`BarSpacingV5`] carry a 5; version
-//! 6 added one more entry to it, so [`LayoutV6`] and the new [`StemV6`] carry a 6. A record is
-//! renamed only when its fields change;
+//! 6 added one more entry to it, so [`LayoutV6`] and the new [`StemV6`] carry a 6; version 7 added one
+//! entry to a track, which is now [`TrackV7`]. A record is renamed only when its fields change;
 //! the old shape then lives on only in the migration that converts it (ADR-0029 S11).
 //!
 //! # What each version added
@@ -58,14 +58,19 @@
 //!   `layout` section ([`LayoutV6`]): one [`StemV6`] record per chord with a choice, by event ID
 //!   (`stems`, omitted when there are none). A version-5 file reads as a version-6 file where every
 //!   stem is automatic, and the migration `v5 → v6` only raises the version number.
+//! - **Version 7** (F2.22e1, ADR-0068): a track may say **what its instrument is** (`kind`, an
+//!   English name such as `"violin"`, omitted when unknown), apart from the name the user gave
+//!   it. A version-6 file reads as a version-7 file whose instruments are all of unknown kind, and
+//!   the migration `v6 → v7` only raises the version number: guessing a kind from a name would be
+//!   wrong in every language but the one guessed.
 
 use serde::{Deserialize, Serialize};
 
 use super::codec::{
     ArpeggioName, ArticulationName, BarKindName, BarlinesName, BracketName, BreakKindName,
     ClefText, Dur, FermataName, GraceAttachName, GraceKindName, GroupLevelName, GroupingText,
-    HairpinKindName, HairpinStyleName, LevelName, MarkerKindName, MeterText, ModeName,
-    NumberingName, OrnamentText, OttavaKindName, PitchText, Rat, RepeatsName, RestText,
+    HairpinKindName, HairpinStyleName, InstrumentKindName, LevelName, MarkerKindName, MeterText,
+    ModeName, NumberingName, OrnamentText, OttavaKindName, PitchText, Rat, RepeatsName, RestText,
     SlurPlacementName, SpanName, StemName, ToleranceText, TupletNumberName, ValueText,
 };
 
@@ -99,7 +104,7 @@ pub(crate) struct FileV4 {
     /// What belongs to the whole score.
     pub(crate) document: DocumentV3,
     /// The tracks, top to bottom.
-    pub(crate) tracks: Vec<TrackV2>,
+    pub(crate) tracks: Vec<TrackV7>,
     /// The engraving choices of the score (version 4, ADR-0059; the spacing since version 5,
     /// ADR-0060; the stem directions since version 6, ADR-0067), omitted when there are none.
     #[serde(default, skip_serializing_if = "LayoutV6::is_empty")]
@@ -561,16 +566,19 @@ pub(crate) struct GroupV3 {
     pub(crate) barlines: Option<BarlinesName>,
 }
 
-/// One track and its instrument. Version 2 added `ottavas`.
+/// One track and its instrument. Version 2 added `ottavas`, version 7 `kind`.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct TrackV2 {
+pub(crate) struct TrackV7 {
     /// The track's ID.
     pub(crate) id: u64,
     /// The instrument's ID.
     pub(crate) instrument: u64,
     /// The instrument's name.
     pub(crate) name: String,
+    /// What the instrument is (version 7, ADR-0068), omitted when the program does not know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) kind: Option<InstrumentKindName>,
     /// From written to sounding pitch.
     pub(crate) transposition: IntervalV1,
     /// The staves, top to bottom.

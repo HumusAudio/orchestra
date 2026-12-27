@@ -65,6 +65,7 @@ use crate::group::{self, GroupSpec};
 use crate::id::{
     BarId, EventId, GroupId, IdMap, IdSet, NoteId, StaffId, TrackId, TupletId, VoiceId,
 };
+use crate::instrument::NewInstrument;
 use crate::mark_command::{self, MarkSpec, NewVolta};
 use crate::marking::{
     Arpeggio, ArticulationSet, Fermata, Grace, GraceAttach, Ornament, PerformanceOffsets,
@@ -410,6 +411,24 @@ pub enum Command {
     /// [`plain_value_runs`](crate::plain_value_runs) groups a selection so. Refused when it would
     /// cut another tuplet ([`DocumentError::OverwritesTuplet`]). One step of undo.
     PlainValues(Vec<TupletId>),
+    /// Adds an instrument as a new track at position `at`, counted from 0 at the top (F2.22e1,
+    /// ADR-0068): the tracks from there on move down, and every staff gets a whole-bar rest in every
+    /// bar. Inside the range of a group it becomes part of the group; at a group's edge it stays
+    /// outside (ADR-0058 GR7). [`InstrumentKind::score_position`](crate::InstrumentKind::score_position)
+    /// answers the usual place. Refused past the end
+    /// ([`DocumentError::TrackPositionOutOfRange`]). One edit, one step of undo.
+    AddInstrument {
+        /// What to add.
+        instrument: NewInstrument,
+        /// Its position among the tracks.
+        at: usize,
+    },
+    /// Removes a track with its instrument and all its music (F2.22e1, ADR-0068): groups starting
+    /// or ending on it shrink to the tracks that remain, and a group of this track alone goes too
+    /// (ADR-0058 GR7); its tolerance override and its chords' stem choices go with it. The last
+    /// track may be removed: a score without instruments is valid. One step of undo, which
+    /// brings everything back with the same IDs.
+    RemoveInstrument(TrackId),
 }
 
 /// A new event: where it goes and what it is (the input of [`Command::EnterEvent`]).
@@ -565,6 +584,10 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         Command::ClearBars(range) => crate::clear_bars::clear_bars(tx, *range),
         Command::RepeatBars(range) => crate::repeat_input::repeat_bars(tx, *range),
         Command::PlainValues(tuplets) => crate::plain_values::plain_values(tx, tuplets),
+        Command::AddInstrument { instrument, at } => {
+            crate::instrument::add_instrument(tx, instrument, *at)
+        }
+        Command::RemoveInstrument(track) => crate::instrument::remove_instrument(tx, *track),
     }
 }
 

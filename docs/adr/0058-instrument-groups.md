@@ -86,10 +86,11 @@ and to `validate`, so that a transaction may pass through an intermediate state.
 places every row again (barlines and brackets change), and nothing else is touched. A group changes
 **no sound, no cell, no form**: playback ignores it.
 
-### GR7 — When tracks come and go (no code today)
+### GR7 — When tracks come and go
 
-Today no command adds, removes or reorders tracks: only the builder appends them. When those
-commands arrive they must keep rule 14 in the same transaction:
+*(Precision of 2026-12-27, F2.22e1: the first two points are implemented by
+`Command::RemoveInstrument` and `Command::AddInstrument`, ADR-0068 IN4; no command moves tracks
+yet.)* Commands that add, remove or reorder tracks keep rule 14 in the same transaction:
 
 - **removing a track** that is a group's first or last track shrinks the group to the tracks that
   remain (the next or previous one inside it); a group left without tracks is removed, a bracket
@@ -135,4 +136,4 @@ ADR-0029's precision "Version 3").
   plain preset only by the version number).
 - Engraving does not draw groups yet: F2.20a2b2 draws the brackets and the barlines through a
   group, and decides where a piano's brace stands inside a bracket (G5).
-- Adding, removing or moving tracks (later) must follow GR7.
+- Adding and removing tracks follow GR7 (F2.22e1, ADR-0068); moving them (later) must too.

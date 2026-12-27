@@ -25,9 +25,10 @@ use std::fmt;
 
 use orchestra_core_model::{
     Alteration, Arpeggio, Articulation, BarNumbering, BarRepeatSpan, BaseValue, BreakKind, Clef,
-    ClefSign, DynamicLevel, Fermata, GraceAttach, GraceKind, HairpinKind, HairpinStyle, MarkerKind,
-    Mode, NoteValue, Ornament, OttavaKind, Pitch, RepeatsAfterJump, RestValue, SlurPlacement,
-    StemDirection, Step, Tolerance, TremoloStrokes, TupletBracket, TupletNumber,
+    ClefSign, DynamicLevel, Fermata, GraceAttach, GraceKind, HairpinKind, HairpinStyle,
+    InstrumentKind, MarkerKind, Mode, NoteValue, Ornament, OttavaKind, Pitch, RepeatsAfterJump,
+    RestValue, SlurPlacement, StemDirection, Step, Tolerance, TremoloStrokes, TupletBracket,
+    TupletNumber,
 };
 use orchestra_core_time::{BarKind, BeatGrouping, Duration, Meter, Rational};
 use serde::de::{self, Deserializer, Visitor};
@@ -709,6 +710,43 @@ named!(
     /// The direction a chord's stem is forced to (format version 6, ADR-0067).
     StemName(StemDirection), "\"up\" or \"down\"", {
         StemDirection::Up => "up", StemDirection::Down => "down",
+    }
+);
+
+named!(
+    /// What an instrument is (format version 7, ADR-0068 IN1): English names, one per kind the
+    /// program knows. A name written here is part of the format: it never changes meaning.
+    InstrumentKindName(InstrumentKind), "a kind of instrument such as \"violin\"", {
+        InstrumentKind::Piccolo => "piccolo",
+        InstrumentKind::Flute => "flute",
+        InstrumentKind::Oboe => "oboe",
+        InstrumentKind::EnglishHorn => "english_horn",
+        InstrumentKind::Clarinet => "clarinet",
+        InstrumentKind::BassClarinet => "bass_clarinet",
+        InstrumentKind::AltoSaxophone => "alto_saxophone",
+        InstrumentKind::TenorSaxophone => "tenor_saxophone",
+        InstrumentKind::BaritoneSaxophone => "baritone_saxophone",
+        InstrumentKind::Bassoon => "bassoon",
+        InstrumentKind::Horn => "horn",
+        InstrumentKind::Trumpet => "trumpet",
+        InstrumentKind::Trombone => "trombone",
+        InstrumentKind::Euphonium => "euphonium",
+        InstrumentKind::Tuba => "tuba",
+        InstrumentKind::Piano => "piano",
+        InstrumentKind::Harpsichord => "harpsichord",
+        InstrumentKind::Organ => "organ",
+        InstrumentKind::Harp => "harp",
+        InstrumentKind::Guitar => "guitar",
+        InstrumentKind::Soprano => "soprano",
+        InstrumentKind::MezzoSoprano => "mezzo_soprano",
+        InstrumentKind::Alto => "alto",
+        InstrumentKind::Tenor => "tenor",
+        InstrumentKind::Baritone => "baritone",
+        InstrumentKind::Bass => "bass",
+        InstrumentKind::Violin => "violin",
+        InstrumentKind::Viola => "viola",
+        InstrumentKind::Cello => "cello",
+        InstrumentKind::DoubleBass => "double_bass",
     }
 );
 

@@ -46,7 +46,7 @@ use orchestra_core_time::MeterMap;
 
 use crate::bar_repeat::{BarRepeat, PassRule};
 use crate::breaks::SystemBreak;
-use crate::document::{Document, DocumentBuilder, DocumentError, Placement};
+use crate::document::{Document, DocumentBuilder, DocumentError, Placement, TrackSpec};
 use crate::dynamic::{Dynamic, Hairpin};
 use crate::event::{EventBody, PlacedEvent, Tie, Tuplet};
 use crate::form::{BarNumbering, RepeatEnd, RepeatStart, Volta};
@@ -55,6 +55,7 @@ use crate::id::{
     BarId, ClefId, EventId, IdCounter, IdSet, InstrumentId, KeyChangeId, StaffId, TempoMarkId,
     TrackId, TupletId, VoiceId,
 };
+use crate::instrument::InstrumentKind;
 use crate::jump::{Jump, Marker};
 use crate::marking::ArticulationSet;
 use crate::marks::{Clef, KeyOverride, Mark, ScorePoint};
@@ -129,6 +130,8 @@ pub struct TrackParts {
     pub instrument: InstrumentId,
     /// The instrument's name, as the user typed it.
     pub name: String,
+    /// What the instrument is, if known (ADR-0068 IN1).
+    pub kind: Option<InstrumentKind>,
     /// The interval from written to sounding pitch (ADR-0023 §7).
     pub transposition: Interval,
     /// The staves, top to bottom.
@@ -230,6 +233,7 @@ impl Document {
             id: track.id,
             instrument: instrument.id,
             name: instrument.name.clone(),
+            kind: instrument.kind,
             transposition: instrument.transposition,
             staves: instrument
                 .staves
@@ -405,7 +409,13 @@ impl Loader {
             ids.extend(track.staves.iter().map(|s| s.id.get()));
             let clefs: Vec<Clef> = track.staves.iter().map(|s| s.initial_clef).collect();
             self.call(&ids, |b| {
-                b.insert_instrument_track(track.name.clone(), track.transposition, &clefs, false)
+                b.insert_instrument_track(TrackSpec {
+                    kind: track.kind,
+                    name: track.name.clone(),
+                    transposition: track.transposition,
+                    clefs: &clefs,
+                    with_voices: false,
+                })
             })?;
             for staff in &track.staves {
                 for change in &staff.clef_changes {

@@ -4,22 +4,25 @@
 //! [`BarList`] (ADR-0022 §2–3). A sub-module of `document` only to keep that file readable;
 //! everything here is re-exported by it.
 
+use std::num::NonZeroU64;
+
 use orchestra_core_time::{BarIndex, Duration, Rational};
 
 use crate::bar_repeat::{BarRepeat, PassRule};
 use crate::content::{Chunk, VoiceContent, metric_duration};
 use crate::dynamic::{Dynamic, Hairpin};
-use crate::event::{Event, PlacedEvent, Tuplet};
+use crate::event::{Event, Note, PlacedEvent, Tuplet};
 use crate::id::{
     BarId, ClefId, IdMap, InstrumentId, KeyChangeId, SlurId, StaffId, TrackId, TupletId, VoiceId,
 };
+use crate::instrument::InstrumentKind;
 use crate::marks::{Clef, KeyOverride, MarkList};
 use crate::ottava::Ottava;
 use crate::pass_offsets::PassOffsets;
 use crate::pitch::{Interval, Pitch};
 use crate::slur::Slur;
 
-use super::DocumentError;
+use super::{DocumentError, MAX_STAVES_PER_INSTRUMENT};
 
 /// A staff of an instrument (ADR-0022 §2) with its clefs (ADR-0024 §9).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,6 +127,9 @@ pub struct Instrument {
     /// not a Fluent key: it is shown as written, in whatever language the user wrote it. Default
     /// names in the interface language come with the interface (F2), not from the model.
     pub(crate) name: String,
+    /// What the instrument is, whatever its name says (F2.22e1, ADR-0068 IN1); `None` when the
+    /// program does not know, as for every instrument of a file older than version 7.
+    pub(crate) kind: Option<InstrumentKind>,
     /// The interval from written to sounding pitch (ADR-0023 §7): a major second down for a B♭
     /// clarinet, a unison for a concert-pitch instrument. Pitches are stored at concert pitch and
     /// the written ones derived (ADR-0004), so this is the only place the transposition lives.
@@ -167,6 +173,11 @@ impl Instrument {
     /// The name the user gave the instrument. O(1).
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// What the instrument is, if the program knows (ADR-0068 IN1). O(1).
+    pub const fn kind(&self) -> Option<InstrumentKind> {
+        self.kind
     }
 
     /// The interval from written to sounding pitch (ADR-0023 §7). O(1).
@@ -270,6 +281,22 @@ impl Instrument {
     }
 }
 
+/// What a new track starts with: the input of [`Track::empty`].
+#[derive(Debug, Clone)]
+pub(crate) struct TrackSpec<'a> {
+    /// What the instrument is, if known.
+    pub(crate) kind: Option<InstrumentKind>,
+    /// The instrument's name.
+    pub(crate) name: String,
+    /// From written to sounding pitch.
+    pub(crate) transposition: Interval,
+    /// One clef per staff, top to bottom.
+    pub(crate) clefs: &'a [Clef],
+    /// Whether every staff gets a voice; `false` when a saved document is loaded, whose voices are
+    /// added one by one.
+    pub(crate) with_voices: bool,
+}
+
 /// A track of the document (ADR-0022 §2).
 ///
 /// Only instrument tracks exist today. Audio tracks (F3) and video tracks (F5) will make this a
@@ -292,6 +319,104 @@ impl Track {
     /// The instrument of the track. O(1).
     pub const fn instrument(&self) -> &Instrument {
         &self.instrument
+    }
+
+    /// A new track without music: an instrument as `spec` describes it, with one empty chunk per
+    /// bar in each voice. The IDs come from `next`, in this order: the track, the instrument, one
+    /// per staff, then one per voice if `spec` asks for them.
+    ///
+    /// # Why one function
+    /// The builder and [`Command::AddInstrument`](crate::Command::AddInstrument) make the same
+    /// thing, and a field added to [`Instrument`] must not be able to differ between them. They
+    /// take their IDs in different ways (and with different errors, hence `E`), so the source of
+    /// the IDs is a parameter.
+    ///
+    /// # Complexity
+    /// O(bars × staves) for the chunks (no allocation per chunk).
+    ///
+    /// # Errors
+    /// [`DocumentError::NoStaves`], [`DocumentError::TooManyStaves`], both before any ID is
+    /// taken; the errors of `next`.
+    pub(crate) fn empty<E: From<DocumentError>>(
+        spec: TrackSpec<'_>,
+        bars: usize,
+        mut next: impl FnMut() -> Result<NonZeroU64, E>,
+    ) -> Result<Self, E> {
+        if spec.clefs.is_empty() {
+            return Err(DocumentError::NoStaves.into());
+        }
+        if spec.clefs.len() > MAX_STAVES_PER_INSTRUMENT {
+            return Err(DocumentError::TooManyStaves.into());
+        }
+        let id = TrackId::from_counter(next()?);
+        let instrument = InstrumentId::from_counter(next()?);
+        let mut staves = Vec::with_capacity(spec.clefs.len());
+        for &clef in spec.clefs {
+            staves.push(Staff {
+                id: StaffId::from_counter(next()?),
+                initial_clef: clef,
+                clef_changes: MarkList::default(),
+            });
+        }
+        let mut voices = Vec::with_capacity(staves.len());
+        for staff in staves.iter().filter(|_| spec.with_voices) {
+            voices.push(Voice {
+                id: VoiceId::from_counter(next()?),
+                home_staff: staff.id,
+                content: VoiceContent::with_bars(bars),
+            });
+        }
+        Ok(Self {
+            id,
+            instrument: Instrument {
+                id: instrument,
+                name: spec.name,
+                kind: spec.kind,
+                transposition: spec.transposition,
+                staves,
+                voices,
+                key_overrides: MarkList::default(),
+                slurs: Vec::new(),
+                dynamics: Vec::new(),
+                hairpins: Vec::new(),
+                ottavas: Vec::new(),
+                bar_repeats: Vec::new(),
+                pass_rules: Vec::new(),
+                pass_offsets: PassOffsets::default(),
+            },
+        })
+    }
+
+    /// An estimate of the memory the track holds, in bytes, for the limit of the undo history
+    /// (ADR-0026 §3): the cells and their events with the noteheads beyond the first, which are
+    /// nearly all of it, and the instrument's lists of marks. O(events of the track).
+    pub(crate) fn heap_bytes(&self) -> usize {
+        let instrument = &self.instrument;
+        let of = |count: usize, size: usize| count.saturating_mul(size);
+        let marks = [
+            of(instrument.slurs.len(), size_of::<Slur>()),
+            of(instrument.dynamics.len(), size_of::<Dynamic>()),
+            of(instrument.hairpins.len(), size_of::<Hairpin>()),
+            of(instrument.ottavas.len(), size_of::<Ottava>()),
+            of(instrument.bar_repeats.len(), size_of::<BarRepeat>()),
+            of(instrument.pass_rules.len(), size_of::<PassRule>()),
+        ];
+        let mut bytes = marks
+            .into_iter()
+            .fold(size_of::<Self>(), usize::saturating_add);
+        for voice in &instrument.voices {
+            bytes = bytes.saturating_add(of(voice.content.chunks.len(), size_of::<Chunk>()));
+            for placed in voice.content.chunks.iter().flat_map(Chunk::events) {
+                let more = placed
+                    .event()
+                    .chord()
+                    .map_or(0, |chord| chord.notes().count().saturating_sub(1));
+                bytes = bytes
+                    .saturating_add(size_of::<PlacedEvent>())
+                    .saturating_add(of(more, size_of::<Note>()));
+            }
+        }
+        bytes
     }
 }
 

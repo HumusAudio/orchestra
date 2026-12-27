@@ -468,8 +468,23 @@ The fifth change of the format, made exactly as versions 2 to 5:
 - **The schema's names.** `LayoutV6` (it gained a field) and the new `StemV6`; `FileV4` keeps its
   name, as does every other record.
 - **Golden files.** `tests/golden/v1/` to `v5/` stay as they were and load through the chain;
-  `tests/golden/v6/` holds `stems` (a grace chord and two plain chords forced) and today's
-  `everything`.
+  `tests/golden/v6/` holds `stems` (a grace chord and two plain chords forced) and the
+  `everything` of that version.
+
+## Precision: version 7 (F2.22e1, owner's choice Z3 of 2026-12-27)
+
+The sixth change of the format, made exactly as versions 2 to 6:
+
+- **What changed.** A track gains `kind`, what its instrument is (ADR-0068 IN1), after its `name`:
+  one of 30 English names (`"piccolo"` to `"double_bass"`), omitted when unknown. Another name is a
+  schema error: a kind added later will need a new version, so that an older Orchestra says "made
+  with a newer version" instead of losing it. `orchestra_format` is 7.
+- **The migration `v6 → v7`** changes nothing but the version number: every instrument of a
+  version-6 file is of unknown kind. A version-1 file goes through the six steps.
+- **The schema's names.** `TrackV2` is now `TrackV7`; every other record keeps its name.
+- **Golden files.** `tests/golden/v1/` to `v6/` stay as they were and load through the chain;
+  `tests/golden/v7/` holds `instrument_kinds` (one instrument of every kind) and today's
+  `everything` (the flute and the horn with their kinds, the piano without).
 
 ## Alternatives rejected
 

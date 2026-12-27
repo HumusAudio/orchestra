@@ -2521,7 +2521,8 @@ new kind and tracks) and `Command::RemoveGroup(group)`, which for a bracket firs
 sub-brackets inside it, all in one step that undo reverses whole. A result that breaks rule 14 is
 **refused**, never repaired: shrinking a bracket so that a sub-bracket sticks out is refused, not
 followed by a shrunk sub-bracket, as for the marks. The primitive edit (`Object::Group`) checks only
-that both tracks exist (tracks are never removed today, so undo can always put a group back); the
+that both tracks exist (a track a group names cannot be removed, so undo can always put the
+group back); the
 rest is the local check after the command, which looks at every group whenever one changed,
 removals included. The builder has `add_group(kind, first, last)`, and checks the rules when it
 builds, so a sub-bracket may be added before its bracket.
@@ -2532,10 +2533,10 @@ form, so playback reads nothing there. `ChangeSet` now has four independent flag
 tolerance, the tempo map); clippy's `struct_excessive_bools` is silenced with `#[expect]` and that
 reason, since any combination is possible.
 
-**When tracks come and go.** No command adds, removes or reorders tracks yet. ADR-0058 GR7 already
-says what those commands must do: a removed first or last track shrinks its group, an empty group
-disappears (a bracket with its sub-brackets), a track inserted inside a group joins it, and a move
-that would split a group must say what happens to it.
+**When tracks come and go.** ADR-0058 GR7 says what happens to the groups, and since F2.22e1 the
+commands on instruments do it (see `instrument` below): a removed first or last track shrinks its
+group, an empty group disappears, a track inserted inside a group joins it. No command reorders
+tracks yet; a move that would split a group will have to say what happens to it.
 
 **Tests.** `src/group_tests.rs` (7 cases, on a small orchestra of seven tracks with a piano in the
 middle): an orchestral layout built step by step, with change sets that name the group and report
@@ -3525,6 +3526,71 @@ cell in the change set; the choice deleted with its chord (Delete, last notehead
 main chord, overwrite, `DeleteBars`) and kept when the chord moves or changes pitch; the builder
 and the loader; the direction helpers. The property test of the commands draws a 28th kind of
 command (`op` 27): one to three events, up, down or automatic.
+
+#### Instruments: kind, adding and removing (`instrument`, `edit`, F2.22e1)
+
+`src/instrument.rs` (step F2.22e1, ADR-0068, the owner's choices Z1–Z7 of 2026-12-27) says **what**
+an instrument is and holds the two commands that add and remove one. Before it only the builder
+made instruments, and the model knew nothing of them but their name.
+
+```rust
+let kind = InstrumentKind::Violin;
+let instrument = NewInstrument::of_kind(kind, "Violino")?;
+let at = kind.score_position(editor.document());
+editor.execute(&Command::AddInstrument { instrument, at })?;
+editor.execute(&Command::RemoveInstrument(track))?;
+```
+
+**The kind.** The name is the user's text ("Vl. 1"); `Instrument::kind()` is an
+`Option<InstrumentKind>` saying that it is a violin, whatever it is called and in any language.
+There are 30 kinds, in score order (the order of the variants, hence that of `Ord`), in five
+families: woodwinds, brass, keyboards and plucked strings, voices, strings. `None` means "unknown"
+and is as valid as the others: every instrument of an older file has it. The kind **describes, it
+does not rule**: it gives a *new* instrument its first staves, clefs and transposition; afterwards
+those belong to the instrument and nothing compares them with the kind. So the table is not a
+second copy of anything. Guitar and tenor have the treble clef with an 8 below, which already holds
+the octave, so they do not transpose; piccolo and double bass have plain clefs and transpose by an
+octave.
+
+**The place in the score.** `score_position` answers: after the last track whose kind comes no later
+(so a second violin goes under the first); failing that, before the first track of a known kind;
+with no known kind, at the end. Tracks without a kind are neither compared nor moved. The command
+takes any position: the order is a proposal, not a rule of the document.
+
+**Adding.** `AddInstrument` checks the position and the staves before taking any ID, builds the
+whole track with `Track::empty` (the function the builder uses too, so the two cannot drift apart),
+writes a whole-bar rest in every bar of every staff and inserts it with **one edit**.
+
+**Removing.** `RemoveInstrument` first removes what names the track from outside: groups that start
+or end there shrink (or go, if they were that track alone), its tolerance, the stem directions of
+its chords; then the track. The last one may go too. Undo applies the inverse edits in reverse
+order, so the track comes back before what needs it, with the same IDs.
+
+**Underneath: `Object::Track { at, track }`.** The edit layer takes the whole track, in a `Box` so
+that the other edits stay small. The history holds the track itself, moved and never copied, and
+`Track::heap_bytes` counts its music in the memory limit. The voice index holds the **position** of
+the track, so `place_track` and `take_track` index the voices of the tracks below again; events,
+notes, ties and slurs enter and leave their indices. `take_track` refuses (`TrackInUse`) a track
+that a group or a tolerance still names: putting those back would rely on a track that is not
+there.
+
+**Who listens.** `ChangeSet::tracks_changed()` is true when a track came or went. Playback used to
+compare the **number** of tracks, so it would have missed one instrument removed and one added in
+the same step: it now reads this flag and recomputes everything. The engraver already compares the
+list of staves. If the track has bar repeats or pass rules the form is reported as changed too,
+because the unrolled path reads them.
+
+**Cost** (`benches/editor.rs`, instructions, normal / heavy score): `add_instrument`, a piano in the
+middle, 0.47 / 1.66 million; `remove_instrument`, the first instrument with its music, 0.34 / 3.57
+million. Engraving the whole score again afterwards will be measured in F2.23.
+
+**Tests.** `src/instrument_tests.rs` (13 cases): the table in order and with its intervals called by
+name; every kind in its place whatever the order of adding; tracks of unknown kind; the rests;
+refusals that spend no ID; the groups around and those that shrink; every instrument of the rich
+document removed and put back; the primitive edit refusing a track in use or there twice. The
+property test of the commands draws a 29th kind of command (`op` 28), down to a score without
+instruments; so do the engraving oracle (op 32) and playback's `tests/update_props.rs`, which also
+has the fixed case of the replaced instrument.
 
 ### orchestra-text
 
@@ -5387,10 +5453,10 @@ so both draw the same views.
 
 #### The project file
 
-`crates/io/src/project/` implements the project file, today in **version 6** (ADR-0029, with the
+`crates/io/src/project/` implements the project file, today in **version 7** (ADR-0029, with the
 owner's choices I1–I10 of 2026-11-06; version 2 added the ottava lines in F2.19c2a, version 3 the
 instrument groups in F2.20a2b1, version 4 the `layout` section with the forced breaks in F2.20a3b,
-version 5 the spacing in that section in F2.20b1, version 6 the stem directions there in F2.22c2b): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
+version 5 the spacing in that section in F2.20b1, version 6 the stem directions there in F2.22c2b, version 7 the instruments' kinds in F2.22e1): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
 `serde_json`, which only this crate uses (the model has no serialisation dependency, S4). The
 public API is four functions:
 
@@ -5468,7 +5534,7 @@ object with full names.
   changes the file.
 - `schema.rs`: the serde structs of the current version, all with `deny_unknown_fields`. A
   record's suffix is the version in which **its own fields** last changed: version 2 added the
-  `ottavas` list to a track, so only `TrackV2` and the new `OttavaV2` (`{"id", "bar", "at",
+  `ottavas` list to a track, so the track's record (then `TrackV2`) and the new `OttavaV2` (`{"id", "bar", "at",
   "end_bar", "end_at", "staff", "kind"}`, the kind written as the printed sign, `"8va"` to
   `"22mb"`) carry a 2; version 3 added the `groups` list to the document, so `DocumentV3` and the
   new `GroupV3` carry a 3 (`{"id", "kind", "first", "last", "barlines"}`: `kind` is `"bracket"`
@@ -5482,7 +5548,11 @@ object with full names.
   "contrast", "padding"}`, whole hundredths, all three required, omitted when it is the default;
   `"bar_spacing": [{"bar", "factor"}]`, one record per bar in score order, omitted when empty;
   `FileV4` keeps its name, its own fields did not change). The migration `v4 → v5` only raises the
-  version number, and `tests/golden/v5/` holds `spacing` and the `everything` of that version; version 6 added the stem directions to that section (ADR-0067), so `LayoutV6` and the new `StemV6` carry a 6 (`"stems": [{"event", "stem"}]`, `stem` `"up"` or `"down"`, one record per chord sorted by event ID, omitted when empty). The migration `v5 → v6` only raises the version number, and `tests/golden/v6/` holds `stems` and today's `everything`. Every other record keeps its `V1` name; structural absences
+  version number, and `tests/golden/v5/` holds `spacing` and the `everything` of that version; version 6 added the stem directions to that section (ADR-0067), so `LayoutV6` and the new `StemV6` carry a 6 (`"stems": [{"event", "stem"}]`, `stem` `"up"` or `"down"`, one record per chord sorted by event ID, omitted when empty). The migration `v5 → v6` only raises the version number, and `tests/golden/v6/` holds `stems` and the `everything` of that version; version 7
+  added to a track what its instrument is (ADR-0068), so `TrackV2` became `TrackV7` (`"kind":
+  "violin"`, one of 30 English names, omitted when unknown; another name is a schema error). The
+  migration `v6 → v7` only raises the version number, and `tests/golden/v7/` holds
+  `instrument_kinds`, with one instrument of every kind, and today's `everything`. Every other record keeps its `V1` name; structural absences
   (no dots, no tie, zero offsets, empty lists) are omitted, settings (the tolerance, the numbering
   style, a tuplet's bracket and number, a hairpin's style) always written (S6). The counter's
   `next_id` is a newtype, so that a missing field is an error and `null` means "exhausted".
@@ -5545,10 +5615,9 @@ A file of an older version takes a slower path when it is loaded: the generic JS
 chain of migrations of `src/project/migrate.rs` (`MIGRATIONS[k]` migrates version `k + 1` to
 `k + 2`, each a pure function on the tree; the engine, `src/migration.rs`, shared with the settings
 file since F2.12a2, sets `orchestra_format` after each step),
-then the current schema. The chain has three steps, `v1 → v2`, `v2 → v3` and `v3 → v4`, all of
-which change nothing but the version number (a version-1 file has no ottava lines, a version-2
-file no groups, a version-3 file no breaks, and each tree is already a valid tree of the next
-version); each is still a function, so that the chain's length is checked against `FORMAT_VERSION` and a forgotten
+then the current schema. The chain has six steps, `v1 → v2` to `v6 → v7`, all of
+which change nothing but the version number (every version only added optional lists or fields, so
+each tree is already a valid tree of the next version); each is still a function, so that the chain's length is checked against `FORMAT_VERSION` and a forgotten
 step is an error. Why a new version for an optional list at all: a version-1 reader refuses
 unknown fields (S8), so an older Orchestra would call the file damaged; with the bump it says the
 file was made with a newer version. The machinery is also
@@ -11344,7 +11413,9 @@ the old hashes back with the byte set to `3`), and on 2026-12-10 (F2.20b1, versi
 (`"orchestra_format": 5`, lengths unchanged, the old hashes back with the byte set to `4`: the
 preset has no spacing choices), and on 2026-12-24 (F2.22c2b, version 6) for all six again
 (`"orchestra_format": 6`, lengths unchanged, the old hashes back with the byte set to `5`: the
-presets have no stem choices). The full scores changed those days for their own
+presets have no stem choices), and on 2026-12-27
+(F2.22e1, version 7) for all six once more (`"orchestra_format": 7`, the old hashes back with the
+byte set to `6`: those scores' instruments are of unknown kind). The full scores changed those days for their own
 reasons too, each checked the same way: with the new objects taken out (the groups in F2.20a2b1,
 the forced breaks in F2.20a3b: a page break before section C and before every movement but the
 first, a system break before the coda) and the counter lowered by their number, the bytes of the

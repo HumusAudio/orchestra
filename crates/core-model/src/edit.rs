@@ -37,8 +37,8 @@
 //! an object back could fail because of something a later edit of the same transaction removed,
 //! undo itself could fail. So an event checks that its voice, bar, staff and tuplet exist (bars
 //! are only removed when nothing refers to them, tuplets only when no event uses them, a voice
-//! only when it is the last of its instrument and nothing refers to it, staves are never
-//! removed), but a slur does not check that its events exist, nor a jump that its markers do.
+//! only when it is the last of its instrument and nothing refers to it, staves only with their
+//! whole track, which nothing outside may still name), but a slur does not check that its events exist, nor a jump that its markers do.
 //!
 //! # Sort orders that do not depend on history
 //! Where a list may hold several objects at one point (dynamics, hairpins, ottava lines, voltas,
@@ -61,7 +61,7 @@ use crate::breaks::SystemBreak;
 use crate::change::{ChangeSet, OttavaReach};
 use crate::content::{Chunk, VoiceContent};
 use crate::document::{
-    Document, DocumentError, EventLocation, index_slur, index_tie, unindex_slur, unindex_tie,
+    Document, DocumentError, EventLocation, Track, index_slur, index_tie, unindex_slur, unindex_tie,
 };
 use crate::dynamic::{Dynamic, DynamicPlacement, DynamicScope, Hairpin};
 use crate::event::{Chord, MAX_TUPLET_DEPTH, Note, PlacedEvent, Tie, Tuplet};
@@ -100,6 +100,8 @@ pub enum ObjectRef {
     /// A voice of an instrument (F2.22c2a, ADR-0066 precision M2): inserted only as the last voice
     /// of its instrument, removed only when it is the last one and holds nothing.
     Voice(VoiceId),
+    /// A track with its instrument and everything the instrument holds (F2.22e1, ADR-0068).
+    Track(TrackId),
     /// An event (a chord or a rest) with its noteheads.
     Event(EventId),
     /// A tuplet of a voice.
@@ -182,6 +184,7 @@ impl ObjectRef {
         match self {
             Self::Bar(id) => Some(id.get()),
             Self::Voice(id) => Some(id.get()),
+            Self::Track(id) => Some(id.get()),
             Self::Event(id) => Some(id.get()),
             Self::Tuplet(id) => Some(id.get()),
             Self::Slur(id) => Some(id.get()),
@@ -334,6 +337,15 @@ pub enum Object {
         /// The staff its events are drawn on by default, which also names its instrument.
         home_staff: StaffId,
     },
+    /// A whole track: its instrument with its staves, voices, music and marks (F2.22e1, ADR-0068
+    /// IN2). Made by [`Command::AddInstrument`](crate::Command::AddInstrument), or by removing a
+    /// track.
+    Track {
+        /// Its position among the tracks, counted from 0 at the top.
+        at: u32,
+        /// The track. Boxed, so that this rare edit does not make every other one larger.
+        track: Box<Track>,
+    },
 }
 
 impl Object {
@@ -363,6 +375,7 @@ impl Object {
             Self::BarSpacing { bar, .. } => ObjectRef::BarSpacing(*bar),
             Self::Stem { event, .. } => ObjectRef::Stem(*event),
             Self::Voice { id, .. } => ObjectRef::Voice(*id),
+            Self::Track { track, .. } => ObjectRef::Track(track.id()),
         }
     }
 
@@ -420,6 +433,7 @@ impl Object {
                     .saturating_sub(1)
                     .saturating_mul(size_of::<Note>())
             }),
+            Self::Track { track, .. } => track.heap_bytes(),
             _ => 0,
         }
     }
@@ -549,7 +563,7 @@ pub enum Edit {
     /// Sets the offsets of `note` in one pass in the table of `instrument` (ADR-0028 §5);
     /// [`PerformanceOffsets::NONE`] removes the entry. Its inverse sets the previous value.
     ///
-    /// Only the instrument is checked (it is never removed). The note is not: following the rule
+    /// Only the instrument is checked (its table goes and comes back with its track). The note is not: following the rule
     /// "an insertion checks only what no other edit can take away" (module docs), the undo of a
     /// command that deleted a note puts the note back first and then its entries, while a
     /// transaction may set an entry before inserting the note in raw edits. The commands keep
@@ -799,6 +813,7 @@ impl Document {
             ObjectRef::PassRule(PassRuleId::from_counter(raw)),
             ObjectRef::Break(BreakId::from_counter(raw)),
             ObjectRef::Voice(VoiceId::from_counter(raw)),
+            ObjectRef::Track(TrackId::from_counter(raw)),
         ];
         if let Some(found) = candidates.into_iter().find(|name| self.contains(*name)) {
             return Some(found);
@@ -831,6 +846,7 @@ impl Document {
         match name {
             ObjectRef::Bar(id) => self.bars.index_of(id).is_some(),
             ObjectRef::Voice(id) => self.voice_index.contains_key(&id),
+            ObjectRef::Track(id) => self.track(id).is_some(),
             ObjectRef::Event(id) => self.events.contains_key(&id),
             ObjectRef::Tuplet(id) => self
                 .instruments()
@@ -1025,6 +1041,7 @@ impl Document {
                 self.stems.insert(event, direction);
             }
             Object::Voice { id, home_staff } => self.place_voice(id, home_staff)?,
+            Object::Track { at, track } => self.place_track(at, *track, changes)?,
         }
         if let Some(instrument) = loudness {
             changes.dynamics(instrument);
@@ -1368,9 +1385,9 @@ impl Document {
     /// [`place_object`](Self::place_object).
     ///
     /// # What it checks
-    /// Only that both tracks exist: tracks are never removed today (the builder appends them, no
-    /// command takes one away), so by the module's rule an insertion may rely on them, and undo can
-    /// always put a group back. Whether the first track comes before the last, and whether the
+    /// Only that both tracks exist: a track is removed only when no group starts or ends on it
+    /// ([`take_track`](Self::take_track)), so by the module's rule an insertion may rely on them,
+    /// and undo can always put a group back. Whether the first track comes before the last, and whether the
     /// group overlaps another one, are musical rules of the commands and of `validate` (rule 14):
     /// a transaction may pass through a state where two groups overlap (a bracket moved down
     /// before its neighbour is moved too), and only its end must be valid.
@@ -1473,6 +1490,183 @@ impl Document {
         self.track_at_mut(t)?.instrument.voices.pop();
         self.voice_index.remove(&id);
         Ok(Object::Voice { id, home_staff })
+    }
+
+    /// Checks that a track may be inserted at position `at`: at most one past the last, with room
+    /// for one more track. O(1).
+    ///
+    /// # Errors
+    /// [`DocumentError::TooManyTracks`], [`DocumentError::TrackPositionOutOfRange`].
+    pub(crate) fn check_track_position(&self, at: usize) -> Result<(), DocumentError> {
+        if self.tracks.len() >= crate::document::MAX_TRACKS {
+            return Err(DocumentError::TooManyTracks);
+        }
+        if at > self.tracks.len() {
+            return Err(DocumentError::TrackPositionOutOfRange(at));
+        }
+        Ok(())
+    }
+
+    /// Inserts a whole track at position `at` (F2.22e1, ADR-0068 IN2), moving the tracks from
+    /// there on down by one, and records what it holds in the derived indices. Part of
+    /// [`place_object`](Self::place_object).
+    ///
+    /// # What it checks
+    /// The position, the number of tracks, one chunk per bar in every voice, and that none of its
+    /// instrument, voices, events and noteheads is in the document already. What its music says is
+    /// not looked at: the command that builds a new track writes rests only, and undo brings back a
+    /// track that was valid when it went.
+    ///
+    /// # The voice index
+    /// It stores the position of each voice's track, so every voice of the tracks below moves by
+    /// one ([`reindex_voices_from`](Self::reindex_voices_from)).
+    ///
+    /// # Complexity
+    /// O(objects of the track) average for the indices, O(tracks) pointer moves, O(voices of the
+    /// tracks below).
+    ///
+    /// # Errors
+    /// As [`check_track_position`](Self::check_track_position);
+    /// [`DocumentError::DuplicateObject`]; [`DocumentError::TrackBarsMismatch`]. On error nothing
+    /// changed.
+    fn place_track(
+        &mut self,
+        at: u32,
+        track: Track,
+        changes: &mut ChangeSet,
+    ) -> Result<(), DocumentError> {
+        let t = usize::try_from(at).map_err(|_| DocumentError::TooManyTracks)?;
+        self.check_track_position(t)?;
+        let bars = self.bars.len();
+        let instrument = &track.instrument;
+        // Every check first, so that an error changes nothing.
+        let duplicate = Err(DocumentError::DuplicateObject(ObjectRef::Track(track.id)));
+        if self.instruments().any(|i| i.id == instrument.id) {
+            return duplicate;
+        }
+        for voice in &instrument.voices {
+            if voice.content.chunks.len() != bars {
+                return Err(DocumentError::TrackBarsMismatch(track.id));
+            }
+            if self.voice_index.contains_key(&voice.id) {
+                return duplicate;
+            }
+            for placed in voice.content.chunks.iter().flat_map(Chunk::events) {
+                let event = placed.event();
+                let known = |note: &Note| self.notes.contains_key(&note.id());
+                if self.events.contains_key(&event.id())
+                    || event.chord().is_some_and(|c| c.notes().any(known))
+                {
+                    return duplicate;
+                }
+            }
+        }
+        // Nothing can fail from here on.
+        for voice in &instrument.voices {
+            for (bar, chunk) in self.bars.order.iter().zip(&voice.content.chunks) {
+                for placed in chunk.events() {
+                    let id = placed.event().id();
+                    self.events.insert(
+                        id,
+                        EventLocation {
+                            voice: voice.id,
+                            bar: *bar,
+                        },
+                    );
+                    for note in placed.event().chord().into_iter().flat_map(Chord::notes) {
+                        self.notes.insert(note.id(), id);
+                    }
+                    for (source, target) in outgoing_ties(placed) {
+                        index_tie(&mut self.tie_index, source, target);
+                    }
+                }
+            }
+        }
+        for slur in &instrument.slurs {
+            for end in [slur.start(), slur.end()] {
+                index_slur(&mut self.slur_index, end, slur.id());
+            }
+        }
+        Self::note_track_form(&track, changes);
+        self.tracks.insert(t, track);
+        self.reindex_voices_from(t);
+        Ok(())
+    }
+
+    /// Takes a whole track out, the inverse of [`place_track`](Self::place_track), and returns it
+    /// as an [`Object::Track`] with its position. Part of [`remove_object`](Self::remove_object).
+    ///
+    /// Refused while a group starts or ends on it or it has a tolerance override: inserting those
+    /// back checks that the track exists, so by the module's rule they must go first
+    /// ([`Command::RemoveInstrument`](crate::Command::RemoveInstrument) sees to it). Its chords'
+    /// stem choices are not checked, because inserting one never relies on its chord; the command
+    /// removes them too, and rule 17 of `validate` would find one left behind.
+    ///
+    /// # Complexity
+    /// O(objects of the track) average for the indices, O(groups), O(tracks) pointer moves,
+    /// O(voices of the tracks below). The music itself is moved, never copied.
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownObject`], [`DocumentError::TrackInUse`]; on error nothing changed.
+    fn take_track(
+        &mut self,
+        id: TrackId,
+        changes: &mut ChangeSet,
+    ) -> Result<Object, DocumentError> {
+        let t = self
+            .track_position(id)
+            .ok_or(DocumentError::UnknownObject(ObjectRef::Track(id)))?;
+        let grouped = self
+            .groups
+            .iter()
+            .any(|g| g.first() == id || g.last() == id);
+        if grouped || self.tolerance.track_override(id).is_some() {
+            return Err(DocumentError::TrackInUse(id));
+        }
+        let at = u32::try_from(t).map_err(|_| DocumentError::TooManyTracks)?;
+        let track = self.tracks.remove(t);
+        for voice in &track.instrument.voices {
+            self.voice_index.remove(&voice.id);
+            for placed in voice.content.chunks.iter().flat_map(Chunk::events) {
+                self.events.remove(&placed.event().id());
+                for note in placed.event().chord().into_iter().flat_map(Chord::notes) {
+                    self.notes.remove(&note.id());
+                }
+                for (source, target) in outgoing_ties(placed) {
+                    unindex_tie(&mut self.tie_index, source, target);
+                }
+            }
+        }
+        for slur in &track.instrument.slurs {
+            for end in [slur.start(), slur.end()] {
+                unindex_slur(&mut self.slur_index, end, slur.id());
+            }
+        }
+        Self::note_track_form(&track, changes);
+        self.reindex_voices_from(t);
+        Ok(Object::Track {
+            at,
+            track: Box::new(track),
+        })
+    }
+
+    /// Reports the form as changed when `track` holds bar repeats or pass rules: they are form
+    /// markings (ADR-0025 §6–7), kept in the instrument, and the unrolled path reads them, so
+    /// they come and go with the track as if each had been inserted or removed. O(1).
+    const fn note_track_form(track: &Track, changes: &mut ChangeSet) {
+        if !track.instrument.bar_repeats.is_empty() || !track.instrument.pass_rules.is_empty() {
+            changes.form();
+        }
+    }
+
+    /// Records again where the voices of every track from position `from` on are, after a track
+    /// was inserted or removed there. O(voices of those tracks) average.
+    fn reindex_voices_from(&mut self, from: usize) {
+        for (t, track) in self.tracks.iter().enumerate().skip(from) {
+            for (v, voice) in track.instrument.voices.iter().enumerate() {
+                self.voice_index.insert(voice.id, (t, v));
+            }
+        }
     }
 
     /// Places a jump, at most one per bar. Part of [`place_object`](Self::place_object). O(f) for
@@ -1834,6 +2028,7 @@ impl Document {
                 Object::Stem { event, direction }
             }
             ObjectRef::Voice(id) => self.take_voice(id)?,
+            ObjectRef::Track(id) => self.take_track(id, changes)?,
             ObjectRef::Group(id) => {
                 let i = self
                     .groups
@@ -2593,12 +2788,12 @@ impl Document {
     // --------------------------------------------------------------------------------------------
 
     /// The track at a position. O(1).
-    fn track_at(&self, t: usize) -> Result<&crate::document::Track, DocumentError> {
+    fn track_at(&self, t: usize) -> Result<&Track, DocumentError> {
         self.tracks.get(t).ok_or(DocumentError::inconsistent())
     }
 
     /// The track at a position, mutably. O(1).
-    fn track_at_mut(&mut self, t: usize) -> Result<&mut crate::document::Track, DocumentError> {
+    fn track_at_mut(&mut self, t: usize) -> Result<&mut Track, DocumentError> {
         self.tracks.get_mut(t).ok_or(DocumentError::inconsistent())
     }
 

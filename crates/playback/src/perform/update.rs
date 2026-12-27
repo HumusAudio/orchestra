@@ -6,6 +6,8 @@
 //! # What recomputes what
 //! - **The form or the bars changed** (`form_changed`, `meter_from`): the path itself was rebuilt
 //!   (F1.12, ADR-0025 P7), so everything is recomputed.
+//! - **A track came or went** (`tracks_changed`, ADR-0068): the parts follow the tracks one by
+//!   one, so everything is recomputed. A rare action of the user, not an edit of the music.
 //! - **The tempo changed**: nothing. The played notes are in musical time (ADR-0027 §1) and their
 //!   attack profiles in seconds (ADR-0027 H14): neither depends on the tempo map.
 //! - **The dynamics or hairpins of an instrument changed** (`dynamics_changed`, ADR-0027 H11): the
@@ -72,10 +74,7 @@ impl Performance {
         path: &Unrolled,
         changes: &ChangeSet,
     ) -> Result<bool, PerformError> {
-        if changes.form_changed()
-            || changes.meter_from().is_some()
-            || self.parts.len() != doc.tracks().len()
-        {
+        if changes.form_changed() || changes.meter_from().is_some() || changes.tracks_changed() {
             *self = Self::with_tuning(doc, path, &self.tuning)?;
             return Ok(true);
         }
