@@ -740,7 +740,8 @@ one note) and approved AB1–AB10 as recommended (AB1 = A, AB10 = A). The keys a
   *Add → Hairpins*.
 - **AB6 — Over another hairpin** of the instrument: refused, said and shown, as an ottava line.
 
-**Details settled while writing**, to be confirmed by the owner:
+**Details settled while writing**, confirmed by the owner on 2026-12-29 (as is the free text without a
+playback level, AB1):
 
 - The dialog opens on the text of the dynamic it would replace, selected; *OK* on a blank text changes
   nothing (Delete removes a sign).
