@@ -158,7 +158,7 @@ abbreviations in the six languages, the dialog that changes the names, the guide
 - **AC9 — The name is required**, for the lists and the screen reader; the abbreviation may be empty.
 - **AC10 — Numbers** go in the abbreviation too: "Vl. 1", "Vl. 2" (F2.22e3b).
 
-**Details settled while writing F2.22e3a**, to be confirmed by the owner:
+**Details settled while writing F2.22e3a**, confirmed by the owner on 2026-12-29:
 
 1. The names are **upright**, in Source Serif 4 Regular, at the size of the score's words (2.2 staff
    spaces, about 11 points at the default staff size). The face was in the repository for the
