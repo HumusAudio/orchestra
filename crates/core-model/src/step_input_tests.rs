@@ -1370,6 +1370,46 @@ fn random_plain_values(doc: &Document, voice: VoiceId, a: usize, b: usize) -> Op
     (run < runs.len()).then(|| Command::PlainValues(runs.swap_remove(run)))
 }
 
+/// Step 14 of the property test: a dynamic or (by `a`) a hairpin over one or two random cells, as the
+/// window adds them (F2.22f1, precisions AB2–AB6). `None` when there is nothing to act on.
+fn dynamic_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), CommandError>> {
+    let doc = editor.document();
+    let Some(Command::ClearBars(range)) = random_clear_bars(doc, a, b) else {
+        return None;
+    };
+    let selection = Selection::Range(range);
+    let commands = if a.is_multiple_of(2) {
+        let text = ["p", "ff", "sfz", "dolce"][b % 4];
+        crate::DynamicMark::from_text(text)
+            .and_then(|mark| crate::dynamic_commands(doc, &selection, &mark))
+    } else {
+        let shape = if b.is_multiple_of(2) {
+            crate::HairpinShape::CRESCENDO
+        } else {
+            crate::HairpinShape::DIMINUENDO
+        };
+        crate::hairpin_commands(doc, &selection, shape)
+    };
+    let commands = match commands {
+        Ok(commands) => commands,
+        Err(error) => return Some(Err(error.into())),
+    };
+    // The same dynamic is there already: no command, so no undo step to check.
+    if commands.is_empty() {
+        return None;
+    }
+    Some(
+        editor
+            .transact(|tx| {
+                for command in &commands {
+                    tx.execute(command)?;
+                }
+                Ok(())
+            })
+            .map(|_| ()),
+    )
+}
+
 /// Step 11 of the property test: an ottava line over one or two random cells, the notes staying in
 /// place (F2.22d2a, precisions V3–V5), or (by `a`) the first line of the document removed the same
 /// way (V6), in one transaction as the window does it. Removing always succeeds, save for a pitch
@@ -1541,20 +1581,22 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..14, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..15, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {
         let mut editor = Editor::new(rich());
         let original = editor.document().clone();
         for (step_op, step, op, a, b, action) in steps {
-            if step && matches!(step_op, 5 | 11 | 12) {
+            if step && matches!(step_op, 5 | 11 | 12 | 14) {
                 // An entry into voice 2–4 of a random staff, as the window does it (F2.22c2a), or
-                // an ottava line added or removed (F2.22d2a), or a key or a respelling (F2.22d2b).
+                // an ottava line added or removed (F2.22d2a), or a key or a respelling (F2.22d2b),
+                // or a dynamic or a hairpin (F2.22f1).
                 let before = editor.document().clone();
                 let ran = match step_op {
                     5 => voice_entry(&mut editor, a, b),
                     11 => ottava_step(&mut editor, a, b),
+                    14 => dynamic_step(&mut editor, a, b),
                     _ => key_step(&mut editor, a, b),
                 };
                 match ran {
