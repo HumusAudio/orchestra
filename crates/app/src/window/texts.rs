@@ -8,6 +8,7 @@ use orchestra_ui::{ActionId, MenuModel, Platform, SystemTexts, WindowButtonNames
 use crate::about::AboutTexts;
 use crate::actions::{self, ActionIds, ActionTexts};
 use crate::files::{FileTexts, ProjectTexts};
+use crate::instrument_dialog::InstrumentMessage;
 use crate::key_dialog::KeyMessage;
 use crate::notation::{ScoreClick, ZoomRequest};
 use crate::preferences::{KeyboardMessage, PreferencesMessage, PreferencesTexts, ThemeMessage};
@@ -43,6 +44,11 @@ pub enum WindowMessage {
     Theme(ThemeMessage),
     /// A control or a button of the *Key signature…* dialog (F2.22d2b).
     Key(KeyMessage),
+    /// A control or a button of the *Instruments…* dialog (F2.22e2).
+    Instruments(InstrumentMessage),
+    /// The *Instruments…* button of the notice an empty score shows (F2.22e2, ADR-0068 AA6): it
+    /// opens the dialog, as the action does.
+    OpenInstruments,
     /// Primary+wheel over the score (F2.21a2, ADR-0061 NV4): zoom the notation view.
     Zoom(ZoomRequest),
     /// A click on the score or on nothing (F2.21c2a, ADR-0063 SL2): change the window's

@@ -2850,3 +2850,55 @@ es = "Compás vaciado, Compases vaciados"
 sources = ["musescore-ui"]
 note = """What the screen reader says after Delete on a range (score-measures-cleared, F2.22d1, ADR-0066 precision U5): the music goes, the bars stay. The verb must not suggest that the bars are gone, so it is 'to empty' and not 'to delete': it 'svuotare', fr 'vider', de 'leeren' (MuseScore's German catalogue has 'Leeren' for 'Clear', read 2026-12-26), es 'vaciar'; en 'clear', MuseScore's word. The nouns are this glossary's 'measure'. Review by native speakers welcome."""
 review = true
+
+[[term]]
+id = "instrument_names"
+category = "notation"
+en-US = "Piccolo, Flute, Oboe, English horn, Clarinet, Bass clarinet, Alto saxophone, Tenor saxophone, Baritone saxophone, Bassoon, Horn, Trumpet, Trombone, Euphonium, Tuba, Piano, Harpsichord, Organ, Harp, Guitar, Soprano, Mezzo-soprano, Alto, Tenor, Baritone, Bass, Violin, Viola, Cello, Double bass"
+en-GB = "Piccolo, Flute, Oboe, Cor anglais, Clarinet, Bass clarinet, Alto saxophone, Tenor saxophone, Baritone saxophone, Bassoon, Horn, Trumpet, Trombone, Euphonium, Tuba, Piano, Harpsichord, Organ, Harp, Guitar, Soprano, Mezzo-soprano, Alto, Tenor, Baritone, Bass, Violin, Viola, Cello, Double bass"
+it = "Ottavino, Flauto, Oboe, Corno inglese, Clarinetto, Clarinetto basso, Sassofono contralto, Sassofono tenore, Sassofono baritono, Fagotto, Corno, Tromba, Trombone, Eufonio, Tuba, Pianoforte, Clavicembalo, Organo, Arpa, Chitarra, Soprano, Mezzosoprano, Contralto, Tenore, Baritono, Basso, Violino, Viola, Violoncello, Contrabbasso"
+fr = "Piccolo, Flûte, Hautbois, Cor anglais, Clarinette, Clarinette basse, Saxophone alto, Saxophone ténor, Saxophone baryton, Basson, Cor, Trompette, Trombone, Euphonium, Tuba, Piano, Clavecin, Orgue, Harpe, Guitare, Soprano, Mezzo-soprano, Alto, Ténor, Baryton, Basse, Violon, Alto, Violoncelle, Contrebasse"
+de = "Piccoloflöte, Flöte, Oboe, Englischhorn, Klarinette, Bassklarinette, Altsaxophon, Tenorsaxophon, Baritonsaxophon, Fagott, Horn, Trompete, Posaune, Euphonium, Tuba, Klavier, Cembalo, Orgel, Harfe, Gitarre, Sopran, Mezzosopran, Alt, Tenor, Bariton, Bass, Violine, Viola, Violoncello, Kontrabass"
+es = "Flautín, Flauta, Oboe, Corno inglés, Clarinete, Clarinete bajo, Saxofón alto, Saxofón tenor, Saxofón barítono, Fagot, Trompa, Trompeta, Trombón, Bombardino, Tuba, Piano, Clavicémbalo, Órgano, Arpa, Guitarra, Soprano, Mezzosoprano, Contralto, Tenor, Barítono, Bajo, Violín, Viola, Violonchelo, Contrabajo"
+sources = ["musescore-ui"]
+note = """The thirty instruments of ADR-0068 (instrument-*, F2.22e2), in score order; the six voices are instrument-*-voice. A new instrument takes its name from here and keeps it as the user's text. Names of MuseScore Studio's shipped instrument catalogues (branch main, read 2026-12-27). Ours where they differ: es 'Trompa', the usual Spanish name of the French horn (the catalogue has 'Corno'), and 'Contralto' for the voice (it has 'Alto'). en-GB 'Cor anglais' for the American 'English horn'. fr 'Alto' is both the viola and the alto voice: the family's heading tells them apart. Review by native speakers welcome."""
+review = true
+
+[[term]]
+id = "instrument_families"
+category = "notation"
+en-US = "Woodwinds, Brass, Keyboards and plucked strings, Voices, Strings"
+en-GB = "Woodwinds, Brass, Keyboards and plucked strings, Voices, Strings"
+it = "Legni, Ottoni, Tastiere e corde pizzicate, Voci, Archi"
+fr = "Bois, Cuivres, Claviers et cordes pincées, Voix, Cordes"
+de = "Holzblasinstrumente, Blechblasinstrumente, Tasten- und Zupfinstrumente, Singstimmen, Streichinstrumente"
+es = "Viento madera, Viento metal, Teclados y cuerda pulsada, Voces, Cuerda frotada"
+sources = ["musescore-ui"]
+note = """The headings of the instruments' list (instrument-family-*, F2.22e2, ADR-0068 IN1). 'Keyboards and plucked strings' is our own group (piano, harpsichord, organ, harp, guitar), so its names are descriptive. es 'cuerda frotada' (bowed strings), because the plucked ones are in another family; de 'Streichinstrumente' for the same reason. Review by native speakers welcome."""
+review = true
+
+[[term]]
+id = "instrument_keys"
+category = "notation"
+en-US = "in B flat, in E flat, in F"
+en-GB = "in B flat, in E flat, in F"
+it = "in Si bemolle, in Mi bemolle, in Fa"
+fr = "en si bémol, en mi bémol, en fa"
+de = "in B, in Es, in F"
+es = "en si bemol, en mi bemol, en fa"
+sources = ["musescore-ui"]
+note = """The key of a transposing instrument beside its name (instrument-in-*, F2.22e2, ADR-0068 AA5), with each language's note names, in words as score-reading's keys are, because the interface font has no flat sign: de 'in B' is the English B flat and 'in Es' E flat; the Romance languages use Si, Mi, Fa, capitalised in Italian as in the rest of our Italian catalogue."""
+review = true
+
+[[term]]
+id = "instruments_dialog"
+category = "general"
+en-US = "Instruments, Available instruments, In the score, Add, Remove, Added: …, Removed: …"
+en-GB = "Instruments, Available instruments, In the score, Add, Remove, Added: …, Removed: …"
+it = "Strumenti, Strumenti disponibili, Nella partitura, Aggiungi, Rimuovi, Aggiunto: …, Rimosso: …"
+fr = "Instruments, Instruments disponibles, Dans la partition, Ajouter, Supprimer, Ajouté : …, Supprimé : …"
+de = "Instrumente, Verfügbare Instrumente, In der Partitur, Hinzufügen, Entfernen, Hinzugefügt: …, Entfernt: …"
+es = "Instrumentos, Instrumentos disponibles, En la partitura, Añadir, Eliminar, Añadido: …, Eliminado: …"
+sources = ["musescore-ui"]
+note = """The Instruments dialog (F2.22e2, ADR-0068 AA1): title, the two lists, the buttons, and what was just done. MuseScore's Instruments dialog has the same two lists. The verbs are those of the Add menu and of 'remove'. 'Added: …' is a label followed by the name, so that no agreement with the instrument's gender is needed. Review by native speakers welcome."""
+review = true

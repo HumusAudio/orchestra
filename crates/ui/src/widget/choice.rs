@@ -39,6 +39,14 @@
 //! the arrows do nothing. When the selection moves from the keyboard the list asks the scroll
 //! areas around it to show the selected row ([`EventCx::request_reveal`]).
 //!
+//! Since F2.22e2 (the *Instruments…* dialog, ADR-0068 AA1–AA2) a list may have **headings**
+//! ([`ListBox::headings`]): rows with a name above a run of items, muted and semi-bold, which are
+//! not items: the arrows pass over them, a click on one selects nothing, and the indices of
+//! the messages count items only. An item may also be **activated** ([`ListBox::on_activate`]: a
+//! double click, Space, an assistive technology's click) and **removed** ([`ListBox::on_remove`]:
+//! Delete, or Backspace, which is the key marked "delete" on a Mac). The list itself changes
+//! nothing then: the application decides and gives it its new items. Enter stays the dialog's.
+//!
 //! # Cost
 //! The texts are laid out once per text generation (a change of language or of text tokens) and
 //! kept; recording draws a few rectangles and texts. Events allocate nothing, except opening a
@@ -61,6 +69,10 @@ use super::tree::{EventCx, Handled, LayoutCx, RecordCx, Widget, WidgetEvent};
 
 /// The style of the values' texts: the interface family, body size, regular weight (as buttons).
 const STYLE: (FamilyToken, SizeToken, Weight) = (FamilyToken::Ui, SizeToken::Body, Weight::Regular);
+
+/// The style of a list's headings (F2.22e2): semi-bold, so they stand out without their colour.
+const HEADING_STYLE: (FamilyToken, SizeToken, Weight) =
+    (FamilyToken::Ui, SizeToken::Body, Weight::SemiBold);
 
 /// The values' texts and their layouts, laid out once per text generation.
 #[derive(Debug)]
@@ -87,12 +99,22 @@ impl Values {
     /// Lays the texts out if the text generation changed; a text that cannot be laid out is
     /// left empty (it then takes no room and draws nothing, instead of failing the layout).
     fn lay_out<M: 'static>(&mut self, cx: &mut LayoutCx<'_, M>) {
+        self.lay_out_styled(cx, STYLE);
+    }
+
+    /// [`Self::lay_out`] in another style (the headings of a list). A set of values always uses
+    /// the same style: the generation alone tells when to lay out again.
+    fn lay_out_styled<M: 'static>(
+        &mut self,
+        cx: &mut LayoutCx<'_, M>,
+        style: (FamilyToken, SizeToken, Weight),
+    ) {
         let generation = cx.text_generation();
         if self.laid_out_for == Some(generation) {
             return;
         }
         for (text, layout) in self.texts.iter().zip(&mut self.layouts) {
-            if cx.lay_out_text(text, STYLE, None, layout).is_err() {
+            if cx.lay_out_text(text, style, None, layout).is_err() {
                 *layout = TextLayout::new();
             }
         }
@@ -601,10 +623,18 @@ pub struct ListBox<M> {
     /// The detail of each item, at the right end of its row (F2.12c1); empty texts for none,
     /// and no column at all when every text is empty.
     details: Values,
+    /// The names of the headings (F2.22e2); none for a plain list.
+    headings: Values,
+    /// The item each heading stands above, in increasing order, one per text of `headings`.
+    above: Vec<usize>,
     /// The selected item's index.
     selected: usize,
     /// The message sent with a new index selected by the user.
     message: fn(usize) -> M,
+    /// The message sent when an item is activated (F2.22e2); `None`: nothing activates.
+    activate: Option<fn(usize) -> M>,
+    /// The message sent when the user asks to remove an item (F2.22e2); `None`: nothing removes.
+    remove: Option<fn(usize) -> M>,
     /// The accessible name; `None` for none.
     label: Option<String>,
 }
@@ -619,10 +649,41 @@ impl<M> ListBox<M> {
         Self {
             values: Values::new(items),
             details,
+            headings: Values::new(Vec::new()),
+            above: Vec::new(),
             selected,
             message,
+            activate: None,
+            remove: None,
             label: None,
         }
+    }
+
+    /// The same list with `headings` (F2.22e2): each name above the item of the index beside it,
+    /// in increasing order of index. [`Self::set_items`] takes them away, as they belong to the
+    /// items replaced.
+    #[must_use]
+    pub fn headings(mut self, headings: Vec<(usize, String)>) -> Self {
+        let (above, names) = headings.into_iter().unzip();
+        self.above = above;
+        self.headings = Values::new(names);
+        self
+    }
+
+    /// The same list sending `message` with an item's index when it is activated (F2.22e2): a
+    /// double click, Space, an assistive technology's click.
+    #[must_use]
+    pub const fn on_activate(mut self, message: fn(usize) -> M) -> Self {
+        self.activate = Some(message);
+        self
+    }
+
+    /// The same list sending `message` with the selected item's index when the user presses Delete
+    /// or Backspace (F2.22e2).
+    #[must_use]
+    pub const fn on_remove(mut self, message: fn(usize) -> M) -> Self {
+        self.remove = Some(message);
+        self
     }
 
     /// The same list named `label` for assistive technologies.
@@ -667,6 +728,73 @@ impl<M> ListBox<M> {
         self.selected = selected.min(count.saturating_sub(1));
         self.values = Values::new(items);
         self.details = Values::new(fitted(details, count));
+        self.headings = Values::new(Vec::new());
+        self.above = Vec::new();
+    }
+
+    /// The items' texts, in order (tests, and an application that compares them).
+    #[must_use]
+    pub fn items(&self) -> &[String] {
+        &self.values.texts
+    }
+
+    /// The rectangle of the selected row of a list laid out in `rect`, whose rows are all as
+    /// high, with the heading right above it, which nothing else would bring back in sight at the
+    /// top of the list. O(headings).
+    fn selected_rect(&self, rect: Rect) -> Rect {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a few hundred rows at most, exact in f32"
+        )]
+        let row = rect.height() / self.rows().max(1) as f32;
+        let mut line = Self::row_rect(rect, row, self.row_of(self.selected));
+        if self.above.contains(&self.selected) {
+            line.y0 -= row;
+        }
+        line
+    }
+
+    /// The rows of the list: its items and its headings.
+    fn rows(&self) -> usize {
+        self.values.len() + self.above.len()
+    }
+
+    /// The row of item `index`: the headings up to it come before. O(headings).
+    fn row_of(&self, index: usize) -> usize {
+        index + self.above.iter().filter(|&&above| above <= index).count()
+    }
+
+    /// The item in `row`, `None` for a heading or a row past the end. O(headings).
+    fn item_at(&self, row: usize) -> Option<usize> {
+        // Heading `k` stands `k` headings further down than the item it is above.
+        let heading_rows = self.above.iter().enumerate().map(|(k, &above)| above + k);
+        let mut before = 0;
+        for heading in heading_rows {
+            if heading == row {
+                return None;
+            }
+            if heading < row {
+                before += 1;
+            }
+        }
+        let item = row.checked_sub(before)?;
+        (item < self.values.len()).then_some(item)
+    }
+
+    /// The heading item `index` is under, by its place among the headings.
+    fn heading_of(&self, index: usize) -> Option<usize> {
+        self.above.iter().rposition(|&above| above <= index)
+    }
+
+    /// Sends the selected item's index with `message`, if there is one and the list is not empty.
+    fn send(&self, cx: &mut EventCx<'_, M>, message: Option<fn(usize) -> M>) -> Handled {
+        match message {
+            Some(message) if self.values.len() > 0 => {
+                cx.emit(message(self.selected));
+                Handled::Yes
+            }
+            _ => Handled::No,
+        }
     }
 
     /// Selects `index` (clamped) without sending the message: the application chose. The caller
@@ -717,19 +845,21 @@ fn fitted(mut texts: Vec<String>, count: usize) -> Vec<String> {
 }
 
 impl<M: std::fmt::Debug + 'static> Widget<M> for ListBox<M> {
-    /// As wide as the widest item, the widest detail and their padding; one control's height per
-    /// item.
+    /// As wide as the widest item, the widest detail and their padding (or the widest heading);
+    /// one control's height per item and heading.
     fn measure(&mut self, cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
         self.values.lay_out(cx);
         self.details.lay_out(cx);
+        self.headings.lay_out_styled(cx, HEADING_STYLE);
         let spacing = cx.spacing();
         #[expect(
             clippy::cast_precision_loss,
             reason = "a few hundred items at most, exact in f32"
         )]
-        let rows = self.values.len() as f32;
+        let rows = self.rows() as f32;
+        let widest = (self.values.widest() + self.detail_room(spacing)).max(self.headings.widest());
         constraints.constrain(Size::new(
-            self.values.widest() + 2.0 * spacing.control_padding + self.detail_room(spacing),
+            widest + 2.0 * spacing.control_padding,
             Self::row(spacing) * rows,
         ))
     }
@@ -739,7 +869,7 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ListBox<M> {
         let radius = f32::from(cx.shape.corner_radius);
         let row = Self::row(cx.spacing);
         for (index, layout) in self.values.layouts.iter().enumerate() {
-            let line = Self::row_rect(rect, row, index);
+            let line = Self::row_rect(rect, row, self.row_of(index));
             let selected = index == self.selected;
             if selected {
                 recorder.fill_rounded_rect(RoundedRect::new(line, radius), ColorToken::Accent);
@@ -769,6 +899,16 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ListBox<M> {
                 recorder.text(detail, Point::new(x, y), paint);
             }
         }
+        // The headings, muted: heading `k` stands `k` rows further down than its item's index.
+        for (k, (layout, above)) in self.headings.layouts.iter().zip(&self.above).enumerate() {
+            let line = Self::row_rect(rect, row, above + k);
+            let y = line.y0 + (row - layout.height()) / 2.0;
+            recorder.text(
+                layout,
+                Point::new(line.x0 + cx.spacing.control_padding, y),
+                ColorToken::TextMuted,
+            );
+        }
         if cx.focused {
             super::look::focus_ring(recorder, rect, radius, cx.shape);
         }
@@ -780,14 +920,14 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ListBox<M> {
                 button: PointerButton::Left,
                 state: ButtonState::Pressed,
                 position,
-                ..
+                clicks,
             } => {
                 cx.request_focus();
                 #[expect(
                     clippy::cast_precision_loss,
                     reason = "a handful of items, exact in f32"
                 )]
-                let row = cx.rect().height() / self.values.len().max(1) as f32;
+                let row = cx.rect().height() / self.rows().max(1) as f32;
                 if row > 0.0 && cx.rect().contains(*position) {
                     #[expect(
                         clippy::cast_possible_truncation,
@@ -795,8 +935,18 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ListBox<M> {
                         reason = "a non-negative row number inside the list (checked above), far \
                                   below usize's range"
                     )]
-                    let index = ((position.y - cx.rect().y0) / row).floor() as usize;
-                    self.select(cx, index);
+                    let line = ((position.y - cx.rect().y0) / row).floor() as usize;
+                    // A heading is no item: a press on it only gives the focus.
+                    if let Some(index) = self.item_at(line) {
+                        // The second press of a double click activates (every second press of a
+                        // longer series, so four quick clicks activate twice), but only the item
+                        // the press before it selected.
+                        let again = index == self.selected && clicks % 2 == 0;
+                        self.select(cx, index);
+                        if again {
+                            let _ = self.send(cx, self.activate);
+                        }
+                    }
                 }
                 cx.request_record();
                 Handled::Yes
@@ -805,6 +955,21 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ListBox<M> {
             | WidgetEvent::PointerMoved { .. }
             | WidgetEvent::PointerEntered
             | WidgetEvent::PointerLeft => Handled::Yes,
+            // Once per press: holding Space or Delete must not add or remove one item after
+            // another.
+            WidgetEvent::Key {
+                key: Key::Named(NamedKey::Space),
+                state: ButtonState::Pressed,
+                repeat: false,
+                ..
+            }
+            | WidgetEvent::Activate => self.send(cx, self.activate),
+            WidgetEvent::Key {
+                key: Key::Named(NamedKey::Delete | NamedKey::Backspace),
+                state: ButtonState::Pressed,
+                repeat: false,
+                ..
+            } => self.send(cx, self.remove),
             WidgetEvent::Key {
                 key,
                 state: ButtonState::Pressed,
@@ -812,20 +977,20 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ListBox<M> {
             } => match stepped(key, self.selected, self.values.len()) {
                 Some(index) => {
                     self.select(cx, index);
-                    // The selected row in view, when the list scrolls (F2.12c1). The row's
-                    // height from the last layout, as the click finds its row.
-                    #[expect(
-                        clippy::cast_precision_loss,
-                        reason = "a few hundred items at most, exact in f32"
-                    )]
-                    let row = cx.rect().height() / self.values.len().max(1) as f32;
-                    cx.request_reveal(Self::row_rect(cx.rect(), row, index));
+                    // The selected row in view, when the list scrolls (F2.12c1).
+                    let line = self.selected_rect(cx.rect());
+                    cx.request_reveal(line);
                     Handled::Yes
                 }
                 None => Handled::No,
             },
             _ => Handled::No,
         }
+    }
+
+    /// The selected row: the list may be longer than the area it scrolls in.
+    fn focus_part(&self, rect: Rect) -> Rect {
+        self.selected_rect(rect)
     }
 
     fn focusable(&self) -> bool {
@@ -838,16 +1003,25 @@ impl<M: std::fmt::Debug + 'static> Widget<M> for ListBox<M> {
 
     fn access_info(&self, info: &mut AccessInfo) {
         info.label.clone_from(&self.label);
+        info.clickable = self.activate.is_some() && self.values.len() > 0;
         if self.values.len() == 0 {
             return;
         }
         let item = self.values.text(self.selected);
         let detail = self.details.text(self.selected);
-        info.value_text = Some(if detail.is_empty() {
-            item.to_owned()
-        } else {
-            format!("{item}, {detail}")
-        });
+        // "Alto, Strings": the heading too, which the eye sees above the item and which tells
+        // apart two items of the same name (F2.22e2: the French viola and alto voice).
+        let heading = self
+            .heading_of(self.selected)
+            .map_or("", |k| self.headings.text(k));
+        let mut value = item.to_owned();
+        for part in [detail, heading] {
+            if !part.is_empty() {
+                value.push_str(", ");
+                value.push_str(part);
+            }
+        }
+        info.value_text = Some(value);
     }
 }
 
@@ -869,5 +1043,23 @@ mod tests {
         assert_eq!(stepped(&key(NamedKey::End), 0, 3), Some(2));
         assert_eq!(stepped(&key(NamedKey::Enter), 0, 3), None);
         assert_eq!(stepped(&key(NamedKey::End), 0, 0), None);
+    }
+
+    /// Rows and items with a heading above items 0 and 2: heading, 0, 1, heading, 2, nothing.
+    #[test]
+    fn headings_take_rows_but_no_index() {
+        let items = vec![String::new(); 3];
+        let names = vec![(0, String::new()), (2, String::new())];
+        let list = ListBox::new(items, 0, |index| index).headings(names);
+        assert_eq!(list.rows(), 5);
+        assert_eq!([0, 1, 2].map(|item| list.row_of(item)), [1, 2, 4]);
+        assert_eq!(
+            [0, 1, 2, 3, 4, 5].map(|row| list.item_at(row)),
+            [None, Some(0), Some(1), None, Some(2), None]
+        );
+        assert_eq!(
+            [0, 1, 2].map(|item| list.heading_of(item)),
+            [Some(0), Some(0), Some(1)]
+        );
     }
 }

@@ -15,7 +15,9 @@
 //! │     │  ├─ SystemWidget        one placed system: one display-list segment (ADR-0056 EG7)
 //! │     │  └─ …
 //! │     └─ …
-//! └─ ScoreReader                  no size; the live node the screen reader hears (F2.21c2b2a)
+//! ├─ ScoreReader                  no size; the live node the screen reader hears (F2.21c2b2a)
+//! └─ NoticePanel                  only while the score has no instruments: what to do, and the
+//!                                 button that does it, over the middle of the view (F2.22e2)
 //! ```
 //!
 //! # What the screen reader hears (F2.21c2b2a, ADR-0065)
@@ -68,6 +70,7 @@
 //! of view record an empty segment, ADR-0045 WF1); measured by the benchmark `notation_view`.
 
 mod caret;
+mod notice;
 pub(crate) mod reading;
 mod score;
 mod widgets;
@@ -87,6 +90,7 @@ use orchestra_ui::{
     Ui, Widget, WidgetEvent, WidgetId,
 };
 
+use notice::Notice;
 pub use score::{ACTUAL_SIZE, PIXELS_PER_MM, ScoreHit, ScoreState, ZOOM_STEPS, zoom_factor};
 use score::{Score, zoom_step_by};
 use widgets::{PageColumn, PageWidget, ScoreReader, SystemWidget};
@@ -128,6 +132,10 @@ pub struct ScoreClick {
     pub extend: bool,
 }
 
+/// The place of the screen reader's live node among the score area's children: after the scroll
+/// area, before the notice an empty score shows.
+const READER_CHILD: usize = 1;
+
 /// The score area: the place of the view under the menu bar (F2.21a1). It fills the space it is
 /// given with the document area's colour (`surface-sunken`, ADR-0037 T3), the backdrop around the
 /// pages, and places its one child, the view's scroll area, over all of it.
@@ -167,7 +175,8 @@ impl Widget<WindowMessage> for ScoreArea {
         // would break a parent that measures without a bound).
         // Without a bound in a direction (a parent measuring the natural size) the child is
         // measured in `arrange` only, at the area's real size. The others (the screen reader's
-        // live node, F2.21c2b2a) take no space.
+        // live node, F2.21c2b2a) take no space here; the notice of an empty score (F2.22e2) is
+        // measured in `arrange` too, where the area's size is known.
         if constraints.max.width.is_finite() && constraints.max.height.is_finite() {
             let _ = cx.measure_child(0, Constraints::tight(constraints.max));
         }
@@ -186,11 +195,19 @@ impl Widget<WindowMessage> for ScoreArea {
             let _ = cx.measure_child(0, Constraints::tight(size));
             cx.place_child(0, rect);
         }
-        // The other children (the reader) in an empty rectangle at the area's corner: nothing to
-        // draw, nothing to hit, and no bounds in their accessibility node.
-        let corner = Rect::new(rect.x0, rect.y0, rect.x0, rect.y0);
-        for index in 1..cx.child_count() {
-            cx.place_child(index, corner);
+        // The reader in an empty rectangle at the area's corner: nothing to draw, nothing to hit,
+        // and no bounds in its accessibility node.
+        if cx.child_count() > READER_CHILD {
+            let corner = Rect::new(rect.x0, rect.y0, rect.x0, rect.y0);
+            cx.place_child(READER_CHILD, corner);
+        }
+        // The notice of an empty score over the middle of the view, on whole logical pixels as
+        // the dialogs, never larger than the area.
+        for index in READER_CHILD + 1..cx.child_count() {
+            let wanted = cx.measure_child(index, Constraints::loose(size));
+            let x = (rect.x0 + (size.width - wanted.width).max(0.0) / 2.0).round();
+            let y = (rect.y0 + (size.height - wanted.height).max(0.0) / 2.0).round();
+            cx.place_child(index, Rect::new(x, y, x + wanted.width, y + wanted.height));
         }
     }
 
@@ -243,6 +260,10 @@ pub struct NotationView {
     /// Each page's systems when the page widgets were made: an edit that keeps them keeps the
     /// widgets too.
     runs: Vec<Range<usize>>,
+    /// The score area, where the notice of an empty score goes (F2.22e2).
+    area: WidgetId,
+    /// That notice, while the score has no instruments (F2.22e2).
+    notice: Option<Notice>,
 }
 
 impl NotationView {
@@ -287,6 +308,8 @@ impl NotationView {
             pages: Vec::new(),
             systems: Vec::new(),
             runs: Vec::new(),
+            area,
+            notice: None,
         };
         view.add_pages(ui);
         Some(view)
@@ -369,7 +392,42 @@ impl NotationView {
             area.set_offset(Point::new(0.0, 0.0));
         }
         ui.request_layout(self.scroll);
+        self.follow_instruments(ui, list, doc, localizer);
         self.set_texts(ui, localizer);
+    }
+
+    /// Shows the notice of a score without instruments (F2.22e2, ADR-0068 AA6) if `doc` is one
+    /// and the notice is not there yet. Nothing without a localizer. O(1).
+    pub(crate) fn offer_instruments(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        doc: &Document,
+        localizer: Option<&Localizer>,
+    ) {
+        if doc.tracks().is_empty() && self.notice.is_none() {
+            self.notice = localizer.and_then(|localizer| Notice::show(ui, self.area, localizer));
+        }
+    }
+
+    /// The notice shown while `doc` has no instruments, taken away once it has one. O(1).
+    fn follow_instruments(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        list: &mut DisplayList,
+        doc: &Document,
+        localizer: Option<&Localizer>,
+    ) {
+        if doc.tracks().is_empty() {
+            self.offer_instruments(ui, doc, localizer);
+        } else if let Some(notice) = self.notice.take() {
+            notice.hide(ui, list);
+        }
+    }
+
+    /// The button of the notice an empty score shows, `None` once it has instruments (tests).
+    #[must_use]
+    pub fn notice_button(&self) -> Option<WidgetId> {
+        self.notice.map(Notice::button)
     }
 
     /// Follows one edit of the window's document (NV1, ADR-0056 EG5): the engraver and the page
@@ -390,6 +448,7 @@ impl NotationView {
         let Some(update) = self.score.change(|state| state.apply(doc, change)) else {
             return 0;
         };
+        self.follow_instruments(ui, list, doc, localizer);
         // A lazy view places nothing in `apply` (`placed_systems` is empty), but a waiting system
         // records nothing: the touched systems' segments are recorded again, empty until placed.
         let waiting: Vec<usize> = self.score.read().map_or_else(Vec::new, |state| {
@@ -963,6 +1022,10 @@ impl NotationView {
         let Some(localizer) = localizer else {
             return;
         };
+        // The notice of an empty score follows the language (F2.22e2).
+        if let Some(notice) = self.notice {
+            notice.set_texts(ui, localizer);
+        }
         let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
         let mut args = FluentArgs::new();
         args.set("count", count(self.page_count()));

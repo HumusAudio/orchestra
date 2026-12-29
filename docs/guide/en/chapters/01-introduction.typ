@@ -31,7 +31,8 @@ the two views side by side.
 == The main window
 
 When Orchestra starts, its window has the menus along the top and, under them, the area where the
-score is shown. A new project has no instruments yet, so its score is a single blank page.
+score is shown. A new project has no instruments yet, so its score is a single blank page with a
+short note in the middle that says how to add one (see _Instruments_ below).
 
 #screenshot(
   "/dist/screenshots/main-window.png",
@@ -159,6 +160,40 @@ and what they belong to.
 
 A key change of the whole score is read at concert pitch, as it is stored. Tempo marks, voltas,
 repeat signs and jumps cannot be clicked yet; when they can, they will be read too.
+
+== Instruments
+
+A new score is empty: first choose who plays it. Press the *Instruments…* button in the middle of the
+page, or the *I* key, or choose *Add → Instruments…*.
+
+#screenshot(
+  "/dist/screenshots/empty-score.png",
+  [A new project: the page is blank until the score has an instrument.],
+)
+
+The window has two lists. On the left are the instruments you can add, by family; next to a
+transposing instrument you see its key, for example _in B flat_. On the right are the instruments of your
+score, in the order they will have on the page.
+
+- To add one, select it on the left and press *Add*, or double-click it, or press the space bar. Do it
+  twice for two violins: they become _Violin 1_ and _Violin 2_.
+- To take one away, select it on the right and press *Remove*, or the *Delete* key.
+- *OK* (or *Enter*) changes the score; *Cancel* (or *Escape*) leaves it as it was.
+
+#screenshot(
+  "/dist/screenshots/instruments-dialog.png",
+  [The Instruments window after adding a piano and two violins.],
+)
+
+Each new instrument goes to its usual place: woodwinds at the top, then brass, keyboards and plucked
+strings, voices, and strings at the bottom. It gets its clefs and a rest in every bar, ready to be
+written on. If nothing was selected, its first bar is selected: press *N* and write.
+
+Taking an instrument away also takes its music away. Orchestra does not ask first, because *Edit →
+Undo* brings everything back, and one *Undo* undoes all you did in the window. An instrument already in
+the score keeps its name: a second violin beside _Violin_ is called _Violin 2_. The names are in the
+language Orchestra has when you add the instrument. You hear them with a screen reader; they are not
+drawn on the score yet, and you cannot change them or move an instrument by hand yet.
 
 == Writing notes
 
@@ -478,12 +513,6 @@ score underneath. If you missed it, give the command again. With a screen reader
 A command that finds nothing to change says so in the same way: for example *Respell by key signature*
 when every note already follows the key.
 
-#tip("Tip")[
-  A new project has no instruments yet: adding them comes with the next preview, and with it note
-  input on a score you start from scratch. Until then note input works in a project that already
-  has instruments.
-]
-
 == Light and dark appearance
 
 Orchestra has a light and a dark appearance. By default it follows the setting of your operating
@@ -690,7 +719,8 @@ project you have never saved is called *Untitled*. While the project has changes
 saved yet, the title starts with a dot: *• Song — Orchestra*.
 
 - *File → New* (Ctrl+N, ⌘N) starts an empty project: one empty bar in 4/4, at ♩ = 120, in C
-  major. A window for choosing these values will come later.
+  major, without instruments (see _Instruments_ above). A window for choosing these values will come
+  later.
 - *File → Open…* (Ctrl+O, ⌘O) opens a project you choose. It takes the place of the one you had
   open.
 - *File → Save* (Ctrl+S, ⌘S) writes the project over its own file. The first time, it asks where

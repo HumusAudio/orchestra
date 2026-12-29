@@ -270,9 +270,13 @@ sandbox di Claude Code è in sola lettura.
   attraverso `flate2`, come prevedeva ADR-0036 B7. Uscita: un `png` nuovo.
 - `[advisories] ignore`: RUSTSEC-2026-0370, -0371 e -0372, gli avvisi "non più mantenuto" di
   `zvariant`, `zbus_names` e `zvariant_derive`. zbus 6 li ha incorporati in `zbus` stesso. Non
-  sono vulnerabilità, e sono ignorati solo questi tre ID, quindi un vero avviso di sicurezza sugli
+  sono vulnerabilità, e un ID ignorato vale solo per sé, quindi un nuovo avviso di sicurezza sugli
   stessi crate fa ancora fallire il controllo. Restiamo su zbus 5.19 perché ci resta AccessKit
   (ADR-0038 S7). Uscita: AccessKit che passa a zbus 6, e noi con lui nello stesso passo.
+- `[advisories] ignore`: RUSTSEC-2026-0724, una vera vulnerabilità di `zbus` prima della 6.9.0,
+  accettata dal proprietario (ADR-0038 S8): un programma sullo stesso computer può tagliare fuori
+  Orchestra da D-Bus; nessun file e nessun dato è esposto. Nessuno zbus 5 ha la correzione. Stessa
+  uscita, con zbus 6.9.0 o successivo.
 
 ### Fine riga e file ignorati
 
@@ -11433,10 +11437,8 @@ scorre per tenere in vista la battuta del cursore.
 MuseScore Studio (voci di glossario `note_input` e `note_input_actions`; in tedesco la nota del
 tasto B si chiama H).
 
-**La prova a mano.** Fino a F2.22e *Nuovo* crea una partitura senza strumenti, quindi
-`cargo run -p orchestra-app --example empty-piano` scrive `Piano.orchestra`, sedici battute vuote
-per pianoforte (l'`empty_piano` di `orchestra-test-scores`): aprilo, fai clic su una battuta,
-premi N.
+**La prova a mano.** *Nuovo*, I per aggiungere un pianoforte (F2.22e2; prima un esempio, ora tolto,
+scriveva un progetto con un pianoforte vuoto), poi N.
 
 **Costo.** Il benchmark `note_entry` (`benches/notation_view.rs`) misura una lettera digitata, dal
 tasto al fotogramma registrato: circa 3,2 milioni di istruzioni sulla partitura normale e 8,3
@@ -11955,6 +11957,68 @@ quella pesante.
 stretta), `widgets_no_alloc.rs` (nessuna allocazione a regime), `crates/app/tests/note_input.rs` (tre, con
 tasti veri). Screenshot `score-window-refusal`.
 
+#### La finestra Strumenti e la partitura vuota (`instrument_dialog`, `notation`, F2.22e2)
+
+Il lato finestra dell'ADR-0068 (precisazioni AA1–AA9). Con questo passo una partitura si può scrivere da *Nuovo*
+fino in fondo senza uscire dal programma.
+
+**Nell'interfaccia.** `Ui::open_large_form` (`ui/dialogs.rs`) è `open_form` con le dimensioni delle Preferenze;
+le due condividono il codice dei pulsanti con ogni domanda (`add_dialog_buttons`). `ListBox` guadagna tre cose,
+tutte facoltative:
+
+```rust
+ListBox::new(names, 0, selected)
+    .details(keys)                    // "in B flat"
+    .headings(families)               // (index of the first item, "Woodwinds")
+    .on_activate(|_| WindowMessage::Instruments(InstrumentMessage::Add))
+```
+
+Un'intestazione occupa una riga ma non ha indice: le frecce e i clic non la scelgono mai, e un lettore di
+schermo la sente dopo la voce ("Oboe, Woodwinds"). `on_activate` risponde al doppio clic e a Spazio, `on_remove`
+a Canc. `Label::status` fa di un'etichetta una regione viva discreta: un lettore di schermo sente il testo che
+cambia.
+
+**Dove scorre un elenco lungo.** Scrivendo i test è emerso che Tab su un elenco più lungo della sua area tornava
+alle prime righe e lasciava fuori vista quella selezionata, perché veniva portato in vista il widget intero.
+`Widget::focus_part` permette a un widget di rispondere quale parte conta; l'elenco risponde la riga selezionata.
+`Ui::bring_into_view` chiede lo stesso dall'applicazione, dopo che ha selezionato lei una riga.
+
+**`src/instrument_dialog/plan.rs`.** `Plan` è l'elenco che la partitura avrà: voci che sono tracce del documento
+e voci ancora da aggiungere, più le tracce da togliere. Non ha widget e non tocca mai il documento. `add` trova il
+posto con `InstrumentKind::position_among` (la regola di `score_position`, ora su un elenco qualsiasi di tipi) e
+`number` dà il nome agli strumenti nuovi di quel tipo: uno da solo non ha numero, più di uno sono numerati, e
+accanto a uno già in partitura continuano dal suo numero. Si confronta solo lo stesso tipo, perché il francese
+*Alto* è sia la viola sia una voce. `changes` risponde i comandi: prima le rimozioni, poi ogni strumento nuovo
+alla sua posizione finale dall'alto in basso, così ciascuno finisce dove lo mostra l'elenco.
+
+**`src/instrument_dialog.rs`** costruisce i due elenchi e li tiene aggiornati. La tonalità accanto a un nome si
+legge dalla trasposizione del tipo (`key_message`), non da una seconda tabella.
+
+**In `note_input.rs`**, *OK* esegue tutto in una transazione:
+
+```rust
+let changes = dialog.answer();        // None: nothing changed, no undo step
+self.run_commands(&changes.commands, list);
+self.after_instruments(changes.first_added, list);
+```
+
+`after_instruments` esce dall'inserimento note se il suo strumento non c'è più, seleziona la prima battuta del
+primo strumento nuovo se non è selezionato niente, e porta il focus nella partitura. L'azione è
+`notation.instruments`, prima nel menu Aggiungi, tasto I, sempre attiva; 90 azioni in tutto.
+
+**La partitura vuota** (`src/notation/notice.rs`). Finché il documento non ha tracce, `NotationView` tiene un
+piccolo pannello al centro dell'area della partitura con una frase e il pulsante. È figlio dell'area, non della
+pagina, quindi non scorre; `follow_instruments` lo aggiunge o lo toglie a ogni modifica, annullamenti compresi. N
+mostra la stessa frase, come un rifiuto.
+
+**Costo.** Benchmark `instruments_step` (`notation_view`), *OK* con un violino in più: 52,85 M di istruzioni sulla
+partitura normale e 1531 M su quella pesante. Come per una nuova armatura, si incide di nuovo tutto; lo giudica
+F2.23.
+
+**Test.** `tests/instruments.rs` (6, tasti e clic veri), i test di unità del piano e dei nomi nelle sei lingue,
+`ui`: le intestazioni e il modulo grande. Schermate `empty-score` e `instruments-dialog` (la prima senza il fuoco nella partitura, come dopo *Nuovo*: l'anello del fuoco, su macOS, arriverebbe in cima alla finestra). Sei lingue, glossario
+`instrument_names`, `instrument_families`, `instrument_keys`, `instruments_dialog`.
+
 #### Gli screenshot
 
 Il passo F2.05 (ADR-0041) disegna gli screenshot delle guide con le viste e il renderer del
@@ -12198,9 +12262,7 @@ input valido, quindi un rifiuto è un bug del generatore, e il crate non arriva 
 
 **Il pianoforte vuoto** (`src/piano.rs`, F2.22a2a): `empty_piano(bars)` è il doppio rigo di un
 pianoforte senza niente di scritto, 4/4, Do maggiore, come il documento *Nuovo* del programma. I
-test dell'inserimento note scrivono lì dentro, e l'esempio `empty-piano` di `orchestra-app` lo
-salva come progetto per la prova a mano (gli esempi possono usare le dipendenze di sviluppo, quindi
-il crate continua a non arrivare mai nel programma).
+test dell'inserimento note scrivono lì dentro.
 
 #### Il preset "full"
 

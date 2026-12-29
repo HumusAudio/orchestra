@@ -571,6 +571,11 @@ action_table! {
         repeatable: false,
         edit: None,
     },
+    /// `notation.instruments` (F2.22e2, ADR-0068 AA1–AA8): the dialog that adds instruments to the
+    /// score and takes them away. First in the Add menu. I, as in MuseScore. Always enabled: a new
+    /// score has no instrument, and this is how it gets its first.
+    instruments => in_score_once(notation, "notation.instruments", "menu-add-instruments",
+        ch(NONE, 'i')?),
     /// `notation.respell` (F2.22d2b, precisions V10, Q6–Q9): the selected notes foreign to their key
     /// spelled by it. In the Edit menu. No default key.
     respell => ActionSpec {
@@ -772,6 +777,7 @@ pub fn registry(platform: Platform) -> Result<(Registry, ActionIds), ActionsErro
         ids.quit,
         ids.full_screen,
         ids.zoom_in,
+        ids.instruments,
         ids.zoom_out,
         ids.actual_size,
         ids.about,
@@ -943,7 +949,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.zoom_out)
         .action(ids.actual_size);
     // What is written on the selection (F2.22d2a, ADR-0066 precision V1), between View and Format
-    // as in MuseScore: a submenu for the tuplets, one for the ottava lines, the key (F2.22d2b),
+    // as in MuseScore: the instruments (F2.22e2), a submenu for the tuplets, one for the ottava lines, the key (F2.22d2b),
     // the repeat of the previous bar (F2.22d3).
     let tuplets = MenuModel::new()
         .action(ids.tuplet_2)
@@ -979,7 +985,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         (name.to_owned(), mnemonic)
     };
     // The names of the Add menu's submenus follow the bar's titles in `TITLES`.
-    let mut add = MenuModel::new();
+    let mut add = MenuModel::new().action(ids.instruments).separator();
     for (index, items) in [(6, tuplets), (7, ottavas)] {
         let (name, mnemonic) = title(index);
         add = add.submenu(name, mnemonic, items);

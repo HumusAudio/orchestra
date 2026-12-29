@@ -54,6 +54,8 @@ menu-view-actual-size = Taille réelle
 # plain_values, ottava_actions.
 menu-add = Ajouter
     .mnemonic = j
+menu-add-instruments = Instruments…
+    .mnemonic = i
 menu-add-tuplets = Divisions irrégulières
     .mnemonic = d
 menu-add-plain-values = Convertir en notes normales
@@ -211,6 +213,73 @@ score-refused-repeat-first = Aucune mesure à répéter avant la première
 score-refused-repeat-length = La mesure à répéter n'a pas la même durée
 score-refused-repeat-form = Une répétition de mesure ne peut pas franchir une reprise, une volta ou un renvoi
 score-refused-repeat-staff = Des notes d'une autre portée sont dessinées ici
+# F2.22e2 (ADR-0068 AA1–AA7): what a score without instruments shows over its page and N says there
+# (it names menu-add-instruments, the button beside it), then what the screen reader says after the
+# Instruments dialog: $count instruments added or removed. Glossary: instruments_dialog.
+score-no-instruments = La partition n'a pas encore d'instruments. Ajoutez-en un avec Instruments… pour commencer à écrire.
+score-instruments-added = { $count ->
+        [one] { $count } instrument ajouté
+       *[other] { $count } instruments ajoutés
+    }
+score-instruments-removed = { $count ->
+        [one] { $count } instrument supprimé
+       *[other] { $count } instruments supprimés
+    }
+# The dialog of menu-add-instruments: the list of kinds under their families, the score's list, a
+# button under each, and what was just added or removed ($name is the instrument's name).
+instruments-dialog-title = Instruments
+instruments-dialog-message = Les nouveaux instruments prennent leur place habituelle dans la partition, avec un silence dans chaque mesure.
+instruments-dialog-available = Instruments disponibles
+instruments-dialog-score = Dans la partition
+instruments-dialog-add = Ajouter
+instruments-dialog-remove = Supprimer
+instruments-dialog-added = Ajouté : { $name }
+instruments-dialog-removed = Supprimé : { $name }
+# The families, headings of the list. Glossary: instrument_families.
+instrument-family-woodwinds = Bois
+instrument-family-brass = Cuivres
+instrument-family-keyboards-plucked = Claviers et cordes pincées
+instrument-family-voices = Voix
+instrument-family-strings = Cordes
+# The key of a transposing instrument, beside its name in the list; in words, because the
+# interface font has no flat sign. Glossary: instrument_keys.
+instrument-in-b-flat = en si bémol
+instrument-in-e-flat = en mi bémol
+instrument-in-f = en fa
+# An instrument's name with its number when the score has several: "Violin 2".
+instrument-numbered = { $name } { $number }
+# The instruments: the name a new one gets, then the user's own text. The singing voices end in
+# -voice: French writes the viola and the alto voice alike. Glossary: instrument_names.
+instrument-piccolo = Piccolo
+instrument-flute = Flûte
+instrument-oboe = Hautbois
+instrument-english-horn = Cor anglais
+instrument-clarinet = Clarinette
+instrument-bass-clarinet = Clarinette basse
+instrument-alto-saxophone = Saxophone alto
+instrument-tenor-saxophone = Saxophone ténor
+instrument-baritone-saxophone = Saxophone baryton
+instrument-bassoon = Basson
+instrument-horn = Cor
+instrument-trumpet = Trompette
+instrument-trombone = Trombone
+instrument-euphonium = Euphonium
+instrument-tuba = Tuba
+instrument-piano = Piano
+instrument-harpsichord = Clavecin
+instrument-organ = Orgue
+instrument-harp = Harpe
+instrument-guitar = Guitare
+instrument-soprano-voice = Soprano
+instrument-mezzo-soprano-voice = Mezzo-soprano
+instrument-alto-voice = Alto
+instrument-tenor-voice = Ténor
+instrument-baritone-voice = Baryton
+instrument-bass-voice = Basse
+instrument-violin = Violon
+instrument-viola = Alto
+instrument-cello = Violoncelle
+instrument-double-bass = Contrebasse
 # F2.22d2b (ADR-0066 V9–V10, Q1–Q9): notes respelled by their key signature ($count of them, or none to
 # change), then the dialog of menu-add-key-signature: its title, how far the key reaches, what
 # happens to instruments with another key, the choice of the mode and the list of keys (named by

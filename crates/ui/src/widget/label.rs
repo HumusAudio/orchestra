@@ -40,6 +40,8 @@ pub struct Label {
     color: ColorToken,
     /// Whether it wraps at the width its parent allows.
     wrap: bool,
+    /// Whether assistive technologies hear each new text (F2.22e2, [`Label::status`]).
+    status: bool,
     /// The laid-out text: whole (wrapped at the width its parent allows, if it wraps) and, for
     /// a one-line label narrower than its text, shortened with an ellipsis (F2.09f).
     layout: ElidedText,
@@ -54,6 +56,7 @@ impl Label {
             style: (FamilyToken::Ui, SizeToken::Body, Weight::Regular),
             color: ColorToken::Text,
             wrap: false,
+            status: false,
             layout: ElidedText::new(),
         }
     }
@@ -76,6 +79,15 @@ impl Label {
     #[must_use]
     pub const fn wrapping(mut self) -> Self {
         self.wrap = true;
+        self
+    }
+
+    /// The same label as a **status** (F2.22e2): a screen reader says each new text without the
+    /// focus moving to it ([`AccessRole::Status`]). For a line that tells what just happened in
+    /// a dialog ("Violin 2 added"), which the eye reads and the ear would otherwise miss.
+    #[must_use]
+    pub const fn status(mut self) -> Self {
+        self.status = true;
         self
     }
 
@@ -136,7 +148,11 @@ impl<M: 'static> Widget<M> for Label {
     }
 
     fn access_role(&self) -> AccessRole {
-        AccessRole::Label
+        if self.status {
+            AccessRole::Status
+        } else {
+            AccessRole::Label
+        }
     }
 
     fn access_info(&self, info: &mut AccessInfo) {

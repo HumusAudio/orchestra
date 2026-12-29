@@ -54,6 +54,8 @@ menu-view-actual-size = Tatsächliche Größe
 # plain_values, ottava_actions.
 menu-add = Hinzufügen
     .mnemonic = i
+menu-add-instruments = Instrumente…
+    .mnemonic = i
 menu-add-tuplets = N-tolen
     .mnemonic = n
 menu-add-plain-values = In normale Noten umwandeln
@@ -211,6 +213,73 @@ score-refused-repeat-first = Vor dem ersten Takt gibt es nichts zu wiederholen
 score-refused-repeat-length = Der zu wiederholende Takt hat eine andere Länge
 score-refused-repeat-form = Eine Taktwiederholung kann nicht über eine Wiederholung, eine Volta oder einen Sprung reichen
 score-refused-repeat-staff = Hier sind Noten einer anderen Notenzeile gezeichnet
+# F2.22e2 (ADR-0068 AA1–AA7): what a score without instruments shows over its page and N says there
+# (it names menu-add-instruments, the button beside it), then what the screen reader says after the
+# Instruments dialog: $count instruments added or removed. Glossary: instruments_dialog.
+score-no-instruments = Die Partitur hat noch keine Instrumente. Fügen Sie mit „Instrumente…“ eines hinzu, um mit dem Schreiben zu beginnen.
+score-instruments-added = { $count ->
+        [one] { $count } Instrument hinzugefügt
+       *[other] { $count } Instrumente hinzugefügt
+    }
+score-instruments-removed = { $count ->
+        [one] { $count } Instrument entfernt
+       *[other] { $count } Instrumente entfernt
+    }
+# The dialog of menu-add-instruments: the list of kinds under their families, the score's list, a
+# button under each, and what was just added or removed ($name is the instrument's name).
+instruments-dialog-title = Instrumente
+instruments-dialog-message = Neue Instrumente kommen an ihren üblichen Platz in der Partitur, mit einer Pause in jedem Takt.
+instruments-dialog-available = Verfügbare Instrumente
+instruments-dialog-score = In der Partitur
+instruments-dialog-add = Hinzufügen
+instruments-dialog-remove = Entfernen
+instruments-dialog-added = Hinzugefügt: { $name }
+instruments-dialog-removed = Entfernt: { $name }
+# The families, headings of the list. Glossary: instrument_families.
+instrument-family-woodwinds = Holzblasinstrumente
+instrument-family-brass = Blechblasinstrumente
+instrument-family-keyboards-plucked = Tasten- und Zupfinstrumente
+instrument-family-voices = Singstimmen
+instrument-family-strings = Streichinstrumente
+# The key of a transposing instrument, beside its name in the list; in words, because the
+# interface font has no flat sign. Glossary: instrument_keys.
+instrument-in-b-flat = in B
+instrument-in-e-flat = in Es
+instrument-in-f = in F
+# An instrument's name with its number when the score has several: "Violin 2".
+instrument-numbered = { $name } { $number }
+# The instruments: the name a new one gets, then the user's own text. The singing voices end in
+# -voice: French writes the viola and the alto voice alike. Glossary: instrument_names.
+instrument-piccolo = Piccoloflöte
+instrument-flute = Flöte
+instrument-oboe = Oboe
+instrument-english-horn = Englischhorn
+instrument-clarinet = Klarinette
+instrument-bass-clarinet = Bassklarinette
+instrument-alto-saxophone = Altsaxophon
+instrument-tenor-saxophone = Tenorsaxophon
+instrument-baritone-saxophone = Baritonsaxophon
+instrument-bassoon = Fagott
+instrument-horn = Horn
+instrument-trumpet = Trompete
+instrument-trombone = Posaune
+instrument-euphonium = Euphonium
+instrument-tuba = Tuba
+instrument-piano = Klavier
+instrument-harpsichord = Cembalo
+instrument-organ = Orgel
+instrument-harp = Harfe
+instrument-guitar = Gitarre
+instrument-soprano-voice = Sopran
+instrument-mezzo-soprano-voice = Mezzosopran
+instrument-alto-voice = Alt
+instrument-tenor-voice = Tenor
+instrument-baritone-voice = Bariton
+instrument-bass-voice = Bass
+instrument-violin = Violine
+instrument-viola = Viola
+instrument-cello = Violoncello
+instrument-double-bass = Kontrabass
 # F2.22d2b (ADR-0066 V9–V10, Q1–Q9): notes respelled by their key signature ($count of them, or none to
 # change), then the dialog of menu-add-key-signature: its title, how far the key reaches, what
 # happens to instruments with another key, the choice of the mode and the list of keys (named by

@@ -32,6 +32,7 @@
 //! | *Turn into normal notes* (no key) | the selection's tuplets become plain values (F2.22d2a, V8) | the same |
 //! | *Key signature…* (no key) | the dialog that sets the key from the first selected bar (F2.22d2b, V9) | the same |
 //! | *Repeat previous measure* (no key) | a one-bar repeat sign (%) in place of the music of every selected bar (F2.22d3, R2–R6) | the same |
+//! | I | the *Instruments…* dialog (F2.22e2, ADR-0068 AA1–AA8) | the same |
 //! | *Respell by key signature* (no key) | the selected notes foreign to their key spelled by it (F2.22d2b, V10) | the same |
 //! | *Ottava lines* (no key) | a line over the selection, its notes staying in place (F2.22d2a, V3–V5) | the same |
 //! | *Automatic stem direction* (no key) | the selected chords' stems automatic again | the same |
@@ -70,9 +71,9 @@ use std::num::NonZeroU64;
 
 use orchestra_core_model::Command;
 use orchestra_core_model::{
-    BarRange, BaseValue, BreakKind, Caret, ChangeSet, CommandError, Document, DocumentError,
-    EventBody, EventChange, EventId, Move, NewBody, NewEvent, NoteId, NoteValue, ObjectRef,
-    OttavaKind, Pitch, PitchShift, Placement, RestValue, Selected, Selection, StaffId,
+    BarCell, BarRange, BaseValue, BreakKind, Caret, ChangeSet, CommandError, Document,
+    DocumentError, EventBody, EventChange, EventId, Move, NewBody, NewEvent, NoteId, NoteValue,
+    ObjectRef, OttavaKind, Pitch, PitchShift, Placement, RestValue, Selected, Selection, StaffId,
     StemDirection, Step, Transaction, Tuplet, VoiceId, add_ottava_commands, holds_only_rests,
     interval_above, key_commands, note_above, plain_value_runs, remove_ottava_commands,
     respell_commands, staff_voice, staff_voice_for_entry, voice_move_units, voice_rank,
@@ -84,6 +85,7 @@ use orchestra_ui::{ActionId, ActionState, DisplayList};
 
 use super::MainWindow;
 use crate::actions::ActionIds;
+use crate::instrument_dialog::{InstrumentDialog, InstrumentMessage};
 use crate::key_dialog::{KeyDialog, KeyMessage};
 use crate::notation::reading::{self, BarRepeatNews, InputNews};
 use crate::notation::{NotationView, ScoreClick};
@@ -270,6 +272,8 @@ pub(super) enum InputStep {
     /// *Repeat previous measure* (F2.22d3, precision R2): a one-bar repeat sign in every selected
     /// bar.
     RepeatBar,
+    /// *Instruments…* (F2.22e2, ADR-0068 AA1): the dialog that adds and removes instruments.
+    Instruments,
     /// *Respell by key signature* (F2.22d2b, precision V10).
     Respell,
 }
@@ -302,6 +306,8 @@ pub(super) enum ScoreInput {
     Input(InputStep),
     /// A choice in the *Key signature…* dialog, or its closing (F2.22d2b).
     Key(KeyMessage),
+    /// A choice in the *Instruments…* dialog, or its closing (F2.22e2).
+    Instruments(InstrumentMessage),
 }
 
 /// The step of note input the action `id` asks for, if it is one (F2.22a2a). O(1) per action of
@@ -390,6 +396,7 @@ fn single_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
         (ids.plain_values, InputStep::PlainValues),
         (ids.key_signature, InputStep::KeySignature),
         (ids.repeat_bar, InputStep::RepeatBar),
+        (ids.instruments, InputStep::Instruments),
         (ids.respell, InputStep::Respell),
         (ids.ottava_alta, InputStep::Ottava(OttavaKind::OttavaAlta)),
         (ids.ottava_bassa, InputStep::Ottava(OttavaKind::OttavaBassa)),
@@ -456,6 +463,7 @@ impl MainWindow {
                 ScoreInput::Escape => self.escape(),
                 ScoreInput::Input(step) => self.input(step, list),
                 ScoreInput::Key(message) => self.key_message(message, list),
+                ScoreInput::Instruments(message) => self.instrument_message(message, list),
             }
         }
         // The selection may have changed: Delete, `+` and the durations follow what it names
@@ -591,6 +599,7 @@ impl MainWindow {
             InputStep::Ottava(kind) => self.add_ottava(kind, list),
             InputStep::KeySignature => self.open_key_dialog(list),
             InputStep::RepeatBar => self.repeat_bars(list),
+            InputStep::Instruments => self.open_instrument_dialog(list),
             InputStep::Respell => self.respell(list),
             InputStep::FlipStem => self.flip_stems(list),
             InputStep::AutoStem => self.automatic_stems(list),
@@ -1153,6 +1162,83 @@ impl MainWindow {
         }
     }
 
+    /// *Instruments…* (F2.22e2, ADR-0068 AA1): opens the dialog on the score's instruments.
+    fn open_instrument_dialog(&mut self, list: &mut DisplayList) {
+        let (Some(flow), Some(localizer)) = (self.flow.as_ref(), self.localizer.as_deref()) else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        self.instrument_dialog = InstrumentDialog::open(&mut self.ui, document, localizer, list);
+    }
+
+    /// A message of the *Instruments…* dialog. *Add* and *Remove* change only the dialog's list;
+    /// *OK* takes away and adds everything in one transaction, one undo step (AA3), or does
+    /// nothing if the list is as it was. Then [`Self::after_instruments`], and the screen reader
+    /// hears how many instruments came and went (AA7).
+    fn instrument_message(&mut self, message: InstrumentMessage, list: &mut DisplayList) {
+        let Some(dialog) = self.instrument_dialog.as_mut() else {
+            return;
+        };
+        match message {
+            InstrumentMessage::Selected => {}
+            InstrumentMessage::Add | InstrumentMessage::Remove => {
+                if let Some(localizer) = self.localizer.as_deref() {
+                    dialog.change(&mut self.ui, message, localizer, list);
+                }
+            }
+            InstrumentMessage::Cancelled => self.instrument_dialog = None,
+            InstrumentMessage::Confirmed => {
+                let answer = dialog.answer();
+                self.instrument_dialog = None;
+                let Some(changes) = answer else {
+                    return;
+                };
+                if self.run_commands(&changes.commands, list) {
+                    self.after_instruments(changes.first_added, list);
+                    self.say(|localizer| {
+                        reading::instruments_changed(changes.added, changes.removed, localizer)
+                    });
+                }
+            }
+        }
+    }
+
+    /// What follows a change of the instruments (AA7); `first_added` is the position of the first
+    /// instrument added, if any:
+    /// - note input whose caret stood on an instrument that went is left;
+    /// - with nothing selected (any more), the first bar of that instrument is selected, so N
+    ///   writes there at once;
+    /// - the focus goes to the score: the button of the empty score's notice, where it may have
+    ///   been before the dialog, is gone.
+    fn after_instruments(&mut self, first_added: Option<usize>, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let lost = self.caret.is_some_and(|caret| !caret.is_valid(document));
+        let cell = first_added
+            .and_then(|at| document.tracks().get(at))
+            .and_then(|track| track.instrument().staves().first())
+            .zip(document.bars().ids().first())
+            .map(|(staff, &bar)| BarCell {
+                staff: staff.id(),
+                bar,
+            });
+        if lost {
+            self.set_note_input(false);
+        }
+        if self.selection.is_empty()
+            && let Some(cell) = cell
+        {
+            self.selection.select_bar(cell);
+            self.show_selection_now();
+        }
+        if let Some(column) = self.notation.as_ref().map(NotationView::column) {
+            // Fails only for a widget that is not there: the view is.
+            ok_or_bug(self.ui.set_focus(Some(column), list));
+        }
+    }
+
     /// *Respell by key signature* (F2.22d2b, ADR-0066 precisions V10, Q6–Q9): the selected notes
     /// foreign to their key spelled by it ([`respell_commands`]), in one undo step; the screen
     /// reader says how many changed, or that there was nothing to change (then no undo step). The
@@ -1305,6 +1391,11 @@ impl MainWindow {
                 .and_then(|bar| u32::try_from(bar).ok())
                 .map(BarIndex::new);
             let Some(caret) = Caret::start(document, &self.selection, in_sight) else {
+                // Nowhere to write: N in a score without instruments says how to add one
+                // (F2.22e2, ADR-0068 AA6), with the words the empty score shows.
+                if document.tracks().is_empty() {
+                    self.say_and_show(reading::no_instruments);
+                }
                 return;
             };
             self.caret = Some(caret);

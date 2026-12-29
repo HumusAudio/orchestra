@@ -485,3 +485,31 @@ fn accessibility() {
         .unwrap();
     assert_eq!(node.role(), Role::AlertDialog);
 }
+
+/// A large form (F2.22e2): as large as the Preferences, its content between the message and the
+/// buttons, with the answers of a question.
+#[test]
+fn a_large_form_has_ok_and_cancel() {
+    let mut bench = Bench::new(ButtonOrder::AffirmativeLast);
+    for (last, answer) in [(NamedKey::Enter, "ok"), (NamedKey::Escape, "cancel")] {
+        let spec = DialogSpec::new(DialogKind::Question, "Instruments", "Which ones?")
+            .button("OK", ButtonRole::Affirmative, Msg::Answer("ok"))
+            .button("Cancel", ButtonRole::Cancel, Msg::Answer("cancel"));
+        let (panel, content) = bench.ui.open_large_form(spec, &mut bench.list).unwrap();
+        assert_eq!(bench.focused_text().as_deref(), Some("OK"));
+        let rect = bench.ui.rect(panel).unwrap();
+        assert!(rect.width() > orchestra_ui::DIALOG_LARGE_MIN_SIZE.0 - 1.0);
+        let (inside, ok) = (
+            bench.ui.rect(content).unwrap(),
+            bench.ui.rect(bench.buttons(panel)[1].0).unwrap(),
+        );
+        assert!(inside.height() > 100.0, "{inside:?}");
+        assert!(
+            inside.y0 > rect.y0 && inside.y1 <= ok.y0,
+            "{inside:?} {ok:?}"
+        );
+        bench.named(last);
+        assert_eq!(bench.messages(), [Msg::Answer(answer)]);
+        assert_eq!(bench.ui.dialogs().count(), 0);
+    }
+}

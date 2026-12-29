@@ -253,14 +253,23 @@ impl InstrumentKind {
     /// O(tracks).
     #[must_use]
     pub fn score_position(self, doc: &Document) -> usize {
-        let tracks = doc.tracks();
-        let kind_at = |track: &Track| track.instrument().kind();
-        tracks
+        let kinds: Vec<Option<Self>> = doc.tracks().iter().map(|t| t.instrument().kind()).collect();
+        self.position_among(&kinds)
+    }
+
+    /// [`Self::score_position`] among instruments of these `kinds`, top to bottom (`None`: a kind
+    /// the program does not know). The one place of the rule: the *Instruments…* dialog
+    /// (F2.22e2, ADR-0068 AA3) shows where an instrument will go before the document has it.
+    ///
+    /// O(kinds).
+    #[must_use]
+    pub fn position_among(self, kinds: &[Option<Self>]) -> usize {
+        kinds
             .iter()
-            .rposition(|t| kind_at(t).is_some_and(|kind| kind <= self))
+            .rposition(|kind| kind.is_some_and(|kind| kind <= self))
             .map(|last| last.saturating_add(1))
-            .or_else(|| tracks.iter().position(|t| kind_at(t).is_some()))
-            .unwrap_or(tracks.len())
+            .or_else(|| kinds.iter().position(Option::is_some))
+            .unwrap_or(kinds.len())
     }
 }
 

@@ -44,6 +44,7 @@ use crate::about::{AboutTexts, about_dialog};
 use crate::actions::{self, ActionIds};
 use crate::autosave_dialogs::AutosavePlace;
 use crate::files::{FileTexts, ProjectTexts};
+use crate::instrument_dialog::InstrumentDialog;
 use crate::key_dialog::KeyDialog;
 use crate::notation::{ACTUAL_SIZE, NotationView, ScoreClick, ZoomRequest};
 use crate::preferences::{
@@ -147,6 +148,8 @@ pub struct MainWindow {
     language_choice: Option<WidgetId>,
     /// The *Key signature…* dialog while it is open (F2.22d2b).
     key_dialog: Option<KeyDialog>,
+    /// The *Instruments…* dialog while it is open (F2.22e2).
+    instrument_dialog: Option<InstrumentDialog>,
     /// The settings of the session (ADR-0050 DG6): the program hands its store in with
     /// [`MainWindow::attach_settings`]; until then (tests, screenshots) defaults that are never written.
     settings: SettingsStore,
@@ -261,6 +264,7 @@ impl MainWindow {
             about: texts.about.clone(),
             preferences_texts: texts.preferences.clone(),
             key_dialog: None,
+            instrument_dialog: None,
             preferences: None,
             playback_labels: Vec::new(),
             shortcut_editor: None,
@@ -301,7 +305,10 @@ impl MainWindow {
                 faces.clone(),
             );
         }
-        if let Some(notation) = window.notation.as_ref() {
+        if let (Some(flow), Some(notation)) = (window.flow.as_ref(), window.notation.as_mut()) {
+            // A new project has no instrument: the view says how to add one (F2.22e2).
+            let document = flow.project().editor().document();
+            notation.offer_instruments(&mut window.ui, document, window.localizer.as_deref());
             notation.set_texts(&mut window.ui, window.localizer.as_deref());
         }
         // The window is named after the project from the start: "Untitled — Orchestra".
@@ -792,6 +799,12 @@ impl MainWindow {
                 // only changes the view (the interface lays it out at the next frame).
                 WindowMessage::Zoom(request) => zooms.push(Some(request)),
                 WindowMessage::Key(message) => inputs.push(ScoreInput::Key(message)),
+                WindowMessage::Instruments(message) => {
+                    inputs.push(ScoreInput::Instruments(message));
+                }
+                WindowMessage::OpenInstruments => {
+                    inputs.push(ScoreInput::Input(note_input::InputStep::Instruments));
+                }
                 WindowMessage::ScoreClick(click) => inputs.push(ScoreInput::Click(click)),
                 WindowMessage::ScoreMove(step) => inputs.push(ScoreInput::Move(step)),
                 WindowMessage::ScoreEscape => inputs.push(ScoreInput::Escape),
@@ -865,6 +878,16 @@ impl MainWindow {
             }
         }
         self.score_inputs(inputs, score_focused, list);
+        self.open_asked(about, open_preferences, list);
+        // The flow ignores a command while a question or a chooser is open (and the interface's
+        // modal layers keep it from coming), so a batch with two shortcuts runs only the first.
+        for input in steps {
+            self.project_step(|flow| input.run(flow), list);
+        }
+    }
+
+    /// Opens what a batch of messages asked for: the About dialog, the Preferences.
+    fn open_asked(&mut self, about: bool, preferences: bool, list: &mut DisplayList) {
         // A dialog blocks the menus and the shortcuts while it is open (ADR-0050 DG1), so About
         // cannot be asked twice; `open_dialog` fails only if the interface's own tree is
         // inconsistent, and then the dialog is simply not shown.
@@ -876,13 +899,8 @@ impl MainWindow {
         }
         // The Preferences (F2.12a4a): open once at a time; their own shortcut closes them while
         // they are open (the interface turns it into their Escape), so it never comes here then.
-        if open_preferences && self.preferences.is_none() {
+        if preferences && self.preferences.is_none() {
             self.open_preferences(Section::Appearance, list);
-        }
-        // The flow ignores a command while a question or a chooser is open (and the interface's
-        // modal layers keep it from coming), so a batch with two shortcuts runs only the first.
-        for input in steps {
-            self.project_step(|flow| input.run(flow), list);
         }
     }
 }

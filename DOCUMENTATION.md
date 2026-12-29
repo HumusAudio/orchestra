@@ -253,9 +253,12 @@ Claude Code sandbox.
   as ADR-0036 B7 foresaw. Exit: a new `png`.
 - `[advisories] ignore`: RUSTSEC-2026-0370, -0371 and -0372, the "unmaintained" notices of
   `zvariant`, `zbus_names` and `zvariant_derive`. zbus 6 merged them into `zbus` itself. They are
-  not vulnerabilities, and only these three IDs are ignored, so a real security advisory on the
+  not vulnerabilities, and an ignored ID covers itself alone, so a new security advisory on the
   same crates still fails the check. We stay on zbus 5.19 because AccessKit does (ADR-0038 S7).
   Exit: AccessKit moving to zbus 6, and us with it in the same step.
+- `[advisories] ignore`: RUSTSEC-2026-0724, a real vulnerability of `zbus` before 6.9.0, accepted by
+  the owner (ADR-0038 S8): a program on the same computer can cut Orchestra off from D-Bus; no file
+  and no data is exposed. No zbus 5 has the fix. Same exit, with zbus 6.9.0 or later.
 
 ### Line endings and ignored files
 
@@ -10701,9 +10704,8 @@ are recorded again, and the view scrolls to keep the caret's bar in sight.
 Studio's catalogues (glossary entries `note_input` and `note_input_actions`; German names the
 B key's note H).
 
-**The check by hand.** *New* makes a score without instruments until F2.22e, so
-`cargo run -p orchestra-app --example empty-piano` writes `Piano.orchestra`, sixteen empty bars
-for a piano (the `empty_piano` of `orchestra-test-scores`): open it, click a bar, press N.
+**The check by hand.** *New*, I to add a piano (F2.22e2; before it an example, now removed, wrote a
+project with an empty piano), then N.
 
 **Cost.** The benchmark `note_entry` (`benches/notation_view.rs`) measures one letter typed, from
 the key to the recorded frame: about 3.2 million instructions on the normal score and 8.3 million
@@ -11191,6 +11193,66 @@ heavy one.
 `widgets_no_alloc.rs` (no allocation once warm), `crates/app/tests/note_input.rs` (three, with real keys).
 Screenshot `score-window-refusal`.
 
+#### The Instruments dialog and the empty score (`instrument_dialog`, `notation`, F2.22e2)
+
+The window side of ADR-0068 (precisions AA1–AA9). With it a score can be written from *New* to the end
+without leaving the program.
+
+**In the interface.** `Ui::open_large_form` (`ui/dialogs.rs`) is `open_form` at the size of the Preferences;
+the two share the buttons' code with every question (`add_dialog_buttons`). `ListBox` gains three things, all
+optional:
+
+```rust
+ListBox::new(names, 0, selected)
+    .details(keys)                    // "in B flat"
+    .headings(families)               // (index of the first item, "Woodwinds")
+    .on_activate(|_| WindowMessage::Instruments(InstrumentMessage::Add))
+```
+
+A heading takes a row but has no index: the arrows and the clicks never choose it, and a screen reader hears
+it after the item ("Oboe, Woodwinds"). `on_activate` answers a double click and Space, `on_remove` Delete.
+`Label::status` makes a label a polite live region, so a screen reader hears a text that changes.
+
+**Where a long list scrolls.** Writing the tests showed that Tab onto a list longer than its area went back to
+its first rows, leaving the selected one out of sight, because the whole widget was brought into view.
+`Widget::focus_part` lets a widget answer which part matters; the list answers its selected row.
+`Ui::bring_into_view` asks the same from the application, after it selected a row itself.
+
+**`src/instrument_dialog/plan.rs`.** `Plan` is the list the score will have: entries that are tracks of the
+document and entries still to add, plus the tracks to remove. It has no widget and never touches the document.
+`add` finds the place with `InstrumentKind::position_among` (the rule of `score_position`, now on any list of
+kinds) and `number` names the new instruments of that kind: one alone has no number, several are numbered, and
+beside one the score already has they go on from its number. Only the same kind is compared, because the French
+*Alto* is both the viola and a voice. `changes` answers the commands: removals first, then each new instrument
+at its final position from the top down, so every one lands where the list shows it.
+
+**`src/instrument_dialog.rs`** builds the two lists and keeps them up to date. The key beside a name is read
+from the kind's transposition (`key_message`), not from a second table.
+
+**In `note_input.rs`**, *OK* runs everything in one transaction:
+
+```rust
+let changes = dialog.answer();        // None: nothing changed, no undo step
+self.run_commands(&changes.commands, list);
+self.after_instruments(changes.first_added, list);
+```
+
+`after_instruments` leaves note input if its instrument is gone, selects the first bar of the first new
+instrument if nothing is selected, and puts the focus in the score. The action is `notation.instruments`, first
+in the Add menu, key I, always enabled; 90 actions in all.
+
+**The empty score** (`src/notation/notice.rs`). While the document has no track, `NotationView` keeps a small
+panel over the middle of the score area with a sentence and the button. It is a child of the area, not of the
+page, so it does not scroll; `follow_instruments` adds or removes it at each edit, undo included. N shows the
+same sentence as a refusal.
+
+**Cost.** Benchmark `instruments_step` (`notation_view`), *OK* with one violin more: 52.85 M instructions on the
+normal score and 1531 M on the heavy one. As for a new key, everything is engraved again; F2.23 judges it.
+
+**Tests.** `tests/instruments.rs` (6, real keys and clicks), the unit tests of the plan and of the names in the
+six languages, `ui`: the headings and the large form. Screenshots `empty-score` and `instruments-dialog` (the first without the focus in the score, as after *New*: the focus ring would reach the window's top on macOS). Six
+languages, glossary `instrument_names`, `instrument_families`, `instrument_keys`, `instruments_dialog`.
+
 #### The screenshots
 
 Step F2.05 (ADR-0041) renders the guides' screenshots with the program's own views and renderer,
@@ -11428,9 +11490,7 @@ valid input, so a refusal is a bug in the generator, and the crate never reaches
 (ADR-0031 §5). There is no `unsafe` (`#![forbid(unsafe_code)]`).
 
 **The empty piano** (`src/piano.rs`, F2.22a2a): `empty_piano(bars)` is a piano's grand staff with
-nothing written, 4/4, C major, as the program's *New* document. Note input's tests write into it,
-and the example `empty-piano` of `orchestra-app` saves it as a project for the check by hand
-(examples may use the dev-dependencies, so the crate still never reaches the program).
+nothing written, 4/4, C major, as the program's *New* document. Note input's tests write into it.
 
 #### The full preset
 
