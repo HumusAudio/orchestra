@@ -73,9 +73,10 @@ use orchestra_core_model::{
     BarCell, BarRange, BaseValue, BreakKind, Caret, ChangeSet, Command, CommandError, Document,
     DocumentError, DynamicMark, EventBody, EventChange, EventId, HairpinShape, HairpinStyle, Move,
     NewBody, NewEvent, NoteId, NoteValue, ObjectRef, OttavaKind, Pitch, PitchShift, Placement,
-    RestValue, Selected, Selection, StaffId, StemDirection, Step, Transaction, Tuplet, VoiceId,
-    add_ottava_commands, dynamic_commands, hairpin_commands, holds_only_rests, interval_above,
-    key_commands, note_above, plain_value_runs, remove_ottava_commands, respell_commands,
+    RestValue, Selected, Selection, SlurId, StaffId, StemDirection, Step, Transaction, Tuplet,
+    VoiceId, add_ottava_commands, dynamic_commands, hairpin_commands, holds_only_rests,
+    interval_above, key_commands, next_spelling_commands, note_above, plain_value_runs,
+    remove_ottava_commands, respell_commands, slur_between, slur_commands, slur_side_command,
     staff_voice, staff_voice_for_entry, voice_move_units, voice_rank,
 };
 use orchestra_core_time::{BarIndex, Duration};
@@ -88,7 +89,7 @@ use crate::actions::ActionIds;
 use crate::dynamic_dialog::{DynamicDialog, DynamicMessage};
 use crate::instrument_dialog::{InstrumentDialog, InstrumentMessage};
 use crate::key_dialog::{KeyDialog, KeyMessage};
-use crate::notation::reading::{self, BarRepeatNews, InputNews, MarkNews};
+use crate::notation::reading::{self, BarRepeatNews, InputNews, MarkNews, SlurNews};
 use crate::notation::{NotationView, ScoreClick};
 
 /// The duration of the next entry (ADR-0066 SI4): a base value and its dots, none, one (the full
@@ -268,6 +269,10 @@ pub(super) enum InputStep {
     PlainValues,
     /// *Ottava lines* (F2.22d2a, precisions V2–V5): a line of that kind over the selection.
     Ottava(OttavaKind),
+    /// S (F2.22f2, precisions AB7–AB8): a slur over the selection, or opened and closed in note input.
+    Slur,
+    /// J (F2.22f2, precision AB10): the next spelling of the selected notes.
+    NextSpelling,
     /// *Dynamic…*, Primary+D (F2.22f1, precision AB1): the dialog where a dynamic is typed.
     DynamicDialog,
     /// A sign of the *Dynamics* menu (F2.22f1, precisions AB1–AB4), by the letters the user would
@@ -443,8 +448,42 @@ const fn hairpin_actions(ids: &ActionIds) -> [ActionId; 4] {
     ]
 }
 
-/// The states of the dynamics' and the hairpins' actions (F2.22f1): enabled on selected `music`, and
-/// on a selected `dynamic` or `hairpin`, which then changes (precision AB4). O(their number).
+/// The actions that act on any selected music, notes, rests or bars: the ottava lines (F2.22d2a, V3),
+/// the bar repeat (F2.22d3), the breaks after it (F2.22d1, U8). O(1).
+const fn music_actions(ids: &ActionIds) -> [ActionId; 7] {
+    [
+        ids.ottava_alta,
+        ids.ottava_bassa,
+        ids.quindicesima_alta,
+        ids.quindicesima_bassa,
+        ids.repeat_bar,
+        ids.system_break,
+        ids.page_break,
+    ]
+}
+
+/// The states of the actions that need selected `notes` (a rest has no note): the spellings (F2.22d2b;
+/// F2.22f2, AB10), S (F2.22f2, AB7), the stems (F2.22c2b, choice N3); X flips selected `slurs` too
+/// (F2.22f2, AB9). O(1).
+fn note_states(
+    ids: &ActionIds,
+    notes: bool,
+    slurs: bool,
+) -> impl Iterator<Item = (ActionId, ActionState)> {
+    let on_notes = [ids.respell, ids.next_spelling, ids.slur, ids.auto_stem];
+    on_notes
+        .into_iter()
+        .map(move |id| (id, notes))
+        .chain([(ids.flip_stem, notes || slurs)])
+        .map(|(id, enabled)| {
+            let checked = None;
+            (id, ActionState { enabled, checked })
+        })
+}
+
+/// The states of the actions on any selected `music`: [`music_actions`], and the dynamics' and the
+/// hairpins' (F2.22f1), enabled also on a selected `dynamic` or `hairpin`, which then changes
+/// (precision AB4). O(their number).
 fn mark_states(
     ids: &ActionIds,
     music: bool,
@@ -461,6 +500,7 @@ fn mark_states(
     signs
         .map(move |id| (id, dynamics))
         .chain(wedges.map(move |id| (id, hairpins)))
+        .chain(music_actions(ids).map(|id| (id, state(music))))
 }
 
 /// `shape` as a word with dashes (*cresc.*, *dim.*) instead of a wedge. O(1).
@@ -479,6 +519,8 @@ fn single_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
         (ids.system_break, InputStep::Break(BreakKind::System)),
         (ids.page_break, InputStep::Break(BreakKind::Page)),
         (ids.plain_values, InputStep::PlainValues),
+        (ids.slur, InputStep::Slur),
+        (ids.next_spelling, InputStep::NextSpelling),
         (ids.dynamic, InputStep::DynamicDialog),
         (ids.dynamic_ppp, InputStep::Dynamic("ppp")),
         (ids.dynamic_pp, InputStep::Dynamic("pp")),
@@ -704,6 +746,9 @@ impl MainWindow {
             InputStep::Break(kind) => self.toggle_break(kind, list),
             InputStep::PlainValues => self.plain_values(list),
             InputStep::Ottava(kind) => self.add_ottava(kind, list),
+            InputStep::Slur if self.caret.is_some() => self.input_slur(list),
+            InputStep::Slur => self.mark_selection(slur_commands, MarkNews::Slur, list),
+            InputStep::NextSpelling => self.next_spelling(list),
             InputStep::DynamicDialog => self.open_dynamic_dialog(list),
             // Never a blank text: the letters are the menu's own.
             InputStep::Dynamic(text) => {
@@ -716,7 +761,7 @@ impl MainWindow {
             InputStep::RepeatBar => self.repeat_bars(list),
             InputStep::Instruments => self.open_instrument_dialog(list),
             InputStep::Respell => self.respell(list),
-            InputStep::FlipStem => self.flip_stems(list),
+            InputStep::FlipStem => self.flip(list),
             InputStep::AutoStem => self.automatic_stems(list),
             InputStep::Tuplet(number) => {
                 if self.caret.is_some() {
@@ -912,14 +957,37 @@ impl MainWindow {
     /// step (N2). In a beam group every member flips, so the group flips (M9). In note input the
     /// selection is the chord just entered, so X flips it. The screen reader says the new
     /// direction ("Stem up", "Stems down"), or "Stems flipped" when both kinds were there (N5).
-    /// Nothing without selected chords (the action is disabled then).
-    fn flip_stems(&mut self, list: &mut DisplayList) {
+    ///
+    /// The selected **slurs** go to the other side in the same undo step (F2.22f2, precision AB9), from
+    /// the side they are drawn on, which the view knows; alone, the reader says it ("Slur below").
+    /// Nothing without selected chords or slurs (the action is disabled then).
+    fn flip(&mut self, list: &mut DisplayList) {
         let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_ref()) else {
             return;
         };
         let document = flow.project().editor().document();
         let chords = self.selected_chords(document);
+        // Each slur with its new side. One not drawn yet (never: it was clicked) counts as above,
+        // the usual side.
+        let slurs: Vec<(SlurId, bool)> = self
+            .selection
+            .slurs(document)
+            .into_iter()
+            .map(|slur| (slur, !notation.slur_above(slur).unwrap_or(true)))
+            .collect();
+        let sides: Vec<Command> = slurs
+            .iter()
+            .filter_map(|&(slur, above)| slur_side_command(document, slur, above))
+            .collect();
         if chords.is_empty() {
+            if !sides.is_empty() && self.run_commands(&sides, list) {
+                let news = match slurs.iter().filter(|(_, above)| *above).count() {
+                    0 => SlurNews::Below,
+                    up if up == slurs.len() => SlurNews::Above,
+                    _ => SlurNews::Flipped,
+                };
+                self.say(|localizer| reading::slur(news, localizer));
+            }
             return;
         }
         let drawn = notation.drawn_stems(document, &chords);
@@ -945,6 +1013,9 @@ impl MainWindow {
                     events: to_up,
                     direction: Some(StemDirection::Up),
                 })?;
+            }
+            for side in &sides {
+                tx.execute(side)?;
             }
             Ok(())
         });
@@ -1460,6 +1531,70 @@ impl MainWindow {
         };
         if self.run_commands(&commands, list) {
             self.say(|localizer| reading::ottavas_added(count, localizer));
+        }
+    }
+
+    /// S in note input (F2.22f2, ADR-0066 precision AB8). The first time a slur opens on the note just
+    /// written (the selection), and the caret shows it; nothing enters the document. The second
+    /// time it closes on the note just written then: one slur, one undo step of its own, after
+    /// those of the notes. On the same note it is given up; on an earlier note, or on a rest, it
+    /// stays open and the reason is said.
+    fn input_slur(&mut self, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let Some(&here) = self.selected_chords(document).last() else {
+            self.say_refusal(&DocumentError::NoNoteToSlur.into());
+            return;
+        };
+        let Some(start) = self.open_slur else {
+            self.open_slur = Some(here);
+            self.show_input();
+            self.say(|localizer| reading::slur(SlurNews::Opened, localizer));
+            return;
+        };
+        if start == here {
+            self.open_slur = None;
+            self.show_input();
+            self.say(|localizer| reading::slur(SlurNews::Cancelled, localizer));
+            return;
+        }
+        match slur_between(document, start, here) {
+            Ok(command) => {
+                self.open_slur = None;
+                if let Some(command) = command {
+                    if self.run_commands(&[command], list) {
+                        self.say(|localizer| reading::marked(MarkNews::Slur, true, 1, localizer));
+                    }
+                } else {
+                    self.show_input();
+                    self.say_and_show(reading::mark_there);
+                }
+            }
+            Err(error) => self.say_refusal(&error.into()),
+        }
+    }
+
+    /// J (F2.22f2, ADR-0066 precision AB10): each selected note to the next spelling of its sound
+    /// ([`next_spelling_commands`]), in one undo step. The selection stays and is read again, so the
+    /// new name is heard. Notes without another spelling say so. Nothing without notes.
+    fn next_spelling(&mut self, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let notes = self.selection.notes(document);
+        if notes.is_empty() {
+            return;
+        }
+        match next_spelling_commands(document, &notes) {
+            Ok(commands) if commands.is_empty() => self.say_and_show(reading::no_other_spelling),
+            // A refusal is said by the transaction itself.
+            Ok(commands) => {
+                let _ = self.run_commands(&commands, list);
+            }
+            Err(error) => self.say_refusal(&error.into()),
         }
     }
 
@@ -2253,6 +2388,17 @@ impl MainWindow {
     /// Shows the caret as it is now, or none (ADR-0066 SI7), and keeps its bar in sight.
     pub(super) fn show_input(&mut self) {
         let voice = self.input_voice();
+        // An open slur (F2.22f2, precision AB8) goes with note input, and with its first note: an
+        // undo or an overwrite may have taken it. Every edit in note input comes through here.
+        self.open_slur = self.open_slur.filter(|&start| {
+            self.caret.is_some()
+                && self.flow.as_ref().is_some_and(|flow| {
+                    let document = flow.project().editor().document();
+                    document
+                        .event(start)
+                        .is_some_and(|event| event.event().chord().is_some())
+                })
+        });
         if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
             let changed = notation.show_caret(
                 &mut self.ui,
@@ -2260,6 +2406,7 @@ impl MainWindow {
                 self.caret.as_ref(),
                 self.input_value.value(),
                 voice,
+                self.open_slur.is_some(),
             );
             if changed {
                 self.ui.hide_toast();
@@ -2296,11 +2443,11 @@ impl MainWindow {
     /// What the selection names, for the states of the actions: events (F2.22c1: Delete and the
     /// durations out of note input, precisions L1, L2), notes (`+`, L4), tuplets (*Turn into
     /// normal notes*, F2.22d2a, V8), drawn objects that Delete removes (V7) and a bar for *Key
-    /// signature…* (F2.22d2b, Q2), a dynamic and a hairpin (F2.22f1, AB4), in this order. All
-    /// `false` without a project. O(objects selected × dynamics and hairpins).
-    fn selection_kinds(&self) -> [bool; 7] {
+    /// signature…* (F2.22d2b, Q2), a dynamic and a hairpin (F2.22f1, AB4), slurs
+    /// (F2.22f2, AB9), in this order. All `false` without a project. O(objects selected × dynamics and hairpins).
+    fn selection_kinds(&self) -> [bool; 8] {
         let Some(flow) = self.flow.as_ref() else {
-            return [false; 7];
+            return [false; 8];
         };
         let document = flow.project().editor().document();
         let removes = |object: &Selected| {
@@ -2315,6 +2462,7 @@ impl MainWindow {
             self.selection.key_bar(document).is_some(),
             self.selection.has_dynamic(document),
             self.selection.has_hairpin(document),
+            !self.selection.slurs(document).is_empty(),
         ]
     }
 
@@ -2332,7 +2480,16 @@ impl MainWindow {
             let editor = flow.project().editor();
             (editor.undo_steps() > 0, editor.redo_steps() > 0)
         });
-        let [events, notes, in_tuplet, objects, keyed, dynamic, hairpin] = self.selection_kinds();
+        let [
+            events,
+            notes,
+            in_tuplet,
+            objects,
+            keyed,
+            dynamic,
+            hairpin,
+            slurs,
+        ] = self.selection_kinds();
         let range = self.selection.range().is_some();
         let tuplets = [
             ids.tuplet_2,
@@ -2406,26 +2563,14 @@ impl MainWindow {
             // or a range's (P5, T4).
             .chain(tuplets.iter().map(|&id| (id, state(on || events || range))))
             .chain(mark_states(&ids, events || range, dynamic, hairpin))
+            .chain(note_states(&ids, notes, slurs))
             .chain([
                 // On a range it empties the bars (F2.22d1, U5).
                 (ids.delete, state(events || range || objects)),
-                // The Add menu (F2.22d2a): lines over selected music (V3), tuplets unmade (V8).
+                // The Add menu (F2.22d2a): tuplets unmade (V8), a key.
                 (ids.plain_values, state(in_tuplet)),
                 (ids.key_signature, state(keyed)),
-                (ids.repeat_bar, state(events || range)),
-                (ids.respell, state(notes)),
-                (ids.ottava_alta, state(events || range)),
-                (ids.ottava_bassa, state(events || range)),
-                (ids.quindicesima_alta, state(events || range)),
-                (ids.quindicesima_bassa, state(events || range)),
-                // After the selected music (F2.22d1, U8).
-                (ids.system_break, state(events || range)),
-                (ids.page_break, state(events || range)),
                 (ids.tie, state(on || notes)),
-                // The stems of the selected chords (F2.22c2b, choice N3): only with chords
-                // selected, which is what `has_notes` asks (a rest has no note).
-                (ids.flip_stem, state(notes)),
-                (ids.auto_stem, state(notes)),
                 (ids.note_input, toggle),
                 (ids.undo, state(undo)),
                 (ids.redo, state(redo)),

@@ -271,6 +271,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_dynamics),
     },
     Scene {
+        name: "score-window-slur",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_slur),
+    },
+    Scene {
         name: "dynamic-dialog",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1416,6 +1422,16 @@ fn record_score_window_dynamics(bounds: Rect, list: &mut DisplayList, context: &
         ('p', plain),
         ('<', plain),
     ];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// A slur open in note input (F2.22f2, ADR-0066 precision AB8): `score-window`, a click on the second
+/// bar's first chord, N, 5 (quarter notes), C, S, D, E: the caret after the notes shows the curve
+/// that waits for the second S. The guides' *Slurs* section shows it.
+fn record_score_window_slur(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    // `record_typed` clicks the chord and starts in note input with the first N.
+    let keys = ['n', '5', 'c', 's', 'd', 'e'].map(|key| (key, plain));
     record_typed(bounds, list, context, &keys);
 }
 

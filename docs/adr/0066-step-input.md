@@ -11,7 +11,7 @@
   staff).
 - **Amends:** nothing.
 - **Precisions** AB1–AB10 (F2.22f, owner's approval of 2026-12-29), at the end: dynamics and hairpins
-  (written in F2.22f1), slurs and the spelling of one note (F2.22f2).
+  (written in F2.22f1), slurs and the spelling of one note (written in F2.22f2).
 - **Precisions** W1–W8 (F2.22h, owner's approval of 2026-12-26), at the end: refusals on the screen.
   **Amends L7**: the reason is shown as well as said.
 - **Precisions** R1–R10 (F2.22d3, owner's approval of 2026-12-26), at the end: the one-bar repeat (%).
@@ -750,7 +750,11 @@ playback level, AB1):
   on one line with a dynamic there.
 - When the sign is there already, nothing changes and the reason is shown ("It is already there", W1).
 
-### For F2.22f2
+**Cost and tests** of F2.22f1. Benchmarks `dynamic_step` and `hairpin_step` (`notation_view`); model tests,
+drawn by the property test of step input with undo and redo; window tests with real keys; screenshots
+`score-window-dynamics` and `dynamic-dialog`; both guides.
+
+### Slurs and the spelling of one note (written in F2.22f2)
 
 - **AB7 — S on a selection:** a slur from the first to the last selected note; from a single note, to the
   next; on a range of bars, one per voice.
@@ -760,6 +764,19 @@ playback level, AB1):
 - **AB10 — J** (choice A) goes through the spellings of the selected notes with at most two sharps or
   flats, the simplest first. The sound stays, tied notes change together.
 
-**Cost and tests** of F2.22f1. Benchmarks `dynamic_step` and `hairpin_step` (`notation_view`); model tests,
-drawn by the property test of step input with undo and redo; window tests with real keys; screenshots
-`score-window-dynamics` and `dynamic-dialog`; both guides.
+**Details settled while writing**, to be confirmed by the owner:
+
+- A selection on several instruments gives one slur for each: a slur never leaves its instrument
+  (ADR-0024 §7). From a single note the slur passes over rests and grace notes.
+- With no two notes to join (the last note of a voice, a rest, a range with one note) nothing changes
+  and the reason is said and shown.
+- In note input, S twice on the same note gives the slur up; so do leaving note input and losing its
+  first note (an undo). On a rest the slur stays open and the reason is said.
+- X flips selected slurs and chords in one undo step. The side is read from the curve on screen, so an
+  automatic slur is flipped from what is seen. The command is now called *Flip direction*.
+- J orders the names by the number of signs, then sharps before flats, and goes by the **written** name
+  for transposing instruments (Q7). A microtonal note has no other name and says so.
+
+**Cost and tests** of F2.22f2. Benchmarks `slur_step` and `spelling_step` (`notation_view`); model tests,
+drawn by the property test of step input with undo and redo; window tests with real keys; screenshot
+`score-window-slur`; both guides.

@@ -36,6 +36,9 @@ menu-edit-delete = Löschen
     .mnemonic = s
 menu-edit-select-all = Alles auswählen
     .mnemonic = l
+# F2.22f2 (ADR-0066 AB10): the next name of the same sound (C sharp, D flat). Glossary: next_spelling.
+menu-edit-next-spelling = Enharmonische Schreibweise wechseln
+    .mnemonic = h
 menu-edit-respell = Enharmonische Schreibweise nach Tonart
     .mnemonic = n
 menu-edit-preferences = Einstellungen…
@@ -107,6 +110,9 @@ menu-add-quindicesima-alta = 15ma alta
     .mnemonic = m
 menu-add-quindicesima-bassa = 15ma bassa
     .mnemonic = s
+# F2.22f2 (ADR-0066 AB7): a slur over the selected notes. Glossary: slur.
+menu-add-slur = Bindebogen
+    .mnemonic = b
 menu-add-key-signature = Tonart…
     .mnemonic = t
 menu-add-repeat-bar = Vorherigen Takt wiederholen
@@ -119,7 +125,7 @@ menu-format-system-break = Systemumbruch
     .mnemonic = s
 menu-format-page-break = Seitenumbruch
     .mnemonic = t
-menu-format-flip-stem = Halsrichtung umdrehen
+menu-format-flip-stem = Richtung umdrehen
     .mnemonic = h
 menu-format-auto-stem = Automatische Halsrichtung
     .mnemonic = u
@@ -255,6 +261,19 @@ score-hairpin-changed = { $count ->
     }
 score-mark-there = Ist schon vorhanden
 score-refused-hairpin = Hier ist schon eine Gabel
+# F2.22f2 (ADR-0066 AB7–AB10): slurs put on the selection ($count of them), one opened or given up in note
+# input, the side X put them on; why S or J did nothing. Glossary: slur, slur_actions, next_spelling.
+score-slur-added = { $count ->
+        [one] Bindebogen hinzugefügt
+       *[other] Bindebögen hinzugefügt
+    }
+score-slur-opened = Bindebogen begonnen
+score-slur-cancelled = Bindebogen verworfen
+score-slur-above = Bindebogen oben
+score-slur-below = Bindebogen unten
+score-slur-flipped = Bindebögen umgedreht
+score-refused-slur = Hier ist keine Note, auf der der Bindebogen enden kann
+score-spelling-none = Diese Noten haben keine andere Schreibweise
 # F2.22d3 (ADR-0066 R1–R10): signs that repeat the previous bar (menu-add-repeat-bar): $count of them
 # added, or removed by Delete; why something cannot be written under a sign, or a sign put. A
 # selected sign is read by score-reading-bar-repeat below. Glossary: bar_repeat.

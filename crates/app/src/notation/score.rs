@@ -37,12 +37,13 @@ use std::cell::{Ref, RefCell};
 use std::num::NonZeroU64;
 
 use orchestra_core_model::{
-    BarCell, Caret, ChangeSet, Document, EventId, IdSet, NoteValue, Selected, Selection,
+    BarCell, Caret, ChangeSet, Document, EventId, IdSet, NoteValue, Selected, Selection, SlurId,
     StemDirection,
 };
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
 use orchestra_notation_layout::hit::hit;
+use orchestra_notation_layout::item::Shape;
 use orchestra_notation_layout::line::PrefixGaps;
 use orchestra_notation_layout::page::{PageGeometry, PageUpdate, PageView};
 use orchestra_notation_layout::text::Words;
@@ -489,9 +490,10 @@ impl ScoreState {
         caret: Option<&Caret>,
         value: NoteValue,
         voice: u8,
+        slur: bool,
     ) -> Option<[Option<usize>; 2]> {
         let fresh =
-            caret.and_then(|c| CaretMark::new(doc, self.engraver.staves(), c, value, voice));
+            caret.and_then(|c| CaretMark::new(doc, self.engraver.staves(), c, value, voice, slur));
         if fresh == self.caret {
             return None;
         }
@@ -522,6 +524,24 @@ impl ScoreState {
         events: &[EventId],
     ) -> Vec<(EventId, StemDirection)> {
         self.engraver.drawn_stems(doc, events)
+    }
+
+    /// The side `slur` is drawn on, `true` above the notes (F2.22f2, ADR-0066 precision AB9): read from
+    /// its curve in the first placed system that shows it, so an automatic slur answers what is on
+    /// screen, whatever rule placed it. `None` when no placed system shows it. A slur over a system
+    /// break may be drawn on both sides, one a system; its beginning counts.
+    ///
+    /// O(items of the placed systems up to it): asked only when the user flips a slur.
+    #[must_use]
+    pub(super) fn slur_above(&self, slur: SlurId) -> Option<bool> {
+        let rows = self.view.systems().iter().filter_map(|s| s.row.as_ref());
+        rows.flat_map(|row| &row.bars)
+            .flat_map(|bar| bar.staves.iter().flatten())
+            .filter(|item| item.target().is_some_and(|id| id.get() == slur.get()))
+            .find_map(|item| match item.shape() {
+                Shape::Slur { above, .. } => Some(above),
+                _ => None,
+            })
     }
 
     /// What the point `at` of system `index` touches (F2.21c2a, ADR-0063 SL1): `at` in staff

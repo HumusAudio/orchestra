@@ -346,7 +346,7 @@ away.
 
 Orchestra chooses the direction of each stem by itself: by the position of the notes on the staff,
 by the voice when a staff has two, by the whole group when notes are beamed. When you want it the
-other way, select the notes or chords and press *X* (*Format → Flip stem direction*): every selected
+other way, select the notes or chords and press *X* (*Format → Flip direction*): every selected
 chord gets the opposite of the direction it had, and keeps it. In note input *X* flips the chord
 you have just written. A screen reader says "Stem up", "Stems down", or "Stems flipped" when some
 went up and others down.
@@ -451,6 +451,27 @@ To take a dynamic or a hairpin away, click it and press *Delete*.
   [The Dynamic dialog, opened with Ctrl+D on a note that has an _mf_: what you type replaces it.],
 )
 
+=== Slurs
+
+To slur a phrase, select its notes, from the first to the last, and press *S* (*Add → Slur*). With a single
+note selected the slur goes to the next one. If you select bars, every voice that has at least two notes there
+gets its own slur, from its first to its last note. With notes of several instruments selected, each
+instrument gets one.
+
+While you write, press *S* after the first note of the phrase: a small curve beside the blue line says that a
+slur is open. Write the other notes, then press *S* again after the last one. If you press it twice on the same
+note, or leave note input, the slur is given up.
+
+To move a slur to the other side of the notes, click it and press *X*. To take it away press *Delete*.
+
+If there is no other note to reach, you read "There is no note to end the slur on".
+
+#screenshot(
+  "/dist/screenshots/score-window-slur.png",
+  [A slur while it is open: after a click on the first chord of the second bar, N, 5 (quarter notes), C, S,
+    D, E. The curve above the blue line waits for the second S.],
+)
+
 === Ottava lines
 
 An ottava line saves ledger lines: the notes under an 8va are written an octave lower than they
@@ -500,6 +521,13 @@ fine. The sound never changes, and tied notes change together. With a screen rea
 notes were respelled.
 
 These two commands have no key at first either.
+
+=== C sharp or D flat
+
+The same sound has several names. To choose another one, select a note and press *J* (*Edit → Change enharmonic
+spelling*): C♯ becomes D♭, and every further press gives the next name, up to two sharps or flats, then the
+first again. The sound never changes, and tied notes change together. With several notes selected, each goes to
+its own next name.
 
 === Repeating the previous measure
 

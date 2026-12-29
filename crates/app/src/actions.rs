@@ -672,6 +672,14 @@ action_table! {
         repeatable: false,
         edit: None,
     },
+    /// `notation.slur` (F2.22f2, ADR-0066 precisions AB7–AB8): a slur over the selected notes; in note
+    /// input it opens one on the note just written, then closes it. In the Add menu. S, as in
+    /// MuseScore.
+    slur => in_score_once(notation, "notation.slur", "menu-add-slur", ch(NONE, 's')?),
+    /// `notation.next-spelling` (F2.22f2, precision AB10): the next spelling of the selected notes'
+    /// sounds. In the Edit menu. J, as in MuseScore.
+    next_spelling => in_score_once(notation, "notation.next-spelling", "menu-edit-next-spelling",
+        ch(NONE, 'j')?),
     /// `notation.key-signature` (F2.22d2b, ADR-0066 precisions V9, Q1–Q5): the dialog that sets the
     /// key from the first selected bar on. In the Add menu. No default key.
     key_signature => ActionSpec {
@@ -1060,6 +1068,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .separator()
         .action(ids.select_all)
         .separator()
+        .action(ids.next_spelling)
         .action(ids.respell)
         .separator()
         .action(ids.preferences)
@@ -1135,7 +1144,10 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         let (name, mnemonic) = title(index);
         add = add.submenu(name, mnemonic, items);
     }
-    let add = add.action(ids.key_signature).action(ids.repeat_bar);
+    let add = add
+        .action(ids.slur)
+        .action(ids.key_signature)
+        .action(ids.repeat_bar);
     let mut bar = MenuModel::new();
     for (index, items) in [file, edit, view, add, format, help]
         .into_iter()

@@ -30,7 +30,9 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use orchestra_core_model::{Caret, Command, CommandError, Document, Move, Selected, Selection};
+use orchestra_core_model::{
+    Caret, Command, CommandError, Document, EventId, Move, Selected, Selection,
+};
 use orchestra_core_time::BarIndex;
 use orchestra_i18n::{I18nError, Locale, Localizer};
 use orchestra_invariant::ok_or_bug;
@@ -96,6 +98,10 @@ pub struct MainWindow {
     /// ADR-0066 precisions M1–M2): the next entry creates it. `None` when the caret's own voice
     /// is the one written into. View state like the caret.
     pending_voice: Option<PendingVoice>,
+    /// The note a slur opened with S in note input starts on (F2.22f2, ADR-0066 precision AB8), until
+    /// S closes it on a later note. The slur enters the document only then; leaving note input, or
+    /// losing the note, forgets it. View state like the caret.
+    open_slur: Option<EventId>,
     /// The duration of the next entry of note input (choice J9 of F2.22a2): a quarter note when
     /// the window opens, kept while it is open.
     input_value: InputValue,
@@ -256,6 +262,7 @@ impl MainWindow {
             selection: Selection::default(),
             caret: None,
             pending_voice: None,
+            open_slur: None,
             input_value: InputValue::START,
             locale: texts.locale,
             localizer: Localizer::new(texts.locale).ok().map(Rc::new),

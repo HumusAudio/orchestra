@@ -79,7 +79,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use orchestra_core_model::{
-    Caret, ChangeSet, Document, EventId, NoteValue, Selection, StemDirection,
+    Caret, ChangeSet, Document, EventId, NoteValue, Selection, SlurId, StemDirection,
 };
 use orchestra_i18n::{FluentArgs, Localizer};
 use orchestra_notation_layout::page::PageGeometry;
@@ -805,6 +805,13 @@ impl NotationView {
             .unwrap_or_default()
     }
 
+    /// The side `slur` is drawn on, `true` above (F2.22f2, ADR-0066 precision AB9), what X flips;
+    /// `None` when it is not drawn yet. O(items of the systems up to it).
+    #[must_use]
+    pub fn slur_above(&self, slur: SlurId) -> Option<bool> {
+        self.score.read()?.slur_above(slur)
+    }
+
     /// Gives the screen reader the reading of `selection` as it is now, even when what is selected
     /// did not change (F2.22a2b, precision K5): after an edit that kept the selection but changed
     /// its objects (↑ moved a note), so the new pitch is heard. Nothing for an empty selection.
@@ -826,7 +833,7 @@ impl NotationView {
 
     /// Shows the note-input caret (F2.22a2a, ADR-0066 SI7): `caret` with `value`, the duration of
     /// the next entry, and `voice`, the number of the voice it goes into (drawn when not 1,
-    /// F2.22c2a, precision M6), or no caret (`None`: note input is off). The systems of the bars the caret
+    /// F2.22c2a, precision M6), `slur` for the sign of an open slur (F2.22f2), or no caret (`None`: note input is off). The systems of the bars the caret
     /// leaves and enters are recorded again; when it moved, the view scrolls, as little as
     /// possible, so the caret's bar is in sight (choice J7, as for the selection, ADR-0064 KS4).
     /// Answers whether the drawn caret changed.
@@ -842,10 +849,11 @@ impl NotationView {
         caret: Option<&Caret>,
         value: NoteValue,
         voice: u8,
+        slur: bool,
     ) -> bool {
         let Some(bars) = self
             .score
-            .change(|state| state.set_caret(doc, caret, value, voice))
+            .change(|state| state.set_caret(doc, caret, value, voice, slur))
             .flatten()
         else {
             return false;

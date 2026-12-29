@@ -3623,6 +3623,32 @@ lo stesso vale per una forcella selezionata. Una forcella sopra un'altra la rifi
 
 **Test.** `dynamic_input_tests` e il passo 14 del test a proprietà di `step_input_tests`, con annulla e ripeti.
 
+#### Legature di portamento e grafia di una nota (`slur_input`, `key_input`, F2.22f2)
+
+Le regole AB7–AB10 dell'ADR-0066 stanno nel modello, che prepara comandi già esistenti:
+
+```rust
+let commands = slur_commands(doc, &selection)?;       // S on a selection
+let command = slur_between(doc, first, last)?;        // S twice in note input
+let commands = next_spelling_commands(doc, &notes)?;  // J
+```
+
+**Quali note unisce S.** `slur_commands` tiene, per ogni strumento, il primo e l'ultimo accordo selezionato
+nell'ordine della partitura (`comes_before`): una legatura non esce dal suo strumento. Con un accordo solo,
+`next_chord` cerca il seguente nella sua voce, oltre le pause e gli abbellimenti. In un intervallo di battute
+`range_pairs` fa lo stesso per ogni voce. Senza due note da unire c'è l'errore `NoNoteToSlur`; una legatura con
+gli stessi estremi non viene raddoppiata.
+
+**Il lato** resta automatico, finché `slur_side_command` non lo fissa: gli estremi e l'ID non cambiano.
+
+**Il giro delle grafie.** Sulla linea delle quinte i nomi di uno stesso suono distano dodici posti, e quelli con
+al massimo due alterazioni vanno da −15 a 19: tre nomi per suono, due per Sol♯/La♭. `next_spellings` li ordina
+per numero di segni, poi i diesis prima dei bemolli, e comincia da quello dopo il nome di adesso. Non c'è niente
+da ricordare fra una pressione e l'altra: il nome scritto dice già a che punto si è. Il cambio è una
+trasposizione di alcuni gradi e zero semitoni, quindi il suono non può cambiare.
+
+**Test.** `slur_input_tests` (7) e il passo 15 del test a proprietà di `step_input_tests`.
+
 #### Linee di ottava e valori normali (`ottava_input`, `plain_values`, F2.22d2a)
 
 Quello che il menu *Aggiungi* della finestra fa al documento (passo F2.22d2a, ADR-0066 V3–V8).
@@ -11683,8 +11709,7 @@ durata.
 
 #### Le direzioni dei gambi nella finestra (`window`, `notation`, F2.22c2b)
 
-Due azioni del menu Formato (`actions.rs`; il menu Modifica fino a F2.22d1): **X**, `notation.flip-stem` (*Inverti direzione
-gambi*), e `notation.auto-stem` (*Direzione automatica dei gambi*, senza tasto predefinito).
+Due azioni del menu Formato (`actions.rs`; il menu Modifica fino a F2.22d1): **X**, `notation.flip-stem` (*Inverti direzione*), e `notation.auto-stem` (*Direzione automatica dei gambi*, senza tasto predefinito).
 Entrambe sono attive solo quando la selezione ha note (`has_notes`: una pausa non ne ha), ed
 entrambe funzionano dentro e fuori dall'inserimento note, dove la selezione è l'accordo appena
 scritto.
@@ -12071,6 +12096,34 @@ oggetti selezionati per il numero di quei segni.
 
 **Test.** Quattro test con tasti veri in `tests/note_input.rs`. Schermate `score-window-dynamics` e
 `dynamic-dialog`. Sei lingue, glossario `dynamic_actions`.
+
+#### Legature di portamento e J nella finestra (`window`, `notation`, F2.22f2)
+
+Due azioni nuove, 107 in tutto: *Aggiungi → Legatura di portamento* (S) e *Modifica → Cambia grafia enarmonica*
+(J). X, ora *Inverti direzione*, vale anche per le legature.
+
+**S fuori dall'inserimento note** passa per `mark_selection`, come le dinamiche. **Nell'inserimento note**
+`input_slur` ricorda in `open_slur` la nota su cui la legatura comincia; nel documento non entra niente finché la
+seconda S non la chiude, in un passo di annullamento suo. `show_input`, da cui passa ogni modifica, la dimentica
+quando non serve più:
+
+```rust
+self.open_slur = self.open_slur.filter(|&start| /* note input is on, the note is still there */);
+```
+
+**Il segno accanto al cursore** è una piccola curva sopra la durata (`CaretMark::slur`), disegnata con gli stessi
+elementi delle legature della partitura. `CaretMark::new` riceve dalla finestra, oltre alla durata e alla voce, se una
+legatura è aperta: quando cambia, il segno è diverso dal precedente e solo il sistema del cursore si ridisegna.
+
+**X** deve sapere da che lato la legatura è disegnata, anche quando lo decide l'incisione. `ScoreState::slur_above`
+lo legge dalla curva a schermo, invece di ricalcolare la regola: così la risposta è sempre quella che si vede.
+Legature e gambi selezionati insieme si invertono in un solo passo.
+
+**Costo.** Benchmark `slur_step` e `spelling_step` (`notation_view`), su un intervallo di battute: `slur_step` 2,48 M di istruzioni sulla partitura normale e
+7,91 M su quella pesante; `spelling_step` 5,17 M e 21,78 M.
+
+**Test.** Quattro test con tasti veri in `tests/note_input.rs`. Schermata `score-window-slur`. Sei lingue, glossario
+`slur_actions` e `next_spelling`.
 
 #### Gli screenshot
 

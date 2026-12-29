@@ -373,7 +373,7 @@ annulla con un solo *Ctrl+Z*.
 Orchestra sceglie da sé la direzione di ogni gambo: secondo la posizione delle note sul rigo,
 secondo la voce quando un rigo ne ha due, secondo l'intero gruppo quando le note sono unite da una
 travatura. Quando lo vuoi dall'altra parte, seleziona le note o gli accordi e premi *X*
-(*Formato → Inverti direzione gambi*): ogni accordo selezionato prende la direzione opposta a
+(*Formato → Inverti direzione*): ogni accordo selezionato prende la direzione opposta a
 quella che aveva, e la mantiene. Nell'inserimento note *X* inverte l'accordo appena scritto. Un
 lettore di schermo dice «Gambo in su», «Gambi in giù», oppure «Gambi invertiti» quando alcuni sono
 andati in su e altri in giù.
@@ -483,6 +483,28 @@ Per togliere una dinamica o una forcella, fai clic su di essa e premi *Canc*.
   [La finestra Dinamica, aperta con Ctrl+D su una nota che ha un _mf_: quello che scrivi lo sostituisce.],
 )
 
+=== Legature di portamento
+
+Per legare una frase seleziona le sue note, dalla prima all'ultima, e premi *S* (*Aggiungi → Legatura di
+portamento*). Con una sola nota selezionata la legatura arriva alla seguente. Se selezioni delle battute, ogni
+voce che lì ha almeno due note riceve la sua legatura, dalla prima all'ultima nota. Con note di più strumenti
+selezionate, ogni strumento ne riceve una.
+
+Mentre scrivi, premi *S* dopo la prima nota della frase: una piccola curva accanto alla linea blu dice che una
+legatura è aperta. Scrivi le altre note, poi premi di nuovo *S* dopo l'ultima. Se lo premi due volte sulla
+stessa nota, o esci dall'inserimento note, la legatura viene annullata.
+
+Per spostare una legatura dall'altro lato delle note, fai clic su di essa e premi *X*. Per toglierla premi
+*Canc*.
+
+Se non c'è un'altra nota da raggiungere, leggi «Non c'è una nota su cui chiudere la legatura di portamento».
+
+#screenshot(
+  "/dist/screenshots/score-window-slur.png",
+  [Una legatura mentre è aperta: dopo un clic sul primo accordo della seconda battuta, N, 5 (semiminime), Do
+    (C), S, Re (D), Mi (E). La curva sopra la linea blu aspetta la seconda S.],
+)
+
 === Linee di ottava
 
 Una linea di ottava risparmia i tagli addizionali: le note sotto un'8va sono scritte un'ottava più in
@@ -534,6 +556,13 @@ maggiore vanno bene sia Do♯ sia Re♭. Il suono non cambia mai, e le note lega
 lettore di schermo senti quante note sono state riscritte.
 
 Neanche questi due comandi hanno un tasto all'inizio.
+
+=== Do diesis o Re bemolle
+
+Lo stesso suono ha più nomi. Per sceglierne un altro seleziona una nota e premi *J* (*Modifica → Cambia grafia
+enarmonica*): il Do♯ diventa Re♭, e ogni altra pressione dà il nome seguente, con al massimo due diesis o
+bemolli, poi di nuovo il primo. Il suono non cambia mai, e le note legate cambiano insieme. Con più note
+selezionate, ognuna passa al suo nome seguente.
 
 === Ripetere la battuta precedente
 

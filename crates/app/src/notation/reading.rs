@@ -165,6 +165,8 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
         CommandError::Document(DocumentError::Invalid(Violation::HairpinOverlap(_))) => {
             "score-refused-hairpin"
         }
+        // S (F2.22f2, precisions AB7–AB8): no two notes to join.
+        CommandError::Document(DocumentError::NoNoteToSlur) => "score-refused-slur",
         CommandError::Document(DocumentError::TieLeavesOttava(_)) => "score-refused-ottava-tie",
         // Bar repeats (F2.22d3, precisions R6, R7): music written under a sign, then the reasons
         // why *Repeat previous measure* cannot put one.
@@ -310,6 +312,8 @@ pub(crate) enum MarkNews {
     Dynamic,
     /// Hairpins.
     Hairpin,
+    /// Slurs (F2.22f2): only ever added this way (X, which changes them, has [`SlurNews`]).
+    Slur,
 }
 
 /// What the screen reader hears after `count` marks were `added`, or only changed, on the selection
@@ -325,8 +329,43 @@ pub(crate) fn marked(
         (MarkNews::Dynamic, false) => "score-dynamic-changed",
         (MarkNews::Hairpin, true) => "score-hairpin-added",
         (MarkNews::Hairpin, false) => "score-hairpin-changed",
+        (MarkNews::Slur, _) => "score-slur-added",
     };
     counted(key, count, localizer)
+}
+
+/// What happened to a slur, for [`slur`] (F2.22f2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SlurNews {
+    /// S in note input opened one on the note just written (precision AB8).
+    Opened,
+    /// S again on the same note, before another was written: no slur.
+    Cancelled,
+    /// X put every selected slur above the notes (precision AB9).
+    Above,
+    /// X put every selected slur below.
+    Below,
+    /// X flipped slurs of both sides.
+    Flipped,
+}
+
+/// What the screen reader hears about slurs (F2.22f2, ADR-0066 precisions AB8–AB9): short, like
+/// [`stems`], since the selection is the same.
+pub(crate) fn slur(what: SlurNews, localizer: &Localizer) -> Option<String> {
+    let key = match what {
+        SlurNews::Opened => "score-slur-opened",
+        SlurNews::Cancelled => "score-slur-cancelled",
+        SlurNews::Above => "score-slur-above",
+        SlurNews::Below => "score-slur-below",
+        SlurNews::Flipped => "score-slur-flipped",
+    };
+    news(key, &[], localizer)
+}
+
+/// What the screen reader hears, and the score shows, when the selected notes have no other spelling
+/// (F2.22f2, precision AB10): microtonal ones only.
+pub(crate) fn no_other_spelling(localizer: &Localizer) -> Option<String> {
+    news("score-spelling-none", &[], localizer)
 }
 
 /// What the screen reader hears, and the score shows, when the mark asked for is there already
