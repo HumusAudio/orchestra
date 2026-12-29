@@ -302,6 +302,10 @@ score-instruments-removed = { $count ->
         [one] { $count } strumento rimosso
        *[other] { $count } strumenti rimossi
     }
+score-instruments-renamed = { $count ->
+        [one] { $count } strumento rinominato
+       *[other] { $count } strumenti rinominati
+    }
 # The dialog of menu-add-instruments: the list of kinds under their families, the score's list, a
 # button under each, and what was just added or removed ($name is the instrument's name).
 instruments-dialog-title = Strumenti
@@ -312,6 +316,16 @@ instruments-dialog-add = Aggiungi
 instruments-dialog-remove = Rimuovi
 instruments-dialog-added = Aggiunto: { $name }
 instruments-dialog-removed = Rimosso: { $name }
+instruments-dialog-names = Nomi…
+instruments-dialog-renamed = Rinominato: { $name }
+# The dialog of instruments-dialog-names and of a double click on a name in the score. Suggest fills in
+# the abbreviation of the instrument's kind; the last text shows under an empty name.
+names-dialog-title = Nomi dello strumento
+names-dialog-message = Il nome è stampato prima del primo sistema, l'abbreviazione prima degli altri.
+names-dialog-name = Nome
+names-dialog-abbreviation = Abbreviazione
+names-dialog-suggest = Suggerisci
+names-dialog-blank = Scrivi un nome.
 # The families, headings of the list. Glossary: instrument_families.
 instrument-family-woodwinds = Legni
 instrument-family-brass = Ottoni
@@ -357,6 +371,38 @@ instrument-violin = Violino
 instrument-viola = Viola
 instrument-cello = Violoncello
 instrument-double-bass = Contrabbasso
+# Their abbreviations, printed before every system but the first: the key above and -short.
+# Glossary: instrument_abbreviations.
+instrument-piccolo-short = Ott.
+instrument-flute-short = Fl.
+instrument-oboe-short = Ob.
+instrument-english-horn-short = C. i.
+instrument-clarinet-short = Cl.
+instrument-bass-clarinet-short = Cl. b.
+instrument-alto-saxophone-short = Sax. c.
+instrument-tenor-saxophone-short = Sax. t.
+instrument-baritone-saxophone-short = Sax. bar.
+instrument-bassoon-short = Fg.
+instrument-horn-short = Cor.
+instrument-trumpet-short = Tr.
+instrument-trombone-short = Trb.
+instrument-euphonium-short = Euf.
+instrument-tuba-short = Tba.
+instrument-piano-short = Pf.
+instrument-harpsichord-short = Clav.
+instrument-organ-short = Org.
+instrument-harp-short = Arpa
+instrument-guitar-short = Chit.
+instrument-soprano-voice-short = S.
+instrument-mezzo-soprano-voice-short = Ms.
+instrument-alto-voice-short = C.
+instrument-tenor-voice-short = T.
+instrument-baritone-voice-short = Bar.
+instrument-bass-voice-short = B.
+instrument-violin-short = Vl.
+instrument-viola-short = Vla.
+instrument-cello-short = Vc.
+instrument-double-bass-short = Cb.
 # F2.22d2b (ADR-0066 V9–V10, Q1–Q9): notes respelled by their key signature ($count of them, or none to
 # change), then the dialog of menu-add-key-signature: its title, how far the key reaches, what
 # happens to instruments with another key, the choice of the mode and the list of keys (named by

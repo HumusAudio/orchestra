@@ -313,6 +313,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_instruments_dialog),
     },
     Scene {
+        name: "names-dialog",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_names_dialog),
+    },
+    Scene {
         name: "context-menu",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1509,6 +1515,25 @@ fn record_instruments_dialog(bounds: Rect, list: &mut DisplayList, context: &Sce
         further,
     ));
     keys.extend([Key::Named(NamedKey::Space), Key::Named(NamedKey::Space)]);
+    let _ = new_project_window(bounds, list, context, &keys);
+}
+
+/// The dialog of an instrument's names (F2.22e3b, ADR-0068 AC8): a new project, I, a violin added
+/// from the end of the list (three kinds before the last), then Tab twice to the list on the right and
+/// the space bar. The guides' *Names* section shows it.
+fn record_names_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let keys = [
+        Key::Character("i".to_owned()),
+        Key::Named(NamedKey::End),
+        Key::Named(NamedKey::ArrowUp),
+        Key::Named(NamedKey::ArrowUp),
+        Key::Named(NamedKey::ArrowUp),
+        Key::Named(NamedKey::Space),
+        Key::Named(NamedKey::Space),
+        Key::Named(NamedKey::Tab),
+        Key::Named(NamedKey::Tab),
+        Key::Named(NamedKey::Space),
+    ];
     let _ = new_project_window(bounds, list, context, &keys);
 }
 

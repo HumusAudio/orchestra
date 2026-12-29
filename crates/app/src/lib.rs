@@ -48,6 +48,7 @@ mod file_failure;
 mod files;
 mod instrument_dialog;
 mod key_dialog;
+mod names_dialog;
 mod notation;
 mod preferences;
 mod project;
@@ -75,6 +76,7 @@ pub use files::{
 };
 pub use instrument_dialog::InstrumentMessage;
 pub use key_dialog::KeyMessage;
+pub use names_dialog::NamesMessage;
 pub use notation::{
     ACTUAL_SIZE, NotationView, PIXELS_PER_MM, ScoreClick, ScoreHit, ScoreState, ZOOM_STEPS,
     ZoomRequest, zoom_factor,

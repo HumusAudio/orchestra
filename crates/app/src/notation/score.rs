@@ -38,11 +38,11 @@ use std::num::NonZeroU64;
 
 use orchestra_core_model::{
     BarCell, Caret, ChangeSet, Document, EventId, IdSet, NoteValue, Selected, Selection, SlurId,
-    StemDirection,
+    StaffId, StemDirection,
 };
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
-use orchestra_notation_layout::hit::hit;
+use orchestra_notation_layout::hit::{hit, name_at};
 use orchestra_notation_layout::item::Shape;
 use orchestra_notation_layout::line::PrefixGaps;
 use orchestra_notation_layout::page::{PageGeometry, PageUpdate, PageView};
@@ -568,6 +568,16 @@ impl ScoreState {
             .target
             .filter(|id| !row.bars.iter().any(|b| b.bar.get() == id.get()));
         Some(ScoreHit { object, cell })
+    }
+
+    /// The instrument whose name the point `at` of system `index` touches (F2.22e3b, ADR-0068 AC8),
+    /// as its first staff; `None` away from every name. The coordinates are [`Self::click`]'s.
+    /// O(items of the system's first bar).
+    #[must_use]
+    pub fn name_at(&self, index: usize, at: Point, tolerance: f32) -> Option<StaffId> {
+        let row = self.view.systems().get(index)?.row.as_ref()?;
+        let staff = name_at(row, at.x, at.y, tolerance)?;
+        self.engraver.staves().get(staff).copied()
     }
 
     /// The zoom's step, an index into [`ZOOM_STEPS`].

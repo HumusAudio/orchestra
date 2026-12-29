@@ -18,6 +18,7 @@ use orchestra_core_model::{
 use orchestra_core_time::{Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
+use orchestra_notation_layout::hit::name_at;
 use orchestra_notation_layout::item::{Item, ItemKind, Shape};
 use orchestra_notation_layout::line::{PlacedRow, PrefixGaps};
 use orchestra_notation_layout::names::{NAME_GAP, NAME_LEADING, NAME_LIMIT};
@@ -379,4 +380,35 @@ fn the_upright_face_fits_the_constants() {
         );
     }
     assert!((extent('H').0 - 0.67).abs() < 0.005);
+}
+
+/// AC8: a point on a name finds its instrument's first staff, whichever line or gap it falls on;
+/// the music, the space between two names and a score without names find nothing.
+#[test]
+fn a_point_on_a_name_finds_its_instrument() {
+    let piano: &[Clef] = &[Clef::TREBLE, Clef::BASS];
+    let bench = Bench::new(score(
+        2,
+        &[
+            ("Flute", "", &[Clef::TREBLE]),
+            ("Piano", "", piano),
+            ("Cello", "", &[Clef::BASS]),
+        ],
+    ));
+    let row = bench.row(0);
+    let bar = &row.bars[0];
+    for staff in [0, 1, 3] {
+        for item in &bar.staves[staff] {
+            if matches!(item.kind(), ItemKind::NameGlyph) {
+                let (left, top, right, bottom) = item.bounds();
+                let x = bar.x + f32::midpoint(left, right);
+                let y = row.staff_tops[staff] + f32::midpoint(top, bottom);
+                assert_eq!(name_at(row, x, y, 0.0), Some(staff));
+                assert_eq!(name_at(row, x, y + 6.0, 0.1), None, "below it");
+            }
+        }
+    }
+    assert_eq!(name_at(row, bar.x + 5.0, 2.0, 0.5), None, "the music");
+    let alone = Bench::new(score(1, &[("Flute", "", &[Clef::TREBLE])]));
+    assert_eq!(name_at(alone.row(0), -1.0, 2.0, 1.0), None);
 }

@@ -12130,6 +12130,55 @@ F2.23.
 `ui`: le intestazioni e il modulo grande. Schermate `empty-score` e `instruments-dialog` (la prima senza il fuoco nella partitura, come dopo *Nuovo*: l'anello del fuoco, su macOS, arriverebbe in cima alla finestra). Sei lingue, glossario
 `instrument_names`, `instrument_families`, `instrument_keys`, `instruments_dialog`.
 
+#### Cambiare i nomi di uno strumento (`names_dialog`, `instrument_dialog`, `hit`, F2.22e3b)
+
+Il lato finestra dei nomi sulla partitura (ADR-0068 AC8–AC10, AD1–AD5, AE1–AE8).
+
+**Le abbreviazioni** sono trenta messaggi per lingua, `instrument-violin-short = Vln.`: la chiave del nome con
+`-short`. `kind_name(kind, localizer)` risponde tutti e due come `KindName`. Un test controlla nelle sei lingue
+che non ne manchi nessuna, che non ce ne siano due uguali e che nessuna sia più lunga del suo nome. La tabella e
+le fonti sono nell'ADR-0068 e nel glossario (`instrument_abbreviations`).
+
+**Nell'interfaccia: una finestra controllata.** Finora il pulsante di una finestra la chiudeva sempre. Un modulo
+con un campo che può essere vuoto deve poter restare aperto:
+
+```rust
+DialogSpec::new(DialogKind::Question, title, message)
+    .button(ok, ButtonRole::Affirmative, confirmed)   // sends, does not close
+    .button(cancel, ButtonRole::Cancel, cancelled)    // closes, as does Escape
+    .checked()
+```
+
+L'applicazione chiama poi `Ui::close_dialog` quando accetta la risposta. *Annulla* ed Esc chiudono sempre, così
+nessuno resta bloccato.
+
+**`src/names_dialog.rs`.** `NamesDialog` ha due campi, *Suggerisci* (solo se il tipo dello strumento è noto) e
+una riga viva per dire che cosa manca. `answer` toglie gli spazi alle due estremità; con un nome vuoto scrive
+"Scrivi un nome.", rimette il focus sul nome e risponde `None`. `suggestion` scrive l'abbreviazione abituale con
+il numero con cui finisce il nome: "Violino 2" dà "Vl. 2". `NamesTarget` dice di chi sono i nomi: una traccia
+del documento, o una voce del piano della finestra *Strumenti…*.
+
+**Dalla partitura.** `hit::name_at` risponde quale nome di strumento tocca un punto: il riquadro attorno a tutte
+le lettere del nome, quindi contano anche gli spazi in mezzo. `SystemWidget` lo chiede solo alla seconda
+pressione di un doppio clic, e allora manda `OpenNames` al posto di un clic. La finestra trova la traccia di
+quel rigo, e *OK* esegue un solo `RenameInstrument`, o niente se i due nomi sono com'erano.
+
+**Dalla finestra *Strumenti…*.** *Nomi…*, un doppio clic e Spazio a destra aprono la stessa finestra sopra
+quella. `Plan::rename` cambia solo il piano; `changes` aggiunge un `RenameInstrument` per ogni strumento della
+partitura che alla fine ha nomi diversi, tra le rimozioni e le aggiunte. Uno strumento nuovo a cui l'utente ha
+dato un nome non si numera più; gli altri del suo tipo saltano il numero che usa, così non ce ne sono due
+uguali, e si rinumerano attorno a lui, come dopo una rimozione.
+
+**Che cosa si sente.** "1 strumento rinominato". Chiudere la finestra ridà il focus alla partitura, e il lettore
+ripeterebbe il suo testo: `names_step` scarta quel messaggio.
+
+**Costo.** Aprirla chiede una dozzina di messaggi brevi. Il cambio in sé è il benchmark `renaming` di
+`notation-layout`. `name_at` legge gli elementi di una battuta, una volta per doppio clic.
+
+**Test.** `tests/instruments.rs` (+2, tasti e clic veri), il piano (+3), `names_dialog` (1), `ui`: la finestra
+controllata, `notation-layout`: un punto su un nome. Schermata `names-dialog`. Glossario
+`instrument_abbreviations`, `instrument_names_dialog`.
+
 #### Dinamiche e forcelle nella finestra (`dynamic_dialog`, `window`, F2.22f1)
 
 Il menu *Aggiungi* ha due sottomenu nuovi, *Dinamiche* e *Forcelle*: 15 azioni in più, 105 in tutto. Solo tre

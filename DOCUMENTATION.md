@@ -11364,6 +11364,55 @@ normal score and 1531 M on the heavy one. As for a new key, everything is engrav
 six languages, `ui`: the headings and the large form. Screenshots `empty-score` and `instruments-dialog` (the first without the focus in the score, as after *New*: the focus ring would reach the window's top on macOS). Six
 languages, glossary `instrument_names`, `instrument_families`, `instrument_keys`, `instruments_dialog`.
 
+#### Changing an instrument's names (`names_dialog`, `instrument_dialog`, `hit`, F2.22e3b)
+
+The window side of the names on the score (ADR-0068 AC8–AC10, AD1–AD5, AE1–AE8).
+
+**The abbreviations** are thirty messages in each language, `instrument-violin-short = Vln.`: the key of the
+name with `-short`. `kind_name(kind, localizer)` answers both as a `KindName`. A test checks in the six
+languages that none is missing, that no two are alike and that none is longer than its name. The table and
+its sources are in ADR-0068 and in the glossary (`instrument_abbreviations`).
+
+**In the interface: a checked dialog.** Until now a dialog's button always closed it. A form whose field may
+be empty needs to stay open:
+
+```rust
+DialogSpec::new(DialogKind::Question, title, message)
+    .button(ok, ButtonRole::Affirmative, confirmed)   // sends, does not close
+    .button(cancel, ButtonRole::Cancel, cancelled)    // closes, as does Escape
+    .checked()
+```
+
+The application then calls `Ui::close_dialog` when it accepts the answer. *Cancel* and Escape always close, so
+nobody is locked in.
+
+**`src/names_dialog.rs`.** `NamesDialog` has two fields, *Suggest* (only when the instrument's kind is known)
+and a live line for what is missing. `answer` takes the spaces off both ends; with an empty name it writes
+"Type a name.", puts the focus back on the name and answers `None`. `suggestion` writes the usual abbreviation
+with the number the name ends with: "Violin 2" gives "Vln. 2". `NamesTarget` says whose names they are: a track
+of the document, or an entry of the *Instruments…* dialog's plan.
+
+**From the score.** `hit::name_at` answers which instrument's name a point touches: the box around all the
+letters of the name, so the gaps count. `SystemWidget` asks it only at the second press of a double click and
+then sends `OpenNames` instead of a click. The window finds the track of that staff, and *OK* runs one
+`RenameInstrument`, or nothing when both names are as they were.
+
+**From the *Instruments…* dialog.** *Names…*, a double click and Space on the right open the same dialog above
+it. `Plan::rename` changes the plan only; `changes` adds a `RenameInstrument` for each instrument of the score
+whose names are different in the end, between the removals and the additions. A new instrument the user has
+named is never numbered again; the others of its kind leave out the number it uses, so no two are alike, and
+are numbered again around it, as after a removal.
+
+**What is heard.** "1 instrument renamed". Closing the dialog gives the focus back to the score, which would
+make the reader repeat its text: `names_step` drops that message.
+
+**Cost.** Opening asks for a dozen short messages. The change itself is the benchmark `renaming` of
+`notation-layout`. `name_at` reads the items of one bar, once per double click.
+
+**Tests.** `tests/instruments.rs` (+2, real keys and clicks), the plan (+3), `names_dialog` (1), `ui`: the
+checked dialog, `notation-layout`: a point on a name. Screenshot `names-dialog`. Glossary
+`instrument_abbreviations`, `instrument_names_dialog`.
+
 #### Dynamics and hairpins in the window (`dynamic_dialog`, `window`, F2.22f1)
 
 The *Add* menu has two new submenus, *Dynamics* and *Hairpins*: 15 more actions, 105 in all. Only three have a

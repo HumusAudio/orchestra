@@ -420,16 +420,19 @@ pub(crate) fn no_instruments(localizer: &Localizer) -> Option<String> {
 }
 
 /// What the screen reader hears after the *Instruments…* dialog (F2.22e2, ADR-0068 AA7): how many
-/// instruments were `added` and how many `removed`, each said only if there are any.
+/// instruments were `added`, how many `removed` and how many `renamed` (F2.22e3b, also after a
+/// change of names from the score), each said only if there are any.
 pub(crate) fn instruments_changed(
     added: usize,
     removed: usize,
+    renamed: usize,
     localizer: &Localizer,
 ) -> Option<String> {
     let mut segments = Vec::new();
     for (key, number) in [
         ("score-instruments-added", added),
         ("score-instruments-removed", removed),
+        ("score-instruments-renamed", renamed),
     ] {
         if number > 0 {
             segments.push(counted(key, number, localizer)?);

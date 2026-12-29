@@ -145,6 +145,9 @@ pub struct DialogSpec<M> {
     /// The buttons, in the order they were added; [`Ui::open_dialog`](crate::Ui::open_dialog)
     /// places them in the system's order.
     pub buttons: Vec<DialogButton<M>>,
+    /// The default button's answer is checked by the application (F2.22e3b): see
+    /// [`checked`](Self::checked).
+    pub checked: bool,
 }
 
 impl<M> DialogSpec<M> {
@@ -158,6 +161,7 @@ impl<M> DialogSpec<M> {
             details: Vec::new(),
             logo: None,
             buttons: Vec::new(),
+            checked: false,
         }
     }
 
@@ -184,6 +188,17 @@ impl<M> DialogSpec<M> {
             role,
             message,
         });
+        self
+    }
+
+    /// The same dialog whose **default button does not close it** (F2.22e3b, ADR-0068 AE3): the button
+    /// and Enter only send their message, and the application closes the dialog with
+    /// [`Ui::close_dialog`](crate::Ui::close_dialog) when it accepts the answer, or leaves it open
+    /// and says what is missing. The other buttons and Escape close it as always, so the user can
+    /// never be locked in. For a form whose fields may hold something that cannot be used.
+    #[must_use]
+    pub const fn checked(mut self) -> Self {
+        self.checked = true;
         self
     }
 
@@ -327,6 +342,9 @@ pub(crate) struct DialogPanel<M> {
     escape: Option<M>,
     /// How it is sized.
     size: PanelSize,
+    /// Enter closes the panel after sending its message; `false` for a checked answer
+    /// ([`DialogSpec::checked`]).
+    enter_closes: bool,
 }
 
 impl<M> DialogPanel<M> {
@@ -345,7 +363,14 @@ impl<M> DialogPanel<M> {
             enter,
             escape,
             size: PanelSize::Fit,
+            enter_closes: true,
         }
+    }
+
+    /// The same panel, which Enter closes or (`false`) leaves open: [`DialogSpec::checked`].
+    pub(crate) const fn enter_closes(mut self, closes: bool) -> Self {
+        self.enter_closes = closes;
+        self
     }
 
     /// The same panel sized as `size`.
@@ -506,7 +531,10 @@ impl<M: Clone + std::fmt::Debug + 'static> Widget<M> for DialogPanel<M> {
         };
         if let Some(message) = message {
             cx.emit(message);
-            cx.close_dialog();
+            // A checked answer leaves the closing to the application (`DialogSpec::checked`).
+            if self.enter_closes || *named != NamedKey::Enter {
+                cx.close_dialog();
+            }
             return Handled::Yes;
         }
         Handled::No

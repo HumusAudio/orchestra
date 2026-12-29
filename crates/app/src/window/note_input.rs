@@ -71,13 +71,13 @@ use std::num::NonZeroU64;
 
 use orchestra_core_model::{
     BarCell, BarRange, BaseValue, BreakKind, Caret, ChangeSet, Command, CommandError, Document,
-    DocumentError, DynamicMark, EventBody, EventChange, EventId, HairpinShape, HairpinStyle, Move,
-    NewBody, NewEvent, NoteId, NoteValue, ObjectRef, OttavaKind, Pitch, PitchShift, Placement,
-    RestValue, Selected, Selection, SlurId, StaffId, StemDirection, Step, Transaction, Tuplet,
-    VoiceId, add_ottava_commands, dynamic_commands, hairpin_commands, holds_only_rests,
-    interval_above, key_commands, next_spelling_commands, note_above, plain_value_runs,
-    remove_ottava_commands, respell_commands, slur_between, slur_commands, slur_side_command,
-    staff_voice, staff_voice_for_entry, voice_move_units, voice_rank,
+    DocumentError, DynamicMark, EventBody, EventChange, EventId, HairpinShape, HairpinStyle,
+    InstrumentKind, Move, NewBody, NewEvent, NoteId, NoteValue, ObjectRef, OttavaKind, Pitch,
+    PitchShift, Placement, RestValue, Selected, Selection, SlurId, StaffId, StemDirection, Step,
+    TrackId, Transaction, Tuplet, VoiceId, add_ottava_commands, dynamic_commands, hairpin_commands,
+    holds_only_rests, interval_above, key_commands, next_spelling_commands, note_above,
+    plain_value_runs, remove_ottava_commands, respell_commands, slur_between, slur_commands,
+    slur_side_command, staff_voice, staff_voice_for_entry, voice_move_units, voice_rank,
 };
 use orchestra_core_time::{BarIndex, Duration};
 use orchestra_i18n::Localizer;
@@ -85,10 +85,12 @@ use orchestra_invariant::ok_or_bug;
 use orchestra_ui::{ActionId, ActionState, DisplayList};
 
 use super::MainWindow;
+use crate::WindowMessage;
 use crate::actions::ActionIds;
 use crate::dynamic_dialog::{DynamicDialog, DynamicMessage};
-use crate::instrument_dialog::{InstrumentDialog, InstrumentMessage};
+use crate::instrument_dialog::{InstrumentDialog, InstrumentMessage, KindName};
 use crate::key_dialog::{KeyDialog, KeyMessage};
+use crate::names_dialog::{NamesDialog, NamesMessage, NamesTarget};
 use crate::notation::reading::{self, BarRepeatNews, InputNews, MarkNews, SlurNews};
 use crate::notation::{NotationView, ScoreClick};
 
@@ -323,6 +325,38 @@ pub(super) enum ScoreInput {
     Dynamic(bool),
     /// A choice in the *Instruments…* dialog, or its closing (F2.22e2).
     Instruments(InstrumentMessage),
+    /// A double click on the name of the instrument this staff belongs to (F2.22e3b).
+    OpenNames(StaffId),
+    /// What the dialog of an instrument's names asks (F2.22e3b).
+    Names(NamesStep),
+}
+
+/// What the dialog of an instrument's names asks the window (F2.22e3b): its messages without
+/// their texts, which the dialog keeps ([`names_message`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NamesStep {
+    /// A field changed.
+    Typed,
+    /// *Suggest*.
+    Suggest,
+    /// *OK*.
+    Confirmed,
+    /// *Cancel*.
+    Cancelled,
+}
+
+/// A message of the names' `dialog` as the queue is drained (F2.22e3b), as [`dynamic_message`]: a
+/// text typed is kept at once, the rest is a step for [`MainWindow::score_inputs`].
+fn names_message(dialog: &mut Option<NamesDialog>, message: &NamesMessage) -> ScoreInput {
+    if let Some(dialog) = dialog {
+        dialog.typed(message);
+    }
+    ScoreInput::Names(match message {
+        NamesMessage::Name(_) | NamesMessage::Abbreviation(_) => NamesStep::Typed,
+        NamesMessage::Suggest => NamesStep::Suggest,
+        NamesMessage::Confirmed => NamesStep::Confirmed,
+        NamesMessage::Cancelled => NamesStep::Cancelled,
+    })
 }
 
 /// The step of note input the action `id` asks for, if it is one (F2.22a2a). O(1) per action of
@@ -405,7 +439,7 @@ pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
 /// kept at once (only the dialog changes), its closing is answered as a step for
 /// [`MainWindow::score_inputs`], which comes after every text typed before it. A function of the
 /// dialog alone, since the queue is borrowed from the window meanwhile.
-pub(super) fn dynamic_message(
+fn dynamic_message(
     dialog: &mut Option<DynamicDialog>,
     message: DynamicMessage,
 ) -> Option<ScoreInput> {
@@ -419,6 +453,30 @@ pub(super) fn dynamic_message(
         DynamicMessage::Confirmed => Some(ScoreInput::Dynamic(true)),
         DynamicMessage::Cancelled => Some(ScoreInput::Dynamic(false)),
     }
+}
+
+/// What a `message` of the score or of its dialogs asks, as the queue is drained; `None` for one that
+/// asks nothing more (a text typed in the *Dynamic…* dialog) or is not the score's. A function of the
+/// two dialogs with fields alone, since the queue is borrowed from the window meanwhile. O(1).
+pub(super) fn score_message(
+    dynamic: &mut Option<DynamicDialog>,
+    names: &mut Option<NamesDialog>,
+    message: WindowMessage,
+) -> Option<ScoreInput> {
+    Some(match message {
+        WindowMessage::Key(message) => ScoreInput::Key(message),
+        WindowMessage::Dynamic(message) => return dynamic_message(dynamic, message),
+        WindowMessage::Instruments(message) => ScoreInput::Instruments(message),
+        WindowMessage::Names(message) => names_message(names, &message),
+        WindowMessage::OpenNames(staff) => ScoreInput::OpenNames(staff),
+        WindowMessage::OpenInstruments => ScoreInput::Input(InputStep::Instruments),
+        WindowMessage::ScoreClick(click) => ScoreInput::Click(click),
+        WindowMessage::ScoreMove(step) => ScoreInput::Move(step),
+        WindowMessage::ScoreEscape => ScoreInput::Escape,
+        WindowMessage::ScorePitch(shift) => ScoreInput::Input(InputStep::Shift(shift)),
+        WindowMessage::ScoreBreak => ScoreInput::Input(InputStep::Break(BreakKind::System)),
+        _ => return None,
+    })
 }
 
 /// The actions that put a dynamic on the selection (F2.22f1): the dialog, then the menu's signs.
@@ -613,6 +671,8 @@ impl MainWindow {
                 ScoreInput::Key(message) => self.key_message(message, list),
                 ScoreInput::Dynamic(confirmed) => self.dynamic_answer(confirmed, list),
                 ScoreInput::Instruments(message) => self.instrument_message(message, list),
+                ScoreInput::OpenNames(staff) => self.open_names_of(staff, list),
+                ScoreInput::Names(step) => self.names_step(step, list),
             }
         }
         // The selection may have changed: Delete, `+` and the durations follow what it names
@@ -1372,6 +1432,11 @@ impl MainWindow {
                     dialog.change(&mut self.ui, message, localizer, list);
                 }
             }
+            InstrumentMessage::Names => {
+                if let Some(names) = dialog.chosen_names(&self.ui) {
+                    self.open_names_dialog(names, list);
+                }
+            }
             InstrumentMessage::Cancelled => self.instrument_dialog = None,
             InstrumentMessage::Confirmed => {
                 let answer = dialog.answer();
@@ -1382,10 +1447,114 @@ impl MainWindow {
                 if self.run_commands(&changes.commands, list) {
                     self.after_instruments(changes.first_added, list);
                     self.say(|localizer| {
-                        reading::instruments_changed(changes.added, changes.removed, localizer)
+                        reading::instruments_changed(
+                            changes.added,
+                            changes.removed,
+                            changes.renamed,
+                            localizer,
+                        )
                     });
                 }
             }
+        }
+    }
+
+    /// A double click on a name in the score (F2.22e3b, ADR-0068 AC8): opens the names' dialog on the
+    /// instrument `staff` belongs to.
+    fn open_names_of(&mut self, staff: StaffId, list: &mut DisplayList) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let track = document
+            .tracks()
+            .iter()
+            .find(|track| track.instrument().staff(staff).is_some());
+        if let Some(track) = track {
+            let instrument = track.instrument();
+            let names = KindName {
+                name: instrument.name().to_owned(),
+                abbreviation: instrument.abbreviation().to_owned(),
+            };
+            let target = NamesTarget::Track(track.id());
+            self.open_names_dialog((target, instrument.kind(), names), list);
+        }
+    }
+
+    /// Opens the names' dialog on `names` (whose, of what kind, and the present ones).
+    fn open_names_dialog(
+        &mut self,
+        names: (NamesTarget, Option<InstrumentKind>, KindName),
+        list: &mut DisplayList,
+    ) {
+        let Some(localizer) = self.localizer.as_deref() else {
+            return;
+        };
+        let menu = self.actions.as_ref().map(crate::actions::field_menu);
+        self.names_dialog = NamesDialog::open(&mut self.ui, names, menu.as_ref(), localizer, list);
+    }
+
+    /// A step of the names' dialog (F2.22e3b, ADR-0068 AE1–AE6). *OK* with a name closes it and
+    /// changes the document, in one undo step (nothing if both names are as they were), or the
+    /// plan of the *Instruments…* dialog behind it; without a name it stays open.
+    fn names_step(&mut self, step: NamesStep, list: &mut DisplayList) {
+        let (Some(dialog), Some(localizer)) =
+            (self.names_dialog.as_mut(), self.localizer.as_deref())
+        else {
+            return;
+        };
+        match step {
+            NamesStep::Typed => dialog.clear_problem(&mut self.ui),
+            NamesStep::Suggest => dialog.suggest(&mut self.ui, localizer, list),
+            NamesStep::Cancelled => self.names_dialog = None,
+            NamesStep::Confirmed => {
+                let Some(names) = dialog.answer(&mut self.ui, localizer, list) else {
+                    return;
+                };
+                let target = dialog.target();
+                if let Some(dialog) = self.names_dialog.take() {
+                    dialog.close(&mut self.ui, list);
+                }
+                match target {
+                    NamesTarget::Planned(at) => {
+                        if let Some(dialog) = self.instrument_dialog.as_mut() {
+                            dialog.rename(&mut self.ui, at, names, localizer, list);
+                        }
+                    }
+                    NamesTarget::Track(track) => {
+                        // Closing gave the focus back to the score, whose message would make the
+                        // reader say its text again, right after the news below: it is dropped,
+                        // with the closed fields' last words. The queue holds nothing else: this
+                        // batch was taken out of it whole before its steps run.
+                        self.ui.take_messages().for_each(drop);
+                        self.rename(track, names, list);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Gives the instrument of `track` its new `names`, in one undo step, and says so; nothing if
+    /// they are the present ones.
+    fn rename(&mut self, track: TrackId, names: KindName, list: &mut DisplayList) {
+        let unchanged = self
+            .flow
+            .as_ref()
+            .and_then(|flow| flow.project().editor().document().track(track))
+            .is_none_or(|track| {
+                let instrument = track.instrument();
+                instrument.name() == names.name && instrument.abbreviation() == names.abbreviation
+            });
+        if unchanged {
+            return;
+        }
+        let command = Command::RenameInstrument {
+            track,
+            name: names.name,
+            abbreviation: names.abbreviation,
+        };
+        if self.run_commands(&[command], list) {
+            self.say(|localizer| reading::instruments_changed(0, 0, 1, localizer));
         }
     }
 

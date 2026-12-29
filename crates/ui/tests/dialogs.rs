@@ -513,3 +513,30 @@ fn a_large_form_has_ok_and_cancel() {
         assert_eq!(bench.ui.dialogs().count(), 0);
     }
 }
+
+/// A checked dialog (F2.22e3b): the default button and Enter send their message and leave it open,
+/// for the application to close; the other button and Escape close it as always.
+#[test]
+fn a_checked_answer_leaves_the_dialog_open() {
+    let mut bench = Bench::new(ButtonOrder::AffirmativeLast);
+    let open = |bench: &mut Bench| {
+        let spec = DialogSpec::new(DialogKind::Question, "Name", "Type a name")
+            .button("OK", ButtonRole::Affirmative, Msg::Answer("ok"))
+            .button("Cancel", ButtonRole::Cancel, Msg::Answer("cancel"))
+            .checked();
+        bench.ui.open_form(spec, &mut bench.list).unwrap().0
+    };
+    let panel = open(&mut bench);
+    let ok = bench.buttons(panel)[1].0;
+    // The button by the pointer and by the keyboard, then Enter with the focus on nothing's own.
+    bench.click(middle(bench.ui.rect(ok).unwrap()));
+    bench.named(NamedKey::Enter);
+    assert_eq!(bench.messages(), [Msg::Answer("ok"), Msg::Answer("ok")]);
+    assert_eq!(bench.ui.dialogs().count(), 1);
+    bench.ui.close_dialog(panel, &mut bench.list).unwrap();
+    assert_eq!(bench.ui.focused(), Some(bench.field));
+    open(&mut bench);
+    bench.named(NamedKey::Escape);
+    assert_eq!(bench.messages(), [Msg::Answer("cancel")]);
+    assert_eq!(bench.ui.dialogs().count(), 0);
+}

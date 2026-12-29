@@ -11,6 +11,7 @@ use crate::dynamic_dialog::DynamicMessage;
 use crate::files::{FileTexts, ProjectTexts};
 use crate::instrument_dialog::InstrumentMessage;
 use crate::key_dialog::KeyMessage;
+use crate::names_dialog::NamesMessage;
 use crate::notation::{ScoreClick, ZoomRequest};
 use crate::preferences::{KeyboardMessage, PreferencesMessage, PreferencesTexts, ThemeMessage};
 use crate::project::SaveAnswer;
@@ -49,6 +50,11 @@ pub enum WindowMessage {
     Dynamic(DynamicMessage),
     /// A control or a button of the *Instruments…* dialog (F2.22e2).
     Instruments(InstrumentMessage),
+    /// A field or a button of the dialog that changes an instrument's names (F2.22e3b).
+    Names(NamesMessage),
+    /// A double click on an instrument's name in the score (F2.22e3b, ADR-0068 AC8): open that
+    /// dialog on the instrument this staff belongs to.
+    OpenNames(orchestra_core_model::StaffId),
     /// The *Instruments…* button of the notice an empty score shows (F2.22e2, ADR-0068 AA6): it
     /// opens the dialog, as the action does.
     OpenInstruments,

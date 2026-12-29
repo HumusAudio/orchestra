@@ -26,10 +26,13 @@
 //!   2. then the **smallest** box, so the most specific object is picked;
 //!   3. then the item drawn last (on top).
 //!
-//!   Items without an ID (staff lines, the clef at a system's start, a brace) are never picked: a
-//!   click there selects the bar.
+//!   Items without an ID (staff lines, the clef at a system's start, a brace, an instrument's name)
+//!   are never picked: a click there selects the bar.
 //! - A **slur** is two items, its ends and then its peak (ADR-0056 R23): its box is the ends' box
 //!   stretched to the peak's height, so the whole arc can be clicked.
+//!
+//! - An **instrument's name** left of the system (F2.22e3b, ADR-0068 AC8) has a question of its own,
+//!   [`name_at`], which the view asks only for a double click.
 //!
 //! The box is a rectangle around the ink, not the ink itself: a click in the empty part of a slur's
 //! box selects the slur when nothing smaller is there. This is the usual compromise of notation
@@ -43,7 +46,7 @@
 
 use std::num::NonZeroU64;
 
-use crate::item::{Item, Shape};
+use crate::item::{Item, ItemKind, Shape};
 use crate::line::PlacedRow;
 
 /// The height of a staff, staff spaces: four spaces between its five lines.
@@ -89,6 +92,34 @@ pub fn hit(row: &PlacedRow, x: f32, y: f32, tolerance: f32) -> Option<RowHit> {
         .min(last_staff);
     let target = nearest(row, x, y, tolerance.max(0.0));
     Some(RowHit { bar, staff, target })
+}
+
+/// The instrument's name under the point (`x`, `y`) of `row`, in the coordinates of [`hit`]: the
+/// index among the row's staves of the **first staff** of the instrument it names, or `None` away
+/// from every name. A name is hit anywhere in the box around all its lines, grown by `tolerance`:
+/// the gaps between letters and lines belong to it. An accidental at the very end of a name ("B♭")
+/// is a glyph of the music font, outside the box: the letters before it are enough to aim at.
+///
+/// Names are items of the row's first bar, in the list of their instrument's first staff
+/// ([`crate::names::RowNames::draw`]). O(items of the first bar).
+#[must_use]
+pub fn name_at(row: &PlacedRow, x: f32, y: f32, tolerance: f32) -> Option<usize> {
+    let bar = row.bars.first()?;
+    let mut staves = bar.staves.iter().zip(&row.staff_tops);
+    staves.position(|(items, top)| {
+        let (x, y) = (x - bar.x, y - top);
+        items
+            .iter()
+            .filter(|item| matches!(item.kind(), ItemKind::NameGlyph))
+            .map(Item::bounds)
+            .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
+            .is_some_and(|(left, top, right, bottom)| {
+                x >= left - tolerance
+                    && x <= right + tolerance
+                    && y >= top - tolerance
+                    && y <= bottom + tolerance
+            })
+    })
 }
 
 /// The ID of the item nearest to (`x`, `y`) within `tolerance`, by the rules of the module

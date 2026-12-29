@@ -178,6 +178,8 @@ score, in the order they will have on the page.
 - To add one, select it on the left and press *Add*, or double-click it, or press the space bar. Do it
   twice for two violins: they become _Violin 1_ and _Violin 2_.
 - To take one away, select it on the right and press *Remove*, or the *Delete* key.
+- To change the names of one, select it on the right and press *Names…*, or double-click it, or press the
+  space bar: see _Names_ below.
 - *OK* (or *Enter*) changes the score; *Cancel* (or *Escape*) leaves it as it was.
 
 #screenshot(
@@ -190,15 +192,35 @@ strings, voices, and strings at the bottom. It gets its clefs and a rest in ever
 written on. If nothing was selected, its first bar is selected: press *N* and write.
 
 Taking an instrument away also takes its music away. Orchestra does not ask first, because *Edit →
-Undo* brings everything back, and one *Undo* undoes all you did in the window. An instrument already in
-the score keeps its name: a second violin beside _Violin_ is called _Violin 2_. The names are in the
-language Orchestra has when you add the instrument.
+Undo* brings everything back, and one *Undo* undoes all you did in the window. You cannot move an
+instrument up or down by hand yet.
+
+=== Names
 
 With two instruments or more, their names stand left of the first system, and the music moves right to
 make room. A piano has one name, half way between its two staves; a very long name goes on in further
-lines. Before the other systems stands the short name, if the instrument has one: see _Vln._, _Vc._ and
-_Pno._ in the example score at the beginning of this chapter. An instrument alone shows no name. You cannot change a name, write
-a short one or move an instrument by hand yet.
+lines. Before the other systems stands the abbreviation, if the instrument has one: see _Vln._, _Vc._
+and _Pno._ in the example score at the beginning of this chapter. An instrument alone shows no name.
+
+A new instrument gets both names from Orchestra, in the language it has at that moment: _Violin 1_ and
+_Vln. 1_, for example. An instrument already in the score keeps its own: a second violin beside
+_Violin_ is called _Violin 2_.
+
+To change them, *double-click the name* in the score, or use *Names…* in the Instruments window. Write what
+you like, then press *OK* or *Enter*:
+
+- the *name* cannot be empty: if it is, the window stays open and asks for one;
+- the *abbreviation* may be empty, and then nothing stands before the other systems;
+- *Suggest* writes the usual abbreviation of that instrument, with the number its name ends with. It is
+  handy for projects made before Orchestra had abbreviations.
+
+#screenshot(
+  "/dist/screenshots/names-dialog.png",
+  [The names of the second of two violins, opened from the Instruments window.],
+)
+
+From the score, the change is one step for *Undo*. From the Instruments window it becomes real, with all
+the rest, when you press *OK* there. Orchestra never puts a number on a name you wrote yourself.
 
 == Writing notes
 
