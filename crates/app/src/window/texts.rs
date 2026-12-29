@@ -7,6 +7,7 @@ use orchestra_ui::{ActionId, MenuModel, Platform, SystemTexts, WindowButtonNames
 
 use crate::about::AboutTexts;
 use crate::actions::{self, ActionIds, ActionTexts};
+use crate::dynamic_dialog::DynamicMessage;
 use crate::files::{FileTexts, ProjectTexts};
 use crate::instrument_dialog::InstrumentMessage;
 use crate::key_dialog::KeyMessage;
@@ -44,6 +45,8 @@ pub enum WindowMessage {
     Theme(ThemeMessage),
     /// A control or a button of the *Key signature…* dialog (F2.22d2b).
     Key(KeyMessage),
+    /// The field or a button of the *Dynamic…* dialog (F2.22f1).
+    Dynamic(DynamicMessage),
     /// A control or a button of the *Instruments…* dialog (F2.22e2).
     Instruments(InstrumentMessage),
     /// The *Instruments…* button of the notice an empty score shows (F2.22e2, ADR-0068 AA6): it

@@ -43,6 +43,7 @@
 mod about;
 mod actions;
 mod autosave_dialogs;
+mod dynamic_dialog;
 mod file_failure;
 mod files;
 mod instrument_dialog;
@@ -66,6 +67,7 @@ pub use autosave_dialogs::{
     AutosavePlace, UNAVAILABLE_REASONS, Unavailable, autosave_error_dialog,
     autosave_unavailable_dialog, failure_key, unavailable_reason,
 };
+pub use dynamic_dialog::DynamicMessage;
 pub use file_failure::FileFailureTexts;
 pub use files::{
     FileTexts, NameTemplate, ProjectTexts, open_request, project_error_dialog, replace_dialog,

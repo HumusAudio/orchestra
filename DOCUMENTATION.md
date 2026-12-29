@@ -3359,6 +3359,30 @@ of the score, nor one past the last. The document keeps "before bar X" (ADR-0059
 **Tests.** `voice_move_tests.rs` (6) and `clear_bars_tests.rs` (3); the property test of step input
 draws both commands too, with undo, redo and `validate` after each.
 
+#### Dynamics and hairpins from a selection (`dynamic_input`, F2.22f1)
+
+The window does not know where a dynamic goes: the model decides, by the rules AB1–AB6 of ADR-0066.
+`DynamicMark::from_text` reads what the user types: the twenty-five named signs, in capitals or not, and
+anything else as free text without a playback level; `text` does the reverse. The two lists of commands are
+planned without touching the document:
+
+```rust
+let commands = dynamic_commands(doc, &selection, &DynamicMark::from_text("mf")?)?;
+// One transaction: AddMark for each instrument, ChangeMark where a sign is already there.
+```
+
+**Where.** `spans` starts from `Selection::ottava_spans`, which gives one span per staff, and joins those of one
+instrument: a single sign, on the uppermost staff touched, which the engraving draws between the two staves of
+a piano. The dynamic goes at the start of the span; the hairpin reaches its end, which is the start of the next
+note. If the end is the barline, `at_barline` writes it as the start of the next bar (ADR-0024 §8): it is the
+same moment, but only so does it touch the dynamic that stands there, and the two are on one line.
+
+**What they replace.** A dynamic already at the point, or selected, changes with `ChangeMark` and keeps its ID;
+so does a selected hairpin. A hairpin over another is refused by the model's check (`HairpinOverlap`). An empty
+list means there is nothing to change.
+
+**Tests.** `dynamic_input_tests` and step 14 of the property test of `step_input_tests`, with undo and redo.
+
 #### Ottava lines and plain values (`ottava_input`, `plain_values`, F2.22d2a)
 
 What the window's *Add* menu does to the document (step F2.22d2a, ADR-0066 V3–V8).
@@ -11252,6 +11276,35 @@ normal score and 1531 M on the heavy one. As for a new key, everything is engrav
 **Tests.** `tests/instruments.rs` (6, real keys and clicks), the unit tests of the plan and of the names in the
 six languages, `ui`: the headings and the large form. Screenshots `empty-score` and `instruments-dialog` (the first without the focus in the score, as after *New*: the focus ring would reach the window's top on macOS). Six
 languages, glossary `instrument_names`, `instrument_families`, `instrument_keys`, `instruments_dialog`.
+
+#### Dynamics and hairpins in the window (`dynamic_dialog`, `window`, F2.22f1)
+
+The *Add* menu has two new submenus, *Dynamics* and *Hairpins*: 15 more actions, 105 in all. Only three have a
+key: Primary+D, `<` and `>`, the last two matched by the character, because their key changes from one keyboard
+to another.
+
+**`src/dynamic_dialog.rs`** is a question with a text field. It opens on the dynamic that would be replaced,
+already selected. A dialog closes, with its widgets, before its answer is read: so the field sends every change,
+and the text is kept in the dialog. `dynamic_message` updates it while the queue of messages is drained, and
+makes the closing a step in order with the others:
+
+```rust
+WindowMessage::Dynamic(message) => {
+    inputs.extend(dynamic_message(&mut self.dynamic_dialog, message));
+}
+```
+
+**`mark_selection`** is the common path of dynamics and hairpins: it plans the commands, runs them in one
+transaction and says what happened (added or changed). If the sign is there already it says so and shows it, as
+every command without effect (F2.22h). The actions are enabled on notes, rests and ranges, and on the sign
+itself (`mark_states`); `selection_kinds` looks for it among the dynamics and the hairpins at every change of
+the selection, in time proportional to the selected objects times the number of those signs.
+
+**Cost.** Benchmarks `dynamic_step` and `hairpin_step` (`notation_view`), over a range of bars: `dynamic_step`
+1.67 M instructions on the normal score and 5.63 M on the heavy one; `hairpin_step` 1.74 M and 7.24 M.
+
+**Tests.** Four tests with real keys in `tests/note_input.rs`. Screenshots `score-window-dynamics` and
+`dynamic-dialog`. Six languages, glossary `dynamic_actions`.
 
 #### The screenshots
 

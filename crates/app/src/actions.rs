@@ -551,6 +551,127 @@ action_table! {
         repeatable: false,
         edit: None,
     },
+    /// `notation.dynamic` (F2.22f1, ADR-0066 precisions AB1–AB4): the dialog where a dynamic is typed.
+    /// First in the *Dynamics* submenu of the Add menu. Primary+D, as in MuseScore.
+    dynamic => in_score_once(notation, "notation.dynamic", "menu-add-dynamic",
+        ch(PRIMARY, 'd')?),
+    /// `notation.dynamic-ppp` (F2.22f1): *ppp* on the selection, in place of the dynamic there. In the
+    /// *Dynamics* submenu, with the nine below; none has a default key (Primary+D types any of them).
+    dynamic_ppp => ActionSpec {
+        identifier: "notation.dynamic-ppp",
+        name: "menu-add-dynamic-ppp",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.dynamic-pp`: *pp*, pianissimo.
+    dynamic_pp => ActionSpec {
+        identifier: "notation.dynamic-pp",
+        name: "menu-add-dynamic-pp",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.dynamic-p`: *p*, piano.
+    dynamic_p => ActionSpec {
+        identifier: "notation.dynamic-p",
+        name: "menu-add-dynamic-p",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.dynamic-mp`: *mp*, mezzo piano.
+    dynamic_mp => ActionSpec {
+        identifier: "notation.dynamic-mp",
+        name: "menu-add-dynamic-mp",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.dynamic-mf`: *mf*, mezzo forte.
+    dynamic_mf => ActionSpec {
+        identifier: "notation.dynamic-mf",
+        name: "menu-add-dynamic-mf",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.dynamic-f`: *f*, forte.
+    dynamic_f => ActionSpec {
+        identifier: "notation.dynamic-f",
+        name: "menu-add-dynamic-f",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.dynamic-ff`: *ff*, fortissimo.
+    dynamic_ff => ActionSpec {
+        identifier: "notation.dynamic-ff",
+        name: "menu-add-dynamic-ff",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.dynamic-fff`: *fff*, fortississimo.
+    dynamic_fff => ActionSpec {
+        identifier: "notation.dynamic-fff",
+        name: "menu-add-dynamic-fff",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.dynamic-sfz`: *sfz*, sforzato.
+    dynamic_sfz => ActionSpec {
+        identifier: "notation.dynamic-sfz",
+        name: "menu-add-dynamic-sfz",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.dynamic-fp`: *fp*, forte piano.
+    dynamic_fp => ActionSpec {
+        identifier: "notation.dynamic-fp",
+        name: "menu-add-dynamic-fp",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.crescendo` (F2.22f1, ADR-0066 precisions AB5–AB6): an opening hairpin from the first
+    /// selected note to the end of the last. In the *Hairpins* submenu of the Add menu. `<`, as in
+    /// MuseScore, matched by the character: its key differs from keyboard to keyboard.
+    crescendo => in_score_once(notation, "notation.crescendo", "menu-add-crescendo",
+        ch(NONE, '<')?),
+    /// `notation.diminuendo`: a closing hairpin. `>`, as in MuseScore.
+    diminuendo => in_score_once(notation, "notation.diminuendo", "menu-add-diminuendo",
+        ch(NONE, '>')?),
+    /// `notation.crescendo-text`: the same as a word, *cresc.*, with dashes. No default key.
+    crescendo_text => ActionSpec {
+        identifier: "notation.crescendo-text",
+        name: "menu-add-crescendo-text",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.diminuendo-text`: *dim.*, with dashes. No default key.
+    diminuendo_text => ActionSpec {
+        identifier: "notation.diminuendo-text",
+        name: "menu-add-diminuendo-text",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
     /// `notation.key-signature` (F2.22d2b, ADR-0066 precisions V9, Q1–Q5): the dialog that sets the
     /// key from the first selected bar on. In the Add menu. No default key.
     key_signature => ActionSpec {
@@ -886,7 +1007,7 @@ impl ActionTexts {
 }
 
 /// The Fluent keys of the menu bar's titles, in order: File, Edit, View, Format, Help (F2.11d2b; Format since F2.22d1).
-pub const TITLES: [&str; 8] = [
+pub const TITLES: [&str; 10] = [
     "menu-file",
     "menu-edit",
     "menu-view",
@@ -895,6 +1016,8 @@ pub const TITLES: [&str; 8] = [
     "menu-help",
     "menu-add-tuplets",
     "menu-add-ottavas",
+    "menu-add-dynamics",
+    "menu-add-hairpins",
 ];
 
 /// The mnemonic of the message `key`: the single character of its `.mnemonic` attribute
@@ -967,6 +1090,28 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.ottava_bassa)
         .action(ids.quindicesima_alta)
         .action(ids.quindicesima_bassa);
+    // The dynamics and the hairpins (F2.22f1, ADR-0066 precisions AB1, AB5): the dialog that takes
+    // any text, then the common signs, soft to loud; the wedges, then the words.
+    let dynamics = MenuModel::new()
+        .action(ids.dynamic)
+        .separator()
+        .action(ids.dynamic_ppp)
+        .action(ids.dynamic_pp)
+        .action(ids.dynamic_p)
+        .action(ids.dynamic_mp)
+        .action(ids.dynamic_mf)
+        .action(ids.dynamic_f)
+        .action(ids.dynamic_ff)
+        .action(ids.dynamic_fff)
+        .separator()
+        .action(ids.dynamic_sfz)
+        .action(ids.dynamic_fp);
+    let hairpins = MenuModel::new()
+        .action(ids.crescendo)
+        .action(ids.diminuendo)
+        .separator()
+        .action(ids.crescendo_text)
+        .action(ids.diminuendo_text);
     // How the music is laid out (F2.22d1, ADR-0066 precision U9): the breaks, then the stems of
     // the selected chords, which were in the Edit menu until then (F2.22c2b).
     let format = MenuModel::new()
@@ -986,7 +1131,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
     };
     // The names of the Add menu's submenus follow the bar's titles in `TITLES`.
     let mut add = MenuModel::new().action(ids.instruments).separator();
-    for (index, items) in [(6, tuplets), (7, ottavas)] {
+    for (index, items) in [(6, tuplets), (8, dynamics), (9, hairpins), (7, ottavas)] {
         let (name, mnemonic) = title(index);
         add = add.submenu(name, mnemonic, items);
     }

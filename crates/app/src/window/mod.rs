@@ -43,6 +43,7 @@ use orchestra_ui::{Decorations, FixedLanguages, LanguageSource};
 use crate::about::{AboutTexts, about_dialog};
 use crate::actions::{self, ActionIds};
 use crate::autosave_dialogs::AutosavePlace;
+use crate::dynamic_dialog::DynamicDialog;
 use crate::files::{FileTexts, ProjectTexts};
 use crate::instrument_dialog::InstrumentDialog;
 use crate::key_dialog::KeyDialog;
@@ -68,7 +69,7 @@ mod prefs;
 mod texts;
 
 use frame::{Frame, frame_window};
-use note_input::{InputValue, PendingVoice, ScoreInput, input_step};
+use note_input::{InputValue, PendingVoice, ScoreInput, dynamic_message, input_step};
 use texts::MacMenu;
 pub use texts::{WindowMessage, WindowTexts};
 
@@ -148,6 +149,8 @@ pub struct MainWindow {
     language_choice: Option<WidgetId>,
     /// The *Key signature…* dialog while it is open (F2.22d2b).
     key_dialog: Option<KeyDialog>,
+    /// The *Dynamic…* dialog while it is open (F2.22f1).
+    dynamic_dialog: Option<DynamicDialog>,
     /// The *Instruments…* dialog while it is open (F2.22e2).
     instrument_dialog: Option<InstrumentDialog>,
     /// The settings of the session (ADR-0050 DG6): the program hands its store in with
@@ -264,6 +267,7 @@ impl MainWindow {
             about: texts.about.clone(),
             preferences_texts: texts.preferences.clone(),
             key_dialog: None,
+            dynamic_dialog: None,
             instrument_dialog: None,
             preferences: None,
             playback_labels: Vec::new(),
@@ -799,6 +803,9 @@ impl MainWindow {
                 // only changes the view (the interface lays it out at the next frame).
                 WindowMessage::Zoom(request) => zooms.push(Some(request)),
                 WindowMessage::Key(message) => inputs.push(ScoreInput::Key(message)),
+                WindowMessage::Dynamic(message) => {
+                    inputs.extend(dynamic_message(&mut self.dynamic_dialog, message));
+                }
                 WindowMessage::Instruments(message) => {
                     inputs.push(ScoreInput::Instruments(message));
                 }

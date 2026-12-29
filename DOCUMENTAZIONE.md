@@ -3599,6 +3599,30 @@ battuta X" (ADR-0059 BR2).
 **Test.** `voice_move_tests.rs` (6) e `clear_bars_tests.rs` (3); il test a proprietà dell'inserimento
 note estrae anche questi due comandi, con annulla, ripristina e `validate` dopo ognuno.
 
+#### Dinamiche e forcelle da una selezione (`dynamic_input`, F2.22f1)
+
+La finestra non sa dove va una dinamica: lo decide il modello, con le regole AB1–AB6 dell'ADR-0066.
+`DynamicMark::from_text` legge quello che l'utente scrive: i venticinque segni con un nome, maiuscole o no, e
+tutto il resto come testo libero senza livello di esecuzione; `text` fa il contrario. I due elenchi di comandi
+si preparano senza toccare il documento:
+
+```rust
+let commands = dynamic_commands(doc, &selection, &DynamicMark::from_text("mf")?)?;
+// One transaction: AddMark for each instrument, ChangeMark where a sign is already there.
+```
+
+**Dove.** `spans` parte da `Selection::ottava_spans`, che dà un tratto per rigo, e unisce quelli dello stesso
+strumento: un segno solo, sul rigo più alto fra quelli toccati, che l'incisione disegna fra i due righi del
+pianoforte. La dinamica va all'inizio del tratto; la forcella arriva alla sua fine, che è l'inizio della nota
+seguente. Se la fine è la stanghetta, `at_barline` la scrive come inizio della battuta dopo (ADR-0024 §8): è lo
+stesso istante, ma solo così tocca la dinamica che sta lì, e le due stanno su una riga.
+
+**Che cosa sostituiscono.** Una dinamica già nel punto, o selezionata, cambia con `ChangeMark` e tiene il suo ID;
+lo stesso vale per una forcella selezionata. Una forcella sopra un'altra la rifiuta il controllo del modello
+(`HairpinOverlap`). Un elenco vuoto vuol dire che non c'è niente da cambiare.
+
+**Test.** `dynamic_input_tests` e il passo 14 del test a proprietà di `step_input_tests`, con annulla e ripeti.
+
 #### Linee di ottava e valori normali (`ottava_input`, `plain_values`, F2.22d2a)
 
 Quello che il menu *Aggiungi* della finestra fa al documento (passo F2.22d2a, ADR-0066 V3–V8).
@@ -12018,6 +12042,35 @@ F2.23.
 **Test.** `tests/instruments.rs` (6, tasti e clic veri), i test di unità del piano e dei nomi nelle sei lingue,
 `ui`: le intestazioni e il modulo grande. Schermate `empty-score` e `instruments-dialog` (la prima senza il fuoco nella partitura, come dopo *Nuovo*: l'anello del fuoco, su macOS, arriverebbe in cima alla finestra). Sei lingue, glossario
 `instrument_names`, `instrument_families`, `instrument_keys`, `instruments_dialog`.
+
+#### Dinamiche e forcelle nella finestra (`dynamic_dialog`, `window`, F2.22f1)
+
+Il menu *Aggiungi* ha due sottomenu nuovi, *Dinamiche* e *Forcelle*: 15 azioni in più, 105 in tutto. Solo tre
+hanno un tasto: Primario+D, `<` e `>`, gli ultimi due riconosciuti dal carattere, perché il loro tasto cambia da
+una tastiera all'altra.
+
+**`src/dynamic_dialog.rs`** è una domanda con un campo di testo. Si apre sulla dinamica che verrebbe sostituita,
+già selezionata. Una finestra di dialogo si chiude, con i suoi widget, prima che si legga la risposta: per
+questo il campo manda ogni modifica, e il testo sta nel dialogo. `dynamic_message` lo aggiorna mentre si svuota
+la coda dei messaggi, e fa della chiusura un passo in ordine con gli altri:
+
+```rust
+WindowMessage::Dynamic(message) => {
+    inputs.extend(dynamic_message(&mut self.dynamic_dialog, message));
+}
+```
+
+**`mark_selection`** è la strada comune di dinamiche e forcelle: prepara i comandi, li esegue in una transazione
+e dice che cosa è successo (aggiunta o cambiata). Se il segno c'è già lo dice e lo mostra, come ogni comando
+senza effetto (F2.22h). Le azioni sono attive su note, pause e intervalli, e sul segno stesso (`mark_states`);
+`selection_kinds` lo cerca fra le dinamiche e le forcelle a ogni cambio di selezione, in tempo proporzionale agli
+oggetti selezionati per il numero di quei segni.
+
+**Costo.** Benchmark `dynamic_step` e `hairpin_step` (`notation_view`), su un intervallo di battute: `dynamic_step`
+1,67 M di istruzioni sulla partitura normale e 5,63 M su quella pesante; `hairpin_step` 1,74 M e 7,24 M.
+
+**Test.** Quattro test con tasti veri in `tests/note_input.rs`. Schermate `score-window-dynamics` e
+`dynamic-dialog`. Sei lingue, glossario `dynamic_actions`.
 
 #### Gli screenshot
 
