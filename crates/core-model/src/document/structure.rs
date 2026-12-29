@@ -127,6 +127,11 @@ pub struct Instrument {
     /// not a Fluent key: it is shown as written, in whatever language the user wrote it. Default
     /// names in the interface language come with the interface (F2), not from the model.
     pub(crate) name: String,
+    /// The short form of the name that stands before every system but the first ("Fl.", "Vl. 1";
+    /// F2.22e3a, ADR-0068 AC1): the user's own text too, never derived from the name or the kind,
+    /// since a derived one would change with the interface's language. Empty when there is none:
+    /// nothing is then printed there, as for every instrument of a file older than version 8.
+    pub(crate) abbreviation: String,
     /// What the instrument is, whatever its name says (F2.22e1, ADR-0068 IN1); `None` when the
     /// program does not know, as for every instrument of a file older than version 7.
     pub(crate) kind: Option<InstrumentKind>,
@@ -173,6 +178,12 @@ impl Instrument {
     /// The name the user gave the instrument. O(1).
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// The short form of the name, printed before every system but the first; empty when there is
+    /// none (ADR-0068 AC1). O(1).
+    pub fn abbreviation(&self) -> &str {
+        &self.abbreviation
     }
 
     /// What the instrument is, if the program knows (ADR-0068 IN1). O(1).
@@ -288,6 +299,8 @@ pub(crate) struct TrackSpec<'a> {
     pub(crate) kind: Option<InstrumentKind>,
     /// The instrument's name.
     pub(crate) name: String,
+    /// The short form of its name, empty when there is none.
+    pub(crate) abbreviation: String,
     /// From written to sounding pitch.
     pub(crate) transposition: Interval,
     /// One clef per staff, top to bottom.
@@ -371,6 +384,7 @@ impl Track {
             instrument: Instrument {
                 id: instrument,
                 name: spec.name,
+                abbreviation: spec.abbreviation,
                 kind: spec.kind,
                 transposition: spec.transposition,
                 staves,

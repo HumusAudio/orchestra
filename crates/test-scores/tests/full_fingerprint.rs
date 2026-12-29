@@ -53,6 +53,11 @@
 //! two hashes are exactly the previous ones (`0x5368_b719_c18f_c4fb` and
 //! `0x0d2e_5b90_8601_6552`), checked that day.
 //!
+//! Updated on 2026-12-29 (F2.22e3a) for the project file's **version 8** (ADR-0068 AC1), not for the
+//! preset, whose instruments have no short names: the lengths are the same, and with the version
+//! byte set back to `7` the two hashes are exactly the previous ones (`0xf330_5715_94ed_df94` and
+//! `0x198e_9744_a215_e47b`), checked that day.
+//!
 //! # Cost
 //! Dominated by the heavy score: generation and saving take a few seconds in a debug build.
 
@@ -67,7 +72,7 @@ fn the_normal_full_score_is_unchanged() {
         "full(Normal)",
         &full(Size::Normal),
         510_187,
-        0xf330_5715_94ed_df94,
+        0x8d04_f0cd_6b0b_b411,
     );
 }
 
@@ -78,6 +83,6 @@ fn the_heavy_full_score_is_unchanged() {
         "full(Heavy)",
         &full(Size::Heavy),
         11_999_200,
-        0x198e_9744_a215_e47b,
+        0x7654_9ad9_2a99_0b34,
     );
 }

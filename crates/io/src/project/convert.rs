@@ -49,7 +49,7 @@ use super::schema::{
     KeyV1, LayoutV6, LetRing, MarkerV1, MeterChangeV1, MeterMapV1, MeterV1, MetronomeV1, NextId,
     NoteV1, OffsetsV1, OttavaV2, PassOffsetV1, PassRuleV1, RepeatEndV1, RepeatStartV1, RestartV1,
     SettingsV1, SlurV1, SpacingV5, StaffV1, StemV6, TempoChangeV1, TempoMarkV1, TempoV1, TieV1,
-    TrackToleranceV1, TrackV7, TupletV1, VoiceV1, VoltaV1,
+    TrackToleranceV1, TrackV8, TupletV1, VoiceV1, VoltaV1,
 };
 use super::{FORMAT_VERSION, LoadError, SaveError};
 
@@ -435,11 +435,12 @@ fn offsets_to_file(offsets: PerformanceOffsets) -> Option<OffsetsV1> {
     clippy::too_many_lines,
     reason = "one short mapping per field of the schema: splitting it would scatter the mapping"
 )]
-fn track_to_file(track: &TrackParts) -> TrackV7 {
-    TrackV7 {
+fn track_to_file(track: &TrackParts) -> TrackV8 {
+    TrackV8 {
         id: track.id.get(),
         instrument: track.instrument.get(),
         name: track.name.clone(),
+        abbreviation: track.abbreviation.clone(),
         kind: track.kind.map(InstrumentKindName),
         transposition: IntervalV1 {
             steps: track.transposition.steps(),
@@ -1112,11 +1113,12 @@ fn scope_from_file(voice: Option<u64>) -> Result<DynamicScope, LoadError> {
     clippy::too_many_lines,
     reason = "one short mapping per field of the schema: splitting it would scatter the mapping"
 )]
-fn track_from_file(t: TrackV7) -> Result<TrackParts, LoadError> {
+fn track_from_file(t: TrackV8) -> Result<TrackParts, LoadError> {
     Ok(TrackParts {
         id: id(t.id, TrackId::from_raw)?,
         instrument: id(t.instrument, InstrumentId::from_raw)?,
         name: t.name,
+        abbreviation: t.abbreviation,
         kind: t.kind.map(|kind| kind.0),
         transposition: Interval::new(t.transposition.steps, t.transposition.semitones.0),
         staves: t

@@ -1,0 +1,125 @@
+{
+  "orchestra_format": 8,
+  "written_by": "Orchestra 0.0.0",
+  "next_id": 19,
+  "document": {
+    "meter": {
+      "initial": {
+        "meter": "4/4"
+      }
+    },
+    "bars": [
+      2
+    ],
+    "tempo": {
+      "id": 1,
+      "change": {
+        "immediate": {
+          "unit": "1/4",
+          "bpm": "100",
+          "shown": true
+        }
+      }
+    },
+    "key": {
+      "fifths": 0,
+      "mode": "major"
+    },
+    "numbering": "continue"
+  },
+  "tracks": [
+    {
+      "id": 3,
+      "instrument": 4,
+      "name": "Flute",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 5,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 6,
+          "home_staff": 5
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "instrument": 8,
+      "name": "Oboe",
+      "abbreviation": "Ob.",
+      "kind": "oboe",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 9,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 10,
+          "home_staff": 9
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "instrument": 12,
+      "name": "Violino 1",
+      "abbreviation": "Vl. 1",
+      "kind": "violin",
+      "transposition": {
+        "steps": 0,
+        "semitones": "0"
+      },
+      "staves": [
+        {
+          "id": 13,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 14,
+          "home_staff": 13
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "instrument": 16,
+      "name": "Clarinetto in Si♭",
+      "abbreviation": "Cl. Si♭",
+      "kind": "clarinet",
+      "transposition": {
+        "steps": -1,
+        "semitones": "-2"
+      },
+      "staves": [
+        {
+          "id": 17,
+          "clef": "G2"
+        }
+      ],
+      "voices": [
+        {
+          "id": 18,
+          "home_staff": 17
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "tolerance": "1/32"
+  }
+}

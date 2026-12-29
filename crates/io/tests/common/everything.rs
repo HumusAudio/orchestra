@@ -19,7 +19,7 @@
 //! forced breaks (a system break and a page break), version 5 the spacing (a global spacing that
 //! is not the default, a passage of two bars and one bar alone), version 6 forced stem directions
 //! (a grace chord and two chords of the piano's first voice), version 7 the kinds of two instruments
-//! (the flute and the horn; the piano's stays unknown).
+//! (the flute and the horn; the piano's stays unknown), version 8 the short names of the same two.
 //!
 //! # One document per version
 //! [`everything`] is the document of the **current** format version, with every object that
@@ -27,8 +27,8 @@
 //! later versions added: `build(1)` without the ottava lines, the groups, the breaks and the
 //! spacing, `build(2)` without the groups, the breaks and the spacing, `build(3)` without the
 //! breaks and the spacing, `build(4)` without the spacing and the stem directions, `build(5)`
-//! without the stem directions, `build(6)` without the kinds. Those are the documents of the older golden files, which are never
-//! written again (`golden_docs::everything_v1` to `everything_v6`, kept there because only the golden test uses them). The objects of each version are added after those of the previous ones, so the
+//! without the stem directions, `build(6)` without the kinds, `build(7)` without the short names. Those are the documents of the older golden files, which are never
+//! written again (`golden_docs::everything_v1` to `everything_v7`, kept there because only the golden test uses them). The objects of each version are added after those of the previous ones, so the
 //! documents share every ID up to them.
 
 #![expect(
@@ -107,7 +107,7 @@ fn meters() -> MeterMap {
 
 /// The document of the current format version (see the module documentation).
 pub(crate) fn everything() -> Document {
-    build(7)
+    build(8)
 }
 
 /// The document as format version `version` knew it (see the module documentation).
@@ -575,6 +575,13 @@ pub(crate) fn build(version: u32) -> Document {
     if version >= 7 {
         for (track, kind) in [(flute, InstrumentKind::Flute), (horn, InstrumentKind::Horn)] {
             b.set_instrument_kind(track, Some(kind)).unwrap();
+        }
+    }
+
+    // Version 8: the short names of the same two (ADR-0068 AC1). The piano has none.
+    if version >= 8 {
+        for (track, short) in [(flute, "Fl."), (horn, "Cor.")] {
+            b.set_instrument_abbreviation(track, short).unwrap();
         }
     }
     b.build().unwrap()

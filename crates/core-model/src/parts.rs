@@ -130,6 +130,8 @@ pub struct TrackParts {
     pub instrument: InstrumentId,
     /// The instrument's name, as the user typed it.
     pub name: String,
+    /// The short form of the name, empty when there is none (ADR-0068 AC1).
+    pub abbreviation: String,
     /// What the instrument is, if known (ADR-0068 IN1).
     pub kind: Option<InstrumentKind>,
     /// The interval from written to sounding pitch (ADR-0023 §7).
@@ -233,6 +235,7 @@ impl Document {
             id: track.id,
             instrument: instrument.id,
             name: instrument.name.clone(),
+            abbreviation: instrument.abbreviation.clone(),
             kind: instrument.kind,
             transposition: instrument.transposition,
             staves: instrument
@@ -412,6 +415,7 @@ impl Loader {
                 b.insert_instrument_track(TrackSpec {
                     kind: track.kind,
                     name: track.name.clone(),
+                    abbreviation: track.abbreviation.clone(),
                     transposition: track.transposition,
                     clefs: &clefs,
                     with_voices: false,

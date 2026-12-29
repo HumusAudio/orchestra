@@ -1355,11 +1355,21 @@ fn random_break_command(doc: &Document, a: usize, b: usize) -> Option<Command> {
     Some(Command::SetBreak { bar, kind })
 }
 
-/// One random command on the instruments (`op` 28, F2.22e1, ADR-0068): a new one of any kind, or
+/// One random command on the instruments (`op` 28, F2.22e1, ADR-0068): one renamed, a new one of any kind, or
 /// of none, at any position (one past the last included, and sometimes beyond it: refused), or
 /// one removed with all its music, down to the last.
 fn random_instrument_command(doc: &Document, a: usize, b: usize) -> Option<Command> {
     let tracks = doc.tracks();
+    // A new name and short name, the name sometimes blank (refused) and the pair sometimes the
+    // one it has (nothing to do): F2.22e3a, ADR-0068 AC8 and AC9.
+    if b % 7 == 1 {
+        let track = tracks.get(a % tracks.len().max(1))?;
+        return Some(Command::RenameInstrument {
+            track: track.id(),
+            name: ["Flute", "Violino in Si♭", " "][a % 3].to_owned(),
+            abbreviation: ["", "Fl."][b % 2].to_owned(),
+        });
+    }
     if b.is_multiple_of(3) {
         let track = tracks.get(a % tracks.len().max(1))?;
         return Some(Command::RemoveInstrument(track.id()));

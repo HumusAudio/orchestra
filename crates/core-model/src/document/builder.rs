@@ -226,6 +226,7 @@ impl DocumentBuilder {
         self.insert_instrument_track(TrackSpec {
             kind: None,
             name: name.into(),
+            abbreviation: String::new(),
             transposition,
             clefs,
             with_voices: true,
@@ -249,6 +250,26 @@ impl DocumentBuilder {
             .find(|t| t.id == track)
             .ok_or(DocumentError::UnknownTrack(track))?;
         target.instrument.kind = kind;
+        Ok(())
+    }
+
+    /// Gives the instrument of `track` the short form of its name, printed before every system but
+    /// the first (ADR-0068 AC1); an empty text means none. O(tracks).
+    ///
+    /// # Errors
+    /// [`DocumentError::UnknownTrack`]; the builder is unchanged on error.
+    pub fn set_instrument_abbreviation(
+        &mut self,
+        track: TrackId,
+        abbreviation: impl Into<String>,
+    ) -> Result<(), DocumentError> {
+        let target = self
+            .doc
+            .tracks
+            .iter_mut()
+            .find(|t| t.id == track)
+            .ok_or(DocumentError::UnknownTrack(track))?;
+        target.instrument.abbreviation = abbreviation.into();
         Ok(())
     }
 

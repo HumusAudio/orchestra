@@ -95,6 +95,8 @@ pub struct ChangeSet {
     groups: bool,
     /// Whether a track was inserted or removed (F2.22e1, ADR-0068 IN5).
     tracks: bool,
+    /// Whether the name or the short name of an instrument changed (F2.22e3a, ADR-0068 AC8).
+    names: bool,
     /// The bars whose forced break (ADR-0059) was set, changed or removed, sorted, without
     /// duplicates: engraving breaks the lines again from the earliest of them. Read from the break
     /// itself while the edit applies it, since a removed break no longer says where it was. A bar
@@ -189,6 +191,15 @@ impl ChangeSet {
         self.tracks
     }
 
+    /// Whether the name or the short name of an instrument that stays in the document changed
+    /// (F2.22e3a, ADR-0068 AC8): engraving prints them left of the staves and makes room for the
+    /// widest. A track that came or went says [`tracks_changed`](Self::tracks_changed) instead.
+    /// Playback reads nothing here: a name changes no sound. O(1).
+    #[must_use]
+    pub const fn names_changed(&self) -> bool {
+        self.names
+    }
+
     /// The bars whose forced break was set, changed or removed, sorted (ADR-0059). O(1).
     #[must_use]
     pub fn breaks_changed(&self) -> &[BarId] {
@@ -215,6 +226,7 @@ impl ChangeSet {
             && self.ottavas.is_empty()
             && !self.groups
             && !self.tracks
+            && !self.names
             && self.breaks.is_empty()
             && !self.tolerance
     }
@@ -241,6 +253,7 @@ impl ChangeSet {
             ottavas,
             groups,
             tracks,
+            names,
             breaks,
             tolerance,
             tempo_dirty,
@@ -257,6 +270,7 @@ impl ChangeSet {
         ottavas.clear();
         *groups = false;
         *tracks = false;
+        *names = false;
         breaks.clear();
         *tolerance = false;
         *tempo_dirty = false;
@@ -305,6 +319,11 @@ impl ChangeSet {
     /// Records that the tolerance thresholds changed. O(1).
     pub(crate) const fn tolerance(&mut self) {
         self.tolerance = true;
+    }
+
+    /// Records that an instrument's name or short name changed. O(1).
+    pub(crate) const fn names(&mut self) {
+        self.names = true;
     }
 
     /// Records that the form changed without a form marking of its own being named: a track that
@@ -374,6 +393,7 @@ impl ChangeSet {
         self.form |= other.form;
         self.groups |= other.groups;
         self.tracks |= other.tracks;
+        self.names |= other.names;
         self.tolerance |= other.tolerance;
         for instrument in other.dynamics {
             self.dynamics(instrument);

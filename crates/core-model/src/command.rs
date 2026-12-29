@@ -429,6 +429,20 @@ pub enum Command {
     /// track may be removed: a score without instruments is valid. One step of undo, which
     /// brings everything back with the same IDs.
     RemoveInstrument(TrackId),
+    /// Gives a track's instrument another name and another short name (F2.22e3a, ADR-0068 AC8):
+    /// the texts printed left of the staves, the name before the first system and the abbreviation
+    /// before the others. The abbreviation may be empty, the name may not
+    /// ([`DocumentError::BlankInstrumentName`]). What the instrument is (its kind), its staves and its
+    /// music stay as they are. Nothing happens, and no step of undo is made, when both are already
+    /// so.
+    RenameInstrument {
+        /// The track.
+        track: TrackId,
+        /// The full name.
+        name: String,
+        /// The short name, or an empty text for none.
+        abbreviation: String,
+    },
 }
 
 /// A new event: where it goes and what it is (the input of [`Command::EnterEvent`]).
@@ -588,6 +602,11 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
             crate::instrument::add_instrument(tx, instrument, *at)
         }
         Command::RemoveInstrument(track) => crate::instrument::remove_instrument(tx, *track),
+        Command::RenameInstrument {
+            track,
+            name,
+            abbreviation,
+        } => crate::instrument::rename_instrument(tx, *track, name, abbreviation),
     }
 }
 

@@ -281,6 +281,10 @@ pub struct NewInstrument {
     pub kind: Option<InstrumentKind>,
     /// Its name: the user's text, or the interface's name for the kind when it was added (Z10).
     pub name: String,
+    /// The short form of its name, printed before every system but the first; empty for none
+    /// (ADR-0068 AC1). [`of_kind`](Self::of_kind) leaves it empty: like the name, its text comes
+    /// from the caller, who knows the user's language.
+    pub abbreviation: String,
     /// The interval from written to sounding pitch (ADR-0023 §7).
     pub transposition: Interval,
     /// One clef per staff, top to bottom: between 1 and
@@ -297,6 +301,7 @@ impl NewInstrument {
         Ok(Self {
             kind: Some(kind),
             name: name.into(),
+            abbreviation: String::new(),
             transposition: kind.transposition()?,
             clefs: kind.clefs().to_vec(),
         })
@@ -306,6 +311,37 @@ impl NewInstrument {
 // ------------------------------------------------------------------------------------------------
 // Commands
 // ------------------------------------------------------------------------------------------------
+
+/// Executes [`Command::RenameInstrument`](crate::Command::RenameInstrument): one
+/// [`Edit::SetNames`], or nothing at all when both texts are already what is asked, so that
+/// confirming a dialog without changes leaves no empty step of undo. O(tracks + text).
+///
+/// # Errors
+/// [`DocumentError::UnknownTrack`]; [`DocumentError::BlankInstrumentName`] for a name without a
+/// visible character (AC9: lists and the screen reader need something to say).
+pub(crate) fn rename_instrument(
+    tx: &mut Transaction<'_>,
+    track: TrackId,
+    name: &str,
+    abbreviation: &str,
+) -> Result<(), CommandError> {
+    let instrument = tx
+        .document()
+        .track(track)
+        .ok_or(DocumentError::UnknownTrack(track))?
+        .instrument();
+    if name.trim().is_empty() {
+        return Err(DocumentError::BlankInstrumentName.into());
+    }
+    if instrument.name() == name && instrument.abbreviation() == abbreviation {
+        return Ok(());
+    }
+    tx.apply(Edit::SetNames {
+        track,
+        name: name.into(),
+        abbreviation: abbreviation.into(),
+    })
+}
 
 /// Executes [`Command::AddInstrument`](crate::Command::AddInstrument): builds the whole track,
 /// rests included, then inserts it with one [`Edit::Insert`].
@@ -333,6 +369,7 @@ pub(crate) fn add_instrument(
         TrackSpec {
             kind: new.kind,
             name: new.name.clone(),
+            abbreviation: new.abbreviation.clone(),
             transposition: new.transposition,
             clefs: &new.clefs,
             with_voices: true,

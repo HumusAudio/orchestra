@@ -64,7 +64,9 @@ pub use migrate::MigrationError;
 ///   and padding, and the factors of single bars and passages.
 /// - **6** (F2.22c2b, ADR-0067): the stem directions forced on chords in the `layout` section.
 /// - **7** (F2.22e1, ADR-0068): what an instrument is, in its track (`kind`).
-pub const FORMAT_VERSION: u32 = 7;
+/// - **8** (F2.22e3a, ADR-0068 AC1): the short form of an instrument's name, in its track
+///   (`abbreviation`).
+pub const FORMAT_VERSION: u32 = 8;
 
 /// The extension of a project file, without the dot (ADR-0029 S14): `Name.orchestra`. The file
 /// choosers' filter uses it (ADR-0050 DG4, F2.12a5a), so the program has one spelling of it.
