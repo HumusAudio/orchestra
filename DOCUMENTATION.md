@@ -3644,6 +3644,14 @@ property test of the commands draws a 29th kind of command (`op` 28), down to a 
 instruments; so do the engraving oracle (op 32) and playback's `tests/update_props.rs`, which also
 has the fixed case of the replaced instrument.
 
+**The short name and the renaming (F2.22e3a, AC1, AC8, AC9).** An instrument also has an
+`abbreviation()`, the user's text like the name, empty when there is none; `NewInstrument` has the same
+field. `Command::RenameInstrument { track, name, abbreviation }` changes both with one edit
+(`Edit::SetNames`) and one step of undo; asking for what is already there does nothing. A name without a
+visible character is refused (`BlankInstrumentName`): the lists and the screen reader need something to
+say. An older file with a blank name still opens. `ChangeSet::names_changed()` tells the engraver;
+playback ignores it.
+
 ### orchestra-text
 
 The crate every other crate goes through to put letters and musical symbols on the screen
@@ -5386,6 +5394,57 @@ million for `pages`, which places every system (the estimates cost about 144 mil
 the breaking 73). Reserving the boxes' vectors at once and reading each staff's extremes from its
 boxes took the estimate from 175 to 144 million.
 
+#### The names of the instruments (`names`, `page`, `breaking`, F2.22e3a)
+
+`src/names.rs` (step F2.22e3a, ADR-0068, the owner's choices AC1–AC7 of 2026-12-29) prints the names
+of the instruments left of the systems: the **full name** before the first, the **abbreviation** before
+the others. Both are texts of the document (`Instrument::name()`, `Instrument::abbreviation()`);
+nothing is derived from the instrument's kind, because it would change with the interface's language.
+
+```rust
+let names = Names::new(doc, engraver.staves(), words, geometry.line_width());
+names.first().indent();                       // how far the first system moves right
+names.of_system(system.first).draw(&mut row); // adds the letters, moves the bars
+```
+
+**The rules.** One instrument shows no name. A set of names (the full ones, the short ones) indents its
+systems by its widest name plus the gap (`NAME_GAP`), the brackets and the braces; a set without text
+does not indent at all, and the brackets hang in the margin as before. A name wider than a quarter of
+the line (`NAME_LIMIT`) goes on in further lines, broken between words; a single word wider than that is
+cut between two letters, so a pasted text can never push the music off the page. The names are aligned
+on the right and centred on the height of the instrument's staves.
+
+**The letters.** They are items of the row's first bar, of a kind of their own (`ItemKind::NameGlyph`):
+like the score's words, but in the upright face, `FaceId::SourceSerifRegular`, which the program now
+carries. That face has no ♭, ♮ or ♯, and "Clarinet in B♭" is an ordinary name: those three characters
+are drawn with Bravura's small accidentals, placed on the line as letters are.
+
+**Why the bars move, and nothing else.** `RowNames::draw` adds the indentation to the `x` of every bar
+of the placed row. Everything that reads a row (drawing, clicks, the selection, the caret) already
+goes through that `x`, so none of it had to change.
+
+**Two widths for the breaking.** `BreakSetting` has `line_width` and `first_width`. Only the system that
+starts at bar 0 is the first, so only the optimum kept for bar 0 depends on `first_width`: changing a
+full name solves that one entry again, changing the widest short name all of them. One trap: when
+bars are inserted or removed at the very start, the entry of the old or new bar 0 was solved with the
+other width, so `follow_bars` marks it stale.
+
+**After a change.** `ChangeSet::names_changed()` says that a name changed; the page view lays the names
+out again for that, for a track that came or went and for a group (whose brackets push the names). It
+then compares the new sets with the old ones: another full name places the first system again, another
+short one every system, and only another width breaks lines again. A brace is wider the taller it is, and its
+height is known only once the row is placed: 1 staff space is kept for it, and a wider one moves the names
+of its own system left by the difference.
+
+**Cost** (`benches/layout.rs`, `renaming`: the worst case, a wider short name that breaks the whole score
+again, lazy view, instructions, normal / heavy): 4.4 / 123 million. Laying out the names when a score opens costs
+about 0.25 million, mostly the first use of the face; each word is shaped once.
+
+**Tests.** `tests/names.rs` (8 cases): which name before which system, right alignment and margins; one
+instrument, no text; the centre of one and two staves; long names and an endless word; the flat; the
+bracket; what a renaming places again, and undo like a fresh view; the constants against the font. The
+oracle renames too (op 32) and compares names, widths and systems with fresh ones after every step.
+
 #### Stem directions chosen by the user (`cell`, `cell::grace`, `engraver`, F2.22c2b)
 
 The cell reads the document's choice for every chord while it gathers its events
@@ -5505,10 +5564,10 @@ so both draw the same views.
 
 #### The project file
 
-`crates/io/src/project/` implements the project file, today in **version 7** (ADR-0029, with the
+`crates/io/src/project/` implements the project file, today in **version 8** (ADR-0029, with the
 owner's choices I1–I10 of 2026-11-06; version 2 added the ottava lines in F2.19c2a, version 3 the
 instrument groups in F2.20a2b1, version 4 the `layout` section with the forced breaks in F2.20a3b,
-version 5 the spacing in that section in F2.20b1, version 6 the stem directions there in F2.22c2b, version 7 the instruments' kinds in F2.22e1): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
+version 5 the spacing in that section in F2.20b1, version 6 the stem directions there in F2.22c2b, version 7 the instruments' kinds in F2.22e1, version 8 their short names in F2.22e3a): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
 `serde_json`, which only this crate uses (the model has no serialisation dependency, S4). The
 public API is four functions:
 
@@ -5601,10 +5660,13 @@ object with full names.
   `"bar_spacing": [{"bar", "factor"}]`, one record per bar in score order, omitted when empty;
   `FileV4` keeps its name, its own fields did not change). The migration `v4 → v5` only raises the
   version number, and `tests/golden/v5/` holds `spacing` and the `everything` of that version; version 6 added the stem directions to that section (ADR-0067), so `LayoutV6` and the new `StemV6` carry a 6 (`"stems": [{"event", "stem"}]`, `stem` `"up"` or `"down"`, one record per chord sorted by event ID, omitted when empty). The migration `v5 → v6` only raises the version number, and `tests/golden/v6/` holds `stems` and the `everything` of that version; version 7
-  added to a track what its instrument is (ADR-0068), so `TrackV2` became `TrackV7` (`"kind":
+  added to a track what its instrument is (ADR-0068), so `TrackV2` became `TrackV7` (today `TrackV8`) (`"kind":
   "violin"`, one of 30 English names, omitted when unknown; another name is a schema error). The
   migration `v6 → v7` only raises the version number, and `tests/golden/v7/` holds
-  `instrument_kinds`, with one instrument of every kind, and today's `everything`. Every other record keeps its `V1` name; structural absences
+  `instrument_kinds`, with one instrument of every kind, and the
+  `everything` of that version; version 8 added the short name (ADR-0068 AC1: `"abbreviation": "Vl. 1"`, omitted when empty).
+  The migration `v7 → v8` only raises the version number, and `tests/golden/v8/` holds
+  `short_names` and today's `everything`. Every other record keeps its `V1` name; structural absences
   (no dots, no tie, zero offsets, empty lists) are omitted, settings (the tolerance, the numbering
   style, a tuplet's bracket and number, a hairpin's style) always written (S6). The counter's
   `next_id` is a newtype, so that a missing field is an error and `null` means "exhausted".
@@ -11582,7 +11644,8 @@ preset has no spacing choices), and on 2026-12-24 (F2.22c2b, version 6) for all 
 (`"orchestra_format": 6`, lengths unchanged, the old hashes back with the byte set to `5`: the
 presets have no stem choices), and on 2026-12-27
 (F2.22e1, version 7) for all six once more (`"orchestra_format": 7`, the old hashes back with the
-byte set to `6`: those scores' instruments are of unknown kind). The full scores changed those days for their own
+byte set to `6`: those scores' instruments are of unknown kind), and on 2026-12-29 (F2.22e3a, version 8) for all six
+again (`"orchestra_format": 8`, the old hashes back with the byte set to `7`: no short names). The full scores changed those days for their own
 reasons too, each checked the same way: with the new objects taken out (the groups in F2.20a2b1,
 the forced breaks in F2.20a3b: a page break before section C and before every movement but the
 first, a system break before the coda) and the counter lowered by their number, the bytes of the

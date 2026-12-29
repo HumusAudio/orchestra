@@ -125,16 +125,16 @@ impl Words {
         let index = if let Some(index) = self.cache.iter().position(|(w, _)| &**w == word) {
             index
         } else {
-            let glyphs = self.shape_new(word);
+            let glyphs = self.shape_in(FaceId::SourceSerifItalic, word);
             self.cache.push((word.into(), glyphs.into_boxed_slice()));
             self.cache.len() - 1
         };
         self.cache.get(index).map_or(&[], |(_, glyphs)| &**glyphs)
     }
 
-    /// Shapes `word` (see [`shape`](Self::shape)), without the cache.
-    fn shape_new(&mut self, word: &str) -> Vec<WordGlyph> {
-        let style = TextStyle::new(FaceId::SourceSerifItalic, TEXT_EM);
+    /// Shapes `word` in `face` (see [`shape`](Self::shape)), without the cache.
+    fn shape_in(&mut self, face: FaceId, word: &str) -> Vec<WordGlyph> {
+        let style = TextStyle::new(face, TEXT_EM);
         if self
             .shaper
             .layout(&self.faces, word, style, None, &mut self.layout)
@@ -148,7 +148,7 @@ impl Words {
             .iter()
             .filter_map(|g| {
                 let id = u16::try_from(g.glyph.0).ok()?;
-                let advance = self.advance(g.glyph);
+                let advance = self.advance(face, g.glyph);
                 Some(WordGlyph {
                     id,
                     x: g.x - origin,
@@ -158,18 +158,33 @@ impl Words {
             .collect()
     }
 
+    /// The glyphs of `text`, a run of an instrument's name without spaces, in the **upright** face
+    /// at [`TEXT_EM`] (F2.22e3a). Not cached: names are shaped once when the score opens or one
+    /// of them changes, and kept by whoever draws them (`crate::names`); a cache would only
+    /// gather every text the user ever typed. O(n) in its characters.
+    pub(crate) fn shape_upright(&mut self, text: &str) -> Vec<WordGlyph> {
+        self.shape_in(FaceId::SourceSerifRegular, text)
+    }
+
+    /// The width of a space of the upright face, staff spaces. O(log n) in the face's characters.
+    pub(crate) fn upright_space(&self) -> f32 {
+        let face = FaceId::SourceSerifRegular;
+        self.faces
+            .glyph_for_char(face, ' ')
+            .and_then(|id| self.faces.advance(face, id, TEXT_EM).ok())
+            .unwrap_or(TEXT_EM / 4.0)
+    }
+
     /// The width of a space between two words, staff spaces. O(1).
     #[must_use]
     pub const fn space(&self) -> f32 {
         self.space
     }
 
-    /// The advance of a glyph of the text face at [`TEXT_EM`], staff spaces (0 if the size were
+    /// The advance of a glyph of `face` at [`TEXT_EM`], staff spaces (0 if the size were
     /// refused, which it never is).
-    fn advance(&self, glyph: GlyphId) -> f32 {
-        self.faces
-            .advance(FaceId::SourceSerifItalic, glyph, TEXT_EM)
-            .unwrap_or(0.0)
+    fn advance(&self, face: FaceId, glyph: GlyphId) -> f32 {
+        self.faces.advance(face, glyph, TEXT_EM).unwrap_or(0.0)
     }
 }
 

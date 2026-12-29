@@ -134,8 +134,33 @@ const MAX_STEPS: usize = 64;
 pub struct BreakSetting {
     /// The width of a system, staff spaces: the page's width inside its margins.
     pub line_width: f32,
+    /// The width of the **first** system, staff spaces: narrower than the others when the full
+    /// names of the instruments stand before it (F2.22e3a, ADR-0068 AC4). The first system is the
+    /// one that starts at bar 0, so only bar 0's optimum depends on it.
+    pub first_width: f32,
     /// The prefix's gaps (the same the systems are placed with).
     pub gaps: PrefixGaps,
+}
+
+impl BreakSetting {
+    /// Every system of the same width, `line_width`: a score that shows no names.
+    #[must_use]
+    pub const fn even(line_width: f32, gaps: PrefixGaps) -> Self {
+        Self {
+            line_width,
+            first_width: line_width,
+            gaps,
+        }
+    }
+
+    /// The width of a system starting at bar `first`. O(1).
+    const fn width_from(&self, first: usize) -> f32 {
+        if first == 0 {
+            self.first_width
+        } else {
+            self.line_width
+        }
+    }
 }
 
 /// One system: a run of consecutive bars and the force they are spaced with.
@@ -336,6 +361,28 @@ impl Breaker {
         self.systems = systems;
     }
 
+    /// Changes the width of the first system and of the others (F2.22e3a: the names left of the
+    /// systems changed). Answers whether either did. The optima that depended on a changed width are
+    /// stale from now on: all of them, or bar 0's alone when only the first system's changed. The
+    /// systems follow at the next [`Self::reoptimise`], which the caller runs after
+    /// [`Self::apply`]. O(1).
+    pub(crate) fn set_widths(&mut self, first_width: f32, line_width: f32) -> bool {
+        let same = |a: f32, b: f32| a.to_bits() == b.to_bits();
+        let line_same = same(self.setting.line_width, line_width);
+        if line_same && same(self.setting.first_width, first_width) {
+            return false;
+        }
+        self.setting.line_width = line_width;
+        self.setting.first_width = first_width;
+        let n = self.bars.len();
+        self.valid_from = if line_same {
+            self.valid_from.max(1).min(n)
+        } else {
+            n
+        };
+        true
+    }
+
     /// Runs the whole programme again from bar 0 and follows the optimum from there: the
     /// explicit full re-optimisation of EG5 (systems above the edit may move). O(n · k) systems
     /// tried for the stale entries only.
@@ -424,6 +471,10 @@ impl Breaker {
             }
         }
         moved.extend(update.widths_changed.iter().map(|b| b.get() as usize));
+        // Another bar is now the first one: its system has the first system's width.
+        if spliced && head == 0 {
+            moved.push(0);
+        }
         // A forced break set, changed or removed before bar `f`: as if bars `f − 1` and `f`
         // changed width (module docs, "Forced breaks"). A bar gone with its break was spliced.
         for bar in change.breaks_changed() {
@@ -517,6 +568,16 @@ impl Breaker {
         } else {
             self.valid_from.max(new_end)
         };
+        // Only the optimum of bar 0 is solved with the first system's width (F2.22e3a). When bars
+        // came or went at the very start, the old bar 0 now lies at `new_end` (nothing was removed
+        // before it), or the bar at `new_end` = 0 has just become the first: either way that one
+        // entry was solved with the other width.
+        if head == 0 && (old_end == 0 || new_end == 0) {
+            self.valid_from = self
+                .valid_from
+                .max(new_end.saturating_add(1))
+                .min(now.len());
+        }
         // Systems starting after the head are dropped by the caller's update (the lowest moved
         // bar is at most `head`); the kept ones lie before it and keep their positions.
         self.systems.retain(|s| s.first + s.bars <= head);
@@ -676,12 +737,8 @@ impl Breaker {
         columns.push(engraver.columns(bar)?);
         let last = j + 1 == self.bars.len();
         let width = self.run_constant(i, j, last);
-        let fit = fit(
-            columns,
-            self.setting.line_width - width,
-            self.setting.line_width,
-            last,
-        );
+        let line = self.setting.width_from(i);
+        let fit = fit(columns, line - width, line, last);
         (!fit.overfull || i == j).then_some(fit)
     }
 

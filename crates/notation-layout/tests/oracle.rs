@@ -76,6 +76,7 @@ use orchestra_notation_layout::engraver::Engraver;
 use orchestra_notation_layout::line::{
     BarInput, PlacedRow, PrefixGaps, RowSetting, place, place_row,
 };
+use orchestra_notation_layout::names::Names;
 use orchestra_notation_layout::page::{PageGeometry, PageView};
 use orchestra_notation_layout::text::Words;
 use proptest::prelude::*;
@@ -355,11 +356,21 @@ fn spacing_step(doc: &Document, a: usize, b: usize) -> Option<Command> {
     })
 }
 
-/// The step on instruments (op 32, F2.22e1, ADR-0068): one of any kind added anywhere in the
+/// The step on instruments (op 32, F2.22e1, ADR-0068): one renamed, one of any kind added anywhere in the
 /// score, or one removed with its music, down to a score without instruments, which the engine
 /// and the page views must follow like a fresh one.
 fn instrument_step(doc: &Document, a: usize, b: usize) -> Option<Command> {
     let tracks = doc.tracks();
+    // Another name or short name (F2.22e3a): only the first system's names, only the others', both,
+    // none; short and long enough to change the indentation, on one line and on several.
+    if b % 7 == 1 {
+        let track = tracks.get(a % tracks.len().max(1))?;
+        return Some(Command::RenameInstrument {
+            track: track.id(),
+            name: ["New", "Clarinetto basso in Si♭", "Flute"][a / 3 % 3].to_owned(),
+            abbreviation: ["", "Fl.", "Cl. b. 2"][b / 7 % 3].to_owned(),
+        });
+    }
     if b.is_multiple_of(3) {
         let track = tracks.get(a % tracks.len().max(1))?;
         return Some(Command::RemoveInstrument(track.id()));
@@ -1113,6 +1124,18 @@ fn check_pages(
             return Err(format!("the kept system at bar {} is stale", system.first));
         }
     }
+    // The names and the widths they leave to the systems (F2.22e3a), like fresh ones.
+    let line = view.geometry().line_width();
+    let names = Names::new(doc, engraver.staves(), words, line);
+    if names != *view.names() {
+        return Err("the names are stale".to_owned());
+    }
+    let setting = breaker.setting();
+    if (setting.first_width, setting.line_width)
+        != (line - names.first().indent(), line - names.rest().indent())
+    {
+        return Err("the breaking has not the widths the names leave".to_owned());
+    }
     if view.systems().len() != breaker.systems().len() {
         return Err("placed systems and breaking disagree".to_owned());
     }
@@ -1131,7 +1154,7 @@ fn check_pages(
                 })
             })
             .collect();
-        let again = place_row(
+        let mut again = place_row(
             doc,
             words,
             engraver.staves(),
@@ -1146,6 +1169,7 @@ fn check_pages(
                 drawn: None,
             },
         );
+        names.of_system(system.first).draw(&mut again);
         if placed.row.as_ref() != Some(&again) {
             return Err(format!(
                 "the placed system at bar {} is stale",

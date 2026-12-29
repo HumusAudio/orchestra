@@ -192,11 +192,13 @@ pub fn record_items_where(
         paint,
         keep,
     );
-    record_text(recorder, items, &at, staff_space, paint, keep);
+    record_text(recorder, items, &at, (staff_space, false), paint, keep);
+    record_text(recorder, items, &at, (staff_space, true), paint, keep);
 }
 
-/// Records the text glyphs of `items` (the score's words, F2.19d1) as one glyph run of the score's
-/// text face at [`TEXT_EM`] staff spaces per em. The run's box is the union of the glyphs' boxes
+/// Records the text glyphs of `items` of one face as one glyph run: the score's words in its italic
+/// text face (F2.19d1), or, when `setting.1` is set, the instruments' names in the upright one
+/// (F2.22e3a), at [`TEXT_EM`] staff spaces per em. The run's box is the union of the glyphs' boxes
 /// relative to each origin: their advance across, the face's ascent and descent up and down (what
 /// the engraver uses for collisions too). Nothing is recorded for items without text, or whose
 /// text `keep` refuses. O(items).
@@ -204,14 +206,19 @@ fn record_text(
     recorder: &mut Recorder<'_>,
     items: &[Item],
     at: &dyn Fn(f32, f32) -> Point,
-    staff_space: f32,
+    setting: (f32, bool),
     paint: impl Into<Paint> + Copy,
     keep: &impl Fn(&Item) -> bool,
 ) {
+    let (staff_space, names) = setting;
     let size = TEXT_EM * staff_space;
     let mut right: Option<f32> = None;
     for item in items.iter().filter(|i| keep(i)) {
-        if let Shape::TextGlyph { advance, .. } = item.shape() {
+        if let Shape::TextGlyph {
+            advance, upright, ..
+        } = item.shape()
+            && upright == names
+        {
             right = Some(right.map_or(advance, |r| r.max(advance)));
         }
     }
@@ -228,10 +235,17 @@ fn record_text(
         .iter()
         .filter(|i| keep(i))
         .filter_map(|item| match item.shape() {
-            Shape::TextGlyph { id, .. } => Some((GlyphId(u32::from(id)), at(item.x(), item.y()))),
+            Shape::TextGlyph { id, upright, .. } if upright == names => {
+                Some((GlyphId(u32::from(id)), at(item.x(), item.y())))
+            }
             _ => None,
         });
-    recorder.glyphs(FaceId::SourceSerifItalic, size, face_box, glyphs, paint);
+    let face = if names {
+        FaceId::SourceSerifRegular
+    } else {
+        FaceId::SourceSerifItalic
+    };
+    recorder.glyphs(face, size, face_box, glyphs, paint);
 }
 
 /// Records the ties (F2.19b1) and slurs (F2.19b2) of `items` that `keep` accepts, each a filled

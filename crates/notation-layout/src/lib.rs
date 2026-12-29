@@ -27,6 +27,8 @@
 //! - [`hit`] (step F2.21c2a, ADR-0063 SL1): what a point of a placed system touches (its bar, its
 //!   staff, the object under it), for the selection.
 //!
+//! - [`names`] (step F2.22e3a, ADR-0068): the names of the instruments left of the systems.
+//!
 //! The architecture everything else follows is ADR-0056 (four cached stages: cells, columns,
 //! breaking, systems).
 //!
@@ -51,6 +53,7 @@ pub mod engraver;
 pub mod hit;
 pub mod item;
 pub mod line;
+pub mod names;
 mod numeric;
 pub mod ottava;
 pub mod page;

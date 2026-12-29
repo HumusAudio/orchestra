@@ -205,9 +205,13 @@ scrivi.
 Togliere uno strumento toglie anche la sua musica. Orchestra non chiede conferma, perché *Modifica →
 Annulla* riporta tutto, e un solo *Annulla* disfa tutto quello che hai fatto nella finestra. Uno
 strumento già in partitura tiene il suo nome: un secondo violino accanto a _Violino_ si chiama _Violino
-2_. I nomi sono nella lingua che ha Orchestra quando aggiungi lo strumento. Li senti con un lettore di
-schermo; sulla partitura non sono ancora disegnati, e non puoi ancora cambiarli né spostare uno
-strumento a mano.
+2_. I nomi sono nella lingua che ha Orchestra quando aggiungi lo strumento.
+
+Quando gli strumenti sono almeno due, il loro nome sta a sinistra del primo sistema, e la musica si
+sposta a destra per fargli posto. Un pianoforte ha un nome solo, a metà fra i suoi due righi; un nome
+molto lungo continua su più righe. Prima degli altri sistemi c'è il nome abbreviato, se lo strumento ne
+ha uno: vedi _Vln._, _Vc._ e _Pno._ nella partitura d'esempio all'inizio di questo capitolo. Uno strumento da solo non mostra il
+nome. Non puoi ancora cambiare un nome, scrivere un'abbreviazione o spostare uno strumento a mano.
 
 == Scrivere le note
 

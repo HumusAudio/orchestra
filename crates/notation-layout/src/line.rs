@@ -698,7 +698,7 @@ fn space_staves(
 /// to one track); O(staves of the document + staves of the row × groups), one hash map of the
 /// document's staves per row (before F2.20a2b2, each staff of the row searched the instruments:
 /// O(staves²)).
-fn links(doc: &Document, staves: &[StaffId]) -> vertical::Links {
+pub(crate) fn links(doc: &Document, staves: &[StaffId]) -> vertical::Links {
     let mut staff_track: IdMap<StaffId, usize> = IdMap::default();
     let mut track_position: IdMap<TrackId, usize> = IdMap::default();
     for (position, track) in doc.tracks().iter().enumerate() {

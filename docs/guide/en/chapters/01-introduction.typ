@@ -192,8 +192,13 @@ written on. If nothing was selected, its first bar is selected: press *N* and wr
 Taking an instrument away also takes its music away. Orchestra does not ask first, because *Edit →
 Undo* brings everything back, and one *Undo* undoes all you did in the window. An instrument already in
 the score keeps its name: a second violin beside _Violin_ is called _Violin 2_. The names are in the
-language Orchestra has when you add the instrument. You hear them with a screen reader; they are not
-drawn on the score yet, and you cannot change them or move an instrument by hand yet.
+language Orchestra has when you add the instrument.
+
+With two instruments or more, their names stand left of the first system, and the music moves right to
+make room. A piano has one name, half way between its two staves; a very long name goes on in further
+lines. Before the other systems stands the short name, if the instrument has one: see _Vln._, _Vc._ and
+_Pno._ in the example score at the beginning of this chapter. An instrument alone shows no name. You cannot change a name, write
+a short one or move an instrument by hand yet.
 
 == Writing notes
 

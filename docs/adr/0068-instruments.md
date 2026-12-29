@@ -8,6 +8,8 @@
   of object, see its §19), ADR-0029 (format version 7, see its precision of the same date),
   ADR-0058 GR7 (what happens to groups when tracks come and go, now implemented), ADR-0066 SI3
   (a new bar is written with rests: so is a new instrument).
+- **Precisions:** F2.22e2, the window (2026-12-27); F2.22e3, the names on the score, file version 8
+  (2026-12-29).
 - **Amends:** nothing.
 
 ## Context
@@ -131,6 +133,47 @@ the version number. Details in ADR-0029's precision "version 7".
 - **AA8 — Key I**, as in MuseScore; no confirmation before removing.
 - **AA9 — The example `empty-piano`** of ADR-0066 J11 is removed: the program does its work now.
 
+### Precisions of F2.22e3, the names on the score (owner, 2026-12-29: AC1–AC10 approved as recommended)
+
+The step is split in two: **F2.22e3a**, the model, the file and the engraving; **F2.22e3b**, the
+abbreviations in the six languages, the dialog that changes the names, the guides.
+
+- **AC1 — The abbreviation is the user's text** in the document, beside the name (`abbreviation`,
+  empty for none). It is not derived from the kind: a derived one would change with the interface's
+  language. File **version 8** (precision of ADR-0029).
+- **AC2 — Older files** have none, and nothing stands before their later systems until the user writes
+  one. Nothing is guessed.
+- **AC3 — One instrument** shows no name and no indentation.
+- **AC4 — The indentation** is the widest name's width plus the brackets, the braces and a gap: the
+  full names' for the first system, the abbreviations' for the others. Without any text a set does
+  not indent, and the brackets hang in the margin as before.
+- **AC5 — Long names** go on in further lines, between words, beyond a quarter of the line; one word
+  wider than that is broken between two letters.
+- **AC6 — The place:** aligned on the right beside the brackets and braces, centred on the height of
+  the instrument's staves; a piano has one name.
+- **AC7 — The key** ("in B flat") is never added: whoever wants it writes it in the name.
+- **AC8 — Changing a name** (F2.22e3b): a double click on it in the score, or *Names…* in the
+  Instruments dialog; one small dialog with the two texts, one step of undo
+  (`Command::RenameInstrument`).
+- **AC9 — The name is required**, for the lists and the screen reader; the abbreviation may be empty.
+- **AC10 — Numbers** go in the abbreviation too: "Vl. 1", "Vl. 2" (F2.22e3b).
+
+**Details settled while writing F2.22e3a**, to be confirmed by the owner:
+
+1. The names are **upright**, in Source Serif 4 Regular, at the size of the score's words (2.2 staff
+   spaces, about 11 points at the default staff size). The face was in the repository for the
+   guides; the program now carries it too (235 KB, precision of ADR-0057).
+2. That face has no ♭ ♮ ♯: in a name they are drawn with Bravura's accidentals, small.
+3. The rule of the last system ("stretched only when more than half full") measures the **indented**
+   line.
+4. An old file with a blank name still opens and shows nothing there; only renaming refuses it.
+
+**How it is built.** `notation-layout`'s module `names` shapes the two sets once and again only when a
+name, a track or a group changes. The page view gives the breaking two widths, the first system's and
+the others'; only bar 0's optimum depends on the first. A placed row draws its names in its first bar
+and moves its bars right by the indentation, so everything that reads a row through its bars' `x`
+(drawing, clicks, the caret) needs no change.
+
 ## Alternatives rejected
 
 - **One edit per object** when an instrument is removed (every event, mark and voice): the edits
@@ -148,10 +191,13 @@ the version number. Details in ADR-0029's precision "version 7".
 
 ## Consequences
 
+- File version 8 since F2.22e3a (`tests/golden/v8/`: `short_names` and `everything`).
 - File version 7; golden files `tests/golden/v7/` (`instrument_kinds`, with every kind, and
   `everything`); versions 1–6 load through the chain. The reference scores' fingerprints change by
   the version number alone.
 - Adding or removing an instrument engraves the whole score again: to be measured in F2.23.
+- A wider abbreviation breaks the whole score into lines again: 4.4 M / 123 M instructions on the
+  normal / heavy plain score (benchmark `renaming`), once per renaming.
 - Automatic groups by family (ADR-0058) and the sounds of phase 3 have what they need to know.
 - Benchmarks `add_instrument` (0.47 M / 1.66 M instructions on the normal / heavy plain score) and
   `remove_instrument` (0.34 M / 3.57 M).

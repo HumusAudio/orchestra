@@ -337,10 +337,7 @@ fn update(input: Edited) -> (Edited, Update) {
 
 // The setting of the breaking: the default page's line width (A4, 15 mm margins, 7 mm staves).
 fn break_setting() -> BreakSetting {
-    BreakSetting {
-        line_width: PageGeometry::default().line_width(),
-        gaps: PrefixGaps::default(),
-    }
+    BreakSetting::even(PageGeometry::default().line_width(), PrefixGaps::default())
 }
 
 // A score with its cells and columns in the engine, ready to be broken.
@@ -551,10 +548,58 @@ fn repaging(input: Repage) -> (Repage, PageUpdate) {
     black_box(((editor, engraver, view, words, change, update), out))
 }
 
+// A new short name for the first instrument, wider than every other, with a **lazy** page view (what
+// the program uses) opened before it (F2.22e3a, ADR-0068 AC4).
+fn rename_short(size: Size) -> Repage {
+    let mut editor = Editor::new(plain(size, Instruments::Plain));
+    let mut engraver = Engraver::new(editor.document(), Options::default());
+    let mut words = Words::new(&faces());
+    let view = PageView::new_lazy(
+        editor.document(),
+        &engraver,
+        &mut words,
+        PageGeometry::default(),
+        PrefixGaps::default(),
+    );
+    let command = editor
+        .document()
+        .tracks()
+        .first()
+        .map(|track| Command::RenameInstrument {
+            track: track.id(),
+            name: "Piano".to_owned(),
+            abbreviation: "Pianof.".to_owned(),
+        });
+    let change = command
+        .and_then(|c| editor.execute(&c).ok())
+        .unwrap_or_default();
+    let update = engraver.apply(editor.document(), &change);
+    (editor, engraver, view, words, change, update)
+}
+
+// The page view after a renaming that indents every system but the first (F2.22e3a): the names shaped
+// again, the whole score broken into lines again for the new width, every system estimated. The
+// worst a renaming can cost; one that keeps the indentation breaks nothing again.
+#[library_benchmark]
+#[bench::normal(rename_short(Size::Normal))]
+#[bench::heavy(rename_short(Size::Heavy))]
+fn renaming(input: Repage) -> (Repage, PageUpdate) {
+    let (editor, engraver, mut view, mut words, change, update) = input;
+    let out = view.apply(
+        black_box(editor.document()),
+        &engraver,
+        &mut words,
+        &change,
+        &update,
+    );
+    black_box(((editor, engraver, view, words, change, update), out))
+}
+
 library_benchmark_group!(
     name = layout,
     benchmarks = [
-        cells, columns, row, full, update, breaking, rebreaking, pages, lazy_pages, repaging
+        cells, columns, row, full, update, breaking, rebreaking, pages, lazy_pages, repaging,
+        renaming
     ]
 );
 

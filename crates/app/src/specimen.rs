@@ -493,8 +493,15 @@ fn demo_document() -> Option<(Document, [StaffId; 4])> {
         .collect::<Option<Vec<_>>>()?;
     let unison = Interval::new(0, Rational::ZERO);
     let mut parts: Vec<(VoiceId, StaffId)> = Vec::new();
-    for clef in [Clef::TREBLE, Clef::BASS] {
-        let track = ok_or_bug(b.add_instrument_track("Demo", unison, &[clef]))?;
+    // The names are the document's own text, as a user writing in English would have it: the
+    // screenshots are always in en-US (CLAUDE.md §8). The short ones stand before the systems after
+    // the first (F2.22e3a).
+    for (name, short, clef) in [
+        ("Violin", "Vln.", Clef::TREBLE),
+        ("Cello", "Vc.", Clef::BASS),
+    ] {
+        let track = ok_or_bug(b.add_instrument_track(name, unison, &[clef]))?;
+        ok_or_bug(b.set_instrument_abbreviation(track, short))?;
         let instrument = b.document().track(track)?.instrument();
         parts.push((
             instrument.voices().first()?.id(),
@@ -569,6 +576,7 @@ fn demo_document() -> Option<(Document, [StaffId; 4])> {
 fn add_piano(b: &mut DocumentBuilder, bars: &[BarId]) -> Option<[StaffId; 2]> {
     let unison = Interval::new(0, Rational::ZERO);
     let track = ok_or_bug(b.add_instrument_track("Piano", unison, &[Clef::TREBLE, Clef::BASS]))?;
+    ok_or_bug(b.set_instrument_abbreviation(track, "Pno."))?;
     let instrument = b.document().track(track)?.instrument();
     let id = instrument.id();
     // An instrument made with its voices has one per staff, in the staves' order.

@@ -185,7 +185,9 @@ fn engraved_text() -> String {
                     rise,
                 } => format!("slur above {above} length {length:?} rise {rise:?}"),
                 Shape::SlurPeak => "slur peak".to_owned(),
-                Shape::TextGlyph { id, advance } => format!("text glyph {id} advance {advance:?}"),
+                Shape::TextGlyph { id, advance, .. } => {
+                    format!("text glyph {id} advance {advance:?}")
+                }
                 Shape::Brace { height, .. } => format!("brace height {height:?}"),
             };
             let _ = writeln!(

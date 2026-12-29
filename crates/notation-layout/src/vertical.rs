@@ -118,6 +118,17 @@ pub const BRACKET_GAP: f32 = 0.25;
 /// (F2.20a2b2, choice H2). Provisional.
 pub const SUB_BRACKET_GAP: f32 = 0.25;
 
+/// The left edge of the brackets' thick line, staff spaces from the row's start.
+const BRACKET_LEFT: f32 = -(BRACKET_GAP + ItemKind::Bracket.thickness());
+
+/// The left edge of the sub-brackets' line, staff spaces from the row's start.
+const SUB_BRACKET_LEFT: f32 = BRACKET_LEFT - SUB_BRACKET_GAP - ItemKind::SubBracket.thickness();
+
+/// The width kept for a brace beside the instruments' names, staff spaces (F2.22e3a): a piano's
+/// brace, about 14 staff spaces tall, is 1 wide. A taller one is wider, and the names of its
+/// system then move left by the difference (`crate::names`). Provisional.
+pub const BRACE_ROOM: f32 = 1.0;
+
 /// The y of a staff's bottom line, from its top line, staff spaces.
 const STAFF_HEIGHT: f32 = 4.0;
 
@@ -610,6 +621,42 @@ impl Links {
         }
     }
 
+    /// The left edge of the outermost column of brackets and sub-brackets the row uses, staff
+    /// spaces from its start (negative), or 0 without any: where a grouped instrument's brace
+    /// stands left of (G5). O(groups).
+    fn outermost(&self) -> f32 {
+        if self.groups.iter().any(|g| !g.bracket) {
+            SUB_BRACKET_LEFT
+        } else if self.groups.iter().any(|g| g.bracket) {
+            BRACKET_LEFT
+        } else {
+            0.0
+        }
+    }
+
+    /// The left edge of everything that stands left of the row: the brackets, the sub-brackets and
+    /// the braces, each brace counted [`BRACE_ROOM`] wide (its real width follows from its height,
+    /// known only once the row is placed). 0 or negative, staff spaces. The names of the
+    /// instruments stand left of it (F2.22e3a). O(staves × groups).
+    pub(crate) fn left_edge(&self) -> f32 {
+        let outermost = self.outermost();
+        self.instrument
+            .iter()
+            .enumerate()
+            .filter(|(_, joined)| **joined)
+            .map(|(k, _)| {
+                // Any two neighbouring staves of an instrument lie in a bracket exactly when the
+                // whole instrument does: a group covers whole tracks.
+                let right = if self.in_bracket(k, k + 1) {
+                    outermost
+                } else {
+                    0.0
+                };
+                right - BRACE_GAP - BRACE_ROOM
+            })
+            .fold(outermost, f32::min)
+    }
+
     /// Whether a bracket of the row covers staves `first..=last`.
     fn in_bracket(&self, first: usize, last: usize) -> bool {
         self.groups
@@ -682,23 +729,15 @@ pub(crate) fn join(out: &mut [PlacedBar], gaps: &[f32], links: &Links) {
     }
     // The columns left of the start line, right to left (H1): brackets, then sub-brackets. Each
     // is the left edge of its thick or thin line, staff spaces (negative: left of the staves).
-    let bracket_left = -(BRACKET_GAP + ItemKind::Bracket.thickness());
-    let sub_left = bracket_left - SUB_BRACKET_GAP - ItemKind::SubBracket.thickness();
     for group in &links.groups {
         if group.bracket {
-            draw_bracket(first, gaps, *group, bracket_left);
+            draw_bracket(first, gaps, *group, BRACKET_LEFT);
         } else {
-            draw_sub_bracket(first, gaps, *group, sub_left);
+            draw_sub_bracket(first, gaps, *group, SUB_BRACKET_LEFT);
         }
     }
     // The outermost column the row uses: where a grouped instrument's brace stands left of (G5).
-    let outermost = if links.groups.iter().any(|g| !g.bracket) {
-        sub_left
-    } else if links.groups.iter().any(|g| g.bracket) {
-        bracket_left
-    } else {
-        0.0
-    };
+    let outermost = links.outermost();
     // A brace for each run of an instrument's staves (E1): from the top line of its first staff
     // to the bottom line of its last.
     let mut k = 0;
