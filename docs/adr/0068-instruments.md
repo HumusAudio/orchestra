@@ -174,6 +174,53 @@ the others'; only bar 0's optimum depends on the first. A placed row draws its n
 and moves its bars right by the indentation, so everything that reads a row through its bars' `x`
 (drawing, clicks, the caret) needs no change.
 
+### Precisions of F2.22e3b, the short names (owner, 2026-12-29: AD1–AD5 approved as recommended)
+
+There is no single standard: publishers differ. The base is MuseScore Studio's six catalogues of
+instruments (`shortName`, read 2026-12-29), changed where another list or the full name we use says
+better; the glossary will mark them for review by native speakers.
+
+| Instrument | en-US | it | fr | de | es |
+|---|---|---|---|---|---|
+| Piccolo | Picc. | Ott. | Picc. | Picc. | Fln. |
+| Flute | Fl. | Fl. | Fl. | Fl. | Fl. |
+| Oboe | Ob. | Ob. | Htb. | Ob. | Ob. |
+| English horn | E. Hn. | C. i. | C. A. | Eh. | C. ing. |
+| Clarinet | Cl. | Cl. | Cl. | Kl. | Cl. |
+| Bass clarinet | B. Cl. | Cl. b. | Cl. b. | Bkl. | Cl. b. |
+| Alto saxophone | A. Sax. | Sax. c. | Sax. a. | Asax. | Sax. a. |
+| Tenor saxophone | T. Sax. | Sax. t. | Sax. t. | Tsax. | Sax. t. |
+| Baritone saxophone | Bar. Sax. | Sax. bar. | Sax. bar. | Barsax. | Sax. bar. |
+| Bassoon | Bsn. | Fg. | Bsn. | Fg. | Fg. |
+| Horn | Hn. | Cor. | Cor | Hr. | Tpa. |
+| Trumpet | Tpt. | Tr. | Trp. | Trp. | Tpta. |
+| Trombone | Tbn. | Trb. | Tbn. | Pos. | Tbn. |
+| Euphonium | Euph. | Euf. | Euph. | Euph. | Bomb. |
+| Tuba | Tba. | Tba. | Tba. | Tb. | Tba. |
+| Piano | Pno. | Pf. | Pno. | Klav. | Pno. |
+| Harpsichord | Hpsd. | Clav. | Clav. | Cemb. | Clav. |
+| Organ | Org. | Org. | Org. | Org. | Órg. |
+| Harp | Hp. | Arpa | Hpe. | Hf. | Arpa |
+| Guitar | Gtr. | Chit. | Guit. | Git. | Guit. |
+| Soprano | S. | S. | S. | S. | S. |
+| Mezzo-soprano | Ms. | Ms. | Ms. | Ms. | Ms. |
+| Alto | A. | C. | A. | A. | C. |
+| Tenor | T. | T. | T. | T. | T. |
+| Baritone | Bar. | Bar. | Bar. | Bar. | Bar. |
+| Bass | B. | B. | B. | B. | B. |
+| Violin | Vln. | Vl. | Vln. | Vl. | Vln. |
+| Viola | Vla. | Vla. | Alt. | Va. | Vla. |
+| Cello | Vc. | Vc. | Vlc. | Vc. | Vc. |
+| Double bass | D.B. | Cb. | Cb. | Kb. | Cb. |
+
+en-GB is en-US, but for the *cor anglais*: "C.A.".
+
+- **AD1** — The Italian violin is "Vl.", not "Vln.".
+- **AD2** — The Italian and Spanish *contralto* voice is "C.", after its name, not "A.".
+- **AD3** — The French cello is "Vlc.", not "Vlle", which looks like a viola.
+- **AD4** — The English double bass is "D.B.", not "Cb.".
+- **AD5** — Always a full stop, but for whole words ("Arpa", "Cor").
+
 ## Alternatives rejected
 
 - **One edit per object** when an instrument is removed (every event, mark and voice): the edits
