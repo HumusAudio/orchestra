@@ -235,7 +235,7 @@ en-GB is en-US, but for the *cor anglais*: "C.A.".
 - **AE7** — A single click on a name does nothing new; selecting a whole instrument is another step.
 - **AE8** — One instrument alone shows no name: only *Names…* changes it.
 
-**Details settled while writing F2.22e3b**, to be confirmed by the owner:
+**Details settled while writing F2.22e3b**, confirmed by the owner on 2026-12-29:
 
 1. After a new instrument gets a name by hand, the other **new** ones of its kind are numbered again around
    it, as after a removal: of two new violins, renaming the first "Leader" makes the second "Violin".
