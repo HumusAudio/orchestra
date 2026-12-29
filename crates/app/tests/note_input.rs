@@ -2089,3 +2089,133 @@ fn a_dynamic_in_note_input_goes_on_the_last_note() {
     type_key(&mut window, &mut list, 'e');
     assert_eq!(shown(&window, 0).len(), 4, "C, D, E and a rest");
 }
+
+// ------------------------------------------------------------------------------------------------
+// F2.22f2: slurs and the spelling of one note (ADR-0066 AB7–AB10)
+// ------------------------------------------------------------------------------------------------
+
+/// The slurs of the first instrument: where each starts and ends (offsets in its bars), and its side.
+fn slurs(window: &MainWindow) -> Vec<(Duration, Duration, SlurPlacement)> {
+    let doc = document(window);
+    let at = |event| doc.event(event).unwrap().offset();
+    doc.tracks()[0]
+        .instrument()
+        .slurs()
+        .iter()
+        .map(|slur| (at(slur.start()), at(slur.end()), slur.placement()))
+        .collect()
+}
+
+#[test]
+fn a_slur_over_the_selection_and_its_side() {
+    // AB7: S over the bar, one undo step, said once more when it is there already. AB9: with the
+    // slur selected X puts it on the other side from the one drawn, and back; S has no note then.
+    use SlurPlacement::{Above, Auto, Below};
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    select_bar_zero(&mut window, &mut list);
+    let steps = undo_steps(&window);
+    type_key(&mut window, &mut list, 's');
+    let (start, end) = (Duration::ZERO, d(3, 4));
+    assert_eq!(slurs(&window), [(start, end, Auto)]);
+    assert_eq!(reading(&window), "Slur added");
+    type_key(&mut window, &mut list, 's');
+    assert_eq!(reading(&window), "It is already there");
+    assert_eq!(undo_steps(&window), steps + 1);
+    let id = document(&window).tracks()[0].instrument().slurs()[0].id();
+    let drawn = window.notation().unwrap().slur_above(id).unwrap();
+    click_object(&mut window, &mut list, id.get());
+    assert!(enabled(&window, ids.flip_stem) && !enabled(&window, ids.slur));
+    let (other, name) = if drawn {
+        (Below, "Slur below")
+    } else {
+        (Above, "Slur above")
+    };
+    type_key(&mut window, &mut list, 'x');
+    assert_eq!(slurs(&window), [(start, end, other)]);
+    assert_eq!(reading(&window), name);
+    assert_eq!(window.notation().unwrap().slur_above(id), Some(!drawn));
+    type_key(&mut window, &mut list, 'x');
+    assert_eq!(window.notation().unwrap().slur_above(id), Some(drawn));
+    assert_eq!(undo_steps(&window), steps + 3);
+}
+
+#[test]
+fn a_slur_opened_and_closed_in_note_input() {
+    // AB8: nothing in the document until S closes it; the notes are their own undo steps.
+    let (mut window, mut list) = window();
+    for letter in ['n', 'c', 's'] {
+        type_key(&mut window, &mut list, letter);
+    }
+    assert_eq!(reading(&window), "Slur opened");
+    let steps = undo_steps(&window);
+    for letter in ['d', 'e'] {
+        type_key(&mut window, &mut list, letter);
+    }
+    assert_eq!(slurs(&window), []);
+    assert_eq!(undo_steps(&window), steps + 2);
+    type_key(&mut window, &mut list, 's');
+    assert_eq!(reading(&window), "Slur added");
+    let ends: Vec<_> = slurs(&window).iter().map(|s| (s.0, s.1)).collect();
+    assert_eq!(ends, [(Duration::ZERO, d(2, 4))]);
+    assert_eq!(undo_steps(&window), steps + 3);
+    // Opened and given up on the same note.
+    type_key(&mut window, &mut list, 's');
+    type_key(&mut window, &mut list, 's');
+    assert_eq!(reading(&window), "Slur canceled");
+    assert_eq!(slurs(&window).len(), 1);
+}
+
+#[test]
+fn an_open_slur_goes_with_its_note_and_with_note_input() {
+    // AB8: undoing its first note, or leaving note input, forgets it: the next S opens another.
+    let (mut window, mut list) = window();
+    for letter in ['n', 'c', 's'] {
+        type_key(&mut window, &mut list, letter);
+    }
+    chord_key(&mut window, &mut list, 'z', PRIMARY);
+    type_key(&mut window, &mut list, 'd');
+    type_key(&mut window, &mut list, 's');
+    assert_eq!(reading(&window), "Slur opened");
+    // Out of note input and in again.
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'e');
+    type_key(&mut window, &mut list, 's');
+    assert_eq!(reading(&window), "Slur opened");
+    assert_eq!(slurs(&window), []);
+}
+
+#[test]
+fn j_goes_through_the_spellings() {
+    // AB10: C5 as B♯4, D♭♭5 and C5 again, one undo step each, the new name read.
+    let (mut window, mut list) = four_notes();
+    let note = document(&window).tracks()[0].instrument().voices()[0].events_at(BarIndex::new(0))
+        [0]
+    .event()
+    .chord()
+    .unwrap()
+    .notes()
+    .next()
+    .unwrap()
+    .id();
+    let first = chord_pitches(&window, 0, 0);
+    click_object(&mut window, &mut list, note.get());
+    let steps = undo_steps(&window);
+    let mut met = Vec::new();
+    for _ in 0..3 {
+        type_key(&mut window, &mut list, 'j');
+        met.push(chord_pitches(&window, 0, 0));
+        assert_ne!(met.last(), met.iter().rev().nth(1));
+    }
+    assert_eq!(
+        met.last(),
+        Some(&first),
+        "three spellings, then the first again"
+    );
+    assert_eq!(
+        reading(&window),
+        "C5, quarter note, measure 1, beat 1, Piano, staff 1"
+    );
+    assert_eq!(undo_steps(&window), steps + 3);
+}

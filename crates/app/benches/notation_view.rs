@@ -96,6 +96,9 @@
 //! - `dynamic_step` (F2.22f1, precisions AB2–AB4): *mf* over the range of `select_range`: a sign for
 //!   each instrument in one transaction, their rows engraved again, the layout.
 //! - `hairpin_step` (F2.22f1, precision AB5): `<` over the same range.
+//! - `slur_step` (F2.22f2, ADR-0066 precision AB7): S over the range of `select_range`: a slur for
+//!   each voice in one transaction, their rows engraved again, the layout.
+//! - `spelling_step` (F2.22f2, precision AB10): J on every note of the same range.
 //! - `refusal_step` (F2.22h, ADR-0066 W1–W3): *Repeat previous measure* in the first bar, refused: the
 //!   reason said and shown at the bottom of the score, the layout.
 //!
@@ -754,6 +757,37 @@ fn hairpin_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
     (window, list)
 }
 
+// `to_selected_range`, S (or J) tried first on a second window, as `to_ottava`.
+fn to_slurs(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = to_selected_range(size);
+    let before = undo_steps(&window);
+    window.input(&character('s'), &mut list);
+    window.input(&character('j'), &mut list);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(undo_steps(&window), before + 2);
+    to_selected_range(size)
+}
+
+#[library_benchmark]
+#[bench::normal(to_slurs(Size::Normal))]
+#[bench::heavy(to_slurs(Size::Heavy))]
+fn slur_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&character('s')), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_slurs(Size::Normal))]
+#[bench::heavy(to_slurs(Size::Heavy))]
+fn spelling_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&character('j')), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 // `to_tuplet_of_rests` with the menu of the tuplets open, tried first as `to_ottava`.
 fn to_plain_values(size: Size) -> (MainWindow, DisplayList) {
     let (mut window, mut list) = to_tuplet_of_rests(size);
@@ -961,6 +995,8 @@ library_benchmark_group!(
         plain_values_step,
         dynamic_step,
         hairpin_step,
+        slur_step,
+        spelling_step,
         key_step,
         respell_step,
         repeat_bar_step,

@@ -67,6 +67,15 @@ const NOTEHEAD_Y: f32 = -(OVERHANG + 0.9);
 /// small scale.
 const STEM_LENGTH: f32 = 3.5 * SMALL_SCALE;
 
+/// The curve of an open slur (F2.22f2): its gap above the duration's stem, its length and its height,
+/// staff spaces. About as wide as the duration with its flag, so it reads as a sign beside the caret
+/// and not as a slur of the music.
+const SLUR_GAP: f32 = 0.4;
+/// See [`SLUR_GAP`].
+const SLUR_LENGTH: f32 = 2.4;
+/// See [`SLUR_GAP`].
+const SLUR_HEIGHT: f32 = 0.6;
+
 /// What the view needs to draw the caret (see the module documentation).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct CaretMark {
@@ -86,13 +95,16 @@ pub(crate) struct CaretMark {
     /// ADR-0066 precision M6): drawn as a small digit after the duration when it is not 1, so the
     /// eye sees which voice it writes in without colours.
     pub(crate) voice: u8,
+    /// Whether a slur is open (F2.22f2, ADR-0066 precision AB8): drawn as a small curve above the
+    /// duration, until S closes it.
+    pub(crate) slur: bool,
 }
 
 impl CaretMark {
-    /// The mark of `caret` in `doc`, with `value` the duration of the next entry and `voice` the
-    /// number of the voice it goes into (1 for the staff's first voice), or `None` for a caret
-    /// that does not point into the document or whose staff the engraver does not show (`staves`
-    /// is the engraver's list of staves, top to bottom).
+    /// The mark of `caret` in `doc`, with `value` the duration of the next entry, `voice` the number
+    /// of the voice it goes into (1 for the staff's first voice) and `slur` whether a slur is open
+    /// (F2.22f2); `None` for a caret that does not point into the document or whose staff the
+    /// engraver does not show (`staves` is the engraver's list of staves, top to bottom).
     ///
     /// # Complexity
     /// See the module documentation.
@@ -102,6 +114,7 @@ impl CaretMark {
         caret: &Caret,
         value: NoteValue,
         voice: u8,
+        slur: bool,
     ) -> Option<Self> {
         let home = voice_staff(doc, caret)?;
         let staff = staves.iter().position(|s| *s == home)?;
@@ -142,6 +155,7 @@ impl CaretMark {
             fraction,
             value,
             voice,
+            slur,
         })
     }
 
@@ -171,7 +185,8 @@ impl CaretMark {
 
     /// The items that draw the caret at bar-local x `x`, in the staff's coordinates (y from its
     /// top line, downwards): the duration above the line. Untargeted (the caret is no
-    /// object of the document: a click on it hits what is under it). At most six items (notehead, stem, flag, up to the dots a value can have).
+    /// object of the document: a click on it hits what is under it). At most eight items or so (notehead, stem, flag, the dots a value
+    /// can have, the voice's digit, the two of a slur).
     pub(crate) fn items(&self, x: f32) -> Vec<Item> {
         let mut items = Vec::with_capacity(6);
         // Only the duration is built here: the line has a thickness of its own, which no kind
@@ -228,6 +243,13 @@ impl CaretMark {
                 NOTEHEAD_Y + 0.5,
                 None,
             ));
+        }
+        // An open slur (F2.22f2, precision AB8): a small curve over the duration, clear of its stem
+        // and flag, starting at the line: it goes on to the right, where the next notes will be.
+        if self.slur {
+            let y = NOTEHEAD_Y - STEM_LENGTH - SLUR_GAP;
+            let peak = (x + SLUR_LENGTH / 2.0, y - SLUR_HEIGHT);
+            items.extend(Item::slur(true, (x, y), (SLUR_LENGTH, 0.0), peak, None));
         }
         items
     }
@@ -343,6 +365,7 @@ mod tests {
             fraction,
             value,
             voice: 1,
+            slur: false,
         }
     }
 

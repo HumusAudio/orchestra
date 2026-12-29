@@ -1410,6 +1410,43 @@ fn dynamic_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), Co
     )
 }
 
+/// Step 15 of the property test (F2.22f2, precisions AB7–AB10), by `a`: slurs over one or two random
+/// cells, the first slur of the document put on a side, or J on the cells' notes. `None` when there is
+/// nothing to act on.
+fn slur_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), CommandError>> {
+    let doc = editor.document();
+    let Some(Command::ClearBars(range)) = random_clear_bars(doc, a, b) else {
+        return None;
+    };
+    let selection = Selection::Range(range);
+    let commands = match a % 3 {
+        0 => crate::slur_commands(doc, &selection),
+        1 => {
+            let slur = doc.instruments().find_map(|i| i.slurs().first())?.id();
+            Ok(crate::slur_side_command(doc, slur, b.is_multiple_of(2))
+                .into_iter()
+                .collect())
+        }
+        _ => crate::next_spelling_commands(doc, &selection.notes(doc)),
+    };
+    let commands = match commands {
+        Ok(commands) => commands,
+        Err(error) => return Some(Err(error.into())),
+    };
+    let before = doc.clone();
+    let ran = editor.transact(|tx| {
+        for command in &commands {
+            tx.execute(command)?;
+        }
+        Ok(())
+    });
+    // Nothing planned, or the side it had already: no undo step to check.
+    if ran.is_ok() && editor.document().same_content(&before) {
+        return None;
+    }
+    Some(ran.map(|_| ()))
+}
+
 /// Step 11 of the property test: an ottava line over one or two random cells, the notes staying in
 /// place (F2.22d2a, precisions V3–V5), or (by `a`) the first line of the document removed the same
 /// way (V6), in one transaction as the window does it. Removing always succeeds, save for a pitch
@@ -1581,22 +1618,23 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..15, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..16, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {
         let mut editor = Editor::new(rich());
         let original = editor.document().clone();
         for (step_op, step, op, a, b, action) in steps {
-            if step && matches!(step_op, 5 | 11 | 12 | 14) {
+            if step && matches!(step_op, 5 | 11 | 12 | 14 | 15) {
                 // An entry into voice 2–4 of a random staff, as the window does it (F2.22c2a), or
                 // an ottava line added or removed (F2.22d2a), or a key or a respelling (F2.22d2b),
-                // or a dynamic or a hairpin (F2.22f1).
+                // or a dynamic or a hairpin (F2.22f1), or a slur, its side or a spelling (F2.22f2).
                 let before = editor.document().clone();
                 let ran = match step_op {
                     5 => voice_entry(&mut editor, a, b),
                     11 => ottava_step(&mut editor, a, b),
                     14 => dynamic_step(&mut editor, a, b),
+                    15 => slur_step(&mut editor, a, b),
                     _ => key_step(&mut editor, a, b),
                 };
                 match ran {

@@ -2698,12 +2698,12 @@ review = false
 [[term]]
 id = "stem_actions"
 category = "general"
-en-US = "Flip stem direction, Automatic stem direction, Stem up, Stems down, Stems flipped, Automatic stems"
-en-GB = "Flip stem direction, Automatic stem direction, Stem up, Stems down, Stems flipped, Automatic stems"
-it = "Inverti direzione gambi, Direzione automatica dei gambi, Gambo in su, Gambi in giù, Gambi invertiti, Gambi automatici"
-fr = "Changer le sens des hampes, Sens automatique des hampes, Hampe vers le haut, Hampes vers le bas, Sens des hampes inversé, Hampes automatiques"
-de = "Halsrichtung umdrehen, Automatische Halsrichtung, Notenhals nach oben, Notenhälse nach unten, Halsrichtung umgedreht, Automatische Halsrichtung"
-es = "Invertir dirección de las plicas, Dirección automática de las plicas, Plica arriba, Plicas abajo, Plicas invertidas, Plicas automáticas"
+en-US = "Flip direction, Automatic stem direction, Stem up, Stems down, Stems flipped, Automatic stems"
+en-GB = "Flip direction, Automatic stem direction, Stem up, Stems down, Stems flipped, Automatic stems"
+it = "Inverti direzione, Direzione automatica dei gambi, Gambo in su, Gambi in giù, Gambi invertiti, Gambi automatici"
+fr = "Changer le sens, Sens automatique des hampes, Hampe vers le haut, Hampes vers le bas, Sens des hampes inversé, Hampes automatiques"
+de = "Richtung umdrehen, Automatische Halsrichtung, Notenhals nach oben, Notenhälse nach unten, Halsrichtung umgedreht, Automatische Halsrichtung"
+es = "Invertir dirección, Dirección automática de las plicas, Plica arriba, Plicas abajo, Plicas invertidas, Plicas automáticas"
 sources = ["musescore-ui"]
 note = """The two Format menu items of stem directions (menu-format-flip-stem, X; menu-format-auto-stem, no key; F2.22c2b, moved from the Edit to the Format menu in F2.22d1, ADR-0066 M10, owner's choices N4–N5) and what the screen reader says after them (score-stems-up, -down, -flipped, -auto, with plurals by $count). MuseScore Studio's 'Flip direction' (X; catalogues of branch main, read 2026-12-24) is it 'Inverti direzione gambi note', fr 'Changer de sens', de 'Richtung umdrehen', es 'Invertir dirección', en_GB 'Flip direction'; MuseScore's action flips slurs, ties and more too, ours only stems, so the menu names the stems (this glossary's 'stem'), keeping MuseScore's verbs: 'Flip stem direction', it 'Inverti direzione gambi', fr 'Changer le sens des hampes', de 'Halsrichtung umdrehen', es 'Invertir dirección de las plicas'. MuseScore has no item for the automatic direction (its Properties panel offers 'Auto', it 'Automatica', fr 'Auto', de 'Autom.', es 'Automáticamente'); we name it after its 'Stem direction' with that adjective. The spoken sentences use MuseScore's 'Up'/'Down' (it 'Su'/'Giù', fr 'Vers le haut'/'Vers le bas', de 'Nach oben'/'Nach unten', es 'Arriba'/'Abajo'). Mnemonics: en f, m; it v, d; fr h, m; de h, u; es i, a, unique in the Format menu. Review by native speakers welcome."""
 review = true
@@ -2771,6 +2771,32 @@ de = "Taktwiederholung, Vorherigen Takt wiederholen"
 es = "repetición de compás, Repetir el compás anterior"
 sources = ["musescore-ui"]
 note = """The one-bar repeat sign (%) and the command of the Add menu that puts it (menu-add-repeat-bar, score-bar-repeats-*, score-refused-bar-repeat, score-refused-repeat-*, score-reading-bar-repeat*; F2.22d3, ADR-0066 precisions R1-R10). MuseScore Studio's shipped catalogues (branch main, read 2026-12-26) say 'Measure repeat' (en-GB 'Bar repeat'), 'Ripetizione della battuta', 'Répétition de mesure', 'Taktwiederholung', 'Repetición de compás', and for the command 'Repeat last bar', 'Ripeti ultima battuta', 'Répéter la dernière mesure', 'Letzten Takt wiederholen', 'Repetir ultimo compas'. We say 'previous' rather than 'last', which could be read as the last bar of the score. Mnemonics: r everywhere, v in de. Not to be confused with 'repeat' (the repeated section between two repeat barlines). Review by native speakers welcome."""
+review = true
+
+[[term]]
+id = "next_spelling"
+category = "notation"
+en-US = "Change enharmonic spelling, These notes have no other spelling"
+en-GB = "Change enharmonic spelling, These notes have no other spelling"
+it = "Cambia grafia enarmonica, Queste note non hanno un'altra grafia"
+fr = "Changer l'orthographe enharmonique, Ces notes n'ont pas d'autre orthographe"
+de = "Enharmonische Schreibweise wechseln, Diese Noten haben keine andere Schreibweise"
+es = "Cambiar la grafía enarmónica, Estas notas no tienen otra grafía"
+sources = ["musescore-ui"]
+note = """J, the next name of the same sound (menu-edit-next-spelling, score-spelling-none; F2.22f2, ADR-0066 precision AB10). en: MuseScore's handbook, 'change the enharmonic spelling of a note' (handbook.musescore.org/notation/pitch/respell-pitches, searched 2026-12-29); Dorico says 'respelling notes' and 'enharmonic spelling'. de 'enharmonische Schreibweise' is MuseScore's own wording (see 'respell'). it, fr and es are the usual terms of theory for 'spelling' ('grafia', 'orthographe', 'grafía'); no shipped catalogue was found that names this command with them. Mnemonics: en h, it f, fr h, de h, es g, free in the Edit menu. Review by native speakers welcome."""
+review = true
+
+[[term]]
+id = "slur_actions"
+category = "notation"
+en-US = "Slur added, Slur opened, Slur canceled, Slur above, Slur below, Slurs flipped, There is no note to end the slur on"
+en-GB = "Slur added, Slur opened, Slur cancelled, Slur above, Slur below, Slurs flipped, There is no note to end the slur on"
+it = "Legatura di portamento aggiunta, aperta, annullata, sopra, sotto, invertite, Non c'è una nota su cui chiudere la legatura di portamento"
+fr = "Liaison d'expression ajoutée, ouverte, annulée, au-dessus, en dessous, Sens des liaisons d'expression changé, Il n'y a pas de note où terminer la liaison d'expression"
+de = "Bindebogen hinzugefügt, begonnen, verworfen, oben, unten, Bindebögen umgedreht, Hier ist keine Note, auf der der Bindebogen enden kann"
+es = "Ligadura de expresión añadida, abierta, cancelada, arriba, abajo, Ligaduras de expresión invertidas, No hay ninguna nota donde terminar la ligadura de expresión"
+sources = ["musescore-ui"]
+note = """The Add menu's slur (menu-add-slur) and what is said after S and X (score-slur-*, score-refused-slur; F2.22f2, ADR-0066 precisions AB7-AB9). The word is 'slur' of this glossary, always in full, never a bare 'legatura' or 'ligadura', which may be a tie. The Format command that flips stems became 'Flip direction' in every language, as MuseScore's 'Flip direction', since it now flips slurs too. Review by native speakers welcome."""
 review = true
 
 [[term]]

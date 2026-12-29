@@ -3383,6 +3383,31 @@ list means there is nothing to change.
 
 **Tests.** `dynamic_input_tests` and step 14 of the property test of `step_input_tests`, with undo and redo.
 
+#### Slurs and the spelling of one note (`slur_input`, `key_input`, F2.22f2)
+
+The rules AB7–AB10 of ADR-0066 are in the model, which plans commands that exist already:
+
+```rust
+let commands = slur_commands(doc, &selection)?;       // S on a selection
+let command = slur_between(doc, first, last)?;        // S twice in note input
+let commands = next_spelling_commands(doc, &notes)?;  // J
+```
+
+**Which notes S joins.** `slur_commands` keeps, for each instrument, the first and the last selected chord in
+score order (`comes_before`): a slur never leaves its instrument. With a single chord, `next_chord` looks for the
+next one in its voice, over the rests and the grace notes. In a range of bars `range_pairs` does the same for each
+voice. Without two notes to join there is the error `NoNoteToSlur`; a slur with the same ends is not doubled.
+
+**The side** stays automatic until `slur_side_command` fixes it: the ends and the ID do not change.
+
+**The tour of the spellings.** On the line of fifths the names of one sound are twelve places apart, and those
+with at most two signs go from −15 to 19: three names for each sound, two for G♯/A♭. `next_spellings` orders them
+by the number of signs, then sharps before flats, and starts from the one after the name of now. There is nothing
+to remember between one press and the next: the written name already says where we are. The change is a
+transposition by some steps and zero semitones, so the sound cannot change.
+
+**Tests.** `slur_input_tests` (7) and step 15 of the property test of `step_input_tests`.
+
 #### Ottava lines and plain values (`ottava_input`, `plain_values`, F2.22d2a)
 
 What the window's *Add* menu does to the document (step F2.22d2a, ADR-0066 V3–V8).
@@ -10936,7 +10961,7 @@ keyboard tests count 69 actions. `caret.rs` checks the digit after the duration.
 
 #### Stem directions in the window (`window`, `notation`, F2.22c2b)
 
-Two actions of the Format menu (`actions.rs`; the Edit menu until F2.22d1): **X**, `notation.flip-stem` (*Flip stem direction*),
+Two actions of the Format menu (`actions.rs`; the Edit menu until F2.22d1): **X**, `notation.flip-stem` (*Flip direction*),
 and `notation.auto-stem` (*Automatic stem direction*, no default key). Both are enabled only when
 the selection has notes (`has_notes`: a rest has none), and both work in and out of note input,
 where the selection is the chord just entered.
@@ -11305,6 +11330,33 @@ the selection, in time proportional to the selected objects times the number of 
 
 **Tests.** Four tests with real keys in `tests/note_input.rs`. Screenshots `score-window-dynamics` and
 `dynamic-dialog`. Six languages, glossary `dynamic_actions`.
+
+#### Slurs and J in the window (`window`, `notation`, F2.22f2)
+
+Two new actions, 107 in all: *Add → Slur* (S) and *Edit → Change enharmonic spelling* (J). X, now *Flip
+direction*, acts on slurs too.
+
+**S out of note input** goes through `mark_selection`, like the dynamics. **In note input** `input_slur` remembers
+in `open_slur` the note the slur starts on; nothing enters the document until the second S closes it, in an undo
+step of its own. `show_input`, which every edit goes through, forgets it when it is of no use any more:
+
+```rust
+self.open_slur = self.open_slur.filter(|&start| /* note input is on, the note is still there */);
+```
+
+**The sign beside the caret** is a small curve above the duration (`CaretMark::slur`), drawn with the same items as
+the slurs of the score. `CaretMark::new` is told by the window, besides the duration and the voice, whether a slur
+is open: when that changes, the mark differs from the one before and only the caret's system is drawn again.
+
+**X** must know on which side the slur is drawn, even when the engraving decides it. `ScoreState::slur_above` reads
+it from the curve on screen instead of computing the rule again: so the answer is always what is seen. Slurs and
+stems selected together are flipped in one step.
+
+**Cost.** Benchmarks `slur_step` and `spelling_step` (`notation_view`), over a range of bars: `slur_step` 2.48 M instructions on the normal score and
+7.91 M on the heavy one; `spelling_step` 5.17 M and 21.78 M.
+
+**Tests.** Four tests with real keys in `tests/note_input.rs`. Screenshot `score-window-slur`. Six languages,
+glossary `slur_actions` and `next_spelling`.
 
 #### The screenshots
 

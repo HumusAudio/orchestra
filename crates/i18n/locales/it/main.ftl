@@ -36,6 +36,9 @@ menu-edit-delete = Elimina
     .mnemonic = e
 menu-edit-select-all = Seleziona tutto
     .mnemonic = t
+# F2.22f2 (ADR-0066 AB10): the next name of the same sound (C sharp, D flat). Glossary: next_spelling.
+menu-edit-next-spelling = Cambia grafia enarmonica
+    .mnemonic = f
 menu-edit-respell = Riscrivi secondo l'armatura
     .mnemonic = s
 menu-edit-preferences = Preferenze…
@@ -107,6 +110,9 @@ menu-add-quindicesima-alta = 15ma alta
     .mnemonic = m
 menu-add-quindicesima-bassa = 15ma bassa
     .mnemonic = s
+# F2.22f2 (ADR-0066 AB7): a slur over the selected notes. Glossary: slur.
+menu-add-slur = Legatura di portamento
+    .mnemonic = p
 menu-add-key-signature = Armatura di chiave…
     .mnemonic = a
 menu-add-repeat-bar = Ripeti la battuta precedente
@@ -119,7 +125,7 @@ menu-format-system-break = Interruzione di sistema
     .mnemonic = s
 menu-format-page-break = Interruzione di pagina
     .mnemonic = p
-menu-format-flip-stem = Inverti direzione gambi
+menu-format-flip-stem = Inverti direzione
     .mnemonic = v
 menu-format-auto-stem = Direzione automatica dei gambi
     .mnemonic = d
@@ -255,6 +261,19 @@ score-hairpin-changed = { $count ->
     }
 score-mark-there = C'è già
 score-refused-hairpin = Qui c'è già una forcella
+# F2.22f2 (ADR-0066 AB7–AB10): slurs put on the selection ($count of them), one opened or given up in note
+# input, the side X put them on; why S or J did nothing. Glossary: slur, slur_actions, next_spelling.
+score-slur-added = { $count ->
+        [one] Legatura di portamento aggiunta
+       *[other] Legature di portamento aggiunte
+    }
+score-slur-opened = Legatura di portamento aperta
+score-slur-cancelled = Legatura di portamento annullata
+score-slur-above = Legatura di portamento sopra
+score-slur-below = Legatura di portamento sotto
+score-slur-flipped = Legature di portamento invertite
+score-refused-slur = Non c'è una nota su cui chiudere la legatura di portamento
+score-spelling-none = Queste note non hanno un'altra grafia
 # F2.22d3 (ADR-0066 R1–R10): signs that repeat the previous bar (menu-add-repeat-bar): $count of them
 # added, or removed by Delete; why something cannot be written under a sign, or a sign put. A
 # selected sign is read by score-reading-bar-repeat below. Glossary: bar_repeat.
