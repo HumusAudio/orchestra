@@ -69,14 +69,14 @@
 
 use std::num::NonZeroU64;
 
-use orchestra_core_model::Command;
 use orchestra_core_model::{
-    BarCell, BarRange, BaseValue, BreakKind, Caret, ChangeSet, CommandError, Document,
-    DocumentError, EventBody, EventChange, EventId, Move, NewBody, NewEvent, NoteId, NoteValue,
-    ObjectRef, OttavaKind, Pitch, PitchShift, Placement, RestValue, Selected, Selection, StaffId,
-    StemDirection, Step, Transaction, Tuplet, VoiceId, add_ottava_commands, holds_only_rests,
-    interval_above, key_commands, note_above, plain_value_runs, remove_ottava_commands,
-    respell_commands, staff_voice, staff_voice_for_entry, voice_move_units, voice_rank,
+    BarCell, BarRange, BaseValue, BreakKind, Caret, ChangeSet, Command, CommandError, Document,
+    DocumentError, DynamicMark, EventBody, EventChange, EventId, HairpinShape, HairpinStyle, Move,
+    NewBody, NewEvent, NoteId, NoteValue, ObjectRef, OttavaKind, Pitch, PitchShift, Placement,
+    RestValue, Selected, Selection, StaffId, StemDirection, Step, Transaction, Tuplet, VoiceId,
+    add_ottava_commands, dynamic_commands, hairpin_commands, holds_only_rests, interval_above,
+    key_commands, note_above, plain_value_runs, remove_ottava_commands, respell_commands,
+    staff_voice, staff_voice_for_entry, voice_move_units, voice_rank,
 };
 use orchestra_core_time::{BarIndex, Duration};
 use orchestra_i18n::Localizer;
@@ -85,9 +85,10 @@ use orchestra_ui::{ActionId, ActionState, DisplayList};
 
 use super::MainWindow;
 use crate::actions::ActionIds;
+use crate::dynamic_dialog::{DynamicDialog, DynamicMessage};
 use crate::instrument_dialog::{InstrumentDialog, InstrumentMessage};
 use crate::key_dialog::{KeyDialog, KeyMessage};
-use crate::notation::reading::{self, BarRepeatNews, InputNews};
+use crate::notation::reading::{self, BarRepeatNews, InputNews, MarkNews};
 use crate::notation::{NotationView, ScoreClick};
 
 /// The duration of the next entry (ADR-0066 SI4): a base value and its dots, none, one (the full
@@ -267,6 +268,13 @@ pub(super) enum InputStep {
     PlainValues,
     /// *Ottava lines* (F2.22d2a, precisions V2–V5): a line of that kind over the selection.
     Ottava(OttavaKind),
+    /// *Dynamic…*, Primary+D (F2.22f1, precision AB1): the dialog where a dynamic is typed.
+    DynamicDialog,
+    /// A sign of the *Dynamics* menu (F2.22f1, precisions AB1–AB4), by the letters the user would
+    /// type ([`DynamicMark::from_text`]).
+    Dynamic(&'static str),
+    /// `<`, `>` and the *Hairpins* menu (F2.22f1, precisions AB5–AB6): a hairpin of that shape.
+    Hairpin(HairpinShape),
     /// *Key signature…* (F2.22d2b, precision V9): the dialog that sets the key.
     KeySignature,
     /// *Repeat previous measure* (F2.22d3, precision R2): a one-bar repeat sign in every selected
@@ -306,6 +314,8 @@ pub(super) enum ScoreInput {
     Input(InputStep),
     /// A choice in the *Key signature…* dialog, or its closing (F2.22d2b).
     Key(KeyMessage),
+    /// The *Dynamic…* dialog closed (F2.22f1): `true` for *OK*.
+    Dynamic(bool),
     /// A choice in the *Instruments…* dialog, or its closing (F2.22e2).
     Instruments(InstrumentMessage),
 }
@@ -386,6 +396,81 @@ pub(super) fn input_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
     }
 }
 
+/// A message of the *Dynamic…* dialog (`dialog`) as the queue is drained (F2.22f1): the text typed is
+/// kept at once (only the dialog changes), its closing is answered as a step for
+/// [`MainWindow::score_inputs`], which comes after every text typed before it. A function of the
+/// dialog alone, since the queue is borrowed from the window meanwhile.
+pub(super) fn dynamic_message(
+    dialog: &mut Option<DynamicDialog>,
+    message: DynamicMessage,
+) -> Option<ScoreInput> {
+    match message {
+        DynamicMessage::Text(text) => {
+            if let Some(dialog) = dialog {
+                dialog.set_text(text);
+            }
+            None
+        }
+        DynamicMessage::Confirmed => Some(ScoreInput::Dynamic(true)),
+        DynamicMessage::Cancelled => Some(ScoreInput::Dynamic(false)),
+    }
+}
+
+/// The actions that put a dynamic on the selection (F2.22f1): the dialog, then the menu's signs.
+const fn dynamic_actions(ids: &ActionIds) -> [ActionId; 11] {
+    [
+        ids.dynamic,
+        ids.dynamic_ppp,
+        ids.dynamic_pp,
+        ids.dynamic_p,
+        ids.dynamic_mp,
+        ids.dynamic_mf,
+        ids.dynamic_f,
+        ids.dynamic_ff,
+        ids.dynamic_fff,
+        ids.dynamic_sfz,
+        ids.dynamic_fp,
+    ]
+}
+
+/// The actions that put a hairpin on the selection (F2.22f1).
+const fn hairpin_actions(ids: &ActionIds) -> [ActionId; 4] {
+    [
+        ids.crescendo,
+        ids.diminuendo,
+        ids.crescendo_text,
+        ids.diminuendo_text,
+    ]
+}
+
+/// The states of the dynamics' and the hairpins' actions (F2.22f1): enabled on selected `music`, and
+/// on a selected `dynamic` or `hairpin`, which then changes (precision AB4). O(their number).
+fn mark_states(
+    ids: &ActionIds,
+    music: bool,
+    dynamic: bool,
+    hairpin: bool,
+) -> impl Iterator<Item = (ActionId, ActionState)> {
+    let state = |enabled: bool| ActionState {
+        enabled,
+        checked: None,
+    };
+    let (dynamics, hairpins) = (state(music || dynamic), state(music || hairpin));
+    let signs = dynamic_actions(ids).into_iter();
+    let wedges = hairpin_actions(ids).into_iter();
+    signs
+        .map(move |id| (id, dynamics))
+        .chain(wedges.map(move |id| (id, hairpins)))
+}
+
+/// `shape` as a word with dashes (*cresc.*, *dim.*) instead of a wedge. O(1).
+const fn as_text(shape: HairpinShape) -> HairpinShape {
+    HairpinShape {
+        style: HairpinStyle::Text,
+        ..shape
+    }
+}
+
 /// The part of [`input_step`] for the actions that are one step each. O(their number).
 fn single_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
     let single = [
@@ -394,6 +479,27 @@ fn single_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
         (ids.system_break, InputStep::Break(BreakKind::System)),
         (ids.page_break, InputStep::Break(BreakKind::Page)),
         (ids.plain_values, InputStep::PlainValues),
+        (ids.dynamic, InputStep::DynamicDialog),
+        (ids.dynamic_ppp, InputStep::Dynamic("ppp")),
+        (ids.dynamic_pp, InputStep::Dynamic("pp")),
+        (ids.dynamic_p, InputStep::Dynamic("p")),
+        (ids.dynamic_mp, InputStep::Dynamic("mp")),
+        (ids.dynamic_mf, InputStep::Dynamic("mf")),
+        (ids.dynamic_f, InputStep::Dynamic("f")),
+        (ids.dynamic_ff, InputStep::Dynamic("ff")),
+        (ids.dynamic_fff, InputStep::Dynamic("fff")),
+        (ids.dynamic_sfz, InputStep::Dynamic("sfz")),
+        (ids.dynamic_fp, InputStep::Dynamic("fp")),
+        (ids.crescendo, InputStep::Hairpin(HairpinShape::CRESCENDO)),
+        (ids.diminuendo, InputStep::Hairpin(HairpinShape::DIMINUENDO)),
+        (
+            ids.crescendo_text,
+            InputStep::Hairpin(as_text(HairpinShape::CRESCENDO)),
+        ),
+        (
+            ids.diminuendo_text,
+            InputStep::Hairpin(as_text(HairpinShape::DIMINUENDO)),
+        ),
         (ids.key_signature, InputStep::KeySignature),
         (ids.repeat_bar, InputStep::RepeatBar),
         (ids.instruments, InputStep::Instruments),
@@ -463,6 +569,7 @@ impl MainWindow {
                 ScoreInput::Escape => self.escape(),
                 ScoreInput::Input(step) => self.input(step, list),
                 ScoreInput::Key(message) => self.key_message(message, list),
+                ScoreInput::Dynamic(confirmed) => self.dynamic_answer(confirmed, list),
                 ScoreInput::Instruments(message) => self.instrument_message(message, list),
             }
         }
@@ -597,6 +704,14 @@ impl MainWindow {
             InputStep::Break(kind) => self.toggle_break(kind, list),
             InputStep::PlainValues => self.plain_values(list),
             InputStep::Ottava(kind) => self.add_ottava(kind, list),
+            InputStep::DynamicDialog => self.open_dynamic_dialog(list),
+            // Never a blank text: the letters are the menu's own.
+            InputStep::Dynamic(text) => {
+                if let Ok(mark) = DynamicMark::from_text(text) {
+                    self.set_dynamic(&mark, list);
+                }
+            }
+            InputStep::Hairpin(shape) => self.set_hairpin(shape, list),
             InputStep::KeySignature => self.open_key_dialog(list),
             InputStep::RepeatBar => self.repeat_bars(list),
             InputStep::Instruments => self.open_instrument_dialog(list),
@@ -1348,6 +1463,93 @@ impl MainWindow {
         }
     }
 
+    /// *Dynamic…*, Primary+D (F2.22f1, ADR-0066 precision AB1): opens the dialog on the text of the
+    /// dynamic a new one would replace, or empty.
+    fn open_dynamic_dialog(&mut self, list: &mut DisplayList) {
+        let (Some(flow), Some(localizer)) = (self.flow.as_ref(), self.localizer.as_deref()) else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let there = match self.selection.dynamic(document) {
+            Ok(there) => there.map_or("", |dynamic| dynamic.mark().text()).to_owned(),
+            Err(error) => {
+                self.say_refusal(&error.into());
+                return;
+            }
+        };
+        let menu = self.actions.as_ref().map(crate::actions::field_menu);
+        self.dynamic_dialog =
+            DynamicDialog::open(&mut self.ui, &there, menu.as_ref(), localizer, list);
+    }
+
+    /// The *Dynamic…* dialog closed: *OK* (`confirmed`) puts the dynamic typed on the selection; a
+    /// blank text and *Cancel* change nothing.
+    fn dynamic_answer(&mut self, confirmed: bool, list: &mut DisplayList) {
+        let answer = self
+            .dynamic_dialog
+            .take()
+            .and_then(|dialog| dialog.answer());
+        if let Some(mark) = answer.filter(|_| confirmed) {
+            self.set_dynamic(&mark, list);
+        }
+    }
+
+    /// Puts the dynamic `mark` on the selection (F2.22f1, ADR-0066 precisions AB2–AB4:
+    /// [`dynamic_commands`]), in one undo step.
+    fn set_dynamic(&mut self, mark: &DynamicMark, list: &mut DisplayList) {
+        self.mark_selection(
+            |document, selection| dynamic_commands(document, selection, mark),
+            MarkNews::Dynamic,
+            list,
+        );
+    }
+
+    /// Puts a hairpin of `shape` on the selection (F2.22f1, ADR-0066 precisions AB5–AB6:
+    /// [`hairpin_commands`]), in one undo step; over another one it is refused, aloud.
+    fn set_hairpin(&mut self, shape: HairpinShape, list: &mut DisplayList) {
+        self.mark_selection(
+            |document, selection| hairpin_commands(document, selection, shape),
+            MarkNews::Hairpin,
+            list,
+        );
+    }
+
+    /// Runs the commands `plan` makes for the selection, which stays, and says what they did to
+    /// the marks `news` names. Without any music or mark of that kind selected, nothing (the
+    /// actions are disabled then); when the marks are there already, it says so and shows it, as
+    /// every command that changes nothing (F2.22h, W1).
+    fn mark_selection(
+        &mut self,
+        plan: impl FnOnce(&Document, &Selection) -> Result<Vec<Command>, DocumentError>,
+        news: MarkNews,
+        list: &mut DisplayList,
+    ) {
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        if self.selection.is_empty() {
+            return;
+        }
+        let commands = match plan(flow.project().editor().document(), &self.selection) {
+            Ok(commands) => commands,
+            Err(error) => {
+                self.say_refusal(&error.into());
+                return;
+            }
+        };
+        if commands.is_empty() {
+            self.say_and_show(reading::mark_there);
+            return;
+        }
+        // Several commands are one kind of news: added if any mark is new.
+        let added = commands
+            .iter()
+            .any(|command| matches!(command, Command::AddMark(_)));
+        if self.run_commands(&commands, list) {
+            self.say(|localizer| reading::marked(news, added, commands.len(), localizer));
+        }
+    }
+
     /// Says a sentence of its own after an edit, replacing the reading of the selection, which
     /// names the same objects as before. Nothing without a view or a language.
     fn say(&mut self, text: impl FnOnce(&Localizer) -> Option<String>) {
@@ -2094,11 +2296,11 @@ impl MainWindow {
     /// What the selection names, for the states of the actions: events (F2.22c1: Delete and the
     /// durations out of note input, precisions L1, L2), notes (`+`, L4), tuplets (*Turn into
     /// normal notes*, F2.22d2a, V8), drawn objects that Delete removes (V7) and a bar for *Key
-    /// signature…* (F2.22d2b, Q2), in this order. All `false` without a project. O(objects
-    /// selected).
-    fn selection_kinds(&self) -> [bool; 5] {
+    /// signature…* (F2.22d2b, Q2), a dynamic and a hairpin (F2.22f1, AB4), in this order. All
+    /// `false` without a project. O(objects selected × dynamics and hairpins).
+    fn selection_kinds(&self) -> [bool; 7] {
         let Some(flow) = self.flow.as_ref() else {
-            return [false; 5];
+            return [false; 7];
         };
         let document = flow.project().editor().document();
         let removes = |object: &Selected| {
@@ -2111,6 +2313,8 @@ impl MainWindow {
             self.selection.has_tuplet(document),
             self.selection.objects().iter().any(removes),
             self.selection.key_bar(document).is_some(),
+            self.selection.has_dynamic(document),
+            self.selection.has_hairpin(document),
         ]
     }
 
@@ -2128,7 +2332,7 @@ impl MainWindow {
             let editor = flow.project().editor();
             (editor.undo_steps() > 0, editor.redo_steps() > 0)
         });
-        let [events, notes, in_tuplet, objects, keyed] = self.selection_kinds();
+        let [events, notes, in_tuplet, objects, keyed, dynamic, hairpin] = self.selection_kinds();
         let range = self.selection.range().is_some();
         let tuplets = [
             ids.tuplet_2,
@@ -2201,6 +2405,7 @@ impl MainWindow {
             // The tuplets (F2.22c2c2): at the caret in note input, otherwise on selected events
             // or a range's (P5, T4).
             .chain(tuplets.iter().map(|&id| (id, state(on || events || range))))
+            .chain(mark_states(&ids, events || range, dynamic, hairpin))
             .chain([
                 // On a range it empties the bars (F2.22d1, U5).
                 (ids.delete, state(events || range || objects)),

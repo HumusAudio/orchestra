@@ -126,6 +126,9 @@ mod daw_command;
 mod daw_command_tests;
 mod document;
 mod dynamic;
+mod dynamic_input;
+#[cfg(test)]
+mod dynamic_input_tests;
 mod edit;
 mod editor;
 #[cfg(test)]
@@ -208,6 +211,7 @@ pub use dynamic::{
     Dynamic, DynamicLevel, DynamicMark, DynamicPlacement, DynamicScope, Hairpin, HairpinKind,
     HairpinShape, HairpinStyle, OtherDynamic,
 };
+pub use dynamic_input::{dynamic_commands, hairpin_commands};
 pub use edit::{Edit, Initial, MeterEdit, Object, ObjectRef};
 pub use editor::{CommandError, DEFAULT_HISTORY_LIMIT, Editor, Transaction};
 pub use event::{

@@ -422,6 +422,35 @@ Keyboard*.
     line waits after the triplet.],
 )
 
+=== Dynamics and hairpins
+
+To write a dynamic, select a note, or some bars, and press *Ctrl+D* (⌘D on macOS). Type the sign, such as
+_mf_ or _sfz_, and press *Enter*. You can also type words, such as _più f_ or _dolce_: they are written
+as they are. The most common signs are also in *Add → Dynamics*. In note input the dynamic goes on the
+note you have just written, and you go on writing.
+
+The dynamic stands under the first selected note and applies to the whole instrument: for a piano, select
+notes on both staves and it goes between them. If a dynamic is already there, the new one takes its place;
+so it does if you click a dynamic and choose another.
+
+For a hairpin select the notes from the first to the last and press *<* for a crescendo or *>* for a
+diminuendo. It reaches the note after the last one; with a single note selected, the next note. *Add →
+Hairpins* also has _cresc._ and _dim._ written as words, with dashes. Over another hairpin nothing changes
+("There is already a hairpin here"). If you click a hairpin, the same keys change it.
+
+To take a dynamic or a hairpin away, click it and press *Delete*.
+
+#screenshot(
+  "/dist/screenshots/score-window-dynamics.png",
+  [A dynamic and a hairpin: after a click on the first chord of the second bar, Shift+→ three times,
+    *Add → Dynamics → p*, then <.],
+)
+
+#screenshot(
+  "/dist/screenshots/dynamic-dialog.png",
+  [The Dynamic dialog, opened with Ctrl+D on a note that has an _mf_: what you type replaces it.],
+)
+
 === Ottava lines
 
 An ottava line saves ledger lines: the notes under an 8va are written an octave lower than they

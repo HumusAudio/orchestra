@@ -93,6 +93,9 @@
 //! - `repeat_bar_step` (F2.22d3, precisions R3–R5): *Repeat previous measure* over the bars of
 //!   `select_range` (`Command::RepeatBars`): their music gone on every staff, a sign in each cell,
 //!   the re-layout of those cells, the layout.
+//! - `dynamic_step` (F2.22f1, precisions AB2–AB4): *mf* over the range of `select_range`: a sign for
+//!   each instrument in one transaction, their rows engraved again, the layout.
+//! - `hairpin_step` (F2.22f1, precision AB5): `<` over the same range.
 //! - `refusal_step` (F2.22h, ADR-0066 W1–W3): *Repeat previous measure* in the first bar, refused: the
 //!   reason said and shown at the bottom of the score, the layout.
 //!
@@ -718,6 +721,39 @@ fn ottava_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
     (window, list)
 }
 
+// `to_selected_range`, the dynamic (or the hairpin) tried first on a second window, as `to_ottava`.
+fn to_marks(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = to_selected_range(size);
+    let before = undo_steps(&window);
+    let ids = window.actions().unwrap();
+    window.run_action(ids.dynamic_mf, &mut list);
+    window.run_action(ids.crescendo, &mut list);
+    window.layout(WINDOW, &mut list);
+    assert_eq!(undo_steps(&window), before + 2);
+    to_selected_range(size)
+}
+
+#[library_benchmark]
+#[bench::normal(to_marks(Size::Normal))]
+#[bench::heavy(to_marks(Size::Heavy))]
+fn dynamic_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    let ids = window.actions().unwrap();
+    window.run_action(black_box(ids.dynamic_mf), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_marks(Size::Normal))]
+#[bench::heavy(to_marks(Size::Heavy))]
+fn hairpin_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&character('<')), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 // `to_tuplet_of_rests` with the menu of the tuplets open, tried first as `to_ottava`.
 fn to_plain_values(size: Size) -> (MainWindow, DisplayList) {
     let (mut window, mut list) = to_tuplet_of_rests(size);
@@ -923,6 +959,8 @@ library_benchmark_group!(
         break_step,
         ottava_step,
         plain_values_step,
+        dynamic_step,
+        hairpin_step,
         key_step,
         respell_step,
         repeat_bar_step,

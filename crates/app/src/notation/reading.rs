@@ -161,6 +161,10 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
         CommandError::Document(DocumentError::Invalid(Violation::OttavaOverlap(_))) => {
             "score-refused-ottava"
         }
+        // `<` and `>` (F2.22f1, precision AB6): over another hairpin of the instrument.
+        CommandError::Document(DocumentError::Invalid(Violation::HairpinOverlap(_))) => {
+            "score-refused-hairpin"
+        }
         CommandError::Document(DocumentError::TieLeavesOttava(_)) => "score-refused-ottava-tie",
         // Bar repeats (F2.22d3, precisions R6, R7): music written under a sign, then the reasons
         // why *Repeat previous measure* cannot put one.
@@ -297,6 +301,38 @@ pub(crate) fn breaks(
 /// ADR-0066 precision V3).
 pub(crate) fn ottavas_added(count: usize, localizer: &Localizer) -> Option<String> {
     counted("score-ottava-added", count, localizer)
+}
+
+/// The marks put on a selection, for [`marked`] (F2.22f1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MarkNews {
+    /// Dynamics.
+    Dynamic,
+    /// Hairpins.
+    Hairpin,
+}
+
+/// What the screen reader hears after `count` marks were `added`, or only changed, on the selection
+/// (F2.22f1, ADR-0066 precisions AB2–AB5).
+pub(crate) fn marked(
+    news: MarkNews,
+    added: bool,
+    count: usize,
+    localizer: &Localizer,
+) -> Option<String> {
+    let key = match (news, added) {
+        (MarkNews::Dynamic, true) => "score-dynamic-added",
+        (MarkNews::Dynamic, false) => "score-dynamic-changed",
+        (MarkNews::Hairpin, true) => "score-hairpin-added",
+        (MarkNews::Hairpin, false) => "score-hairpin-changed",
+    };
+    counted(key, count, localizer)
+}
+
+/// What the screen reader hears, and the score shows, when the mark asked for is there already
+/// (F2.22f1).
+pub(crate) fn mark_there(localizer: &Localizer) -> Option<String> {
+    news("score-mark-there", &[], localizer)
 }
 
 /// What the screen reader hears after `count` tuplets became normal notes (F2.22d2a, V8).

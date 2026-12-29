@@ -265,6 +265,18 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_ottava),
     },
     Scene {
+        name: "score-window-dynamics",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_dynamics),
+    },
+    Scene {
+        name: "dynamic-dialog",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_dynamic_dialog),
+    },
+    Scene {
         name: "score-window-repeat",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1378,6 +1390,52 @@ fn record_score_window_ottava(bounds: Rect, list: &mut DisplayList, context: &Sc
         ('a', alt),
         ('o', plain),
         ('a', plain),
+    ];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// A dynamic and a hairpin (F2.22f1, ADR-0066 precisions AB1–AB5): `score-window`, a click on the
+/// second bar's first chord, Shift+→ three times, Alt+A, D, P (*Add → Dynamics → p*), then `<`: the
+/// hairpin starts after the sign, on one line with it. The guides' *Dynamics and hairpins* section
+/// shows it.
+fn record_score_window_dynamics(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let shift = Modifiers {
+        shift: true,
+        ..plain
+    };
+    let alt = Modifiers { alt: true, ..plain };
+    let keys = [
+        ('n', plain),
+        ('n', plain),
+        ('→', shift),
+        ('→', shift),
+        ('→', shift),
+        ('a', alt),
+        ('d', plain),
+        ('p', plain),
+        ('<', plain),
+    ];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// The *Dynamic…* dialog (F2.22f1, ADR-0066 precision AB1): `score-window-dynamics`' first note with
+/// its *mf*, then Primary+D: the field holds the sign there, selected. The guides' *Dynamics and
+/// hairpins* section shows it.
+fn record_dynamic_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let alt = Modifiers { alt: true, ..plain };
+    let primary = Modifiers {
+        primary: true,
+        ..plain
+    };
+    let keys = [
+        ('n', plain),
+        ('n', plain),
+        ('a', alt),
+        ('d', plain),
+        ('e', plain),
+        ('d', primary),
     ];
     record_typed(bounds, list, context, &keys);
 }

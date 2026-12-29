@@ -60,6 +60,43 @@ menu-add-tuplets = N-tolen
     .mnemonic = n
 menu-add-plain-values = In normale Noten umwandeln
     .mnemonic = i
+# F2.22f1 (ADR-0066 AB1, AB5): dynamics and hairpins on the selection. The signs are written as in the
+# score, with the word they stand for, the same in every language. Glossary: dynamics, hairpin,
+# dynamic_words, dynamic_actions.
+menu-add-dynamics = Dynamik
+    .mnemonic = d
+menu-add-dynamic = Dynamikangabe…
+    .mnemonic = d
+menu-add-dynamic-ppp = ppp (pianississimo)
+    .mnemonic = s
+menu-add-dynamic-pp = pp (pianissimo)
+    .mnemonic = n
+menu-add-dynamic-p = p (piano)
+    .mnemonic = p
+menu-add-dynamic-mp = mp (mezzo piano)
+    .mnemonic = m
+menu-add-dynamic-mf = mf (mezzo forte)
+    .mnemonic = e
+menu-add-dynamic-f = f (forte)
+    .mnemonic = f
+menu-add-dynamic-ff = ff (fortissimo)
+    .mnemonic = i
+menu-add-dynamic-fff = fff (fortississimo)
+    .mnemonic = t
+menu-add-dynamic-sfz = sfz (sforzato)
+    .mnemonic = a
+menu-add-dynamic-fp = fp (forte piano)
+    .mnemonic = o
+menu-add-hairpins = Gabeln
+    .mnemonic = g
+menu-add-crescendo = Crescendo-Gabel
+    .mnemonic = c
+menu-add-diminuendo = Diminuendo-Gabel
+    .mnemonic = d
+menu-add-crescendo-text = cresc. (Text)
+    .mnemonic = t
+menu-add-diminuendo-text = dim. (Text)
+    .mnemonic = m
 menu-add-ottavas = Oktavlinien
     .mnemonic = o
 menu-add-ottava-alta = 8va alta
@@ -197,6 +234,27 @@ score-objects-deleted = { $count ->
     }
 score-refused-ottava = Hier ist schon eine Oktavlinie
 score-refused-ottava-tie = Eine gebundene Note würde über die Oktavlinie hinausreichen
+# F2.22f1 (ADR-0066 AB2–AB6): after a dynamic or a hairpin was put on the selection ($count of them,
+# one per instrument), or only changed; when the same one was there already; why a hairpin cannot
+# be put. Glossary: dynamic_actions.
+score-dynamic-added = { $count ->
+        [one] Dynamikangabe hinzugefügt
+       *[other] Dynamikangaben hinzugefügt
+    }
+score-dynamic-changed = { $count ->
+        [one] Dynamikangabe geändert
+       *[other] Dynamikangaben geändert
+    }
+score-hairpin-added = { $count ->
+        [one] Gabel hinzugefügt
+       *[other] Gabeln hinzugefügt
+    }
+score-hairpin-changed = { $count ->
+        [one] Gabel geändert
+       *[other] Gabeln geändert
+    }
+score-mark-there = Ist schon vorhanden
+score-refused-hairpin = Hier ist schon eine Gabel
 # F2.22d3 (ADR-0066 R1–R10): signs that repeat the previous bar (menu-add-repeat-bar): $count of them
 # added, or removed by Delete; why something cannot be written under a sign, or a sign put. A
 # selected sign is read by score-reading-bar-repeat below. Glossary: bar_repeat.
@@ -290,6 +348,11 @@ score-respelled = { $count ->
        *[other] { $count } Noten umgeschrieben
     }
 score-respelled-none = Die Noten sind bereits nach der Tonart geschrieben
+# The dialog of menu-add-dynamic (F2.22f1, ADR-0066 AB1), with dialog-ok and dialog-cancel: its title,
+# what to type, the field's name. Glossary: dynamic_actions.
+dynamic-dialog-title = Dynamikangabe
+dynamic-dialog-message = Geben Sie ein Zeichen ein, zum Beispiel mf oder sfz, oder Wörter, zum Beispiel più f. Die Angabe steht am Anfang der Auswahl und gilt für das ganze Instrument.
+dynamic-dialog-label = Dynamikangabe
 key-dialog-title = Tonart
 key-dialog-message = Die Tonart gilt vom Anfang des ersten ausgewählten Takts bis zum nächsten Tonartwechsel.
 key-dialog-instruments = Dies ist die klingende Tonart: Transponierende Instrumente zeigen ihre eigene. Instrumente mit eigener Tonart behalten sie.

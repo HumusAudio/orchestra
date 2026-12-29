@@ -453,6 +453,36 @@ I gruppi irregolari sono anche nel menu *Aggiungi → Gruppi irregolari*, e puoi
     aspetta dopo la terzina.],
 )
 
+=== Dinamiche e forcelle
+
+Per scrivere una dinamica seleziona una nota, oppure delle battute, e premi *Ctrl+D* (⌘D su macOS). Scrivi
+il segno, per esempio _mf_ o _sfz_, e premi *Invio*. Puoi scrivere anche delle parole, per esempio _più f_
+o _dolce_: compaiono così come sono. I segni più comuni sono anche in *Aggiungi → Dinamiche*.
+Nell'inserimento note la dinamica va sulla nota che hai appena scritto, e continui a scrivere.
+
+La dinamica sta sotto la prima nota selezionata e vale per tutto lo strumento: per un pianoforte seleziona
+note su entrambi i righi e va in mezzo. Se lì c'è già una dinamica, la nuova prende il suo posto; succede
+lo stesso se fai clic su una dinamica e ne scegli un'altra.
+
+Per una forcella seleziona le note dalla prima all'ultima e premi *<* per un crescendo o *>* per un
+diminuendo. Arriva alla nota dopo l'ultima; con una sola nota selezionata, alla nota seguente. In
+*Aggiungi → Forcelle* ci sono anche _cresc._ e _dim._ scritti a parole, con i trattini. Sopra un'altra
+forcella non cambia niente («Qui c'è già una forcella»). Se fai clic su una forcella, gli stessi tasti la
+cambiano.
+
+Per togliere una dinamica o una forcella, fai clic su di essa e premi *Canc*.
+
+#screenshot(
+  "/dist/screenshots/score-window-dynamics.png",
+  [Una dinamica e una forcella: dopo un clic sul primo accordo della seconda battuta, Maiusc+→ tre
+    volte, *Aggiungi → Dinamiche → p*, poi <.],
+)
+
+#screenshot(
+  "/dist/screenshots/dynamic-dialog.png",
+  [La finestra Dinamica, aperta con Ctrl+D su una nota che ha un _mf_: quello che scrivi lo sostituisce.],
+)
+
 === Linee di ottava
 
 Una linea di ottava risparmia i tagli addizionali: le note sotto un'8va sono scritte un'ottava più in

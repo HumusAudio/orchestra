@@ -61,6 +61,43 @@ menu-add-tuplets = Tuplets
     .mnemonic = t
 menu-add-plain-values = Turn into normal notes
     .mnemonic = r
+# F2.22f1 (ADR-0066 AB1, AB5): dynamics and hairpins on the selection. The signs are written as in the
+# score, with the word they stand for, the same in every language. Glossary: dynamics, hairpin,
+# dynamic_words, dynamic_actions.
+menu-add-dynamics = Dynamics
+    .mnemonic = d
+menu-add-dynamic = Dynamic…
+    .mnemonic = d
+menu-add-dynamic-ppp = ppp (pianississimo)
+    .mnemonic = s
+menu-add-dynamic-pp = pp (pianissimo)
+    .mnemonic = n
+menu-add-dynamic-p = p (piano)
+    .mnemonic = p
+menu-add-dynamic-mp = mp (mezzo piano)
+    .mnemonic = m
+menu-add-dynamic-mf = mf (mezzo forte)
+    .mnemonic = e
+menu-add-dynamic-f = f (forte)
+    .mnemonic = f
+menu-add-dynamic-ff = ff (fortissimo)
+    .mnemonic = i
+menu-add-dynamic-fff = fff (fortississimo)
+    .mnemonic = t
+menu-add-dynamic-sfz = sfz (sforzato)
+    .mnemonic = a
+menu-add-dynamic-fp = fp (forte piano)
+    .mnemonic = o
+menu-add-hairpins = Hairpins
+    .mnemonic = h
+menu-add-crescendo = Crescendo hairpin
+    .mnemonic = c
+menu-add-diminuendo = Diminuendo hairpin
+    .mnemonic = d
+menu-add-crescendo-text = cresc. (text)
+    .mnemonic = t
+menu-add-diminuendo-text = dim. (text)
+    .mnemonic = m
 menu-add-ottavas = Ottava lines
     .mnemonic = o
 menu-add-ottava-alta = 8va alta
@@ -198,6 +235,27 @@ score-objects-deleted = { $count ->
     }
 score-refused-ottava = There is already an ottava line here
 score-refused-ottava-tie = A tied note would reach outside the ottava line
+# F2.22f1 (ADR-0066 AB2–AB6): after a dynamic or a hairpin was put on the selection ($count of them,
+# one per instrument), or only changed; when the same one was there already; why a hairpin cannot
+# be put. Glossary: dynamic_actions.
+score-dynamic-added = { $count ->
+        [one] Dynamic added
+       *[other] Dynamics added
+    }
+score-dynamic-changed = { $count ->
+        [one] Dynamic changed
+       *[other] Dynamics changed
+    }
+score-hairpin-added = { $count ->
+        [one] Hairpin added
+       *[other] Hairpins added
+    }
+score-hairpin-changed = { $count ->
+        [one] Hairpin changed
+       *[other] Hairpins changed
+    }
+score-mark-there = It is already there
+score-refused-hairpin = There is already a hairpin here
 # F2.22d3 (ADR-0066 R1–R10): signs that repeat the previous bar (menu-add-repeat-bar): $count of them
 # added, or removed by Delete; why something cannot be written under a sign, or a sign put. A
 # selected sign is read by score-reading-bar-repeat below. Glossary: bar_repeat.
@@ -291,6 +349,11 @@ score-respelled = { $count ->
        *[other] { $count } notes respelled
     }
 score-respelled-none = The notes are already spelled by the key signature
+# The dialog of menu-add-dynamic (F2.22f1, ADR-0066 AB1), with dialog-ok and dialog-cancel: its title,
+# what to type, the field's name. Glossary: dynamic_actions.
+dynamic-dialog-title = Dynamic
+dynamic-dialog-message = Type a sign, such as mf or sfz, or words, such as più f. It goes at the start of the selection and applies to the whole instrument.
+dynamic-dialog-label = Dynamic
 key-dialog-title = Key signature
 key-dialog-message = The key holds from the start of the first selected bar to the next key change.
 key-dialog-instruments = This is the key at concert pitch: transposing instruments show their own. Instruments with a key signature of their own keep it.

@@ -10,6 +10,8 @@
   digits in the `notation` context); ADR-0064 KS2 (↑ and ↓ given to the pitch), KS3 (the voice of a
   staff).
 - **Amends:** nothing.
+- **Precisions** AB1–AB10 (F2.22f, owner's approval of 2026-12-29), at the end: dynamics and hairpins
+  (written in F2.22f1), slurs and the spelling of one note (F2.22f2).
 - **Precisions** W1–W8 (F2.22h, owner's approval of 2026-12-26), at the end: refusals on the screen.
   **Amends L7**: the reason is shown as well as said.
 - **Precisions** R1–R10 (F2.22d3, owner's approval of 2026-12-26), at the end: the one-bar repeat (%).
@@ -715,3 +717,49 @@ release.
 **Cost and tests.** Benchmark `refusal_step` (`notation_view`); tests of the box in `ui` (time, place,
 clicks through it, no node, no allocation) and of the window with real keys; screenshot
 `score-window-refusal`; both guides.
+
+## Precisions AB1–AB10 (F2.22f, owner's approval of 2026-12-29)
+
+The owner split F2.22f into **F2.22f1** (dynamics and hairpins) and **F2.22f2** (slurs, the spelling of
+one note) and approved AB1–AB10 as recommended (AB1 = A, AB10 = A). The keys are MuseScore Studio's
+(handbook, read 2026-12-29). No change of the file format and no new command of the model.
+
+### Dynamics and hairpins (written in F2.22f1)
+
+- **AB1 — Entering a dynamic** (choice A). *Add → Dynamics* holds the common signs (*ppp*…*fff*, *sfz*,
+  *fp*) and *Dynamic…*, Primary+D: a small dialog where `mf`, `sfz` or free words ("più f") are typed
+  (`DynamicMark::from_text`: the named signs whatever the case, anything else as free text without a
+  playback level). Rejected, B: the menu alone, slow from the keyboard.
+- **AB2 — Where.** At the start of the first selected note, or of the range, one per instrument; in note
+  input, on the note just written, which is the selection.
+- **AB3 — For whom.** The whole instrument. A selection on both staves of a piano gives one sign, on the
+  upper staff, drawn between the two. A dynamic for one voice only is left for later.
+- **AB4 — One already there** is replaced and keeps its identity; so does a selected sign.
+- **AB5 — Hairpins.** `<` and `>`, matched by the character, from the first selected note to the end of
+  the last one: a single note reaches the next. *cresc.* and *dim.* in words are in the menu,
+  *Add → Hairpins*.
+- **AB6 — Over another hairpin** of the instrument: refused, said and shown, as an ottava line.
+
+**Details settled while writing**, confirmed by the owner on 2026-12-29 (as is the free text without a
+playback level, AB1):
+
+- The dialog opens on the text of the dynamic it would replace, selected; *OK* on a blank text changes
+  nothing (Delete removes a sign).
+- A **selected hairpin** takes the new shape in its place, as a selected dynamic does.
+- A hairpin that reaches the barline ends at the start of the next bar (ADR-0024 §8), so that it stands
+  on one line with a dynamic there.
+- When the sign is there already, nothing changes and the reason is shown ("It is already there", W1).
+
+### For F2.22f2
+
+- **AB7 — S on a selection:** a slur from the first to the last selected note; from a single note, to the
+  next; on a range of bars, one per voice.
+- **AB8 — S in note input** opens a slur on the note just written; S again closes it on the last one. The
+  slur is made when it closes, one undo step, with a sign beside the caret while it is open.
+- **AB9 — X on a selected slur** puts it on the other side, as it flips stems.
+- **AB10 — J** (choice A) goes through the spellings of the selected notes with at most two sharps or
+  flats, the simplest first. The sound stays, tied notes change together.
+
+**Cost and tests** of F2.22f1. Benchmarks `dynamic_step` and `hairpin_step` (`notation_view`); model tests,
+drawn by the property test of step input with undo and redo; window tests with real keys; screenshots
+`score-window-dynamics` and `dynamic-dialog`; both guides.

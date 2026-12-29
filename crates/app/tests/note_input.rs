@@ -1945,3 +1945,147 @@ fn a_move_of_the_selection_is_drawn_when_the_key_goes_down() {
     );
     assert!(!list.take_damage().is_empty());
 }
+
+// ------------------------------------------------------------------------------------------------
+// F2.22f1: dynamics and hairpins (ADR-0066 AB1–AB6)
+// ------------------------------------------------------------------------------------------------
+
+/// The dynamics of the first instrument, as the letters a user would type, with their offsets.
+fn signs(window: &MainWindow) -> Vec<(Duration, String)> {
+    document(window).tracks()[0]
+        .instrument()
+        .dynamics()
+        .iter()
+        .map(|d| (d.at().offset, d.mark().text().to_owned()))
+        .collect()
+}
+
+/// Types `text` in the field that has the focus, as the system's text input gives it, then presses
+/// `last`.
+fn type_text(window: &mut MainWindow, list: &mut DisplayList, text: &str, last: NamedKey) {
+    for letter in text.chars() {
+        // A key and the text it gives, as the system sends them.
+        type_key(window, list, letter);
+        window.input(&InputEvent::Text(letter.to_string()), list);
+        window.layout(WINDOW, list);
+    }
+    key(window, list, last, Modifiers::default());
+}
+
+#[test]
+fn a_dynamic_is_typed_in_its_dialog() {
+    // AB1, AB2, AB4: Primary+D on the selection; what is typed goes on its first note; opened again
+    // the dialog holds the sign there, selected, and typing replaces it; Escape and a blank text
+    // change nothing; each sign is one undo step.
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    assert!(!enabled(&self::window().0, ids.dynamic), "nothing selected");
+    select_bar_zero(&mut window, &mut list);
+    let selected = window.selection().clone();
+    let steps = undo_steps(&window);
+    chord_key(&mut window, &mut list, 'd', PRIMARY);
+    assert_eq!(window.ui().dialogs().count(), 1);
+    type_text(&mut window, &mut list, "mf", NamedKey::Enter);
+    assert_eq!(window.ui().dialogs().count(), 0);
+    assert_eq!(signs(&window), [(Duration::ZERO, "mf".to_owned())]);
+    assert_eq!(reading(&window), "Dynamic added");
+    assert_eq!(window.selection(), &selected);
+    // Enter at once: the same sign, nothing to undo, and the reason on the screen.
+    chord_key(&mut window, &mut list, 'd', PRIMARY);
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Enter,
+        Modifiers::default(),
+    );
+    assert_eq!(reading(&window), "It is already there");
+    chord_key(&mut window, &mut list, 'd', PRIMARY);
+    type_text(&mut window, &mut list, "pp", NamedKey::Escape);
+    chord_key(&mut window, &mut list, 'd', PRIMARY);
+    type_text(&mut window, &mut list, " ", NamedKey::Enter);
+    assert_eq!(undo_steps(&window), steps + 1);
+    chord_key(&mut window, &mut list, 'd', PRIMARY);
+    type_text(&mut window, &mut list, "dolce", NamedKey::Enter);
+    assert_eq!(signs(&window), [(Duration::ZERO, "dolce".to_owned())]);
+    assert_eq!(reading(&window), "Dynamic changed");
+    assert_eq!(undo_steps(&window), steps + 2);
+}
+
+#[test]
+fn a_dynamic_from_the_menu_and_on_a_selected_sign() {
+    // AB1, AB4: *Add → Dynamics → f*; with the sign itself selected another one takes its place,
+    // while a hairpin has nothing to act on; Delete removes it.
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    select_bar_zero(&mut window, &mut list);
+    add_menu(&mut window, &mut list, &['d', 'f'], ids.dynamic_f);
+    assert_eq!(signs(&window), [(Duration::ZERO, "f".to_owned())]);
+    let id = document(&window).tracks()[0].instrument().dynamics()[0].id();
+    click_object(&mut window, &mut list, id.get());
+    assert!(enabled(&window, ids.dynamic_sfz));
+    assert!(!enabled(&window, ids.crescendo), "a sign is no music");
+    add_menu(&mut window, &mut list, &['d', 'a'], ids.dynamic_sfz);
+    assert_eq!(signs(&window), [(Duration::ZERO, "sfz".to_owned())]);
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Delete,
+        Modifiers::default(),
+    );
+    assert_eq!(signs(&window), []);
+}
+
+#[test]
+fn hairpins_from_their_keys() {
+    // AB5, AB6: `<` over the bar; `>` over it is refused aloud and changes nothing; on the hairpin
+    // itself it turns it; the word style from the menu.
+    use orchestra_core_model::{HairpinKind, HairpinStyle};
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    let shapes = |window: &MainWindow| -> Vec<(HairpinKind, HairpinStyle)> {
+        document(window).tracks()[0]
+            .instrument()
+            .hairpins()
+            .iter()
+            .map(|h| (h.shape().kind, h.shape().style))
+            .collect()
+    };
+    select_bar_zero(&mut window, &mut list);
+    let steps = undo_steps(&window);
+    type_key(&mut window, &mut list, '<');
+    assert_eq!(
+        shapes(&window),
+        [(HairpinKind::Crescendo, HairpinStyle::Wedge)]
+    );
+    assert_eq!(reading(&window), "Hairpin added");
+    type_key(&mut window, &mut list, '>');
+    assert_eq!(reading(&window), "There is already a hairpin here");
+    assert_eq!(undo_steps(&window), steps + 1);
+    let id = document(&window).tracks()[0].instrument().hairpins()[0].id();
+    click_object(&mut window, &mut list, id.get());
+    type_key(&mut window, &mut list, '>');
+    assert_eq!(
+        shapes(&window),
+        [(HairpinKind::Diminuendo, HairpinStyle::Wedge)]
+    );
+    assert_eq!(reading(&window), "Hairpin changed");
+    add_menu(&mut window, &mut list, &['h', 't'], ids.crescendo_text);
+    assert_eq!(
+        shapes(&window),
+        [(HairpinKind::Crescendo, HairpinStyle::Text)]
+    );
+}
+
+#[test]
+fn a_dynamic_in_note_input_goes_on_the_last_note() {
+    // AB2: right after a letter the sign goes on the note just written, and input goes on.
+    let (mut window, mut list) = window();
+    type_key(&mut window, &mut list, 'n');
+    type_key(&mut window, &mut list, 'c');
+    type_key(&mut window, &mut list, 'd');
+    chord_key(&mut window, &mut list, 'd', PRIMARY);
+    type_text(&mut window, &mut list, "p", NamedKey::Enter);
+    assert_eq!(signs(&window), [(d(1, 4), "p".to_owned())]);
+    type_key(&mut window, &mut list, 'e');
+    assert_eq!(shown(&window, 0).len(), 4, "C, D, E and a rest");
+}

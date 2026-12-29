@@ -2813,6 +2813,19 @@ note = """The submenu of the Add menu (menu-add-ottavas), its four items, the se
 review = true
 
 [[term]]
+id = "dynamic_actions"
+category = "notation"
+en-US = "Dynamics, Dynamic…, Hairpins, Crescendo hairpin, Diminuendo hairpin, cresc. (text), Dynamic added, Hairpin changed"
+en-GB = "Dynamics, Dynamic…, Hairpins, Crescendo hairpin, Diminuendo hairpin, cresc. (text), Dynamic added, Hairpin changed"
+it = "Dinamiche, Dinamica…, Forcelle, Forcella crescendo, Forcella diminuendo, cresc. (testo), Dinamica aggiunta, Forcella cambiata"
+fr = "Nuances, Nuance…, Soufflets, Soufflet de crescendo, Soufflet de diminuendo, cresc. (texte), Nuance ajoutée, Soufflet modifié"
+de = "Dynamik, Dynamikangabe…, Gabeln, Crescendo-Gabel, Diminuendo-Gabel, cresc. (Text), Dynamikangabe hinzugefügt, Gabel geändert"
+es = "Dinámicas, Dinámica…, Reguladores, Regulador crescendo, Regulador diminuendo, cresc. (texto), Dinámica añadida, Regulador cambiado"
+sources = ["musescore-ui", "wikipedia"]
+note = """The submenus of dynamics and hairpins in the Add menu, the dialog where a dynamic is typed and the sentences after them (menu-add-dynamics, menu-add-hairpins, dynamic-dialog-*, score-dynamic-*, score-hairpin-*, score-mark-there, score-refused-hairpin; F2.22f1, ADR-0066 precisions AB1-AB6). No new word: 'dynamics' and 'hairpin' of this glossary, and the names the screen reader already gives them ('dynamic_words' and score-reading-hairpin), so the menu and the reading agree. A menu item holds the letters of the sign and its Italian word, the same in every language: 'mf (mezzo forte)'. de 'Dynamik' is uncountable, so one sign is a 'Dynamikangabe' ('dynamic marking'; MuseScore's palette says 'Dynamikbezeichnungen'). Mnemonics: the first free letter; among the signs P is piano, F forte, M mezzo piano. Review by native speakers welcome."""
+review = true
+
+[[term]]
 id = "objects_deleted"
 category = "general"
 en-US = "Object deleted, Objects deleted"
