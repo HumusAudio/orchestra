@@ -92,6 +92,9 @@ pub enum DocumentError {
     TieToItself,
     /// A slur was requested from an event to the same event.
     SlurToItself,
+    /// S found no two notes to join (F2.22f2, ADR-0066 precision AB7): the last note of a voice, a
+    /// range with fewer than two notes in every voice, or an end that is no later note.
+    NoNoteToSlur,
     /// A clef, key or tempo change was put where one already is (or where the initial clef, key
     /// or tempo is), or a dynamic where one of the same scope already is.
     DuplicateMark,
@@ -346,6 +349,7 @@ impl fmt::Display for DocumentError {
                 write!(f, "tuplets can be nested at most {MAX_TUPLET_DEPTH} deep")
             }
             Self::TieToItself => f.write_str("a notehead cannot be tied to itself"),
+            Self::NoNoteToSlur => f.write_str("there are no two notes to slur here"),
             Self::SlurToItself => f.write_str("a slur cannot start and end on the same event"),
             Self::DuplicateMark => f.write_str("there is already a change at that point"),
             Self::EmptyText => f.write_str("a text cannot be empty"),

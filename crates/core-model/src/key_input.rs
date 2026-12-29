@@ -171,6 +171,85 @@ pub fn respell_commands(doc: &Document, notes: &[NoteId]) -> Result<Vec<Command>
     Ok(commands)
 }
 
+/// The commands of J (SCALETTA F2.22f2, ADR-0066 precision AB10): each of `notes` goes to the next
+/// spelling of its sound with at most two sharps or flats, the simplest first, and after the last
+/// back to the first ([`next_spelling`]). The sound never changes. One command for each note that
+/// changes; a tie chain is one note and changes together, as in [`respell_commands`]; the notes
+/// that have no other spelling, or a microtonal one, are left alone.
+///
+/// The spelling is the **written** one (Q7): a clarinet player's part goes through the names that
+/// player reads.
+///
+/// # Errors
+/// As [`respell_commands`].
+///
+/// # Complexity
+/// O(n × chain) for n notes.
+pub fn next_spelling_commands(
+    doc: &Document,
+    notes: &[NoteId],
+) -> Result<Vec<Command>, DocumentError> {
+    let mut commands = Vec::new();
+    // The first noteheads of the chains already looked at.
+    let mut seen: IdSet<NoteId> = IdSet::default();
+    for &note in notes {
+        let first = chain_start(doc, note);
+        if !seen.insert(first) {
+            continue;
+        }
+        let (event, head) = doc.note(first).ok_or(DocumentError::UnknownNote(first))?;
+        let (instrument, _) = doc
+            .voice(event.voice())
+            .ok_or(DocumentError::UnknownVoice(event.voice()))?;
+        let written = instrument.written_pitch(head.pitch());
+        // The first of the next spellings that can be stored: at the ends of the octaves, or for
+        // extreme transpositions, one may not be.
+        let pitch = next_spellings(written).into_iter().find_map(|steps| {
+            head.pitch()
+                .transposed(Interval::new(steps, Rational::ZERO))
+                .ok()
+        });
+        if let Some(pitch) = pitch {
+            commands.push(Command::ChangeEvent {
+                event: event.event().id(),
+                change: EventChange::Pitch { note: first, pitch },
+            });
+        }
+    }
+    Ok(commands)
+}
+
+/// The other spellings of `written`'s sound with at most two sharps or flats, as steps of the staff
+/// from it, in the order J meets them: first those after it in the order "fewest signs first, then
+/// sharps before flats", then, going round, those before it. Empty for a microtonal pitch.
+///
+/// On the line of fifths the spellings of one sound are twelve places apart (see the module
+/// documentation), and the names with at most two signs hold the places from F♭♭ (−15) to B♯♯ (19):
+/// three spellings for each sound, two for G♯/A♭. A spelling with three signs, which only a file can
+/// hold, comes last in the order, so J brings it to the simplest one. O(1).
+fn next_spellings(written: Pitch) -> Vec<i32> {
+    if !written.alteration().is_chromatic() {
+        return Vec::new();
+    }
+    let place = written.step().natural_fifths() + 7 * written.alteration().semitones().numerator();
+    // The place in the order: its signs (the natural names hold the places −1 (F) to 5 (B), and each
+    // sharp is seven more), then sharps before flats.
+    let rank = |place: i64| {
+        let signs = (place + 1).div_euclid(7);
+        (signs.abs(), signs < 0)
+    };
+    // Twelve fifths down are one step up. |place| ≤ 26 even with three signs, so four turns of
+    // twelve reach every name.
+    let mut others: Vec<(i64, i32)> = (-4_i32..=4)
+        .filter(|&steps| steps != 0)
+        .map(|steps| (place - 12 * i64::from(steps), steps))
+        .filter(|(place, _)| (-15..=19).contains(place))
+        .collect();
+    // `false` sorts first: the names after this one, then, going round, those before it.
+    others.sort_unstable_by_key(|&(other, _)| (rank(other) < rank(place), rank(other)));
+    others.into_iter().map(|(_, steps)| steps).collect()
+}
+
 /// The first notehead of the tie chain `note` belongs to: back along the ties, the first of them
 /// where several lead in. `seen` stops a loop, which only a broken document could hold. O(chain).
 fn chain_start(doc: &Document, note: NoteId) -> NoteId {

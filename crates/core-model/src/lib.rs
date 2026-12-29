@@ -175,6 +175,9 @@ mod repeat_input_tests;
 mod rewrite;
 mod selection;
 mod slur;
+mod slur_input;
+#[cfg(test)]
+mod slur_input_tests;
 mod spacing;
 #[cfg(test)]
 mod spacing_tests;
@@ -231,7 +234,7 @@ pub use id::{
 };
 pub use instrument::{InstrumentFamily, InstrumentKind, NewInstrument};
 pub use jump::{Jump, JumpFires, JumpSpec, JumpTarget, Marker, MarkerKind, RepeatsAfterJump};
-pub use key_input::{key_commands, respell_commands};
+pub use key_input::{key_commands, next_spelling_commands, respell_commands};
 pub use mark_command::{MarkSpec, NewVolta};
 pub use marking::{
     Arpeggio, Articulation, ArticulationSet, Fermata, Grace, GraceAttach, GraceKind, Ornament,
@@ -250,6 +253,7 @@ pub use pitch::{
 pub use plain_values::plain_value_runs;
 pub use selection::{BarCell, BarRange, Selected, Selection};
 pub use slur::{Slur, SlurPlacement};
+pub use slur_input::{slur_between, slur_commands, slur_side_command};
 pub use spacing::{
     MAX_CONTRAST, MAX_FACTOR, MAX_PADDING, MIN_CONTRAST, MIN_FACTOR, MIN_PADDING, Spacing,
     SpacingFactor,
