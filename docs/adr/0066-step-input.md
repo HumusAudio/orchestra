@@ -764,7 +764,7 @@ drawn by the property test of step input with undo and redo; window tests with r
 - **AB10 — J** (choice A) goes through the spellings of the selected notes with at most two sharps or
   flats, the simplest first. The sound stays, tied notes change together.
 
-**Details settled while writing**, to be confirmed by the owner:
+**Details settled while writing**, confirmed by the owner on 2026-12-29:
 
 - A selection on several instruments gives one slur for each: a slur never leaves its instrument
   (ADR-0024 §7). From a single note the slur passes over rests and grace notes.
