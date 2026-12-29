@@ -1438,8 +1438,8 @@ fn record_instruments_dialog(bounds: Rect, list: &mut DisplayList, context: &Sce
     let _ = new_project_window(bounds, list, context, &keys);
 }
 
-/// The main window with a new project, laid out in `bounds`, the focus in the score, after `keys`
-/// pressed and released in turn without modifiers, a layout after each.
+/// The main window with a new project, laid out in `bounds`, after `keys` pressed and released in
+/// turn without modifiers, the focus in the score, a layout after each; just opened without keys.
 fn new_project_window(
     bounds: Rect,
     list: &mut DisplayList,
@@ -1453,7 +1453,13 @@ fn new_project_window(
         &context.window_texts,
     );
     window.layout(bounds, list);
-    if let Some(column) = window.notation().map(crate::NotationView::column) {
+    // The keys need the focus in the score; without keys it stays where a new project leaves it.
+    // A focus set by the program is drawn as one from the keyboard, with its ring around the whole
+    // view: not what a user sees after *New*, and on macOS, whose window has no menu bar, the ring
+    // reaches the window's top (found by the CI in `screenshots_use_studio_dark`).
+    if !keys.is_empty()
+        && let Some(column) = window.notation().map(crate::NotationView::column)
+    {
         let _ = window.ui_mut().set_focus(Some(column), list);
     }
     for key in keys {

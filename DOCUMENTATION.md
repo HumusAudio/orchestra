@@ -11250,7 +11250,7 @@ same sentence as a refusal.
 normal score and 1531 M on the heavy one. As for a new key, everything is engraved again; F2.23 judges it.
 
 **Tests.** `tests/instruments.rs` (6, real keys and clicks), the unit tests of the plan and of the names in the
-six languages, `ui`: the headings and the large form. Screenshots `empty-score` and `instruments-dialog`. Six
+six languages, `ui`: the headings and the large form. Screenshots `empty-score` and `instruments-dialog` (the first without the focus in the score, as after *New*: the focus ring would reach the window's top on macOS). Six
 languages, glossary `instrument_names`, `instrument_families`, `instrument_keys`, `instruments_dialog`.
 
 #### The screenshots

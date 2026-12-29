@@ -12016,7 +12016,7 @@ partitura normale e 1531 M su quella pesante. Come per una nuova armatura, si in
 F2.23.
 
 **Test.** `tests/instruments.rs` (6, tasti e clic veri), i test di unità del piano e dei nomi nelle sei lingue,
-`ui`: le intestazioni e il modulo grande. Schermate `empty-score` e `instruments-dialog`. Sei lingue, glossario
+`ui`: le intestazioni e il modulo grande. Schermate `empty-score` e `instruments-dialog` (la prima senza il fuoco nella partitura, come dopo *Nuovo*: l'anello del fuoco, su macOS, arriverebbe in cima alla finestra). Sei lingue, glossario
 `instrument_names`, `instrument_families`, `instrument_keys`, `instruments_dialog`.
 
 #### Gli screenshot
