@@ -277,6 +277,10 @@ sandbox di Claude Code è in sola lettura.
   accettata dal proprietario (ADR-0038 S8): un programma sullo stesso computer può tagliare fuori
   Orchestra da D-Bus; nessun file e nessun dato è esposto. Nessuno zbus 5 ha la correzione. Stessa
   uscita, con zbus 6.9.0 o successivo.
+- Quando la correzione c'è nelle versioni che possiamo usare, si aggiorna invece di ignorare:
+  RUSTSEC-2026-0740 e -0741 (un messaggio che chiude la connessione a D-Bus, esaurisce la memoria o
+  provoca un panic) sono risolti con `zbus` 5.19.2 e `zvariant` 5.15.2 (ADR-0038 S9). `zbus` è fissato
+  alla versione esatta in `Cargo.toml`, quindi un aggiornamento così è sempre una modifica voluta.
 
 ### Fine riga e file ignorati
 
@@ -3895,6 +3899,14 @@ Il test a proprietà dei comandi estrae un 29° tipo di comando (`op` 28), fino 
 strumenti; lo fanno anche l'oracolo dell'incisione (op 32) e `tests/update_props.rs`
 dell'esecuzione, che ha in più il caso fisso dello strumento sostituito.
 
+**L'abbreviazione e il cambio del nome (F2.22e3a, AC1, AC8, AC9).** Uno strumento ha anche una
+`abbreviation()`, testo dell'utente come il nome, vuota quando non c'è; `NewInstrument` ha lo stesso
+campo. `Command::RenameInstrument { track, name, abbreviation }` cambia tutti e due con una sola modifica
+(`Edit::SetNames`) e un solo passo di annulla; chiedere quello che c'è già non fa nulla. Un nome senza
+caratteri visibili è rifiutato (`BlankInstrumentName`): gli elenchi e il lettore di schermo hanno bisogno di
+qualcosa da dire. Un file vecchio con il nome vuoto si apre lo stesso. `ChangeSet::names_changed()` avvisa
+l'incisore; la riproduzione lo ignora.
+
 ### orchestra-text
 
 Il crate da cui passano tutti gli altri per mettere lettere e simboli musicali sullo schermo
@@ -5748,17 +5760,21 @@ legge dalle celle e nient'altro: il rettangolo d'inchiostro sopra e sotto ogni c
 `ColumnInk` di F2.20a3c) alla sua x con la forza del sistema, e i gambi e le code uno per uno. Le
 battute sono messe una dopo l'altra alla loro larghezza di spaziatura: i prefissi restano fuori, ma
 tutti i righi di una battuta si spostano insieme, quindi due righi restano affacciati colonna per
-colonna. `vertical::estimate` poi distanzia i righi con la stessa regola della riga vera (la parte
-comune è `fill_boxes`) e restituisce l'estensione:
+colonna. `vertical::estimate` poi distanzia i righi con la stessa regola della riga vera e
+restituisce l'estensione:
 
 ```rust
-let need = below_previous
-    .iter()
-    .zip(&above)
-    .map(|(low, high)| (low - STAFF_HEIGHT) - high + INK_MARGIN)
-    .fold(0.0_f32, f32::max);
+let facing = |low: f32, high: f32| (low - STAFF_HEIGHT) - high + INK_MARGIN;
+// `need`: the greatest of facing(lowest_previous, 0.0) and, for each box above this staff,
+// facing(the lowest ink of the previous staff over the box's columns, the box's reach).
 top += STAFF_HEIGHT + need.max(least);
 ```
+
+La riga vera confronta i due righi colonna per colonna. La stima arriva allo stesso numero dai
+rettangoli (da F2.22e3a): la distanza maggiore serve o dove il rigo precedente scende di più, o sotto
+uno dei rettangoli di questo rigo, quindi basta un profilo per rigo invece di due e di un confronto
+di tutte le colonne. Un test a proprietà in `vertical.rs` la controlla con il confronto per colonne,
+fino all'ultimo bit.
 
 Ciò che la riga disegna da sé (travature, legature di portamento e di valore, dinamiche, forcelle,
 linee d'ottava, parole, parentesi dei gruppi irregolari) non c'è, quindi la stima è un po' corta in
@@ -5777,6 +5793,65 @@ partitura normale, **215 milioni sulla pesante**, contro i 566 milioni di `pages
 sistema (le stime costano circa 144 milioni dei 215, la divisione in sistemi 73). Riservare subito
 i vettori dei rettangoli e leggere gli estremi di ogni rigo dai suoi rettangoli ha portato la stima
 da 175 a 144 milioni.
+
+#### I nomi degli strumenti (`names`, `page`, `breaking`, F2.22e3a)
+
+`src/names.rs` (passo F2.22e3a, ADR-0068, scelte AC1–AC7 del proprietario del 2026-12-29) stampa i nomi
+degli strumenti a sinistra dei sistemi: il **nome intero** prima del primo, l'**abbreviazione** prima
+degli altri. Sono tutti e due testi del documento (`Instrument::name()`, `Instrument::abbreviation()`);
+nulla è ricavato dal tipo dello strumento, perché cambierebbe con la lingua dell'interfaccia.
+
+```rust
+let names = Names::new(doc, engraver.staves(), words, geometry.line_width());
+names.first().indent();                       // how far the first system moves right
+names.of_system(system.first).draw(&mut row); // adds the letters, moves the bars
+```
+
+**Le regole.** Uno strumento solo non mostra il nome. Un gruppo di nomi (gli interi, gli abbreviati) fa
+rientrare i suoi sistemi quanto il suo nome più largo più lo stacco (`NAME_GAP`), le parentesi e le
+graffe; un gruppo senza testo non fa rientrare niente, e le parentesi sporgono nel margine come prima. Un
+nome più largo di un quarto della riga (`NAME_LIMIT`) continua su altre righe, a capo tra le parole; una
+parola sola più larga di così si taglia fra due lettere, quindi un testo incollato non può mai spingere
+la musica fuori dalla pagina. I nomi sono allineati a destra e centrati sull'altezza dei righi dello strumento.
+
+**Le lettere.** Sono elementi della prima battuta della riga, di un tipo loro (`ItemKind::NameGlyph`):
+come le parole della partitura, ma nel carattere tondo, `FaceId::SourceSerifRegular`, che ora il
+programma contiene. Quel carattere non ha ♭, ♮ e ♯, e «Clarinetto in Si♭» è un nome normalissimo: quei tre
+caratteri si disegnano con le alterazioni piccole di Bravura, appoggiate sulla riga come le lettere.
+
+**Perché si spostano le battute, e nient'altro.** `RowNames::draw` aggiunge il rientro alla `x` di ogni
+battuta della riga posata. Tutto ciò che legge una riga (disegno, clic, selezione, cursore) passa già da
+quella `x`, quindi non è stato necessario cambiarlo.
+
+**Due larghezze per gli a capo.** `BreakSetting` ha `line_width` e `first_width`. Solo il sistema che
+comincia alla battuta 0 è il primo, quindi solo l'ottimo conservato per la battuta 0 dipende da
+`first_width`: cambiare un nome intero risolve di nuovo quella sola voce, cambiare l'abbreviazione più
+larga le risolve tutte. Una trappola: quando si inseriscono o tolgono battute proprio all'inizio, la voce
+della vecchia o della nuova battuta 0 era stata risolta con l'altra larghezza, quindi `follow_bars` la segna come vecchia.
+
+**Dopo una modifica.** `ChangeSet::names_changed()` dice che un nome è cambiato; la vista a pagine rifà
+i nomi per questo, per una traccia che arriva o se ne va e per un gruppo (le cui parentesi spingono i
+nomi). Poi confronta i gruppi di nomi nuovi con i vecchi: un altro nome intero fa posare di nuovo il primo
+sistema, un'altra abbreviazione tutti i sistemi, e solo un'altra larghezza rifà gli a capo. Una graffa
+è tanto più larga quanto più è alta, e la sua altezza si sa solo a riga posata: le si tiene 1 spazio, e una
+più larga sposta a sinistra della differenza i nomi del suo sistema.
+
+**Quanto costa alle altre modifiche.** All'inizio i nomi rendevano più caro ogni fotogramma e molte
+modifiche, per due motivi. `score::record_text` leggeva ogni elemento due volte, una per carattere: ora
+un solo passaggio, che guarda soltanto il tipo di ogni elemento, trova quali caratteri ci sono in una
+lista, e un carattere senza lettere non costa altro. E un primo sistema più stretto sposta più spesso gli
+altri a capo: nella partitura pesante, svuotare due battute vicino all'inizio cambia 29 sistemi invece di 1.
+Quegli a capo sono giusti (gli stessi che si hanno rifacendoli da zero), quindi è la stima di un sistema fuori vista a essere diventata più economica (R67 sopra).
+
+**Costo** (`benches/layout.rs`, `renaming`: il caso peggiore, un'abbreviazione più larga che rifà gli a
+capo di tutta la partitura, vista pigra, istruzioni, normale / pesante): 4,0 / 108 milioni. Comporre i nomi all'apertura di una partitura
+costa circa 0,25 milioni, quasi tutti per il primo uso del carattere; ogni parola si compone una volta sola.
+
+**Test.** `tests/names.rs` (8 casi): quale nome prima di quale sistema, allineamento a destra e margini;
+uno strumento, nessun testo; il centro di uno e di due righi; nomi lunghi e una parola senza fine; il
+bemolle; la parentesi; che cosa fa posare di nuovo un cambio di nome, e l'annulla come una vista nuova; le
+costanti contro il font. Anche l'oracolo cambia nomi (op 32) e dopo ogni passo confronta nomi, larghezze
+e sistemi con quelli nuovi.
 
 #### Direzioni dei gambi scelte dall'utente (`cell`, `cell::grace`, `engraver`, F2.22c2b)
 
@@ -5905,10 +5980,10 @@ gli altri; da F2.05 è una libreria più due binari, `orchestra` e lo strumento 
 
 #### Il file di progetto
 
-`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 7** (ADR-0029, con le
+`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 8** (ADR-0029, con le
 scelte I1–I10 del proprietario del 2026-11-06; la versione 2 ha aggiunto le linee d'ottava in
 F2.19c2a, la versione 3 i gruppi di strumenti in F2.20a2b1, la versione 4 la sezione `layout` con
-le interruzioni forzate in F2.20a3b, la versione 5 la spaziatura in quella sezione in F2.20b1, la versione 6 le direzioni dei gambi lì in F2.22c2b, la versione 7 il tipo degli strumenti in F2.22e1): un solo file JSON UTF-8, `.orchestra`, scritto con
+le interruzioni forzate in F2.20a3b, la versione 5 la spaziatura in quella sezione in F2.20b1, la versione 6 le direzioni dei gambi lì in F2.22c2b, la versione 7 il tipo degli strumenti in F2.22e1, la versione 8 la loro abbreviazione in F2.22e3a): un solo file JSON UTF-8, `.orchestra`, scritto con
 `serde` e `serde_json`, che usa solo questo crate (il modello non ha dipendenze di
 serializzazione, S4). L'API pubblica è fatta di quattro funzioni:
 
@@ -6003,10 +6078,12 @@ ornamenti `"trill[1]"`, `"tremolo[3]"`; tutto ciò che è raro è un oggetto con
   è vuoto; `FileV4` tiene il suo nome, i suoi campi non sono cambiati). La migrazione `v4 → v5`
   alza solo il numero di versione, e `tests/golden/v5/` contiene `spacing` e l'`everything` di quella versione; la versione 6 ha aggiunto le direzioni dei gambi a quella sezione (ADR-0067), quindi `LayoutV6` e il nuovo `StemV6` portano un 6 (`"stems": [{"event", "stem"}]`, `stem` `"up"` o `"down"`, un record per accordo in ordine di ID dell'evento, omesso quando è vuoto). La migrazione `v5 → v6` alza solo il numero di versione, e `tests/golden/v6/` contiene `stems` e l'`everything` di quella versione; la versione 7 ha
   aggiunto a una traccia che cos'è il suo strumento (ADR-0068), quindi `TrackV2` è diventato
-  `TrackV7` (`"kind": "violin"`, uno di 30 nomi inglesi, omesso quando non si sa; un altro nome è
+  `TrackV7`, oggi `TrackV8` (`"kind": "violin"`, uno di 30 nomi inglesi, omesso quando non si sa; un altro nome è
   un errore di schema). La migrazione `v6 → v7` alza solo il numero di versione, e
   `tests/golden/v7/` contiene `instrument_kinds`, con uno strumento per tipo, e l'`everything` di
-  oggi. Ogni altro
+  quella versione; la versione 8 ha aggiunto l'abbreviazione (ADR-0068 AC1: `"abbreviation": "Vl. 1"`, omessa quando è vuota).
+  La migrazione `v7 → v8` alza solo il numero di versione, e `tests/golden/v8/` contiene
+  `short_names` e l'`everything` di oggi. Ogni altro
   record tiene il suo nome `V1`; le assenze
   strutturali (nessun punto, nessuna legatura, scostamenti a zero, elenchi vuoti) si omettono, le
   impostazioni (la tolleranza, lo stile di numerazione, parentesi e numero di un gruppo
@@ -12353,7 +12430,9 @@ ritrovati rimettendo il byte a `4`: il preset non ha scelte di spaziatura), e il
 (F2.22c2b, versione 6) di nuovo per tutte e sei (`"orchestra_format": 6`, lunghezze invariate, i
 vecchi hash ritrovati rimettendo il byte a `5`: i preset non hanno scelte di gambi), e il 2026-12-27
 (F2.22e1, versione 7) ancora per tutte e sei (`"orchestra_format": 7`, i vecchi hash di nuovo con
-il byte a `6`: gli strumenti di quelle partiture sono di tipo ignoto). Quei giorni le
+il byte a `6`: gli strumenti di quelle partiture sono di tipo ignoto), e il 2026-12-29 (F2.22e3a, versione 8)
+di nuovo per tutte e sei (`"orchestra_format": 8`, i vecchi hash ritrovati rimettendo il byte a `7`: nessuna
+abbreviazione). Quei giorni le
 partiture "full" sono cambiate anche per motivi propri, ognuno controllato allo stesso modo:
 togliendo gli oggetti nuovi (i gruppi in F2.20a2b1, le interruzioni forzate in F2.20a3b:
 un'interruzione di pagina prima della sezione C e prima di ogni movimento tranne il primo, una di

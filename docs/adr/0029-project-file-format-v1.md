@@ -486,6 +486,19 @@ The sixth change of the format, made exactly as versions 2 to 6:
   `tests/golden/v7/` holds `instrument_kinds` (one instrument of every kind) and today's
   `everything` (the flute and the horn with their kinds, the piano without).
 
+## Precision: version 8 (F2.22e3a, owner's choices AC1 and AC2 of 2026-12-29)
+
+The seventh change of the format, made exactly as versions 2 to 7:
+
+- **What changed.** A track gains `abbreviation`, the short form of its instrument's name (ADR-0068
+  AC1), after its `name`: the user's text, omitted when empty. `orchestra_format` is 8.
+- **The migration `v7 → v8`** changes nothing but the version number: the instruments of a version-7
+  file have no short name. A version-1 file goes through the seven steps.
+- **The schema's names.** `TrackV7` is now `TrackV8`; every other record keeps its name.
+- **Golden files.** `tests/golden/v1/` to `v7/` stay as they were and load through the chain;
+  `tests/golden/v8/` holds `short_names` (three instruments with one, one of them outside ASCII, and
+  one without) and today's `everything` (the flute and the horn with theirs, the piano without).
+
 ## Alternatives rejected
 
 Listed with each choice: RON, binary encodings, XML, SQLite, a format of our own (S1); a zip in

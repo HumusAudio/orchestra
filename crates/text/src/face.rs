@@ -37,11 +37,14 @@ pub enum FaceId {
     /// Source Serif 4 Italic: the score's text face (ADR-0057 ST1), for the words printed in the
     /// score beside Bravura's symbols (*cresc.*, "più", expressions).
     SourceSerifItalic = 5,
+    /// Source Serif 4 Regular: the names of the instruments, upright beside the staves (F2.22e3a,
+    /// ADR-0057 ST1's precision): the roman of the score's text face.
+    SourceSerifRegular = 6,
 }
 
 impl FaceId {
     /// How many faces there are.
-    pub const COUNT: usize = 6;
+    pub const COUNT: usize = 7;
 
     /// Every face, in discriminant order (so `FaceId::ALL[f.index()] == f`).
     pub const ALL: [Self; Self::COUNT] = [
@@ -51,6 +54,7 @@ impl FaceId {
         Self::Bravura,
         Self::JetBrainsMono,
         Self::SourceSerifItalic,
+        Self::SourceSerifRegular,
     ];
 
     /// The face's position in [`FaceId::ALL`] and in the array of parsed fonts.
@@ -81,6 +85,9 @@ impl FaceId {
             }
             Self::SourceSerifItalic => {
                 include_bytes!("../../../assets/fonts/source-serif-4/SourceSerif4-It.otf")
+            }
+            Self::SourceSerifRegular => {
+                include_bytes!("../../../assets/fonts/source-serif-4/SourceSerif4-Regular.otf")
             }
         }
     }
@@ -128,6 +135,7 @@ impl Faces {
                 parse(FaceId::Bravura)?,
                 parse(FaceId::JetBrainsMono)?,
                 parse(FaceId::SourceSerifItalic)?,
+                parse(FaceId::SourceSerifRegular)?,
             ],
         })
     }
@@ -144,6 +152,7 @@ impl Faces {
             bravura,
             mono,
             serif_italic,
+            serif_regular,
         ] = &self.fonts;
         match face {
             FaceId::InterRegular => inter_regular,
@@ -152,6 +161,7 @@ impl Faces {
             FaceId::Bravura => bravura,
             FaceId::JetBrainsMono => mono,
             FaceId::SourceSerifItalic => serif_italic,
+            FaceId::SourceSerifRegular => serif_regular,
         }
     }
 

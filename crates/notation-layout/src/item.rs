@@ -149,6 +149,9 @@ pub enum ItemKind {
     /// glyphs: exactly the field's range) and `rise` its advance in 1/16 staff space, so its box is
     /// known without the font ([`Item::bounds`]). Words are shaped by the row, one item per glyph.
     TextGlyph,
+    /// A glyph of an **instrument's name** (F2.22e3a, ADR-0068 AC6): exactly as
+    /// [`ItemKind::TextGlyph`], but its ID is in the upright face, Source Serif 4 Regular.
+    NameGlyph,
     /// One dash of the dashed line after a *cresc.* or *dim.* (F2.19d1): horizontal, from the
     /// item's point to the right, Bravura's hairpin thickness.
     HairpinDash,
@@ -211,7 +214,9 @@ impl ItemKind {
     #[must_use]
     pub const fn thickness(self) -> f32 {
         match self {
-            Self::Glyph | Self::GlyphUpwards | Self::TextGlyph | Self::Brace => 0.0,
+            Self::Glyph | Self::GlyphUpwards | Self::TextGlyph | Self::NameGlyph | Self::Brace => {
+                0.0
+            }
             Self::StaffLine => ENGRAVING_DEFAULTS.staff_line_thickness,
             Self::LedgerLine => ENGRAVING_DEFAULTS.leger_line_thickness,
             Self::Stem => ENGRAVING_DEFAULTS.stem_thickness,
@@ -275,6 +280,9 @@ pub enum Shape {
     },
     /// A glyph of the score's text face (F2.19d1), its origin at the item's point.
     TextGlyph {
+        /// Whether it belongs to the upright face (an instrument's name, F2.22e3a) rather than the
+        /// italic one (every other word).
+        upright: bool,
         /// The glyph's ID in the text face.
         id: u16,
         /// Its advance, staff spaces (rounded to 1/16).
@@ -377,6 +385,16 @@ impl Item {
             extent: id,
             kind: ItemKind::TextGlyph,
             rise,
+        }
+    }
+
+    /// A glyph of an instrument's name (F2.22e3a): as [`Self::text_glyph`], in the upright face.
+    /// It has no target: a click on a name selects nothing yet.
+    #[must_use]
+    pub fn name_glyph(id: u16, x: f32, y: f32, advance: f32) -> Self {
+        Self {
+            kind: ItemKind::NameGlyph,
+            ..Self::text_glyph(id, x, y, advance, None)
         }
     }
 
@@ -692,7 +710,8 @@ impl Item {
                 rise: f32::from(self.rise) / RISE_PER_SPACE,
             },
             ItemKind::SlurPeak => Shape::SlurPeak,
-            ItemKind::TextGlyph => Shape::TextGlyph {
+            ItemKind::TextGlyph | ItemKind::NameGlyph => Shape::TextGlyph {
+                upright: matches!(self.kind, ItemKind::NameGlyph),
                 id: self.extent,
                 advance: f32::from(self.rise) / RISE_PER_SPACE,
             },

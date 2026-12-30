@@ -43,6 +43,11 @@ the repository for the guides, its license verified on 2026-10-28) is embedded i
 3.2 MB of font data). Only the italic: regular and bold text in the score (titles, tempo words)
 come with their own steps, each recorded as here.
 
+**Precision (F2.22e3a, 2026-12-29):** the names of the instruments (ADR-0068 AC6) are printed
+upright, in the roman of the same family: `SourceSerif4-Regular.otf` (same version, license and
+origin) joins the program as `FaceId::SourceSerifRegular`, 235 KB more. Its glyphs are items of
+their own kind, `ItemKind::NameGlyph`, which differs from `TextGlyph` only by the face.
+
 ### ST2 — Shaped by the engraver, one item per glyph (choices T2, T3)
 
 - A word is shaped once, by `orchestra-notation-layout`, with `orchestra-text`'s `Shaper`

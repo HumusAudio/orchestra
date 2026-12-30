@@ -100,10 +100,7 @@ fn the_breaks_are_optimal() {
     let breaker = Breaker::new(
         &doc,
         &engraver,
-        BreakSetting {
-            line_width: PageGeometry::default().line_width(),
-            gaps: PrefixGaps::default(),
-        },
+        BreakSetting::even(PageGeometry::default().line_width(), PrefixGaps::default()),
     );
     let n = doc.bars().len();
     // The forced breaks of the full score (F2.20a3b): no run may cross one.
@@ -234,10 +231,7 @@ fn breaks_set_moved_and_removed_follow_a_fresh_breaking() {
     let mut breaker = Breaker::new(
         editor.document(),
         &engraver,
-        BreakSetting {
-            line_width: PageGeometry::default().line_width(),
-            gaps: PrefixGaps::default(),
-        },
+        BreakSetting::even(PageGeometry::default().line_width(), PrefixGaps::default()),
     );
     let bar = |editor: &Editor, b: u32| {
         editor
@@ -374,10 +368,7 @@ fn setup(size: Size) -> (Editor, Engraver, Breaker) {
     let breaker = Breaker::new(
         editor.document(),
         &engraver,
-        BreakSetting {
-            line_width: PageGeometry::default().line_width(),
-            gaps: PrefixGaps::default(),
-        },
+        BreakSetting::even(PageGeometry::default().line_width(), PrefixGaps::default()),
     );
     (editor, engraver, breaker)
 }
@@ -685,13 +676,15 @@ fn placed_systems_follow_edits_like_fresh_placements() {
         // Every placed system equals a fresh placement of the same system.
         for (placed, system) in view.systems().iter().zip(view.breaker().systems()) {
             assert_eq!(placed.system, *system, "{step}");
-            let again = row(
+            let mut again = row(
                 editor.document(),
                 &engraver,
                 system.first..system.first + system.bars,
                 system.force,
                 system.ends_at_break,
             );
+            // The page view adds the instruments' names and their indentation (F2.22e3a).
+            view.names().of_system(system.first).draw(&mut again);
             assert_eq!(
                 placed.row,
                 Some(again),

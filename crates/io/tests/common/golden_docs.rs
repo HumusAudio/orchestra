@@ -8,7 +8,8 @@
 //! breaks it added, plus "everything" as version 4 knew it; for version 5, one document of the
 //! spacing it added, plus "everything" as version 5 knew it; for version 6, one document of the
 //! stem directions it added, plus "everything" as version 6 knew it; for version 7, one document
-//! of the kinds of instrument it added, plus the "everything" document of today. Each golden file
+//! of the kinds of instrument it added, plus "everything" as version 7 knew it; for version 8, one
+//! document of the short names it added, plus the "everything" document of today. Each golden file
 //! `tests/golden/vN/<name>.orchestra` was written once from the document built here and is **never regenerated**: the test loads it and compares the result
 //! with the document built by this code, IDs included. If the model, the builder or the writer
 //! ever change what these documents are or how version 1 is read, the golden test fails: that is
@@ -79,6 +80,12 @@ fn everything_v6() -> Document {
     build(6)
 }
 
+/// The document of the version-7 golden file "everything": today's without the short names of the
+/// instruments that version 8 added.
+fn everything_v7() -> Document {
+    build(7)
+}
+
 /// A golden file's name and the function that builds its document.
 pub(crate) type Golden = (&'static str, fn() -> Document);
 
@@ -126,11 +133,16 @@ pub(crate) const GOLDEN_V6: [Golden; 2] = [("stems", stems), ("everything", ever
 /// were written: every kind of instrument version 7 can name, and "everything" with two of them.
 pub(crate) const GOLDEN_V7: [Golden; 2] = [
     ("instrument_kinds", instrument_kinds),
-    ("everything", everything),
+    ("everything", everything_v7),
 ];
 
+/// The golden documents of version 8 (F2.22e3a, ADR-0068 AC1), by file name, in the order the
+/// files were written: the short names version 8 added, and "everything" with two of them.
+pub(crate) const GOLDEN_V8: [Golden; 2] =
+    [("short_names", short_names), ("everything", everything)];
+
 /// The golden documents of every version, by version: what the golden test walks.
-pub(crate) const GOLDEN: [(u32, &[Golden]); 7] = [
+pub(crate) const GOLDEN: [(u32, &[Golden]); 8] = [
     (1, &GOLDEN_V1),
     (2, &GOLDEN_V2),
     (3, &GOLDEN_V3),
@@ -138,6 +150,7 @@ pub(crate) const GOLDEN: [(u32, &[Golden]); 7] = [
     (5, &GOLDEN_V5),
     (6, &GOLDEN_V6),
     (7, &GOLDEN_V7),
+    (8, &GOLDEN_V8),
 ];
 
 /// The duration `n/den` of a whole note.
@@ -1126,6 +1139,26 @@ fn stems() -> Document {
     s.b.set_stem(chords[4], StemDirection::Up).unwrap();
     s.b.set_stem(chords[0], StemDirection::Down).unwrap();
     s.b.set_stem(chords[2], StemDirection::Down).unwrap();
+    s.b.build().unwrap()
+}
+
+/// The short names (version 8, ADR-0068 AC1): an empty bar of 4/4 with three instruments after the
+/// flute of the base, which has none: a plain one, one with a number and one outside ASCII, so that
+/// the file also shows how such a text is written.
+fn short_names() -> Document {
+    let mut s = base(1);
+    for (kind, name, short) in [
+        (InstrumentKind::Oboe, "Oboe", "Ob."),
+        (InstrumentKind::Violin, "Violino 1", "Vl. 1"),
+        (InstrumentKind::Clarinet, "Clarinetto in Si♭", "Cl. Si♭"),
+    ] {
+        let new = NewInstrument::of_kind(kind, name).unwrap();
+        let track =
+            s.b.add_instrument_track(new.name, new.transposition, &new.clefs)
+                .unwrap();
+        s.b.set_instrument_kind(track, new.kind).unwrap();
+        s.b.set_instrument_abbreviation(track, short).unwrap();
+    }
     s.b.build().unwrap()
 }
 

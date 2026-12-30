@@ -441,3 +441,69 @@ fn a_track_is_never_there_twice() {
         CommandError::Document(DocumentError::DuplicateObject(ObjectRef::Track(track.id())))
     );
 }
+
+// ------------------------------------------------------------------------------------------------
+// The names (F2.22e3a, ADR-0068 AC1, AC8, AC9)
+// ------------------------------------------------------------------------------------------------
+
+/// A renaming changes the two texts and nothing else, is one step of undo, and says so in the change
+/// set without claiming that a track came or went. The same texts again make no step.
+#[test]
+fn a_renaming_is_one_step_and_touches_only_the_names() {
+    let mut editor = Editor::new(score(&[Some(InstrumentKind::Violin)]));
+    let before = editor.document().clone();
+    let track = tracks(&before)[0];
+    let rename = Command::RenameInstrument {
+        track,
+        name: "Violino 1".to_owned(),
+        abbreviation: "Vl. 1".to_owned(),
+    };
+    let changes = editor.execute(&rename).unwrap();
+    assert!(changes.names_changed() && !changes.tracks_changed() && !changes.is_empty());
+    assert!(changes.cells().is_empty() && changes.replaced().is_empty());
+    let instrument = editor.document().tracks()[0].instrument();
+    assert_eq!(
+        (instrument.name(), instrument.abbreviation()),
+        ("Violino 1", "Vl. 1")
+    );
+    assert_eq!(instrument.kind(), Some(InstrumentKind::Violin));
+    // The same again: nothing changes, and undo goes straight back to before the first renaming.
+    assert!(editor.execute(&rename).unwrap().is_empty());
+    assert!(editor.undo().unwrap().unwrap().names_changed());
+    assert!(editor.document().same_content(&before));
+    assert!(editor.redo().unwrap().unwrap().names_changed());
+    assert_eq!(
+        editor.document().tracks()[0].instrument().name(),
+        "Violino 1"
+    );
+}
+
+/// A blank name is refused and changes nothing; an empty short name is allowed (AC9).
+#[test]
+fn a_name_is_required_and_a_short_name_is_not() {
+    let mut editor = Editor::new(score(&[Some(InstrumentKind::Violin)]));
+    let before = editor.document().clone();
+    let track = tracks(&before)[0];
+    for blank in ["", " ", "\u{a0}\t"] {
+        assert_eq!(
+            editor.execute(&Command::RenameInstrument {
+                track,
+                name: blank.to_owned(),
+                abbreviation: "Vl.".to_owned(),
+            }),
+            Err(CommandError::Document(DocumentError::BlankInstrumentName))
+        );
+        assert!(editor.document().same_content(&before));
+    }
+    editor
+        .execute(&Command::RenameInstrument {
+            track,
+            name: "Violin".to_owned(),
+            abbreviation: String::new(),
+        })
+        .unwrap();
+    assert_eq!(
+        editor.document().tracks()[0].instrument().abbreviation(),
+        ""
+    );
+}

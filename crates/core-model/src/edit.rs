@@ -12,6 +12,7 @@
 //!      | InsertBars { at, ids, meter } | RemoveBars { at, count }
 //!      | Meter(MeterEdit) | SetInitial(Initial)
 //!      | SetPassOffsets { instrument, note, pass, offsets } | SetTolerance { track, tolerance }
+//!      | SetNames { track, name, abbreviation }
 //! ```
 //!
 //! Applying an edit returns the edit that undoes it: an `Insert` gives the `Remove` of the same
@@ -586,6 +587,17 @@ pub enum Edit {
         /// The threshold, or `None` to remove a track's override.
         tolerance: Option<Tolerance>,
     },
+    /// Sets the name and the short name of a track's instrument (ADR-0068 AC1, AC8), both at once:
+    /// they are changed together in one dialog, and one edit keeps them one step. Its inverse sets
+    /// the previous two.
+    SetNames {
+        /// The track.
+        track: TrackId,
+        /// The full name.
+        name: Box<str>,
+        /// The short name; empty for none.
+        abbreviation: Box<str>,
+    },
 }
 
 impl Edit {
@@ -604,6 +616,9 @@ impl Edit {
             Self::Meter(MeterEdit::Span { span, .. }) => {
                 span_entries(span).saturating_mul(size_of::<(BarIndex, MeterChange)>())
             }
+            Self::SetNames {
+                name, abbreviation, ..
+            } => name.len().saturating_add(abbreviation.len()),
             Self::Remove(_)
             | Self::RemoveBars { .. }
             | Self::Meter(_)
@@ -715,6 +730,27 @@ impl Document {
                 Ok(Edit::SetTolerance {
                     track,
                     tolerance: previous,
+                })
+            }
+            Edit::SetNames {
+                track,
+                name,
+                abbreviation,
+            } => {
+                let instrument = self
+                    .tracks
+                    .iter_mut()
+                    .find(|t| t.id == track)
+                    .map(|t| &mut t.instrument)
+                    .ok_or(DocumentError::UnknownTrack(track))?;
+                let name = std::mem::replace(&mut instrument.name, name.into());
+                let abbreviation =
+                    std::mem::replace(&mut instrument.abbreviation, abbreviation.into());
+                changes.names();
+                Ok(Edit::SetNames {
+                    track,
+                    name: name.into(),
+                    abbreviation: abbreviation.into(),
                 })
             }
         }

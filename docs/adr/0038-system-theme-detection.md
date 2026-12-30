@@ -1,7 +1,7 @@
 # ADR-0038 — Reading the system's light/dark preference: our portal code on Linux, winit elsewhere
 
 - **Status:** Accepted (owner, 2026-11-10; S4 option (a) and S5's 250 ms chosen by the owner; S7
-  added with the owner's approval the same day, S8 by the owner on 2026-12-27)
+  added with the owner's approval the same day, S8 by the owner on 2026-12-27, S9 on 2026-12-30)
 - **Date:** 2026-11-10
 - **Implements:** ADR-0014 §5 (system preference detection in `platform/`, changes observed while
   the program runs), within ADR-0006 §2 (platform code only in `platform/` behind traits) and
@@ -58,7 +58,7 @@ F2.04 (`winit`'s `EventLoopProxy`). Nothing else in the code knows which platfor
 
 ### S2 — Linux: our own code on `zbus` 5.19
 
-- Dependency: `zbus = { version = "=5.19.0", default-features = false, features = ["async-io"] }`
+- Dependency: `zbus = { version = "=5.19.2", default-features = false, features = ["async-io"] }`
   under `[target.'cfg(target_os = "linux")'.dependencies]`: the same version and features as
   AccessKit, so it adds no crate once AccessKit is in, and our tree shares one async executor
   stack (`async-io`, no `tokio`). No `blocking-api`, no proxy macros of ours.
@@ -146,6 +146,14 @@ AccessKit moves; to be checked at every update of the dependencies.
 
 Rejected: zbus 6 for our own part now. Two copies would be in the tree and AccessKit's would still be
 vulnerable.
+
+### S9 — Two advisories fixed inside zbus 5 (owner, 2026-12-30)
+
+RUSTSEC-2026-0740 (`zbus`: one message can end the connection to the bus, use up memory or cause a
+panic) and RUSTSEC-2026-0741 (`zvariant`: small data that takes up to 1 GiB, and a panic) are fixed in
+`zbus` 5.19.2 and `zvariant` 5.15.2. The exact pin of S2 moves from 5.19.0 to **5.19.2**; AccessKit
+accepts it (`^5.19`), so the tree still has one copy. No exception is added to `deny.toml`. S8 stays: its
+fix exists only in zbus 6.
 
 ## Alternatives rejected
 

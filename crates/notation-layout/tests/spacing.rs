@@ -46,10 +46,7 @@ fn faces() -> Faces {
 
 /// The breaking setting of the default A4 page.
 fn setting() -> BreakSetting {
-    BreakSetting {
-        line_width: PageGeometry::default().line_width(),
-        gaps: PrefixGaps::default(),
-    }
+    BreakSetting::even(PageGeometry::default().line_width(), PrefixGaps::default())
 }
 
 /// A factor of `hundredths`.
@@ -372,13 +369,15 @@ fn a_factor_places_again_only_the_systems_it_moves() {
         check_breaking(view.breaker(), &engraver, editor.document(), step);
         for placed in view.systems() {
             let system = placed.system;
-            let again = row(
+            let mut again = row(
                 editor.document(),
                 &engraver,
                 system.first..system.first + system.bars,
                 system.force,
                 system.ends_at_break,
             );
+            // The page view adds the instruments' names and their indentation (F2.22e3a).
+            view.names().of_system(system.first).draw(&mut again);
             assert_eq!(
                 placed.row,
                 Some(again),

@@ -200,6 +200,9 @@ pub enum DocumentError {
     NoBarsLeft,
     /// No track has this ID.
     UnknownTrack(TrackId),
+    /// An instrument's name without any visible character (ADR-0068 AC9): the lists and the screen
+    /// reader need something to say. Only the renaming refuses it: an older file may hold one.
+    BlankInstrumentName,
     /// A tolerance threshold of zero or less (ADR-0028 §1): it must be strictly positive.
     ToleranceNotPositive,
     /// An attempt to remove the project's tolerance threshold: only a track's override can be
@@ -445,6 +448,7 @@ impl fmt::Display for DocumentError {
             ),
             Self::NoBarsLeft => f.write_str("at least one bar must remain"),
             Self::UnknownTrack(id) => write!(f, "no track has the ID {}", id.get()),
+            Self::BlankInstrumentName => f.write_str("an instrument must have a name"),
             Self::ToleranceNotPositive => {
                 f.write_str("a tolerance threshold must be strictly positive")
             }

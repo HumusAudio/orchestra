@@ -32,6 +32,8 @@
 //! - the bars whose spacing changed (F2.20b2: a bar's factor, or every bar after a change of the
 //!   global spacing), through the engraver's `changed_at` like a bar whose cells changed; before
 //!   F2.20b2 a spacing edit placed every system again, with unchanged widths;
+//! - the first system when a full name changed, every system when a short one did, and every
+//!   system whose width or force the new indentation changed (F2.22e3a);
 //! - every system after an edit of the form, the instrument groups or a staff's first clef
 //!   (rare edits that change the whole score's look; kept cautious on purpose).
 //!
@@ -45,6 +47,12 @@
 //! evenly between them (vertical justification, Gould); the last page starts at the top and
 //! keeps its natural gaps. The heights are the systems' real ink ([`PlacedRow::ink_extent`]) for
 //! a placed system, an estimate for a system a lazy view has not placed yet (below).
+//!
+//! ## The names of the instruments (F2.22e3a, ADR-0068 AC3–AC6)
+//! The view lays out the names left of the systems ([`crate::names`]): the full ones before the
+//! first, the short ones before the others. Each set indents its systems by the room it needs: the
+//! breaking gets the narrower width, and a placed row's bars start that much to the right, so
+//! whoever draws or clicks a row finds everything by its bars' `x` as before.
 //!
 //! ## Lazy systems (F2.21b, ADR-0056 EG6, owner's choices L1–L5)
 //! [`PageView::new`] places every system, and after an edit every touched one: the view of
@@ -86,6 +94,7 @@ use orchestra_core_model::{BarId, ChangeSet, Document, IdSet, ObjectRef};
 use crate::breaking::{BreakSetting, BreakUpdate, Breaker, System, input_of};
 use crate::engraver::{Engraver, Update};
 use crate::line::{BarInput, PlacedRow, PrefixGaps, RowSetting, estimate_row, place_row};
+use crate::names::Names;
 use crate::text::Words;
 
 /// The smallest distance between two systems on a page, ink to ink, staff spaces: the gap of the
@@ -230,6 +239,8 @@ pub struct PageView {
     geometry: PageGeometry,
     /// The prefix's gaps.
     gaps: PrefixGaps,
+    /// The names of the instruments left of the systems, and the room they take (F2.22e3a).
+    names: Names,
     /// The line breaking.
     breaker: Breaker,
     /// Every system, placed or waiting, in order.
@@ -283,17 +294,20 @@ impl PageView {
         gaps: PrefixGaps,
         lazy: bool,
     ) -> Self {
+        let names = Names::new(doc, engraver.staves(), words, geometry.line_width());
         let breaker = Breaker::new(
             doc,
             engraver,
             BreakSetting {
-                line_width: geometry.line_width(),
+                line_width: geometry.line_width() - names.rest().indent(),
+                first_width: geometry.line_width() - names.first().indent(),
                 gaps,
             },
         );
         let mut view = Self {
             geometry,
             gaps,
+            names,
             breaker,
             systems: Vec::new(),
             pages: Vec::new(),
@@ -320,6 +334,12 @@ impl PageView {
     #[must_use]
     pub const fn geometry(&self) -> PageGeometry {
         self.geometry
+    }
+
+    /// The names of the instruments left of the systems.
+    #[must_use]
+    pub const fn names(&self) -> &Names {
+        &self.names
     }
 
     /// The line breaking.
@@ -463,9 +483,51 @@ impl PageView {
         change: &ChangeSet,
         update: &Update,
     ) -> PageUpdate {
-        let breaking = self.breaker.apply(doc, engraver, change, update);
-        let touched = Touched::new(change, update, engraver.bars());
+        let mut touched = Touched::new(change, update, engraver.bars());
+        let resized = self.follow_names(doc, engraver, words, change, &mut touched);
+        let mut breaking = self.breaker.apply(doc, engraver, change, update);
+        if resized {
+            // The lines have another width: every optimum the width touches, from bar 0 (a
+            // rebuilt breaking already used the new widths, and finds nothing left to solve).
+            let again = self.breaker.reoptimise(engraver);
+            breaking.tried = breaking.tried.saturating_add(again.tried);
+            breaking.first_system = match (breaking.first_system, again.first_system) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
+        }
         self.replace(doc, engraver, words, breaking, &touched)
+    }
+
+    /// Lays out the names again when `change` may have touched them (a name, a track, or a group,
+    /// whose brackets the names stand left of), and marks in `touched` the systems that show
+    /// other names: the first alone, or all of them. Tells the breaking the new widths and answers
+    /// whether they changed. O(1) for every other edit; else O(tracks + text of the names).
+    fn follow_names(
+        &mut self,
+        doc: &Document,
+        engraver: &Engraver,
+        words: &mut Words,
+        change: &ChangeSet,
+        touched: &mut Touched,
+    ) -> bool {
+        if !(change.names_changed() || change.tracks_changed() || change.groups_changed()) {
+            return false;
+        }
+        let line = self.geometry.line_width();
+        let names = Names::new(doc, engraver.staves(), words, line);
+        if names.rest() != self.names.rest() {
+            touched.all = true;
+        } else if names.first() != self.names.first()
+            && let Some(bar) = engraver.bars().first()
+        {
+            touched.bars.insert(*bar);
+        }
+        self.names = names;
+        self.breaker.set_widths(
+            line - self.names.first().indent(),
+            line - self.names.rest().indent(),
+        )
     }
 
     /// Runs the explicit full re-optimisation of the breaking (EG5) and places what changed.
@@ -523,6 +585,8 @@ impl PageView {
                     s.bars == ids
                         && s.system.force.to_bits() == system.force.to_bits()
                         && s.system.ends_at_break == system.ends_at_break
+                        // The first system shows other names than the rest (F2.22e3a).
+                        && (s.system.first == 0) == (system.first == 0)
                         && !touched.any(ids, system.first)
                 });
                 if same { slot.take() } else { None }
@@ -566,7 +630,7 @@ impl PageView {
         let inputs: Vec<BarInput<'_>> = (system.first..system.first + system.bars)
             .filter_map(|b| input_of(engraver, b))
             .collect();
-        let row = place_row(
+        let mut row = place_row(
             doc,
             words,
             engraver.staves(),
@@ -580,6 +644,7 @@ impl PageView {
                 drawn: Some(engraver.drawn()),
             },
         );
+        self.names.of_system(system.first).draw(&mut row);
         let bars = row.bars.iter().map(|b| b.bar).collect();
         let ink = row.ink_extent();
         PlacedSystem {

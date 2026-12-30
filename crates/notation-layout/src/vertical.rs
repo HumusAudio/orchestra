@@ -118,6 +118,17 @@ pub const BRACKET_GAP: f32 = 0.25;
 /// (F2.20a2b2, choice H2). Provisional.
 pub const SUB_BRACKET_GAP: f32 = 0.25;
 
+/// The left edge of the brackets' thick line, staff spaces from the row's start.
+const BRACKET_LEFT: f32 = -(BRACKET_GAP + ItemKind::Bracket.thickness());
+
+/// The left edge of the sub-brackets' line, staff spaces from the row's start.
+const SUB_BRACKET_LEFT: f32 = BRACKET_LEFT - SUB_BRACKET_GAP - ItemKind::SubBracket.thickness();
+
+/// The width kept for a brace beside the instruments' names, staff spaces (F2.22e3a): a piano's
+/// brace, about 14 staff spaces tall, is 1 wide. A taller one is wider, and the names of its
+/// system then move left by the difference (`crate::names`). Provisional.
+pub const BRACE_ROOM: f32 = 1.0;
+
 /// The y of a staff's bottom line, from its top line, staff spaces.
 const STAFF_HEIGHT: f32 = 4.0;
 
@@ -285,7 +296,7 @@ fn column_of(x: f32, last: usize) -> usize {
 
 /// Writes the boxes of staff `staff` gathered in `cells` into its two profiles (`above` keeps the
 /// highest point per column, `below` the lowest): the part of [`profile`] that reads the cells'
-/// columns (F2.20a3c), shared with [`estimate`] (F2.21b), which reads nothing else.
+/// columns (F2.20a3c). [`estimate`] (F2.21b) reads the same boxes by the same rule.
 ///
 /// # Cost
 /// O(boxes of the staff + the profile columns they cover).
@@ -339,7 +350,8 @@ fn fill_boxes(cells: &CellInk, staff: usize, profiles: (&mut [f32], &mut [f32]))
 /// column.
 ///
 /// # Cost
-/// O(boxes + staves × columns): no item is read, nothing is shaped.
+/// O(boxes and the columns they cover + staves × columns, the latter a plain fill): no item is
+/// read, nothing is shaped.
 pub(crate) fn estimate(cells: &CellInk, width: f32, joined: &[bool]) -> (f32, f32) {
     let staves = cells.staves;
     #[expect(
@@ -348,24 +360,37 @@ pub(crate) fn estimate(cells: &CellInk, width: f32, joined: &[bool]) -> (f32, f3
         reason = "a row is at most a few hundred staff spaces wide: clamped to 1..=65 536 columns"
     )]
     let columns = (width / STEP).ceil().clamp(1.0, 65_536.0) as usize + 1;
-    let mut above = vec![0.0_f32; columns];
-    let mut below = vec![STAFF_HEIGHT; columns];
+    let last = columns - 1;
+    // The lowest ink per column of the previous staff: the only profile an estimate needs.
     let mut below_previous = vec![STAFF_HEIGHT; columns];
+    // The previous staff's lowest ink anywhere.
+    let mut lowest_previous = STAFF_HEIGHT;
     // The extent starts as the staves themselves: the first top line to the last bottom line.
     let mut extent = (0.0_f32, 0.0_f32);
     let mut top = 0.0_f32;
     for staff in 0..staves {
-        above.fill(0.0);
-        below.fill(STAFF_HEIGHT);
-        fill_boxes(cells, staff, (&mut above, &mut below));
+        let boxes = cells.boxes(staff);
         if staff > 0 {
-            // The distance below the previous staff, exactly as `gaps` decides it from the same
-            // boxes.
-            let need = below_previous
-                .iter()
-                .zip(&above)
-                .map(|(low, high)| (low - STAFF_HEIGHT) - high + INK_MARGIN)
-                .fold(0.0_f32, f32::max);
+            // The distance below the previous staff, the very value `gaps` finds from the same
+            // boxes, which is the greatest over the columns of (low − 4) − high + margin. `high`
+            // is 0 or the highest box over the column, so that maximum is reached either with
+            // high = 0 at the previous staff's lowest ink, or under one of this staff's boxes at
+            // the lowest ink it faces. Reading the boxes instead of building this staff's upper
+            // profile and comparing every column spares two passes over the columns per staff
+            // (F2.22e3a: most of an estimate, and an edit may move dozens of systems).
+            let facing = |low: f32, high: f32| (low - STAFF_HEIGHT) - high + INK_MARGIN;
+            let need = boxes.iter().filter(|ink| ink.above).fold(
+                facing(lowest_previous, 0.0).max(0.0),
+                |need, ink| {
+                    let (first, end) = (column_of(ink.left, last), column_of(ink.right, last));
+                    let low = below_previous
+                        .get(first..=end)
+                        .unwrap_or_default()
+                        .iter()
+                        .fold(STAFF_HEIGHT, |low, b| if *b > low { *b } else { low });
+                    need.max(facing(low, ink.reach))
+                },
+            );
             let least = if joined.get(staff - 1).copied().unwrap_or(false) {
                 MIN_INSIDE_INSTRUMENT
             } else {
@@ -373,23 +398,23 @@ pub(crate) fn estimate(cells: &CellInk, width: f32, joined: &[bool]) -> (f32, f3
             };
             top += STAFF_HEIGHT + need.max(least);
         }
-        // The staff's highest and lowest ink, read from its boxes rather than from the two
-        // profiles (the same values: each column holds the extreme of the boxes over it), which
-        // spares two passes over the columns per staff (measured: the passes over the columns
-        // were the largest part of an estimate).
-        let (high, low) =
-            cells
-                .boxes(staff)
-                .iter()
-                .fold((0.0_f32, STAFF_HEIGHT), |(high, low), ink| {
-                    if ink.above {
-                        (high.min(ink.reach), low)
-                    } else {
-                        (high, low.max(ink.reach))
-                    }
-                });
+        // The staff's highest and lowest ink, read from its boxes, and its lower profile for the
+        // next staff.
+        below_previous.fill(STAFF_HEIGHT);
+        let (mut high, mut low) = (0.0_f32, STAFF_HEIGHT);
+        for ink in boxes {
+            if ink.above {
+                high = high.min(ink.reach);
+                continue;
+            }
+            low = low.max(ink.reach);
+            let (first, end) = (column_of(ink.left, last), column_of(ink.right, last));
+            for b in below_previous.get_mut(first..=end).unwrap_or_default() {
+                *b = b.max(ink.reach);
+            }
+        }
         extent = (extent.0.min(top + high), extent.1.max(top + low));
-        std::mem::swap(&mut below_previous, &mut below);
+        lowest_previous = low;
     }
     extent
 }
@@ -610,6 +635,42 @@ impl Links {
         }
     }
 
+    /// The left edge of the outermost column of brackets and sub-brackets the row uses, staff
+    /// spaces from its start (negative), or 0 without any: where a grouped instrument's brace
+    /// stands left of (G5). O(groups).
+    fn outermost(&self) -> f32 {
+        if self.groups.iter().any(|g| !g.bracket) {
+            SUB_BRACKET_LEFT
+        } else if self.groups.iter().any(|g| g.bracket) {
+            BRACKET_LEFT
+        } else {
+            0.0
+        }
+    }
+
+    /// The left edge of everything that stands left of the row: the brackets, the sub-brackets and
+    /// the braces, each brace counted [`BRACE_ROOM`] wide (its real width follows from its height,
+    /// known only once the row is placed). 0 or negative, staff spaces. The names of the
+    /// instruments stand left of it (F2.22e3a). O(staves × groups).
+    pub(crate) fn left_edge(&self) -> f32 {
+        let outermost = self.outermost();
+        self.instrument
+            .iter()
+            .enumerate()
+            .filter(|(_, joined)| **joined)
+            .map(|(k, _)| {
+                // Any two neighbouring staves of an instrument lie in a bracket exactly when the
+                // whole instrument does: a group covers whole tracks.
+                let right = if self.in_bracket(k, k + 1) {
+                    outermost
+                } else {
+                    0.0
+                };
+                right - BRACE_GAP - BRACE_ROOM
+            })
+            .fold(outermost, f32::min)
+    }
+
     /// Whether a bracket of the row covers staves `first..=last`.
     fn in_bracket(&self, first: usize, last: usize) -> bool {
         self.groups
@@ -682,23 +743,15 @@ pub(crate) fn join(out: &mut [PlacedBar], gaps: &[f32], links: &Links) {
     }
     // The columns left of the start line, right to left (H1): brackets, then sub-brackets. Each
     // is the left edge of its thick or thin line, staff spaces (negative: left of the staves).
-    let bracket_left = -(BRACKET_GAP + ItemKind::Bracket.thickness());
-    let sub_left = bracket_left - SUB_BRACKET_GAP - ItemKind::SubBracket.thickness();
     for group in &links.groups {
         if group.bracket {
-            draw_bracket(first, gaps, *group, bracket_left);
+            draw_bracket(first, gaps, *group, BRACKET_LEFT);
         } else {
-            draw_sub_bracket(first, gaps, *group, sub_left);
+            draw_sub_bracket(first, gaps, *group, SUB_BRACKET_LEFT);
         }
     }
     // The outermost column the row uses: where a grouped instrument's brace stands left of (G5).
-    let outermost = if links.groups.iter().any(|g| !g.bracket) {
-        sub_left
-    } else if links.groups.iter().any(|g| g.bracket) {
-        bracket_left
-    } else {
-        0.0
-    };
+    let outermost = links.outermost();
     // A brace for each run of an instrument's staves (E1): from the top line of its first staff
     // to the bottom line of its last.
     let mut k = 0;
@@ -813,4 +866,71 @@ pub(crate) fn tops(staves: usize, gaps: &[f32]) -> Vec<f32> {
         y += STAFF_HEIGHT + gaps.get(k).copied().unwrap_or(0.0);
     }
     tops
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    /// The extent [`estimate`] must give, found the long way: both profiles of every staff built
+    /// in full and compared column by column, as [`gaps`] does for a placed row (and as `estimate`
+    /// did until F2.22e3a). Slow and plain on purpose: it is the oracle.
+    fn by_columns(cells: &CellInk, columns: usize, joined: &[bool]) -> (f32, f32) {
+        let mut previous = vec![STAFF_HEIGHT; columns];
+        let (mut extent, mut top) = ((0.0_f32, 0.0_f32), 0.0_f32);
+        for staff in 0..cells.staves {
+            let (mut above, mut below) = (vec![0.0_f32; columns], vec![STAFF_HEIGHT; columns]);
+            fill_boxes(cells, staff, (&mut above, &mut below));
+            if staff > 0 {
+                let need = previous
+                    .iter()
+                    .zip(&above)
+                    .map(|(low, high)| (low - STAFF_HEIGHT) - high + INK_MARGIN)
+                    .fold(0.0_f32, f32::max);
+                let least = if joined.get(staff - 1).copied().unwrap_or(false) {
+                    MIN_INSIDE_INSTRUMENT
+                } else {
+                    MIN_BETWEEN_INSTRUMENTS
+                };
+                top += STAFF_HEIGHT + need.max(least);
+            }
+            extent.0 = above.iter().fold(extent.0, |e, a| e.min(top + a));
+            extent.1 = below.iter().fold(extent.1, |e, b| e.max(top + b));
+            previous = below;
+        }
+        extent
+    }
+
+    proptest! {
+        /// Reading the boxes gives exactly (to the bit) what comparing every column gives, for any
+        /// boxes: overlapping, past the row's right edge, or none on a staff.
+        #[test]
+        fn the_estimate_is_the_one_by_columns(
+            staves in prop::collection::vec(
+                prop::collection::vec((0.0_f32..70.0, 0.0_f32..9.0, 0.0_f32..12.0, any::<bool>()), 0..12),
+                0..6,
+            ),
+            joined in prop::collection::vec(any::<bool>(), 5),
+        ) {
+            /// The row's width, staff spaces; some boxes lie past it.
+            const WIDTH: f32 = 60.0;
+            /// Its profile columns: four per staff space, and the last edge.
+            const COLUMNS: usize = 241;
+            let mut cells = CellInk::new(staves.len(), 0);
+            for (boxes, staff) in cells.boxes.iter_mut().zip(&staves) {
+                boxes.extend(staff.iter().map(|&(left, wide, out, above)| InkBox {
+                    left,
+                    right: left + wide,
+                    reach: if above { -out } else { STAFF_HEIGHT + out },
+                    above,
+                }));
+            }
+            let (high, low) = estimate(&cells, WIDTH, &joined);
+            let (wanted_high, wanted_low) = by_columns(&cells, COLUMNS, &joined);
+            prop_assert_eq!(high.to_bits(), wanted_high.to_bits());
+            prop_assert_eq!(low.to_bits(), wanted_low.to_bits());
+        }
+    }
 }

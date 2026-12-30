@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.81, approvata dal proprietario il 2026-12-29.**
+> **Stato di questo documento: v1.82, approvata dal proprietario il 2026-12-29.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1335,9 +1335,10 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22h | **Il motivo di un rifiuto a schermo**: un breve messaggio in basso sopra la partitura, che sparisce da solo, con le frasi che oggi sente solo il lettore di schermo (ADR-0066 W1–W8, che cambiano L7); prima di F2.22e | ✅ | 0,5–1 |
 | F2.22e1 | **Strumenti, modello**: tipo di strumento (30 tipi in ordine di partitura, dall'ottavino al contrabbasso), comandi per aggiungere e togliere una traccia intera in un passo di annullamento, pause di battuta intera, gruppi che si restringono, posizione automatica, formato del file versione 7 con migrazione e file "golden" (nuovo ADR-0068, scelte Z1–Z4, Z6, Z7) | ✅ PR #188 | 1 |
 | F2.22e2 | **Strumenti, finestra**: dialogo *Strumenti…* nel menu Aggiungi (elenco e strumenti della partitura, OK applica tutto come un solo passo), messaggio nella partitura vuota, nomi nella lingua dell'interfaccia, testi nelle 6 lingue con ricerca terminologica e verifica dell'ordine di partitura sulle fonti, screenshot, guide (ADR-0068 IN8, scelte Z5, Z8–Z10, AA1–AA9); M2B ne ha bisogno | ✅ PR #189 | 1 |
-| F2.22e3 | **Nomi degli strumenti sulla partitura**: per intero al primo sistema, abbreviati ai seguenti, rientro del margine, cambio del nome (scelta Z11); prima di chiudere F2B; analisi da fare | ⬜ | 1 |
+| F2.22e3a | **Nomi degli strumenti sulla partitura**: modello (abbreviazione, cambio del nome), file versione 8, nome intero al primo sistema e abbreviato ai seguenti, rientro del margine (ADR-0068 AC1–AC7, AC9) | ✅ PR #192 | 1 |
+| F2.22e3b | **Abbreviazioni e cambio dei nomi dalla finestra**: abbreviazioni dei 30 strumenti nelle 6 lingue, numeri anche nelle abbreviazioni, finestra con *Nome* e *Abbreviazione* (doppio clic sul nome o *Nomi…*), guide (ADR-0068 AC8–AC10); prima di chiudere F2B | ⬜ | 1 |
 | F2.22f1 | **Dinamiche e forcelle dalla finestra**: finestra *Dinamica…* (Ctrl+D), sottomenu *Dinamiche* e *Forcelle*, tasti `<` e `>` (ADR-0066 AB1–AB6); M2B ne ha bisogno | ✅ PR #190 | 1 |
-| F2.22f2 | **Legature di portamento e grafia di una nota dalla finestra**: S sulla selezione e nell'inserimento note, X per cambiare lato, J per passare da una grafia all'altra (Do♯ ↔ Re♭; ADR-0066 AB7–AB10, Q10); M2B ne ha bisogno | ✅ | 0,5–1 |
+| F2.22f2 | **Legature di portamento e grafia di una nota dalla finestra**: S sulla selezione e nell'inserimento note, X per cambiare lato, J per passare da una grafia all'altra (Do♯ ↔ Re♭; ADR-0066 AB7–AB10, Q10); M2B ne ha bisogno | ✅ PR #191 | 0,5–1 |
 | F2.22g | **Ripetizioni di due e quattro battute**: comando, segni a cavallo delle stanghette, battute tenute sullo stesso sistema (ADR-0066 R1); analisi da fare | ⬜ | 1 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi; **inserire e togliere battute dalla finestra** | ⬜ | 1–2 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU; anche uno strumento aggiunto o tolto, che reincide tutta la partitura (ADR-0068; anche *OK* nella finestra Strumenti, `instruments_step`) | ⬜ | 1 |
@@ -2127,3 +2128,4 @@ raccomandato.
 | 2026-12-27 | 1.79 | F2.22e2 fatto (PR #189, prova a mano ok); scelte AA1–AA9 approvate come raccomandate (precisioni dell'ADR-0068); in F2.23 la misura di *OK* nella finestra Strumenti; avviso RUSTSEC-2026-0724 di zbus 5 ignorato finché AccessKit non passa a zbus 6, da controllare a ogni aggiornamento delle dipendenze (ADR-0038 S8); prossimo passo F2.22f, poi F2.22e3 | proprietario |
 | 2026-12-29 | 1.80 | F2.22f diviso in F2.22f1 (dinamiche, forcelle) e F2.22f2 (legature di portamento, grafia di una nota); scelte AB1–AB10 approvate come raccomandate (precisioni dell'ADR-0066); F2.22f1 fatto (PR #190, dettagli confermati, prova a mano ok); prossimo passo F2.22f2, poi F2.22e3 | proprietario |
 | 2026-12-29 | 1.81 | F2.22f2 fatto (dettagli confermati, prova a mano ok); prossimo passo F2.22e3 | proprietario |
+| 2026-12-29 | 1.82 | F2.22e3 diviso in F2.22e3a (modello, file versione 8, nomi disegnati) e F2.22e3b (abbreviazioni nelle 6 lingue, finestra dei nomi, guide); scelte AC1–AC10 approvate come raccomandate (precisioni dell'ADR-0068); F2.22e3a fatto (dettagli confermati, prova a mano fatta); PR #191 per F2.22f2; prossimo passo F2.22e3b | proprietario |
