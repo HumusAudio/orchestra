@@ -265,7 +265,7 @@ en-GB is en-US, but for the *cor anglais*: "C.A.".
   `everything`); versions 1–6 load through the chain. The reference scores' fingerprints change by
   the version number alone.
 - Adding or removing an instrument engraves the whole score again: to be measured in F2.23.
-- A wider abbreviation breaks the whole score into lines again: 4.4 M / 123 M instructions on the
+- A wider abbreviation breaks the whole score into lines again: 4.0 M / 108 M instructions on the
   normal / heavy plain score (benchmark `renaming`), once per renaming.
 - Automatic groups by family (ADR-0058) and the sounds of phase 3 have what they need to know.
 - Benchmarks `add_instrument` (0.47 M / 1.66 M instructions on the normal / heavy plain score) and

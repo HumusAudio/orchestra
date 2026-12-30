@@ -277,6 +277,10 @@ sandbox di Claude Code è in sola lettura.
   accettata dal proprietario (ADR-0038 S8): un programma sullo stesso computer può tagliare fuori
   Orchestra da D-Bus; nessun file e nessun dato è esposto. Nessuno zbus 5 ha la correzione. Stessa
   uscita, con zbus 6.9.0 o successivo.
+- Quando la correzione c'è nelle versioni che possiamo usare, si aggiorna invece di ignorare:
+  RUSTSEC-2026-0740 e -0741 (un messaggio che chiude la connessione a D-Bus, esaurisce la memoria o
+  provoca un panic) sono risolti con `zbus` 5.19.2 e `zvariant` 5.15.2 (ADR-0038 S9). `zbus` è fissato
+  alla versione esatta in `Cargo.toml`, quindi un aggiornamento così è sempre una modifica voluta.
 
 ### Fine riga e file ignorati
 
@@ -5756,17 +5760,21 @@ legge dalle celle e nient'altro: il rettangolo d'inchiostro sopra e sotto ogni c
 `ColumnInk` di F2.20a3c) alla sua x con la forza del sistema, e i gambi e le code uno per uno. Le
 battute sono messe una dopo l'altra alla loro larghezza di spaziatura: i prefissi restano fuori, ma
 tutti i righi di una battuta si spostano insieme, quindi due righi restano affacciati colonna per
-colonna. `vertical::estimate` poi distanzia i righi con la stessa regola della riga vera (la parte
-comune è `fill_boxes`) e restituisce l'estensione:
+colonna. `vertical::estimate` poi distanzia i righi con la stessa regola della riga vera e
+restituisce l'estensione:
 
 ```rust
-let need = below_previous
-    .iter()
-    .zip(&above)
-    .map(|(low, high)| (low - STAFF_HEIGHT) - high + INK_MARGIN)
-    .fold(0.0_f32, f32::max);
+let facing = |low: f32, high: f32| (low - STAFF_HEIGHT) - high + INK_MARGIN;
+// `need`: the greatest of facing(lowest_previous, 0.0) and, for each box above this staff,
+// facing(the lowest ink of the previous staff over the box's columns, the box's reach).
 top += STAFF_HEIGHT + need.max(least);
 ```
+
+La riga vera confronta i due righi colonna per colonna. La stima arriva allo stesso numero dai
+rettangoli (da F2.22e3a): la distanza maggiore serve o dove il rigo precedente scende di più, o sotto
+uno dei rettangoli di questo rigo, quindi basta un profilo per rigo invece di due e di un confronto
+di tutte le colonne. Un test a proprietà in `vertical.rs` la controlla con il confronto per colonne,
+fino all'ultimo bit.
 
 Ciò che la riga disegna da sé (travature, legature di portamento e di valore, dinamiche, forcelle,
 linee d'ottava, parole, parentesi dei gruppi irregolari) non c'è, quindi la stima è un po' corta in
@@ -5828,8 +5836,15 @@ sistema, un'altra abbreviazione tutti i sistemi, e solo un'altra larghezza rifà
 è tanto più larga quanto più è alta, e la sua altezza si sa solo a riga posata: le si tiene 1 spazio, e una
 più larga sposta a sinistra della differenza i nomi del suo sistema.
 
+**Quanto costa alle altre modifiche.** All'inizio i nomi rendevano più caro ogni fotogramma e molte
+modifiche, per due motivi. `score::record_text` leggeva ogni elemento due volte, una per carattere: ora
+un solo passaggio, che guarda soltanto il tipo di ogni elemento, trova quali caratteri ci sono in una
+lista, e un carattere senza lettere non costa altro. E un primo sistema più stretto sposta più spesso gli
+altri a capo: nella partitura pesante, svuotare due battute vicino all'inizio cambia 29 sistemi invece di 1.
+Quegli a capo sono giusti (gli stessi che si hanno rifacendoli da zero), quindi è la stima di un sistema fuori vista a essere diventata più economica (R67 sopra).
+
 **Costo** (`benches/layout.rs`, `renaming`: il caso peggiore, un'abbreviazione più larga che rifà gli a
-capo di tutta la partitura, vista pigra, istruzioni, normale / pesante): 4,4 / 123 milioni. Comporre i nomi all'apertura di una partitura
+capo di tutta la partitura, vista pigra, istruzioni, normale / pesante): 4,0 / 108 milioni. Comporre i nomi all'apertura di una partitura
 costa circa 0,25 milioni, quasi tutti per il primo uso del carattere; ogni parola si compone una volta sola.
 
 **Test.** `tests/names.rs` (8 casi): quale nome prima di quale sistema, allineamento a destra e margini;
