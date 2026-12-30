@@ -12215,10 +12215,11 @@ The jobs:
   available); the summary page then shows only the comparison. On Windows and macOS the **check** job runs `cargo xtask bench` too, which there only compiles
   the benchmarks.
 
-Every job has a `timeout-minutes` (check 45, guides 30, bench 90): without one, GitHub waits six
+Every job has a `timeout-minutes` (check 45, guides 30, bench 150): without one, GitHub waits six
 hours before stopping a job that hangs (a test stuck in a loop, a runner that stops answering). The
-values are a few times the longest normal run (about 10 minutes for a cold Windows check, 20 for
-the benchmark comparison), so a slow runner still finishes and a stuck one is stopped early.
+values are a few times the longest normal run (about 10 minutes for a cold Windows check, 75 for
+the benchmark comparison, whose limit is only twice that), so a slow runner still finishes and a
+stuck one is stopped early.
 
 Only the standard GitHub-hosted runners are used: they are free for public repositories, while
 larger runners are billed even there. Every third-party action is pinned to a full commit hash,

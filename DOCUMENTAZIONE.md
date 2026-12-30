@@ -13009,11 +13009,11 @@ I job:
   base comune); la pagina di riepilogo mostra allora solo il confronto. Su Windows e macOS anche il job **check** esegue `cargo xtask bench`, che lì si
   limita a compilare i benchmark.
 
-Ogni job ha un `timeout-minutes` (check 45, guides 30, bench 90): senza, GitHub aspetta sei ore
+Ogni job ha un `timeout-minutes` (check 45, guides 30, bench 150): senza, GitHub aspetta sei ore
 prima di fermare un job bloccato (un test chiuso in un ciclo, un runner che non risponde più). I
 valori sono qualche volta la durata normale più lunga (circa 10 minuti per un check su Windows senza
-cache, 20 per il confronto dei benchmark), così un runner lento finisce comunque e uno bloccato si
-ferma presto.
+cache, 75 per il confronto dei benchmark, il cui limite è solo il doppio), così un runner lento
+finisce comunque e uno bloccato si ferma presto.
 
 Usiamo solo i runner standard ospitati da GitHub: sono gratuiti per i repository pubblici, mentre
 quelli più grandi si pagano anche lì. Ogni action di terzi è fissata con l'hash completo del commit,

@@ -170,9 +170,10 @@ jobs:
     name: bench (instruction counts)
     runs-on: ubuntu-latest
     # Under Valgrind the benchmarks are slow, and on a branch they run twice (the merge base and
-    # the tree, ADR-0017): about 20 minutes with a warm cache. 90 bounds a stuck job (see `check`)
-    # with room for a cold cache.
-    timeout-minutes: 90
+    # the tree, ADR-0017): about 75 minutes on a usual runner (measured 2026-12-30), and a slower
+    # runner of the same day, about 30% slower, was cancelled by the previous limit of 90 while
+    # still progressing. 150 bounds a stuck job (see `check`) with room for such a machine.
+    timeout-minutes: 150
     steps:
       # The whole history (`fetch-depth: 0`) and the remote branches: the comparison needs the
       # merge base of this commit and `origin/main`, which a shallow clone does not contain.
