@@ -2904,6 +2904,32 @@ note = """The thirty instruments of ADR-0068 (instrument-*, F2.22e2), in score o
 review = true
 
 [[term]]
+id = "instrument_abbreviations"
+category = "notation"
+en-US = "Picc., Fl., Ob., E. Hn., Cl., B. Cl., A. Sax., T. Sax., Bar. Sax., Bsn., Hn., Tpt., Tbn., Euph., Tba., Pno., Hpsd., Org., Hp., Gtr., S., Ms., A., T., Bar., B., Vln., Vla., Vc., D.B."
+en-GB = "Picc., Fl., Ob., C.A., Cl., B. Cl., A. Sax., T. Sax., Bar. Sax., Bsn., Hn., Tpt., Tbn., Euph., Tba., Pno., Hpsd., Org., Hp., Gtr., S., Ms., A., T., Bar., B., Vln., Vla., Vc., D.B."
+it = "Ott., Fl., Ob., C. i., Cl., Cl. b., Sax. c., Sax. t., Sax. bar., Fg., Cor., Tr., Trb., Euf., Tba., Pf., Clav., Org., Arpa, Chit., S., Ms., C., T., Bar., B., Vl., Vla., Vc., Cb."
+fr = "Picc., Fl., Htb., C. A., Cl., Cl. b., Sax. a., Sax. t., Sax. bar., Bsn., Cor, Trp., Tbn., Euph., Tba., Pno., Clav., Org., Hpe., Guit., S., Ms., A., T., Bar., B., Vln., Alt., Vlc., Cb."
+de = "Picc., Fl., Ob., Eh., Kl., Bkl., Asax., Tsax., Barsax., Fg., Hr., Trp., Pos., Euph., Tb., Klav., Cemb., Org., Hf., Git., S., Ms., A., T., Bar., B., Vl., Va., Vc., Kb."
+es = "Fln., Fl., Ob., C. ing., Cl., Cl. b., Sax. a., Sax. t., Sax. bar., Fg., Tpa., Tpta., Tbn., Bomb., Tba., Pno., Clav., Órg., Arpa, Guit., S., Ms., C., T., Bar., B., Vln., Vla., Vc., Cb."
+sources = ["musescore-ui"]
+note = """The abbreviations of the instruments of instrument_names, in the same order (instrument-*-short, F2.22e3b, ADR-0068 AD1-AD5, approved by the owner). Publishers differ: there is no single standard. The base is the shortName of MuseScore Studio's six instrument catalogues (branch main, read 2026-12-29). Changed where another list or our full name says better: de 'Hr.' (Doblinger's and the Hochschule für Musik Köln's lists; the catalogue has 'Hn.'); en 'Hpsd.' (Daniels), 'D.B.' (Boosey), 'Gtr.' and fr 'Hpe.' (Frans Absil's table); es 'Tpa.' and 'Tpta.' (Universitat Autònoma de Barcelona, for our 'Trompa'); it 'Vl.' and 'C. i.' (usage reported on Steinberg's forum); 'C.' for the Italian and Spanish 'Contralto'. The other differences are ours, for consistency, to be reviewed first: above all French and Spanish. A full stop always, but after whole words ('Arpa', 'Cor')."""
+review = true
+
+[[term]]
+id = "instrument_names_dialog"
+category = "general"
+en-US = "Names…, Instrument names, Name, Abbreviation, Suggest, Renamed: …"
+en-GB = "Names…, Instrument names, Name, Abbreviation, Suggest, Renamed: …"
+it = "Nomi…, Nomi dello strumento, Nome, Abbreviazione, Suggerisci, Rinominato: …"
+fr = "Noms…, Noms de l'instrument, Nom, Abréviation, Suggérer, Renommé : …"
+de = "Namen…, Namen des Instruments, Name, Abkürzung, Vorschlagen, Umbenannt: …"
+es = "Nombres…, Nombres del instrumento, Nombre, Abreviatura, Sugerir, Renombrado: …"
+sources = ["musescore-ui"]
+note = """The dialog that changes an instrument's two names (names-dialog-*, instruments-dialog-names, F2.22e3b, ADR-0068 AC8, AE1-AE8). MuseScore Studio says 'Abbreviated name', it 'Nome abbreviato', fr 'Nom abrégé', es 'Nombre abreviado' (catalogues read 2026-12-29); we use the noun of the same root, shorter, and Name for the other field. 'Suggest' fills in the usual abbreviation. 'Renamed: …' is a label before the name, as 'Added: …'. Review by native speakers welcome."""
+review = true
+
+[[term]]
 id = "instrument_families"
 category = "notation"
 en-US = "Woodwinds, Brass, Keyboards and plucked strings, Voices, Strings"

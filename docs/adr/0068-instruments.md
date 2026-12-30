@@ -8,7 +8,7 @@
   of object, see its §19), ADR-0029 (format version 7, see its precision of the same date),
   ADR-0058 GR7 (what happens to groups when tracks come and go, now implemented), ADR-0066 SI3
   (a new bar is written with rests: so is a new instrument).
-- **Precisions:** F2.22e2, the window (2026-12-27); F2.22e3, the names on the score, file version 8
+- **Precisions:** F2.22e2, the window (2026-12-27); F2.22e3, the names on the score and their dialog, file version 8
   (2026-12-29).
 - **Amends:** nothing.
 
@@ -173,6 +173,75 @@ name, a track or a group changes. The page view gives the breaking two widths, t
 the others'; only bar 0's optimum depends on the first. A placed row draws its names in its first bar
 and moves its bars right by the indentation, so everything that reads a row through its bars' `x`
 (drawing, clicks, the caret) needs no change.
+
+### Precisions of F2.22e3b, the short names (owner, 2026-12-29: AD1–AD5 approved as recommended)
+
+There is no single standard: publishers differ. The base is MuseScore Studio's six catalogues of
+instruments (`shortName`, read 2026-12-29), changed where another list or the full name we use says
+better; the glossary will mark them for review by native speakers.
+
+| Instrument | en-US | it | fr | de | es |
+|---|---|---|---|---|---|
+| Piccolo | Picc. | Ott. | Picc. | Picc. | Fln. |
+| Flute | Fl. | Fl. | Fl. | Fl. | Fl. |
+| Oboe | Ob. | Ob. | Htb. | Ob. | Ob. |
+| English horn | E. Hn. | C. i. | C. A. | Eh. | C. ing. |
+| Clarinet | Cl. | Cl. | Cl. | Kl. | Cl. |
+| Bass clarinet | B. Cl. | Cl. b. | Cl. b. | Bkl. | Cl. b. |
+| Alto saxophone | A. Sax. | Sax. c. | Sax. a. | Asax. | Sax. a. |
+| Tenor saxophone | T. Sax. | Sax. t. | Sax. t. | Tsax. | Sax. t. |
+| Baritone saxophone | Bar. Sax. | Sax. bar. | Sax. bar. | Barsax. | Sax. bar. |
+| Bassoon | Bsn. | Fg. | Bsn. | Fg. | Fg. |
+| Horn | Hn. | Cor. | Cor | Hr. | Tpa. |
+| Trumpet | Tpt. | Tr. | Trp. | Trp. | Tpta. |
+| Trombone | Tbn. | Trb. | Tbn. | Pos. | Tbn. |
+| Euphonium | Euph. | Euf. | Euph. | Euph. | Bomb. |
+| Tuba | Tba. | Tba. | Tba. | Tb. | Tba. |
+| Piano | Pno. | Pf. | Pno. | Klav. | Pno. |
+| Harpsichord | Hpsd. | Clav. | Clav. | Cemb. | Clav. |
+| Organ | Org. | Org. | Org. | Org. | Órg. |
+| Harp | Hp. | Arpa | Hpe. | Hf. | Arpa |
+| Guitar | Gtr. | Chit. | Guit. | Git. | Guit. |
+| Soprano | S. | S. | S. | S. | S. |
+| Mezzo-soprano | Ms. | Ms. | Ms. | Ms. | Ms. |
+| Alto | A. | C. | A. | A. | C. |
+| Tenor | T. | T. | T. | T. | T. |
+| Baritone | Bar. | Bar. | Bar. | Bar. | Bar. |
+| Bass | B. | B. | B. | B. | B. |
+| Violin | Vln. | Vl. | Vln. | Vl. | Vln. |
+| Viola | Vla. | Vla. | Alt. | Va. | Vla. |
+| Cello | Vc. | Vc. | Vlc. | Vc. | Vc. |
+| Double bass | D.B. | Cb. | Cb. | Kb. | Cb. |
+
+en-GB is en-US, but for the *cor anglais*: "C.A.".
+
+- **AD1** — The Italian violin is "Vl.", not "Vln.".
+- **AD2** — The Italian and Spanish *contralto* voice is "C.", after its name, not "A.".
+- **AD3** — The French cello is "Vlc.", not "Vlle", which looks like a viola.
+- **AD4** — The English double bass is "D.B.", not "Cb.".
+- **AD5** — Always a full stop, but for whole words ("Arpa", "Cor").
+
+### Precisions of F2.22e3b, the names' dialog (owner, 2026-12-29: AE1–AE8 approved as recommended)
+
+- **AE1 — *Names…* in the Instruments dialog** changes that dialog's plan, for new instruments too; the
+  document changes with its *OK*, in one undo step with the additions and removals.
+- **AE2** — A double click or Space on an instrument of the score's list opens the names as well.
+- **AE3 — An empty name** leaves the dialog open, says "Type a name." (a live line) and gives the focus
+  back to the name. *OK* is never disabled: it could not say why.
+- **AE4 — *Suggest*** writes the usual abbreviation in the interface's language, with the number the name
+  ends with. Only for an instrument whose kind is known. Nothing is filled in by itself.
+- **AE5** — Names written by the user are never numbered, not even on an instrument just added.
+- **AE6** — Spaces at both ends are taken away; two instruments may have the same name.
+- **AE7** — A single click on a name does nothing new; selecting a whole instrument is another step.
+- **AE8** — One instrument alone shows no name: only *Names…* changes it.
+
+**Details settled while writing F2.22e3b**, confirmed by the owner on 2026-12-29:
+
+1. After a new instrument gets a name by hand, the other **new** ones of its kind are numbered again around
+   it, as after a removal: of two new violins, renaming the first "Leader" makes the second "Violin".
+2. The Instruments dialog counts the instruments renamed for the screen reader ("1 instrument renamed"),
+   and says "Renamed: …" in its status line.
+3. *Suggest* reads a number in digits only: "Violin II" gives "Vln.".
 
 ## Alternatives rejected
 

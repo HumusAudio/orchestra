@@ -49,6 +49,7 @@ use crate::dynamic_dialog::DynamicDialog;
 use crate::files::{FileTexts, ProjectTexts};
 use crate::instrument_dialog::InstrumentDialog;
 use crate::key_dialog::KeyDialog;
+use crate::names_dialog::NamesDialog;
 use crate::notation::{ACTUAL_SIZE, NotationView, ScoreClick, ZoomRequest};
 use crate::preferences::{
     self, PreferencesTexts, PreferencesView, SavingWidgets, Section, ShortcutEditor, ThemeEditor,
@@ -71,7 +72,7 @@ mod prefs;
 mod texts;
 
 use frame::{Frame, frame_window};
-use note_input::{InputValue, PendingVoice, ScoreInput, dynamic_message, input_step};
+use note_input::{InputValue, PendingVoice, ScoreInput, input_step};
 use texts::MacMenu;
 pub use texts::{WindowMessage, WindowTexts};
 
@@ -159,6 +160,8 @@ pub struct MainWindow {
     dynamic_dialog: Option<DynamicDialog>,
     /// The *Instruments…* dialog while it is open (F2.22e2).
     instrument_dialog: Option<InstrumentDialog>,
+    /// The open dialog of an instrument's names (F2.22e3b), if any.
+    names_dialog: Option<NamesDialog>,
     /// The settings of the session (ADR-0050 DG6): the program hands its store in with
     /// [`MainWindow::attach_settings`]; until then (tests, screenshots) defaults that are never written.
     settings: SettingsStore,
@@ -276,6 +279,7 @@ impl MainWindow {
             key_dialog: None,
             dynamic_dialog: None,
             instrument_dialog: None,
+            names_dialog: None,
             preferences: None,
             playback_labels: Vec::new(),
             shortcut_editor: None,
@@ -809,27 +813,21 @@ impl MainWindow {
                 // Primary+wheel over the score (F2.21a2): applied once the queue is drained, it
                 // only changes the view (the interface lays it out at the next frame).
                 WindowMessage::Zoom(request) => zooms.push(Some(request)),
-                WindowMessage::Key(message) => inputs.push(ScoreInput::Key(message)),
-                WindowMessage::Dynamic(message) => {
-                    inputs.extend(dynamic_message(&mut self.dynamic_dialog, message));
-                }
-                WindowMessage::Instruments(message) => {
-                    inputs.push(ScoreInput::Instruments(message));
-                }
-                WindowMessage::OpenInstruments => {
-                    inputs.push(ScoreInput::Input(note_input::InputStep::Instruments));
-                }
-                WindowMessage::ScoreClick(click) => inputs.push(ScoreInput::Click(click)),
-                WindowMessage::ScoreMove(step) => inputs.push(ScoreInput::Move(step)),
-                WindowMessage::ScoreEscape => inputs.push(ScoreInput::Escape),
-                WindowMessage::ScorePitch(shift) => {
-                    inputs.push(ScoreInput::Input(note_input::InputStep::Shift(shift)));
-                }
-                WindowMessage::ScoreBreak => {
-                    inputs.push(ScoreInput::Input(note_input::InputStep::Break(
-                        orchestra_core_model::BreakKind::System,
-                    )));
-                }
+                message @ (WindowMessage::Key(_)
+                | WindowMessage::Dynamic(_)
+                | WindowMessage::Instruments(_)
+                | WindowMessage::Names(_)
+                | WindowMessage::OpenNames(_)
+                | WindowMessage::OpenInstruments
+                | WindowMessage::ScoreClick(_)
+                | WindowMessage::ScoreMove(_)
+                | WindowMessage::ScoreEscape
+                | WindowMessage::ScorePitch(_)
+                | WindowMessage::ScoreBreak) => inputs.extend(note_input::score_message(
+                    &mut self.dynamic_dialog,
+                    &mut self.names_dialog,
+                    message,
+                )),
                 WindowMessage::ScoreFocused => score_focused = true,
                 // Full screen asks the window (F2.11d1), About opens its dialog (F2.12a3b), the
                 // file actions and Quit go through the open project (F2.12a5b: Quit asks about

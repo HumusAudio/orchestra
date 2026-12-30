@@ -190,6 +190,8 @@ strumenti della tua partitura, nell'ordine che avranno sulla pagina.
 - Per aggiungerne uno, selezionalo a sinistra e premi *Aggiungi*, oppure fai doppio clic, oppure premi
   la barra spaziatrice. Fallo due volte per due violini: diventano _Violino 1_ e _Violino 2_.
 - Per toglierne uno, selezionalo a destra e premi *Rimuovi*, oppure il tasto *Canc*.
+- Per cambiare i nomi di uno, selezionalo a destra e premi *Nomi…*, oppure fai doppio clic, oppure premi la
+  barra spaziatrice: vedi _I nomi_ più avanti.
 - *OK* (o *Invio*) cambia la partitura; *Annulla* (o *Esc*) la lascia com'era.
 
 #screenshot(
@@ -203,15 +205,37 @@ scriverci. Se non c'era niente di selezionato, viene selezionata la sua prima ba
 scrivi.
 
 Togliere uno strumento toglie anche la sua musica. Orchestra non chiede conferma, perché *Modifica →
-Annulla* riporta tutto, e un solo *Annulla* disfa tutto quello che hai fatto nella finestra. Uno
-strumento già in partitura tiene il suo nome: un secondo violino accanto a _Violino_ si chiama _Violino
-2_. I nomi sono nella lingua che ha Orchestra quando aggiungi lo strumento.
+Annulla* riporta tutto, e un solo *Annulla* disfa tutto quello che hai fatto nella finestra. Non puoi
+ancora spostare uno strumento in su o in giù a mano.
+
+=== I nomi
 
 Quando gli strumenti sono almeno due, il loro nome sta a sinistra del primo sistema, e la musica si
 sposta a destra per fargli posto. Un pianoforte ha un nome solo, a metà fra i suoi due righi; un nome
-molto lungo continua su più righe. Prima degli altri sistemi c'è il nome abbreviato, se lo strumento ne
-ha uno: vedi _Vln._, _Vc._ e _Pno._ nella partitura d'esempio all'inizio di questo capitolo. Uno strumento da solo non mostra il
-nome. Non puoi ancora cambiare un nome, scrivere un'abbreviazione o spostare uno strumento a mano.
+molto lungo continua su più righe. Prima degli altri sistemi c'è l'abbreviazione, se lo strumento ne ha
+una: vedi _Vln._, _Vc._ e _Pno._ nella partitura d'esempio (in inglese) all'inizio di questo capitolo. Uno
+strumento da solo non mostra il nome.
+
+Uno strumento nuovo riceve tutti e due i nomi da Orchestra, nella lingua che ha in quel momento: per
+esempio _Violino 1_ e _Vl. 1_. Uno strumento già in partitura tiene i suoi: un secondo violino accanto a
+_Violino_ si chiama _Violino 2_.
+
+Per cambiarli, fai *doppio clic sul nome* nella partitura, oppure usa *Nomi…* nella finestra Strumenti.
+Scrivi quello che vuoi, poi premi *OK* o *Invio*:
+
+- il *nome* non può essere vuoto: se lo è, la finestra resta aperta e te ne chiede uno;
+- l'*abbreviazione* può essere vuota, e allora davanti agli altri sistemi non c'è niente;
+- *Suggerisci* scrive l'abbreviazione abituale di quello strumento, con il numero con cui finisce il suo
+  nome. È comodo per i progetti fatti prima che Orchestra avesse le abbreviazioni.
+
+#screenshot(
+  "/dist/screenshots/names-dialog.png",
+  [I nomi del secondo di due violini, aperti dalla finestra Strumenti.],
+)
+
+Dalla partitura, il cambio è un solo passo per *Annulla*. Dalla finestra Strumenti diventa effettivo,
+insieme a tutto il resto, quando premi *OK* in quella finestra. Orchestra non mette mai un numero a un nome
+che hai scritto tu.
 
 == Scrivere le note
 

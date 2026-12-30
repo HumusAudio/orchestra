@@ -120,7 +120,8 @@ impl<M: Clone + std::fmt::Debug + 'static> Ui<M> {
             spec.message.clone(),
             message_of(default),
             message_of(cancel),
-        );
+        )
+        .enter_closes(!spec.checked);
         let (root, panel) = self.push_dialog(Box::new(panel));
         // The texts, in a vertical scroll area, so a low window scrolls them and keeps the
         // buttons (C2).
@@ -163,7 +164,9 @@ impl<M: Clone + std::fmt::Debug + 'static> Ui<M> {
                 fill,
             )
         });
-        let focus = self.add_dialog_buttons(panel, spec.buttons, &order, (default, cancel));
+        let checked = spec.checked;
+        let focus =
+            self.add_dialog_buttons(panel, spec.buttons, &order, (default, cancel), checked);
         self.open_pushed_dialog(root, focus, list);
         let id = |slot: usize| {
             self.id_of(slot)
@@ -174,13 +177,15 @@ impl<M: Clone + std::fmt::Debug + 'static> Ui<M> {
 
     /// Adds `buttons` to `panel` in their display `order`, the `default` one in the accent, and
     /// answers the one the focus starts on: the default, or the cancel button, or the first one
-    /// drawn (C4). Shared by the questions, the forms and the large forms.
+    /// drawn (C4). With `checked` the default button does not close the dialog
+    /// ([`DialogSpec::checked`]). Shared by the questions, the forms and the large forms.
     fn add_dialog_buttons(
         &mut self,
         panel: usize,
         buttons: Vec<DialogButton<M>>,
         order: &[usize],
         (default, cancel): (Option<usize>, Option<usize>),
+        checked: bool,
     ) -> Option<usize> {
         let mut focus = None;
         // Each button taken once, by its index in the specification.
@@ -194,9 +199,10 @@ impl<M: Clone + std::fmt::Debug + 'static> Ui<M> {
             } else {
                 ButtonKind::Normal
             };
-            let widget = Button::new(button.text, button.message)
-                .kind(kind)
-                .closing_dialog();
+            let mut widget = Button::new(button.text, button.message).kind(kind);
+            if !(checked && Some(index) == default) {
+                widget = widget.closing_dialog();
+            }
             let slot = self
                 .tree
                 .insert(Some(panel), Box::new(widget), LayoutProps::default());
@@ -244,7 +250,8 @@ impl<M: Clone + std::fmt::Debug + 'static> Ui<M> {
             message_of(default),
             message_of(cancel),
         )
-        .sized(PanelSize::Large);
+        .sized(PanelSize::Large)
+        .enter_closes(!spec.checked);
         let (root, panel) = self.push_dialog(Box::new(panel));
         let wide = LayoutProps::default().width(Length::Fill(1.0));
         let fill = wide.height(Length::Fill(1.0));
@@ -268,7 +275,9 @@ impl<M: Clone + std::fmt::Debug + 'static> Ui<M> {
             Box::new(Flex::column(Space::M, Space::None)),
             fill,
         );
-        let focus = self.add_dialog_buttons(panel, spec.buttons, &order, (default, cancel));
+        let checked = spec.checked;
+        let focus =
+            self.add_dialog_buttons(panel, spec.buttons, &order, (default, cancel), checked);
         self.open_pushed_dialog(root, focus, list);
         let id = |slot: usize| {
             self.id_of(slot)

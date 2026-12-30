@@ -21,8 +21,12 @@
 //! # Names (Z10, AA4, AA5)
 //! A new instrument is called as the interface calls its kind now, and from then on the name is
 //! the user's text. Several new ones of the same kind are numbered from 1; next to one the score
-//! already has they go on from its number, and that one keeps its name (there is no renaming
-//! before F2.22e3). The key of a transposing instrument is not in its name.
+//! already has they go on from its number, and that one keeps its name. The key of a transposing
+//! instrument is not in its name. A new one gets its usual abbreviation too, with the same number
+//! (F2.22e3b, AC10, AD1–AD5).
+//!
+//! *Names…*, a double click or Space on the right (F2.22e3b, AE1–AE2) open the dialog of the names
+//! ([`crate::names_dialog`]) over this one; its *OK* changes the plan ([`InstrumentDialog::rename`]).
 //!
 //! # Cost
 //! Opening: about forty short messages. A change: O(n) for n instruments in the plan, and one
@@ -37,6 +41,7 @@ use orchestra_ui::{
     LayoutProps, Length, ListBox, ScrollArea, SizeToken, Space, Ui, Weight, WidgetId,
 };
 
+use crate::names_dialog::NamesTarget;
 use crate::preferences::set_label;
 use crate::template::Template;
 use crate::window::WindowMessage;
@@ -52,6 +57,8 @@ pub enum InstrumentMessage {
     Add,
     /// *Remove*: the instrument selected on the right.
     Remove,
+    /// *Names…*, a double click or Space on the right (F2.22e3b).
+    Names,
     /// *OK*.
     Confirmed,
     /// *Cancel*, or Escape.
@@ -64,21 +71,42 @@ pub(crate) struct InstrumentDialog {
     /// What *OK* will do.
     plan: Plan,
     /// The names of the kinds, in [`InstrumentKind::ALL`]'s order.
-    names: Vec<String>,
+    names: Vec<KindName>,
     /// The list of kinds.
     kinds: WidgetId,
     /// The list of the score's instruments.
     score: WidgetId,
     /// *Remove*, disabled while the score's list is empty.
     remove: WidgetId,
+    /// *Names…*, disabled with *Remove* when the list is empty.
+    rename: WidgetId,
     /// The line that says what was just done.
     status: WidgetId,
+}
+
+/// The two names of an instrument: a kind's own in the interface's language, or the user's.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct KindName {
+    /// The full name, printed before the first system.
+    pub(crate) name: String,
+    /// The abbreviation, printed before the others; empty for none.
+    pub(crate) abbreviation: String,
+}
+
+/// The names of `kind` in the interface's language, without a number: its message, and the one with
+/// `-short` after the key (the tests check all sixty in the six languages). O(1).
+pub(crate) fn kind_name(kind: InstrumentKind, localizer: &Localizer) -> Option<KindName> {
+    let key = name_message(kind);
+    Some(KindName {
+        name: localizer.format(key, None).ok()?,
+        abbreviation: localizer.format(&format!("{key}-short"), None).ok()?,
+    })
 }
 
 /// The texts of the list of kinds, one per kind in [`InstrumentKind::ALL`]'s order.
 struct KindTexts {
     /// The names.
-    names: Vec<String>,
+    names: Vec<KindName>,
     /// The keys of the transposing ones, empty for the others.
     keys: Vec<String>,
     /// The families, each above its first kind.
@@ -96,7 +124,7 @@ impl KindTexts {
         };
         let mut last = None;
         for (index, kind) in InstrumentKind::ALL.into_iter().enumerate() {
-            texts.names.push(text(name_message(kind))?);
+            texts.names.push(kind_name(kind, localizer)?);
             texts.keys.push(match key_message(kind) {
                 Some(key) => text(key)?,
                 None => String::new(),
@@ -154,9 +182,10 @@ impl InstrumentDialog {
             text("instruments-dialog-available")?,
             text("instruments-dialog-score")?,
         );
-        let (add, remove) = (
-            text("instruments-dialog-add")?,
+        let add = text("instruments-dialog-add")?;
+        let (remove, rename) = (
             text("instruments-dialog-remove")?,
+            text("instruments-dialog-names")?,
         );
         let (_, content) = ui.open_large_form(spec(localizer)?, list).ok()?;
         let wide = LayoutProps::default().width(Length::Fill(1.0));
@@ -168,24 +197,27 @@ impl InstrumentDialog {
             )
             .ok()?;
         let names = kinds.names.clone();
-        let kinds = ListBox::new(kinds.names, 0, selected)
+        let shown = kinds.names.into_iter().map(|kind| kind.name).collect();
+        let kinds = ListBox::new(shown, 0, selected)
             .details(kinds.keys)
             .headings(kinds.families)
             .on_activate(|_| WindowMessage::Instruments(InstrumentMessage::Add))
             .label(available.clone());
-        let (kinds, _) = side(ui, row, available, kinds, (add, InstrumentMessage::Add))?;
+        let buttons = [(add, InstrumentMessage::Add)];
+        let (kinds, _) = side(ui, row, available, kinds, buttons)?;
         let score = ListBox::new(plan.names(), 0, selected)
+            .on_activate(|_| WindowMessage::Instruments(InstrumentMessage::Names))
             .on_remove(|_| WindowMessage::Instruments(InstrumentMessage::Remove))
             .label(in_score.clone());
-        let (score, remove) = side(
-            ui,
-            row,
-            in_score,
-            score,
+        let buttons = [
             (remove, InstrumentMessage::Remove),
-        )?;
-        if let Some(button) = ui.widget_mut::<Button<WindowMessage>>(remove) {
-            button.set_enabled(!plan.entries.is_empty());
+            (rename, InstrumentMessage::Names),
+        ];
+        let (score, [remove, rename]) = side(ui, row, in_score, score, buttons)?;
+        for button in [remove, rename] {
+            if let Some(button) = ui.widget_mut::<Button<WindowMessage>>(button) {
+                button.set_enabled(!plan.entries.is_empty());
+            }
         }
         let status = Label::new(String::new())
             .color(ColorToken::TextMuted)
@@ -198,6 +230,7 @@ impl InstrumentDialog {
             kinds,
             score,
             remove,
+            rename,
             status,
         })
     }
@@ -216,21 +249,36 @@ impl InstrumentDialog {
             InstrumentMessage::Add => self.add(chosen(ui, self.kinds)),
             InstrumentMessage::Remove => self.take_out(chosen(ui, self.score)),
             InstrumentMessage::Selected
+            | InstrumentMessage::Names
             | InstrumentMessage::Confirmed
             | InstrumentMessage::Cancelled => None,
         }) else {
             return;
         };
+        self.show(ui, (at, key, &name), localizer, list);
+    }
+
+    /// Shows the plan as it is now: the list on the right with the item `at` selected and in sight,
+    /// the buttons under it, and the message `key` about the instrument `name`, said too.
+    fn show(
+        &self,
+        ui: &mut Ui<WindowMessage>,
+        (at, key, name): (usize, &str, &str),
+        localizer: &Localizer,
+        list: &mut DisplayList,
+    ) {
         if let Some(score) = ui.widget_mut::<ListBox<WindowMessage>>(self.score) {
             score.set_items(self.plan.names(), Vec::new(), at);
         }
         ui.request_layout(self.score);
-        if let Some(button) = ui.widget_mut::<Button<WindowMessage>>(self.remove) {
-            button.set_enabled(!self.plan.entries.is_empty());
+        for id in [self.remove, self.rename] {
+            if let Some(button) = ui.widget_mut::<Button<WindowMessage>>(id) {
+                button.set_enabled(!self.plan.entries.is_empty());
+            }
+            ui.request_record(id);
         }
-        ui.request_record(self.remove);
         if let Ok(said) = Template::new(localizer, key, &["name"]) {
-            set_label(ui, self.status, &said.fill(&[&name]));
+            set_label(ui, self.status, &said.fill(&[name]));
         }
         // Laid out first: the row's place is only known then. Then scrolled to it.
         ui.frame(list);
@@ -243,28 +291,64 @@ impl InstrumentDialog {
     fn add(&mut self, index: usize) -> Option<(usize, &'static str, String)> {
         let kind = *InstrumentKind::ALL.get(index)?;
         let at = self.plan.add(kind, self.names.get(index)?);
-        let name = self.plan.entries.get(at)?.name.clone();
+        let name = self.plan.entries.get(at)?.names.name.clone();
         Some((at, "instruments-dialog-added", name))
     }
 
     /// Takes the score's instrument in row `at` out, answering as [`Self::add`]; `None` when the
     /// list is empty.
     fn take_out(&mut self, at: usize) -> Option<(usize, &'static str, String)> {
-        let name = self.plan.entries.get(at)?.name.clone();
+        let name = self.plan.entries.get(at)?.names.name.clone();
         let names = &self.names;
-        self.plan.remove(at, |kind| {
-            let index = InstrumentKind::ALL.iter().position(|k| *k == kind);
-            index
-                .and_then(|i| names.get(i).cloned())
-                .unwrap_or_default()
-        });
+        self.plan.remove(at, |kind| base_of(names, kind));
         Some((at, "instruments-dialog-removed", name))
+    }
+
+    /// The instrument selected on the right as the names' dialog needs it: its place, what it is
+    /// and its names; `None` in an empty list. O(1).
+    pub(crate) fn chosen_names(
+        &self,
+        ui: &Ui<WindowMessage>,
+    ) -> Option<(NamesTarget, Option<InstrumentKind>, KindName)> {
+        let at = chosen(ui, self.score);
+        let entry = self.plan.entries.get(at)?;
+        Some((NamesTarget::Planned(at), entry.kind(), entry.names.clone()))
+    }
+
+    /// The names' dialog answered `names` for the instrument at `at` (AE1): the plan takes them, and
+    /// the list and the status line follow. Nothing if they are the ones it had.
+    pub(crate) fn rename(
+        &mut self,
+        ui: &mut Ui<WindowMessage>,
+        at: usize,
+        names: KindName,
+        localizer: &Localizer,
+        list: &mut DisplayList,
+    ) {
+        let name = names.name.clone();
+        let own = &self.names;
+        if self.plan.rename(at, names, |kind| base_of(own, kind)) {
+            self.show(
+                ui,
+                (at, "instruments-dialog-renamed", &name),
+                localizer,
+                list,
+            );
+        }
     }
 
     /// What *OK* has to do; `None` when the instruments are those the dialog opened on.
     pub(crate) fn answer(&self) -> Option<InstrumentChanges> {
         self.plan.changes()
     }
+}
+
+/// The own names of `kind` among `names`, the ones of [`InstrumentKind::ALL`] in order. O(kinds).
+fn base_of(names: &[KindName], kind: InstrumentKind) -> KindName {
+    let index = InstrumentKind::ALL.iter().position(|k| *k == kind);
+    index
+        .and_then(|i| names.get(i).cloned())
+        .unwrap_or_default()
 }
 
 /// The message of both lists when another row is selected.
@@ -279,14 +363,14 @@ fn chosen(ui: &Ui<WindowMessage>, id: WidgetId) -> usize {
 }
 
 /// One side of the dialog in `row`: `title`, `list` in a scroll area that takes the height left,
-/// and a button. Answers the IDs of the list and of the button.
-fn side(
+/// and a line of `buttons`. Answers the IDs of the list and of the buttons, in their order.
+fn side<const N: usize>(
     ui: &mut Ui<WindowMessage>,
     row: WidgetId,
     title: String,
     list: ListBox<WindowMessage>,
-    (name, message): (String, InstrumentMessage),
-) -> Option<(WidgetId, WidgetId)> {
+    buttons: [(String, InstrumentMessage); N],
+) -> Option<(WidgetId, [WidgetId; N])> {
     let wide = LayoutProps::default().width(Length::Fill(1.0));
     let fill = wide.height(Length::Fill(1.0));
     let side = ui
@@ -301,9 +385,14 @@ fn side(
         .add(scroll, Flex::column(Space::None, Space::S), wide)
         .ok()?;
     let list = ui.add(padded, list, wide).ok()?;
-    let button = Button::new(name, WindowMessage::Instruments(message));
-    let button = ui.add(side, button, LayoutProps::default()).ok()?;
-    Some((list, button))
+    let line = Flex::row(Space::S, Space::None);
+    let line = ui.add(side, line, LayoutProps::default()).ok()?;
+    let mut ids = [line; N];
+    for (id, (name, message)) in ids.iter_mut().zip(buttons) {
+        let button = Button::new(name, WindowMessage::Instruments(message));
+        *id = ui.add(line, button, LayoutProps::default()).ok()?;
+    }
+    Some((list, ids))
 }
 
 /// The Fluent message of a family's name. Glossary: `instrument_families`.
@@ -389,11 +478,22 @@ mod tests {
         for locale in Locale::ALL {
             let texts = KindTexts::new(&Localizer::new(locale).unwrap()).unwrap();
             assert_eq!(texts.families.len(), 5, "{locale:?}");
+            // AD1–AD5: every kind has an abbreviation, no two alike, never longer than the name.
+            let short: std::collections::BTreeSet<_> = texts
+                .names
+                .iter()
+                .map(|n| n.abbreviation.as_str())
+                .collect();
+            assert_eq!(short.len(), InstrumentKind::ALL.len(), "{locale:?}");
+            assert!(texts.names.iter().all(|n| {
+                !n.abbreviation.is_empty()
+                    && n.abbreviation.chars().count() <= n.name.chars().count()
+            }));
             for (index, kind) in InstrumentKind::ALL.iter().enumerate() {
                 for (other, before) in InstrumentKind::ALL.iter().enumerate().take(index) {
                     assert!(
                         kind.family() != before.family()
-                            || texts.names[index] != texts.names[other],
+                            || texts.names[index].name != texts.names[other].name,
                         "{locale:?}: {kind:?} and {before:?}"
                     );
                 }

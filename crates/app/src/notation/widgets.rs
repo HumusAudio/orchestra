@@ -490,15 +490,32 @@ impl Widget<WindowMessage> for SystemWidget {
         let Some(position) = press(event) else {
             return Handled::No;
         };
-        let hit = self.score.read().and_then(|state| {
+        // The second press of a double click, by the rule of the lists: every second of a series.
+        let double = matches!(event, WidgetEvent::PointerButton { clicks, .. } if *clicks > 0 && clicks % 2 == 0);
+        // What is under the pointer: an instrument's name (asked for a double click only), and the
+        // object and the bar.
+        let found = self.score.read().and_then(|state| {
             let system = state.view().systems().get(self.index)?;
             let space = state.pixels_per_space();
             // The system's start and its first staff's top line, as `record` places them.
             let left = cx.rect().x0 + state.view().geometry().margins.left * state.pixels_per_mm();
             let line = cx.rect().y0 - system.ink.0 * space;
             let at = Point::new((position.x - left) / space, (position.y - line) / space);
-            state.click(self.index, at, CLICK_TOLERANCE / space)
+            let tolerance = CLICK_TOLERANCE / space;
+            let name = if double {
+                state.name_at(self.index, at, tolerance)
+            } else {
+                None
+            };
+            Some((name, state.click(self.index, at, tolerance)))
         });
+        let (name, hit) = found.unwrap_or_default();
+        // The first press has selected the bar beside the name; the second opens the names' dialog
+        // (F2.22e3b, ADR-0068 AC8).
+        if let Some(staff) = name {
+            cx.emit(WindowMessage::OpenNames(staff));
+            return Handled::Yes;
+        }
         let click = click(cx, hit);
         cx.emit(WindowMessage::ScoreClick(click));
         Handled::Yes
