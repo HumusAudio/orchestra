@@ -91,6 +91,9 @@ These are estimates from the run above, to be verified on the implementing pull 
 | Code changed, runner 30% slower | more than 90 min | about 32 min |
 | Only documents changed after a pass | 73 min | a few minutes at most |
 
+Measured on the implementing pull request (#195): 14, 16, 22 and 27 minutes for the four shards of
+run 52854364607, and 21 to 30 in the first run, where three of the four runners were slow.
+
 ## Alternatives
 
 - **Only raising the limit** (done separately, PR #194): avoids the cancellations, not the wait.
