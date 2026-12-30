@@ -26,9 +26,10 @@ Where the 73 minutes go (run 52810041269, commit `f035048`):
 | of which the other 21 targets | 6.8 |
 
 - The targets run one after the other.
-- Most `normal` cases of `notation_view` take 27 to 29 seconds each, or a multiple of that,
-  whatever they measure. This suggests that preparing the score under Valgrind, not the measured
-  step, takes the time; it has not been verified.
+- Most functions of `notation_view` take 27 to 29 seconds, or a multiple of that, whatever they
+  measure; nearly all of it is the `heavy` case (the `normal` one takes 2 to 6 seconds). This
+  suggests that preparing the heavy score under Valgrind, not the measured step, takes the time;
+  it has not been verified.
 - Every push measures everything again, even when only documents changed: `1884bac` touched only
   `SCALETTA.md` and started a new comparison of about an hour and a quarter.
 - No document is compiled into the program or read by a benchmark (checked on 2026-12-30: no

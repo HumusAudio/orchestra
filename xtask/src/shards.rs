@@ -40,9 +40,10 @@ enum Share {
 ///
 /// # Balance
 /// Measured on 2026-12-30 (CI run 52810041269, seconds for one side): about 515, 485, 500 and
-/// 525. The `normal` cases of `notation_view` take a multiple of 27 s each, whatever they
-/// measure, so the number of cases matters more than their instruction counts. ADR-0069 AF4 says
-/// when to divide again.
+/// 525. A function of `notation_view` takes about 28 s or a multiple of that, whatever it
+/// measures: nearly all of it is its `heavy` case (the `normal` one takes 2 to 6 s), so the number
+/// of functions matters more than their instruction counts. ADR-0069 AF4 says when to divide
+/// again.
 const NAMED_SHARDS: [&[Share]; 3] = [
     &[Share::Functions(
         "notation_view",
