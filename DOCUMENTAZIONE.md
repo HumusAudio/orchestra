@@ -12760,6 +12760,7 @@ cargo xtask guides       # render the screenshots, then build dist/GUIDA.pdf and
 cargo xtask screenshots  # render the guides' screenshots into dist/screenshots/ (ADR-0041)
 cargo xtask bench        # instruction-count benchmarks (Linux; compile-only elsewhere)
 cargo xtask bench --compare main  # same, plus the regression gate against main (ADR-0017)
+cargo xtask bench --shard 1/4     # only one part of the benchmarks (ADR-0069)
 ```
 
 `check` esegue, in quest'ordine: `cargo fmt --check`, i controlli di parità di documenti e guide,
@@ -12919,8 +12920,38 @@ Misurare l'albero di lavoro, e non solo `HEAD`, permette di provare il controllo
 committare: `cargo xtask bench --compare HEAD` confronta le modifiche non ancora committate con
 l'ultimo commit. Nella CI il controllo gira su ogni branch tranne `main`, e il job
 `bench (instruction counts)` è un controllo obbligatorio della regola di `main`, quindi un branch
-che peggiora non si può unire senza il trailer. Il prezzo è piccolo: nelle esecuzioni della CI di
-F1.03b il job ha impiegato circa 49 s invece di 35 s.
+che peggiora non si può unire senza il trailer. All'inizio il prezzo era piccolo (nelle esecuzioni
+della CI di F1.03b il job impiegava circa 49 s invece di 35 s); alla fine del 2026 era di 73 minuti,
+ed è stato necessario dividere il lavoro.
+
+**In parallelo, e non due volte (ADR-0069).** `cargo xtask bench --shard 1/4`, con o senza
+`--compare`, misura una parte dei benchmark, su entrambi i lati quando confronta: ogni confronto
+avviene ancora su una sola macchina. La divisione è una tabella in `xtask/src/shards.rs`:
+
+```rust
+enum Share {
+    Target(&'static str),
+    Functions(&'static str, &'static [&'static str]),
+}
+```
+
+- le prime tre parti (*shard*) elencano ciò che misurano: file di benchmark interi oppure, per
+  `notation_view`, che da solo occupa più di metà del tempo, alcune sue funzioni. **Tutto ciò che non
+  è elencato spetta all'ultima parte**, quindi un benchmark nuovo viene misurato anche se nessuno
+  tocca la tabella;
+- i file interi vanno in un solo `cargo bench`. I casi di un file diviso vengono chiesti al file
+  stesso (`--list`) ed eseguiti uno per uno, perché Gungraun accetta un solo modello di nome per
+  esecuzione. I nomi non cambiano, quindi le baseline restano;
+- una parte prosegue dopo un errore, così una sola esecuzione mostra tutti i suoi peggioramenti;
+- i test verificano che la tabella elenchi benchmark esistenti, ognuno una volta, e che la matrice
+  della CI contenga esattamente queste parti.
+
+Aggiungendo `--marker-key` il comando non misura niente e stampa una chiave fatta della parte, del
+trailer e di un'impronta dei due lati: l'hash che git dà all'elenco dei file tracciati, senza i
+documenti (`*.md` e `docs/`). La CI conserva la chiave quando una parte passa; quando la ritrova, il
+codice è lo stesso e la parte non si ripete. Un esito ottenuto con `Bench-regression: accepted` ha una
+chiave sua e non vale mai per un commit senza il trailer. Un test fallisce se un sorgente include un
+documento, cosa che renderebbe sbagliata l'esclusione.
 
 Un benchmark il cui significato cambia prende un nome nuovo. In F1.03b i tre benchmark del
 contatore sono diventati lotti e sono stati rinominati (`snapshot` → `snapshots`, e così via):
@@ -13050,18 +13081,22 @@ I job:
 - **guides**, su Linux: installa Typst 0.15.1, esegue `cargo xtask guides` (che prima compila
   `orchestra-app` e disegna gli screenshot) e carica `GUIDA.pdf` e `GUIDE.pdf` come artefatto
   `user-guides` e i file PNG come artefatto `screenshots`, entrambi conservati per 30 giorni;
-- **bench**, su Linux: installa Valgrind (`apt-get`) e il `gungraun-runner` già compilato della
-  versione fissata, esegue `cargo xtask bench`, scrive i numeri nella pagina di riepilogo
-  dell'esecuzione e li carica (con un `summary.json` per benchmark) come artefatto `benchmarks`. Su
-  ogni branch tranne `main` esegue invece `cargo xtask bench --compare origin/main`, il controllo
-  dei peggioramenti di ADR-0017 (con tutta la cronologia git, `fetch-depth: 0`, perché serve la
-  base comune); la pagina di riepilogo mostra allora solo il confronto. Su Windows e macOS anche il job **check** esegue `cargo xtask bench`, che lì si
+- **bench-shard**, su Linux, quattro job in parallelo (ADR-0069): ognuno installa Valgrind
+  (`apt-get`) e il `gungraun-runner` già compilato della versione fissata, esegue
+  `cargo xtask bench --shard <n>/4` e carica i numeri (con un `summary.json` per benchmark) come
+  artefatto `benchmarks-<n>`. Su ogni branch tranne `main` aggiunge `--compare origin/main`, il
+  controllo dei peggioramenti di ADR-0017 (con tutta la cronologia git, `fetch-depth: 0`, perché
+  serve la base comune), e salta la misura se lo stesso codice è già passato;
+- **bench**, il controllo obbligatorio: aspetta le quattro parti, scrive i loro numeri nella pagina
+  di riepilogo dell'esecuzione (solo il confronto, quando c'è) e passa solo se sono riuscite tutte.
+  Gira anche quando una parte fallisce (`if: always()`), perché GitHub conterebbe come superato un
+  controllo obbligatorio saltato. Su Windows e macOS anche il job **check** esegue `cargo xtask bench`, che lì si
   limita a compilare i benchmark.
 
-Ogni job ha un `timeout-minutes` (check 45, guides 30, bench 90): senza, GitHub aspetta sei ore
-prima di fermare un job bloccato (un test chiuso in un ciclo, un runner che non risponde più). I
+Ogni job ha un `timeout-minutes` (check 45, guides 30, bench-shard 60, bench 10): senza, GitHub
+aspetta sei ore prima di fermare un job bloccato (un test chiuso in un ciclo, un runner che non risponde più). I
 valori sono qualche volta la durata normale più lunga (circa 10 minuti per un check su Windows senza
-cache, 20 per il confronto dei benchmark), così un runner lento finisce comunque e uno bloccato si
+cache, 25 previsti per una parte dei benchmark), così un runner lento finisce comunque e uno bloccato si
 ferma presto.
 
 Usiamo solo i runner standard ospitati da GitHub: sono gratuiti per i repository pubblici, mentre

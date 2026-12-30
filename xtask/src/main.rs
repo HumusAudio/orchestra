@@ -19,6 +19,7 @@
 
 mod bench;
 mod parity;
+mod shards;
 
 use std::env;
 use std::ffi::OsStr;
@@ -58,7 +59,10 @@ commands:
                on Windows and macOS the benchmarks are only compiled
   bench --compare <rev>
                also measure the merge base of HEAD and <rev> and fail if an
-               instruction count grows by more than the limit (ADR-0017)";
+               instruction count grows by more than the limit (ADR-0017)
+  bench [--compare <rev>] --shard <n>/<count>
+               only one part of the benchmarks, as each CI job does (ADR-0069);
+               with --marker-key, print the key of the compared code instead";
 
 /// Program entry point: dispatches the first argument to a task.
 fn main() -> ExitCode {
@@ -68,7 +72,7 @@ fn main() -> ExitCode {
         Some("check") => check(),
         Some("guides") => guides(),
         Some("screenshots") => screenshots(),
-        // Everything after `bench` is that task's own options (`--compare <rev>`).
+        // Everything after `bench` is that task's own options (`--compare`, `--shard`…).
         Some("bench") => bench::bench(&env::args().skip(2).collect::<Vec<_>>()),
         Some("help" | "--help" | "-h") => {
             println!("{USAGE}");

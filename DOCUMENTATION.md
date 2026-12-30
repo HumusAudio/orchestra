@@ -11975,6 +11975,7 @@ cargo xtask guides       # render the screenshots, then build dist/GUIDA.pdf and
 cargo xtask screenshots  # render the guides' screenshots into dist/screenshots/ (ADR-0041)
 cargo xtask bench        # instruction-count benchmarks (Linux; compile-only elsewhere)
 cargo xtask bench --compare main  # same, plus the regression gate against main (ADR-0017)
+cargo xtask bench --shard 1/4     # only one part of the benchmarks (ADR-0069)
 ```
 
 `check` runs, in this order: `cargo fmt --check`, the documentation and guide parity checks,
@@ -12131,7 +12132,36 @@ Measuring the working tree, not only `HEAD`, means the gate can be tried before 
 `cargo xtask bench --compare HEAD` compares uncommitted changes with the last commit. In CI the
 gate runs on every branch except `main`, and the `bench (instruction counts)` job is a required
 check of the `main` ruleset, so a branch that regresses cannot be merged without the trailer.
-The price is small: in the CI runs of F1.03b the job took about 49 s instead of 35 s.
+At first the price was small (in the CI runs of F1.03b the job took about 49 s instead of 35 s);
+at the end of 2026 it was 73 minutes, and the work had to be divided.
+
+**In parallel, and not twice (ADR-0069).** `cargo xtask bench --shard 1/4`, with or without
+`--compare`, measures one part of the benchmarks, on both sides when comparing: each comparison
+still happens on one machine. The division is a table in `xtask/src/shards.rs`:
+
+```rust
+enum Share {
+    Target(&'static str),
+    Functions(&'static str, &'static [&'static str]),
+}
+```
+
+- the first three shards name what they measure: whole targets or, for `notation_view`, which alone
+  takes more than half of the time, some of its functions. **Everything not named belongs to the
+  last shard**, so a new benchmark is measured even if nobody touches the table;
+- whole targets go to a single `cargo bench`. The cases of a divided target are asked of the target
+  itself (`--list`) and run one by one, because Gungraun accepts one name pattern per run. The
+  names do not change, so the baselines remain;
+- a shard goes on after a failure, so one run shows all its regressions;
+- unit tests check that the table names existing benchmarks, each once, and that the CI matrix
+  lists exactly these shards.
+
+With `--marker-key` too, the command measures nothing and prints a key made of the shard, the
+trailer and a fingerprint of the two sides: the hash that git gives to the list of tracked files,
+without the documents (`*.md` and `docs/`). CI stores the key when a shard passes; when it finds it
+again, the code is the same and the shard is not repeated. A pass obtained with
+`Bench-regression: accepted` has a key of its own and never counts for a commit without the
+trailer. A test fails if a source file includes a document, which would make the exclusion wrong.
 
 A benchmark whose meaning changes gets a new name. In F1.03b the three benchmarks of the
 counter became batches and were renamed (`snapshot` → `snapshots`, and so on): Gungraun keys
@@ -12256,18 +12286,22 @@ The jobs:
 - **guides**, on Linux: installs Typst 0.15.1, runs `cargo xtask guides` (which builds
   `orchestra-app` and renders the screenshots first) and uploads `GUIDA.pdf` and `GUIDE.pdf` as the
   `user-guides` artifact and the PNG files as the `screenshots` artifact, both kept for 30 days;
-- **bench**, on Linux: installs Valgrind (`apt-get`) and the prebuilt `gungraun-runner` of the
-  pinned version, runs `cargo xtask bench`, writes the numbers into the run's summary page and
-  uploads them (with one `summary.json` per benchmark) as the `benchmarks` artifact. On every
-  branch except `main` it runs `cargo xtask bench --compare origin/main` instead, the regression
-  gate of ADR-0017 (with the whole git history, `fetch-depth: 0`, because the merge base must be
-  available); the summary page then shows only the comparison. On Windows and macOS the **check** job runs `cargo xtask bench` too, which there only compiles
+- **bench-shard**, on Linux, four jobs in parallel (ADR-0069): each installs Valgrind (`apt-get`)
+  and the prebuilt `gungraun-runner` of the pinned version, runs `cargo xtask bench --shard <n>/4`
+  and uploads the numbers (with one `summary.json` per benchmark) as the `benchmarks-<n>` artifact.
+  On every branch except `main` it adds `--compare origin/main`, the regression gate of ADR-0017
+  (with the whole git history, `fetch-depth: 0`, because the merge base must be available), and
+  skips the measurement if the same code already passed;
+- **bench**, the required check: waits for the four shards, writes their numbers into the run's
+  summary page (only the comparison, when there is one) and passes only if all of them succeeded.
+  It runs even when a shard fails (`if: always()`), because GitHub would count a skipped required
+  check as passed. On Windows and macOS the **check** job runs `cargo xtask bench` too, which there only compiles
   the benchmarks.
 
-Every job has a `timeout-minutes` (check 45, guides 30, bench 90): without one, GitHub waits six
+Every job has a `timeout-minutes` (check 45, guides 30, bench-shard 60, bench 10): without one, GitHub waits six
 hours before stopping a job that hangs (a test stuck in a loop, a runner that stops answering). The
-values are a few times the longest normal run (about 10 minutes for a cold Windows check, 20 for
-the benchmark comparison), so a slow runner still finishes and a stuck one is stopped early.
+values are a few times the longest normal run (about 10 minutes for a cold Windows check, 25
+expected for a benchmark shard), so a slow runner still finishes and a stuck one is stopped early.
 
 Only the standard GitHub-hosted runners are used: they are free for public repositories, while
 larger runners are billed even there. Every third-party action is pinned to a full commit hash,

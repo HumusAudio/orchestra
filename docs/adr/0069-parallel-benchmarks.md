@@ -1,11 +1,10 @@
 # ADR-0069 — The benchmark gate in parallel shards, and no second measurement of the same code
 
-- **Status:** Proposed (draft of 2026-12-30, asked by the owner; AF1–AF8 wait for approval, no
-  code before it)
+- **Status:** Accepted (owner, 2026-12-30: AF1–AF8 approved as recommended)
 - **Date:** 2026-12-30
-- **Would refine:** ADR-0017 §1 (the comparison runs in several jobs, each comparing in the same
+- **Refines:** ADR-0017 §1 (the comparison runs in several jobs, each comparing in the same
   job as today) and §7 (what the required check `bench (instruction counts)` stands for).
-- **Would not change:** ADR-0017 §3 (instructions only, +5%), §4–§6 (batches, new benchmarks, the
+- **Does not change:** ADR-0017 §3 (instructions only, +5%), §4–§6 (batches, new benchmarks, the
   trailer), ADR-0016, and the required checks of ADR-0030.
 
 ## Context
@@ -38,7 +37,7 @@ Where the 73 minutes go (run 52810041269, commit `f035048`):
   `FILE::GROUP::FUNCTION::ID`). A target can therefore be divided without renaming its cases, so
   their baselines remain (a new name would start without one, ADR-0017 §4).
 
-## Proposed decision
+## Decision
 
 ### Shards
 
@@ -74,7 +73,7 @@ Where the 73 minutes go (run 52810041269, commit `f035048`):
   cost time, as long as no document enters the program; a test fails if a source file includes one.
 - **AF8 — An accepted regression stays visible.** A pass obtained with `Bench-regression:
   accepted` counts only for commits that have the trailer too. Without it, the shard is measured
-  again with the limit on, exactly as today. A pass obtained with the limit on counts for both.
+  again with the limit on, as before. A pass obtained with the limit on counts for both.
 
 The marker holds **a result, never numbers to compare with**. This is not the cached baseline that
 ADR-0017 rejected: a comparison always measures both sides in the same job. If the marker is
@@ -85,7 +84,7 @@ weekly run and the runs on `main` always measure.
 
 These are estimates from the run above, to be verified on the implementing pull request:
 
-| Case | Today | Proposed |
+| Case | Before | Expected |
 |---|---|---|
 | Code changed, usual runner | 73 min | about 25 min |
 | Code changed, runner 30% slower | more than 90 min | about 32 min |
