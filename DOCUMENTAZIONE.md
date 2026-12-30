@@ -277,6 +277,10 @@ sandbox di Claude Code è in sola lettura.
   accettata dal proprietario (ADR-0038 S8): un programma sullo stesso computer può tagliare fuori
   Orchestra da D-Bus; nessun file e nessun dato è esposto. Nessuno zbus 5 ha la correzione. Stessa
   uscita, con zbus 6.9.0 o successivo.
+- Quando la correzione c'è nelle versioni che possiamo usare, si aggiorna invece di ignorare:
+  RUSTSEC-2026-0740 e -0741 (un messaggio che chiude la connessione a D-Bus, esaurisce la memoria o
+  provoca un panic) sono risolti con `zbus` 5.19.2 e `zvariant` 5.15.2 (ADR-0038 S9). `zbus` è fissato
+  alla versione esatta in `Cargo.toml`, quindi un aggiornamento così è sempre una modifica voluta.
 
 ### Fine riga e file ignorati
 

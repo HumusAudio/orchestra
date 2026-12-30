@@ -259,6 +259,10 @@ Claude Code sandbox.
 - `[advisories] ignore`: RUSTSEC-2026-0724, a real vulnerability of `zbus` before 6.9.0, accepted by
   the owner (ADR-0038 S8): a program on the same computer can cut Orchestra off from D-Bus; no file
   and no data is exposed. No zbus 5 has the fix. Same exit, with zbus 6.9.0 or later.
+- When a fix exists in the versions we can use, we update instead of ignoring: RUSTSEC-2026-0740 and
+  -0741 (one message that ends the connection to D-Bus, uses up memory or causes a panic) are gone
+  with `zbus` 5.19.2 and `zvariant` 5.15.2 (ADR-0038 S9). `zbus` is pinned exactly in `Cargo.toml`, so
+  such an update is always a deliberate change.
 
 ### Line endings and ignored files
 
