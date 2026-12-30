@@ -5367,16 +5367,20 @@ from the cells and nothing more: the box of ink above and below each rhythmic co
 `ColumnInk`) at its x under the system's force, and the stems and flags one by one. The bars are
 laid end to end at their spacing widths: the prefixes are left out, but every staff of a bar moves
 alike, so two staves still face each other column by column. `vertical::estimate` then spaces the
-staves by the very rule of the real row (the shared part is `fill_boxes`) and returns the extent:
+staves by the very rule of the real row and returns the extent:
 
 ```rust
-let need = below_previous
-    .iter()
-    .zip(&above)
-    .map(|(low, high)| (low - STAFF_HEIGHT) - high + INK_MARGIN)
-    .fold(0.0_f32, f32::max);
+let facing = |low: f32, high: f32| (low - STAFF_HEIGHT) - high + INK_MARGIN;
+// `need`: the greatest of facing(lowest_previous, 0.0) and, for each box above this staff,
+// facing(the lowest ink of the previous staff over the box's columns, the box's reach).
 top += STAFF_HEIGHT + need.max(least);
 ```
+
+The real row compares the two staves column by column. The estimate reaches the same number from the
+boxes (since F2.22e3a): the greatest distance is needed either where the previous staff hangs lowest,
+or under one of this staff's boxes, so one profile per staff is enough instead of two and a
+comparison of every column. A property test in `vertical.rs` checks it against the comparison by
+columns, to the last bit.
 
 What the row draws itself (beams, slurs, ties, dynamics, hairpins, ottava lines, words, tuplet
 brackets) is not there, so the estimate is a little short in almost every system. Measured on the
@@ -5436,8 +5440,15 @@ short one every system, and only another width breaks lines again. A brace is wi
 height is known only once the row is placed: 1 staff space is kept for it, and a wider one moves the names
 of its own system left by the difference.
 
+**What it costs the other edits.** The names first made every frame and many edits dearer, for two
+reasons. `score::record_text` read every item twice, once per face: now one pass, looking at each
+item's kind alone, finds which faces a list has, and a face without letters costs nothing more. And a
+narrower first system moves the other breaks more often: in the heavy score, emptying two bars near
+the start changes 29 systems instead of 1. Those breaks are right (the same as breaking the score
+from nothing), so it is the estimate of a system out of sight that became cheaper (R67 above).
+
 **Cost** (`benches/layout.rs`, `renaming`: the worst case, a wider short name that breaks the whole score
-again, lazy view, instructions, normal / heavy): 4.4 / 123 million. Laying out the names when a score opens costs
+again, lazy view, instructions, normal / heavy): 4.0 / 108 million. Laying out the names when a score opens costs
 about 0.25 million, mostly the first use of the face; each word is shaped once.
 
 **Tests.** `tests/names.rs` (8 cases): which name before which system, right alignment and margins; one
