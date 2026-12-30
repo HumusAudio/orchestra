@@ -12939,6 +12939,10 @@ enum Share {
   `notation_view`, che da solo occupa più di metà del tempo, alcune sue funzioni. **Tutto ciò che non
   è elencato spetta all'ultima parte**, quindi un benchmark nuovo viene misurato anche se nessuno
   tocca la tabella;
+- le parti sono bilanciate sul tempo di ogni funzione, non sul suo numero di istruzioni: una funzione
+  di `notation_view` richiede circa 28 secondi o un loro multiplo, quasi tutti per il caso `heavy`
+  (il `normal` ne richiede da 2 a 6). Nella prima esecuzione della CI una parte ha impiegato 21
+  minuti su una macchina normale e 30 su una più lenta, invece dei 73 del job unico;
 - i file interi vanno in un solo `cargo bench`. I casi di un file diviso vengono chiesti al file
   stesso (`--list`) ed eseguiti uno per uno, perché Gungraun accetta un solo modello di nome per
   esecuzione. I nomi non cambiano, quindi le baseline restano;
@@ -13096,7 +13100,7 @@ I job:
 Ogni job ha un `timeout-minutes` (check 45, guides 30, bench-shard 60, bench 10): senza, GitHub
 aspetta sei ore prima di fermare un job bloccato (un test chiuso in un ciclo, un runner che non risponde più). I
 valori sono qualche volta la durata normale più lunga (circa 10 minuti per un check su Windows senza
-cache, 25 previsti per una parte dei benchmark), così un runner lento finisce comunque e uno bloccato si
+cache, da 21 a 30 per una parte dei benchmark), così un runner lento finisce comunque e uno bloccato si
 ferma presto.
 
 Usiamo solo i runner standard ospitati da GitHub: sono gratuiti per i repository pubblici, mentre

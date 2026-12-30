@@ -12149,6 +12149,10 @@ enum Share {
 - the first three shards name what they measure: whole targets or, for `notation_view`, which alone
   takes more than half of the time, some of its functions. **Everything not named belongs to the
   last shard**, so a new benchmark is measured even if nobody touches the table;
+- the shards are balanced on the time of each function, not on its instruction count: a function of
+  `notation_view` takes about 28 seconds or a multiple of that, nearly all for its `heavy` case (the
+  `normal` one takes 2 to 6 seconds). In the first CI run a shard took 21 minutes on a usual runner
+  and 30 on a slower one, instead of the 73 of the single job;
 - whole targets go to a single `cargo bench`. The cases of a divided target are asked of the target
   itself (`--list`) and run one by one, because Gungraun accepts one name pattern per run. The
   names do not change, so the baselines remain;
@@ -12298,10 +12302,10 @@ The jobs:
   check as passed. On Windows and macOS the **check** job runs `cargo xtask bench` too, which there only compiles
   the benchmarks.
 
-Every job has a `timeout-minutes` (check 45, guides 30, bench-shard 60, bench 10): without one, GitHub waits six
-hours before stopping a job that hangs (a test stuck in a loop, a runner that stops answering). The
-values are a few times the longest normal run (about 10 minutes for a cold Windows check, 25
-expected for a benchmark shard), so a slow runner still finishes and a stuck one is stopped early.
+Every job has a `timeout-minutes` (check 45, guides 30, bench-shard 60, bench 10): without one,
+GitHub waits six hours before stopping a job that hangs (a test stuck in a loop, a runner that stops
+answering). The values are a few times the longest normal run (about 10 minutes for a cold Windows
+check, 21 to 30 for a benchmark shard), so a slow runner still finishes and a stuck one is stopped early.
 
 Only the standard GitHub-hosted runners are used: they are free for public repositories, while
 larger runners are billed even there. Every third-party action is pinned to a full commit hash,
