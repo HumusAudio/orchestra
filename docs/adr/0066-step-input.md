@@ -12,6 +12,8 @@
 - **Amends:** nothing.
 - **Precisions** AB1–AB10 (F2.22f, owner's approval of 2026-12-29), at the end: dynamics and hairpins
   (written in F2.22f1), slurs and the spelling of one note (written in F2.22f2).
+- **Precisions** AG1–AG10 (F2.22g, owner's approval of 2026-12-31), at the end: the two- and four-bar
+  repeat signs. **Complete R1** and extend R2–R9 to them.
 - **Precisions** W1–W8 (F2.22h, owner's approval of 2026-12-26), at the end: refusals on the screen.
   **Amends L7**: the reason is shown as well as said.
 - **Precisions** R1–R10 (F2.22d3, owner's approval of 2026-12-26), at the end: the one-bar repeat (%).
@@ -780,3 +782,41 @@ drawn by the property test of step input with undo and redo; window tests with r
 **Cost and tests** of F2.22f2. Benchmarks `slur_step` and `spelling_step` (`notation_view`); model tests,
 drawn by the property test of step input with undo and redo; window tests with real keys; screenshot
 `score-window-slur`; both guides.
+
+## Precisions AG1–AG10 (F2.22g, owner's approval of 2026-12-31)
+
+The two- and four-bar repeat signs from the window; approved as recommended (AG2 = A, AG7 = A,
+AG8 = A). The object and its file format are ADR-0025 §6's, unchanged. `Command::RepeatBars` takes the
+number of bars too: `RepeatBars { range, span }`.
+
+- **AG1 — The menu.** *Add → Measure repeats* holds *Repeat previous measure* (moved there from the Add
+  menu), *Repeat previous two measures* and *Repeat previous four measures*. No default keys.
+- **AG2 — Which bars** (choice A). A range whose length is a multiple of two or four gets one sign or
+  more, on every selected staff. A single bar, or a note, stands for its group when the bars after it
+  are empty or hold only rests; otherwise the reason is said. Three bars for a two-bar sign, or a group
+  past the end of the score, are refused. Rejected, B: always taking the bars that follow, which would
+  remove music nobody selected.
+- **AG3 — Music there goes** without a question, in one undo step, as with R4.
+- **AG4 — Neighbouring signs** of the same kind, in step, are one run and repeat the last written bars. A
+  sign of another kind, or out of step, is refused, said and shown.
+- **AG5 — Lengths.** Each bar must be as long as the one it repeats.
+- **AG6 — Drawing.** The sign stands on the middle barline of its group, with 2 or 4 above the staff in
+  the digits of the time signature. Where a clef, a key or a meter changes at that barline, the sign goes
+  left of it.
+- **AG7 — The bars of a sign stay on one system** (choice A): a system that would cut one costs so much
+  that it is chosen only when nothing else fits (ADR-0056 R70).
+- **AG8 — Forced breaks** (choice A). The window refuses a sign over a system or page break, and a break
+  inside a sign, and says why. A file may still hold both: the sign is then drawn whole before the end of
+  the system where it begins.
+- **AG9 — Selecting.** A click on any of its bars selects the whole sign on its staff; ← and → stop at
+  it once.
+- **AG10 — Read** "two-measure repeat, repeats measures 4 and 5, measures 6 and 7, Piano", in the six
+  languages.
+
+**Known limit, not of this step.** A file may hold a two-bar sign whose source lies under a one-bar sign.
+It plays silence and the validation does not say so (ROADMAP, open points). The window cannot write it.
+
+**Cost and tests.** Benchmark `repeat_two_bars_step` (`notation_view`); model tests, the command drawn with
+the three signs by the property test of step input and by the engraving oracle; `tests/systems.rs` for the
+place of the sign and the breaks; a window test with real key presses; screenshot
+`score-window-repeat-two`; both guides.

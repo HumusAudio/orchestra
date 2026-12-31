@@ -115,8 +115,15 @@ menu-add-slur = Legatura di portamento
     .mnemonic = p
 menu-add-key-signature = Armatura di chiave…
     .mnemonic = a
+# F2.22g (ADR-0066 AG1): the submenu of the three signs that repeat bars. Glossary: bar_repeat.
+menu-add-bar-repeats = Ripetizioni di battuta
+    .mnemonic = r
 menu-add-repeat-bar = Ripeti la battuta precedente
     .mnemonic = r
+menu-add-repeat-two-bars = Ripeti le due battute precedenti
+    .mnemonic = d
+menu-add-repeat-four-bars = Ripeti le quattro battute precedenti
+    .mnemonic = q
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Formato
@@ -286,7 +293,13 @@ score-bar-repeats-removed = { $count ->
        *[other] { $count } ripetizioni di battuta tolte
     }
 score-refused-bar-repeat = Qui c'è una ripetizione di battuta: toglila prima
-score-refused-repeat-first = Prima della prima battuta non c'è niente da ripetere
+score-refused-repeat-first = Prima di questa battuta non ce ne sono abbastanza da ripetere
+# F2.22g (AG2, AG4, AG8): the bars a two- or four-bar sign needs; a sign of another kind, or out of step
+# with these bars, beside; a system or page break asked for, or found, between the bars of one sign.
+score-refused-repeat-two = Questo segno occupa due battute: selezionale, o seleziona la prima se la seguente è vuota
+score-refused-repeat-four = Questo segno occupa quattro battute: selezionale, o seleziona la prima se le seguenti sono vuote
+score-refused-repeat-beside = C'è un'altra ripetizione di battuta di mezzo
+score-refused-repeat-break = Un'interruzione di sistema o di pagina non può stare dentro una ripetizione di battuta
 score-refused-repeat-length = La battuta da ripetere ha un'altra durata
 score-refused-repeat-form = Una ripetizione di battuta non può attraversare un ritornello, una volta o un salto
 score-refused-repeat-staff = Qui sono disegnate note di un altro rigo
@@ -1157,8 +1170,23 @@ score-reading-barline =
     }
 score-reading-bar-end = fine della { $bar }
 # F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
-score-reading-bar-repeat = ripetizione di battuta
-score-reading-bar-repeat-source = ripete la { $bar }
+# $bars is 1, 2 or 4, the bars the sign repeats (F2.22g); $bar is then score-reading-bars.
+score-reading-bar-repeat =
+    { $bars ->
+       *[1] ripetizione di battuta
+        [2] ripetizione di due battute
+        [4] ripetizione di quattro battute
+    }
+score-reading-bar-repeat-source =
+    { $bars ->
+        [1] ripete la { $bar }
+       *[other] ripete le { $bar }
+    }
+score-reading-bars =
+    { $bars ->
+        [2] battute { $from } e { $to }
+       *[other] battute da { $from } a { $to }
+    }
 score-reading-clef =
     { $clef ->
        *[treble] chiave di violino

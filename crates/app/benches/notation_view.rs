@@ -93,6 +93,8 @@
 //! - `repeat_bar_step` (F2.22d3, precisions R3–R5): *Repeat previous measure* over the bars of
 //!   `select_range` (`Command::RepeatBars`): their music gone on every staff, a sign in each cell,
 //!   the re-layout of those cells, the layout.
+//! - `repeat_two_bars_step` (F2.22g, ADR-0066 AG2–AG7): *Repeat previous two measures* over the third and
+//!   fourth bars on every staff: as above, plus the systems broken again so that no pair is cut.
 //! - `dynamic_step` (F2.22f1, precisions AB2–AB4): *mf* over the range of `select_range`: a sign for
 //!   each instrument in one transaction, their rows engraved again, the layout.
 //! - `hairpin_step` (F2.22f1, precision AB5): `<` over the same range.
@@ -275,6 +277,11 @@ fn to_click(size: Size) -> (MainWindow, DisplayList, Point) {
 // `opened`, and the clicks of a range: the second bar of the first staff, then Shift on the third
 // bar of the last staff.
 fn to_range(size: Size) -> (MainWindow, DisplayList, [ScoreClick; 2]) {
+    to_range_from(size, 1)
+}
+
+// `to_range` with the range starting at bar `first`, from 0: that bar and the next.
+fn to_range_from(size: Size, first: usize) -> (MainWindow, DisplayList, [ScoreClick; 2]) {
     let (window, list) = opened(size);
     let clicks = {
         let document = window.project().unwrap().project().editor().document();
@@ -298,8 +305,8 @@ fn to_range(size: Size) -> (MainWindow, DisplayList, [ScoreClick; 2]) {
             extend,
         };
         [
-            click(staves[0], bars[1], false),
-            click(*staves.last().unwrap(), bars[2], true),
+            click(staves[0], bars[first], false),
+            click(*staves.last().unwrap(), bars[first + 1], true),
         ]
     };
     (window, list, clicks)
@@ -647,7 +654,12 @@ fn move_voice_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList
 // `to_range` with the range selected and the score's column focused: where `clear_range_step`
 // presses Delete. The focus first: a press on the score would give it.
 fn to_selected_range(size: Size) -> (MainWindow, DisplayList) {
-    let (mut window, mut list, clicks) = to_range(size);
+    to_selected_range_from(size, 1)
+}
+
+// `to_selected_range` with the range of `to_range_from`.
+fn to_selected_range_from(size: Size, first: usize) -> (MainWindow, DisplayList) {
+    let (mut window, mut list, clicks) = to_range_from(size, first);
     let column = window.notation().unwrap().column();
     window.ui_mut().set_focus(Some(column), &mut list).unwrap();
     for click in clicks {
@@ -908,6 +920,30 @@ fn repeat_bar_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList
     (window, list)
 }
 
+// As `to_repeat_bar`, for the two-bar sign: the third and fourth bars, which have two bars before
+// them to repeat.
+fn to_repeat_two_bars(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = to_selected_range_from(size, 2);
+    let before = undo_steps(&window);
+    let action = window.actions().unwrap().repeat_two_bars;
+    window.run_action(action, &mut list);
+    assert_eq!(undo_steps(&window), before + 1);
+    to_selected_range_from(size, 2)
+}
+
+#[library_benchmark]
+#[bench::normal(to_repeat_two_bars(Size::Normal))]
+#[bench::heavy(to_repeat_two_bars(Size::Heavy))]
+fn repeat_two_bars_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.run_action(
+        black_box(window.actions().unwrap().repeat_two_bars),
+        &mut list,
+    );
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 // The *Instruments…* dialog open with a violin chosen on the left and added: Enter puts it in the
 // score, which is engraved again from the start (ADR-0068; its time is for F2.23 to judge).
 fn to_instruments(size: Size) -> (MainWindow, DisplayList) {
@@ -1000,6 +1036,7 @@ library_benchmark_group!(
         key_step,
         respell_step,
         repeat_bar_step,
+        repeat_two_bars_step,
         instruments_step,
         refusal_step
     ]

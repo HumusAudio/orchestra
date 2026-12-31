@@ -63,6 +63,7 @@ const NAMED_SHARDS: [&[Share]; 3] = [
             "dynamic_step",
             "hairpin_step",
             "slur_step",
+            "repeat_two_bars_step",
             "move_voice_step",
             "break_step",
             "scroll_step",

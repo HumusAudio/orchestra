@@ -1783,13 +1783,13 @@ fn repeat_previous_bar_puts_signs_and_delete_takes_them_away() {
     window.run_action(ids.repeat_bar, &mut list);
     assert_eq!(
         reading(&window),
-        "There is no measure before the first one to repeat"
+        "There are not enough measures before this one to repeat"
     );
     assert_eq!(undo_steps(&window), steps);
-    // From the menu (Add, R), on the second bar: its sign is selected and read (R2, R9).
+    // From the menu (Add, R, R), on the second bar: its sign is selected and read (R2, R9).
     select_bar_zero(&mut window, &mut list);
     key(&mut window, &mut list, NamedKey::ArrowRight, PRIMARY);
-    add_menu(&mut window, &mut list, &['r'], ids.repeat_bar);
+    add_menu(&mut window, &mut list, &['r', 'r'], ids.repeat_bar);
     assert_eq!(repeats(&window), [(1, 1)]);
     assert_eq!(undo_steps(&window), steps + 1);
     let sign = reading(&window);
@@ -1840,6 +1840,95 @@ fn repeat_previous_bar_puts_signs_and_delete_takes_them_away() {
     assert_eq!(undo_steps(&window), steps + 1);
 }
 
+/// The two- and four-bar signs (F2.22g, ADR-0066 AG1–AG10) from the window.
+#[test]
+fn two_and_four_bar_signs_from_the_menu() {
+    let plain = Modifiers::default();
+    let primary_shift = Modifiers {
+        shift: true,
+        ..PRIMARY
+    };
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    // A click on bar `index` (from 0) of the treble staff, or of the bass staff, away from any object.
+    let go = |window: &mut MainWindow, list: &mut DisplayList, staff: usize, index: u32| {
+        let staff = document(window).tracks()[0].instrument().staves()[staff].id();
+        let cell = BarCell {
+            staff,
+            bar: bar(window, index),
+        };
+        window.score_click(ScoreClick {
+            hit: Some(ScoreHit { object: None, cell }),
+            toggle: false,
+            extend: false,
+        });
+        window.layout(WINDOW, list);
+    };
+    // Four bars before are needed (R6).
+    go(&mut window, &mut list, 0, 2);
+    let steps = undo_steps(&window);
+    window.run_action(ids.repeat_four_bars, &mut list);
+    assert_eq!(
+        reading(&window),
+        "There are not enough measures before this one to repeat"
+    );
+    assert_eq!(undo_steps(&window), steps);
+    // Two bars selected, from the menu (Add, R, T): one sign, selected whole and read.
+    key(&mut window, &mut list, NamedKey::ArrowRight, primary_shift);
+    add_menu(&mut window, &mut list, &['r', 't'], ids.repeat_two_bars);
+    assert_eq!(repeats(&window), [(2, 2)]);
+    assert_eq!(undo_steps(&window), steps + 1);
+    let sign = reading(&window);
+    assert!(
+        sign.starts_with("two-measure repeat, repeats measures 1 and 2, measures 3 and 4, "),
+        "{sign}"
+    );
+    // A click on either bar selects the whole sign (AG9).
+    for index in [2, 3] {
+        go(&mut window, &mut list, 0, 0);
+        go(&mut window, &mut list, 0, index);
+        assert_eq!(reading(&window), sign);
+    }
+    // Three bars are not whole pairs; a bar out of step is beside another sign (AG2, AG4).
+    go(&mut window, &mut list, 0, 1);
+    for _ in 0..2 {
+        key(&mut window, &mut list, NamedKey::ArrowRight, primary_shift);
+    }
+    let steps = undo_steps(&window);
+    window.run_action(ids.repeat_two_bars, &mut list);
+    assert_eq!(
+        reading(&window),
+        "This sign takes two measures: select them, or the first of two when the next is empty"
+    );
+    go(&mut window, &mut list, 0, 1);
+    window.run_action(ids.repeat_bar, &mut list);
+    assert_eq!(reading(&window), "Another measure repeat is in the way");
+    // A break between the bars of the sign, asked for from the staff below (AG8).
+    go(&mut window, &mut list, 1, 2);
+    window.run_action(ids.system_break, &mut list);
+    assert_eq!(
+        reading(&window),
+        "A system or page break cannot stand inside a measure repeat"
+    );
+    assert_eq!(undo_steps(&window), steps);
+    // Delete takes the whole sign.
+    go(&mut window, &mut list, 0, 2);
+    key(&mut window, &mut list, NamedKey::Delete, plain);
+    assert_eq!(reading(&window), "Measure repeat removed");
+    assert_eq!(repeats(&window), []);
+    assert_eq!(shown(&window, 2), ["0 R"]);
+    assert_eq!(shown(&window, 3), ["0 R"]);
+    // Now the bars are free: the first one alone stands for the pair (AG2).
+    go(&mut window, &mut list, 0, 2);
+    window.run_action(ids.repeat_two_bars, &mut list);
+    assert_eq!(repeats(&window), [(2, 2)]);
+    // The selection grew to the whole sign, then the edit said it again: the sentence waits for the
+    // window's next wake-up.
+    let now = window.ui().now();
+    window.advance(now, &mut list);
+    assert_eq!(reading(&window), sign);
+}
+
 // ------------------------------------------------------------------------------------------------
 // F2.22h: why a command did nothing, on the screen (ADR-0066 W1–W8)
 // ------------------------------------------------------------------------------------------------
@@ -1853,7 +1942,7 @@ fn a_refusal_shows_its_reason_until_something_is_done() {
     assert_eq!(toast(&window), None);
     // Refused: the words the screen reader hears, over the score (W1, W2).
     window.run_action(ids.repeat_bar, &mut list);
-    let reason = "There is no measure before the first one to repeat";
+    let reason = "There are not enough measures before this one to repeat";
     assert_eq!(toast(&window).as_deref(), Some(reason));
     assert_eq!(reading(&window), reason);
     // Drawn already, with no other event and no layout after the command.

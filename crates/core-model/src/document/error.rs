@@ -10,6 +10,7 @@ use std::panic::Location;
 
 use orchestra_core_time::{MeterMapError, RationalError, TempoMapError};
 
+use crate::bar_repeat::BarRepeatSpan;
 use crate::edit::ObjectRef;
 use crate::event::{MAX_TUPLET_DEPTH, NoteValueError};
 use crate::form::MAX_PLAYS;
@@ -188,8 +189,15 @@ pub enum DocumentError {
     NotWritable,
     /// A command inserts bars between the source and the end of this bar repeat (ADR-0026 W6).
     InsideBarRepeat(BarRepeatId),
-    /// A bar repeat asked for in the first bar of the score: no bar comes before it (ADR-0066 R6).
+    /// A bar repeat asked for too near the start of the score: fewer bars than its sign repeats come
+    /// before it (ADR-0066 R6).
     NothingToRepeat,
+    /// A two- or four-bar repeat asked for on bars that are not whole groups of this sign, or on
+    /// one bar whose group is not free: the score ends, or notes follow (ADR-0066 AG2).
+    BarRepeatGroup(BarRepeatSpan),
+    /// A forced break before this bar and the group of a two- or four-bar repeat sign around it
+    /// exclude each other: the sign needs its bars on one system (ADR-0066 AG8).
+    BreakInBarRepeat(BarId),
     /// A bar repeat asked for in this bar, whose length is not that of the bar it would repeat
     /// (ADR-0066 R6).
     BarRepeatLength(BarId),
@@ -434,8 +442,18 @@ impl fmt::Display for DocumentError {
                 id.get()
             ),
             Self::NothingToRepeat => {
-                f.write_str("no bar comes before the first one to be repeated")
+                f.write_str("not enough bars come before the first one to be repeated")
             }
+            Self::BarRepeatGroup(span) => write!(
+                f,
+                "a repeat sign of {} bars needs whole groups of them, or a bar followed by free ones",
+                span.bars()
+            ),
+            Self::BreakInBarRepeat(id) => write!(
+                f,
+                "a break before bar {} would cut the group of a bar repeat",
+                id.get()
+            ),
             Self::BarRepeatLength(id) => write!(
                 f,
                 "bar {} is not as long as the bar it would repeat",

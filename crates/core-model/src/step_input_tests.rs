@@ -1180,6 +1180,23 @@ fn an_entry_inside_a_gap_writes_rests_before_it() {
     assert_eq!(s.show(0), cell(&["0 r2.", "3/4 D4 8", "7/8 r8"]));
 }
 
+/// Bar repeats over the bars of [`random_clear_bars`] (F2.22d3), with each of the three signs
+/// (F2.22g).
+fn random_repeat_bars(doc: &Document, a: usize, b: usize) -> Option<Command> {
+    match random_clear_bars(doc, a, b)? {
+        Command::ClearBars(range) => Some(Command::RepeatBars {
+            range,
+            // From bits the range does not use alone.
+            span: match (a / 7 + b) % 3 {
+                0 => crate::BarRepeatSpan::Two,
+                1 => crate::BarRepeatSpan::Four,
+                _ => crate::BarRepeatSpan::One,
+            },
+        }),
+        _ => None,
+    }
+}
+
 /// A random step-input command on `doc`: an overwrite at one of the caret's stops of a random
 /// voice (a note, a chord or a rest of a random value), or a semitone or octave shift of random
 /// notes. `None` when the document offers nothing to act on.
@@ -1199,11 +1216,7 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
         return random_clear_bars(doc, a, b);
     }
     if op == 13 {
-        // Bar repeats over the same random bars (F2.22d3).
-        return match random_clear_bars(doc, a, b)? {
-            Command::ClearBars(range) => Some(Command::RepeatBars(range)),
-            _ => None,
-        };
+        return random_repeat_bars(doc, a, b);
     }
     if op == 0 || op == 8 {
         // Notes to shift, or to move to another voice (F2.22d1): every note of the voice's first non-empty bar, a few of them.

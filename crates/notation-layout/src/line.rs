@@ -949,7 +949,7 @@ fn staff_lines(items: &mut Vec<Item>, width: f32) {
     staff(items, 0.0, width, None);
 }
 
-/// What the row draws once every bar is placed: the tuplets crossing barlines (F2.19b2), the ties
+/// What the row draws once every bar is placed: the two- and four-bar repeat signs (F2.22g), the tuplets crossing barlines (F2.19b2), the ties
 /// (F2.19b1), the slurs, which arch over all of them (F2.19b2), then the dynamics and hairpins,
 /// which stand below everything of their staff (F2.19c1; `spots` and `force` tell them where
 /// each bar's columns are), and last the ottava lines, outside everything of their staff, the
@@ -965,6 +965,7 @@ fn finish_row(
     let (staves, joined) = staves;
     let (across, ties) = spanners;
     let (spots, force) = columns;
+    crate::repeat_sign::draw_row(spots, force, out);
     tuplet::draw_across(across, out);
     tie::draw_row(doc, staves, ties, out);
     slur::draw_row(doc, drawn, staves, out);

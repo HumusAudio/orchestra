@@ -108,6 +108,7 @@ use orchestra_invariant::ok_or_bug;
 use self::marks::Marks;
 use crate::item::{Item, ItemKind, Shape};
 use crate::primitive::{clef_change, key_change};
+use crate::repeat_sign::RepeatPart;
 use crate::smufl::{Anchor, ENGRAVING_DEFAULTS, Glyph, Point};
 
 // =================================================================================================
@@ -491,6 +492,10 @@ pub struct Cell {
     /// shortest duration **sounding** at each column on this staff, notes held from an earlier
     /// column included (Gourlay's rule, ADR-0056 R1). In offset order.
     pub spans: Box<[Span]>,
+    /// Which bar of a two- or four-bar repeat sign this is (F2.22g; S4 draws the sign on the
+    /// group's middle barline, `repeat_sign`). `None` for every other cell, those under a one-bar
+    /// sign included.
+    pub repeat: Option<RepeatPart>,
 }
 
 /// A cell being engraved: [`Cell`] with growable vectors, private to this module and its children.
@@ -517,6 +522,8 @@ struct Draft {
     bottom: f32,
     /// See [`Cell::spans`].
     spans: Vec<Span>,
+    /// See [`Cell::repeat`].
+    repeat: Option<RepeatPart>,
 }
 
 // =================================================================================================
@@ -1239,8 +1246,8 @@ pub fn engrave(
         // An empty vector does not allocate.
         anchors: vec![None; if has_tuplets { events.len() } else { 0 }],
     };
-    if events.is_empty() && under_one_bar_repeat(doc, staff, bar) {
-        engrave_bar_repeat(&mut cell);
+    if events.is_empty() {
+        engrave_bar_repeat(&mut cell, repeat_part(doc, staff, bar));
     }
     // The accidental state of the bar: (diatonic index, alteration), carried-in first (S6).
     let state: Vec<(i64, Alteration)> = cell.context.carried.to_vec();
@@ -1331,37 +1338,59 @@ pub fn engrave(
     cell.finish()
 }
 
-/// Whether the cell is under a one-bar repeat sign (F2.22d3). Asked only of a cell without events,
-/// so the usual cell pays nothing for it. The two- and four-bar signs, which only a file can hold
-/// today, stand on barlines between cells: they are not drawn yet (ADR-0066 R1). Cost of
+/// The bar-repeat sign covering the cell and the bar's place in it (F2.22d3, F2.22g). Asked only of a
+/// cell without events, so the usual cell pays nothing for it. Cost of
 /// [`Document::bar_repeat_at`].
-fn under_one_bar_repeat(doc: &Document, staff: StaffId, bar: BarIndex) -> bool {
-    doc.bar_repeat_at(staff, bar)
-        .is_some_and(|repeat| repeat.span() == BarRepeatSpan::One)
+fn repeat_part(doc: &Document, staff: StaffId, bar: BarIndex) -> Option<RepeatPart> {
+    let repeat = doc.bar_repeat_at(staff, bar)?;
+    let first = doc.bars().index_of(repeat.first())?;
+    let span = repeat.span();
+    let part = bar
+        .get()
+        .checked_sub(first.get())?
+        .checked_rem(span.bars())?;
+    Some(RepeatPart {
+        span,
+        // Below 4.
+        part: u8::try_from(part).ok()?,
+    })
 }
 
-/// Draws the one-bar repeat sign (%, F2.22d3, ADR-0066 R10): centred in its bar like a whole-bar
-/// rest (its column is marked, R8) and on the staff's middle line, where SMuFL puts its origin.
+/// Engraves a cell under a bar-repeat `sign` (nothing without one): one column that lasts the whole bar and is marked as
+/// centred, so the columns give the bar the room of a whole-bar rest (R8).
 ///
-/// It has **no target**: a click on it finds its bar on its staff, which is how a sign is selected
-/// (ADR-0066 R9); the ID of the repeat would name the whole run of signs. O(1).
-fn engrave_bar_repeat(cell: &mut Draft) {
+/// The one-bar sign (%, F2.22d3, ADR-0066 R10) is drawn in it, centred like a whole-bar rest and on
+/// the staff's middle line, where SMuFL puts its origin. A two- or four-bar sign (F2.22g) stands on
+/// a barline: its cells hold no ink, only their part of the group ([`Cell::repeat`]), and each
+/// asks for the room of half of the sign.
+///
+/// The signs have **no target**: a click on one finds its bar on its staff, which is how a sign is
+/// selected (ADR-0066 R9, AG9); the ID of the repeat would name the whole run of signs. O(1).
+fn engrave_bar_repeat(cell: &mut Draft, sign: Option<RepeatPart>) {
     /// The middle line of the staff, staff spaces from its top line.
     const MIDDLE_LINE: f32 = 2.0;
+    let Some(sign) = sign else {
+        return;
+    };
     open_column(cell, Duration::ZERO);
-    let glyph = Glyph::Repeat1Bar;
-    cell.items.push(Item::glyph(glyph, 0.0, MIDDLE_LINE, None));
-    let (top, bottom) = glyph_span(glyph, MIDDLE_LINE);
-    cell.top = cell.top.min(top);
-    cell.bottom = cell.bottom.max(bottom);
-    // It lasts the whole bar: the columns give it the room of a whole-bar rest.
+    let right = if sign.span == BarRepeatSpan::One {
+        let glyph = Glyph::Repeat1Bar;
+        cell.items.push(Item::glyph(glyph, 0.0, MIDDLE_LINE, None));
+        let (top, bottom) = glyph_span(glyph, MIDDLE_LINE);
+        cell.top = cell.top.min(top);
+        cell.bottom = cell.bottom.max(bottom);
+        glyph.metrics().bbox.ne.x
+    } else {
+        cell.repeat = Some(sign);
+        crate::repeat_sign::half_width(sign.span)
+    };
     cell.spans.push(Span {
         length: cell.context.bar_length,
         column: 0,
     });
     let end = item_index(cell.items.len());
     if let Some(column) = cell.columns.last_mut() {
-        column.right = glyph.metrics().bbox.ne.x;
+        column.right = right;
         column.items.end = end;
         column.centred = true;
     }
@@ -2213,6 +2242,7 @@ impl Draft {
             top: 0.0,
             bottom: 4.0,
             spans: Vec::new(),
+            repeat: None,
             context,
         }
     }
@@ -2233,6 +2263,7 @@ impl Draft {
             top: self.top,
             bottom: self.bottom,
             spans: self.spans.into_boxed_slice(),
+            repeat: self.repeat,
         };
         sum_up_ink(&mut cell);
         cell

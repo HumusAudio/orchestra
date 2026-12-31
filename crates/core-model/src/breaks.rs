@@ -121,7 +121,9 @@ impl SystemBreak {
 ///
 /// # Errors
 /// [`DocumentError::UnknownBar`]; [`DocumentError::Invalid`] with
-/// [`Violation::BreakOnFirstBar`] for a break asked on the first bar; [`DocumentError::IdsExhausted`].
+/// [`Violation::BreakOnFirstBar`] for a break asked on the first bar;
+/// [`DocumentError::BreakInBarRepeat`] for a new break inside a two- or four-bar repeat sign
+/// (F2.22g); [`DocumentError::IdsExhausted`].
 pub(crate) fn set_break(
     tx: &mut Transaction<'_>,
     bar: BarId,
@@ -140,6 +142,9 @@ pub(crate) fn set_break(
             if index.get() == 0 {
                 return Err(DocumentError::Invalid(Violation::BreakOnFirstBar(bar)).into());
             }
+            // Not inside the group of a two- or four-bar repeat sign (ADR-0066 AG8). Only a new
+            // break is refused: one that a file put there can still change kind or go.
+            crate::repeat_input::refuse_break_inside(doc, bar, index)?;
             let id = BreakId::from_counter(tx.new_id()?);
             tx.apply(Edit::Insert(Object::Break(SystemBreak::new(id, bar, new))))
         }

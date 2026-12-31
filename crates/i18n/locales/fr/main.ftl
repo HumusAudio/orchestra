@@ -115,8 +115,15 @@ menu-add-slur = Liaison d'expression
     .mnemonic = e
 menu-add-key-signature = Armure…
     .mnemonic = a
+# F2.22g (ADR-0066 AG1): the submenu of the three signs that repeat bars. Glossary: bar_repeat.
+menu-add-bar-repeats = Répétitions de mesure
+    .mnemonic = r
 menu-add-repeat-bar = Répéter la mesure précédente
     .mnemonic = r
+menu-add-repeat-two-bars = Répéter les deux mesures précédentes
+    .mnemonic = d
+menu-add-repeat-four-bars = Répéter les quatre mesures précédentes
+    .mnemonic = q
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Format
@@ -286,7 +293,13 @@ score-bar-repeats-removed = { $count ->
        *[other] { $count } répétitions de mesure supprimées
     }
 score-refused-bar-repeat = Il y a une répétition de mesure ici : supprimez-la d'abord
-score-refused-repeat-first = Aucune mesure à répéter avant la première
+score-refused-repeat-first = Il n'y a pas assez de mesures à répéter avant celle-ci
+# F2.22g (AG2, AG4, AG8): the bars a two- or four-bar sign needs; a sign of another kind, or out of step
+# with these bars, beside; a system or page break asked for, or found, between the bars of one sign.
+score-refused-repeat-two = Ce signe occupe deux mesures : sélectionnez-les, ou la première si la suivante est vide
+score-refused-repeat-four = Ce signe occupe quatre mesures : sélectionnez-les, ou la première si les suivantes sont vides
+score-refused-repeat-beside = Une autre répétition de mesure gêne ici
+score-refused-repeat-break = Un saut de système ou de page ne peut pas se trouver dans une répétition de mesure
 score-refused-repeat-length = La mesure à répéter n'a pas la même durée
 score-refused-repeat-form = Une répétition de mesure ne peut pas franchir une reprise, une volta ou un renvoi
 score-refused-repeat-staff = Des notes d'une autre portée sont dessinées ici
@@ -1233,8 +1246,23 @@ score-reading-barline =
     }
 score-reading-bar-end = fin de la { $bar }
 # F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
-score-reading-bar-repeat = répétition de mesure
-score-reading-bar-repeat-source = répète la { $bar }
+# $bars is 1, 2 or 4, the bars the sign repeats (F2.22g); $bar is then score-reading-bars.
+score-reading-bar-repeat =
+    { $bars ->
+       *[1] répétition de mesure
+        [2] répétition de deux mesures
+        [4] répétition de quatre mesures
+    }
+score-reading-bar-repeat-source =
+    { $bars ->
+        [1] répète la { $bar }
+       *[other] répète les { $bar }
+    }
+score-reading-bars =
+    { $bars ->
+        [2] mesures { $from } et { $to }
+       *[other] mesures { $from } à { $to }
+    }
 score-reading-clef =
     { $clef ->
        *[treble] clé de sol

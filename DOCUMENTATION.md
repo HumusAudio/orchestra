@@ -3505,7 +3505,7 @@ The model has known bar repeats since F1.10b (ADR-0025 §6); this step lets the 
 R1–R10).
 
 ```rust
-editor.execute(&Command::RepeatBars(range))?;   // a sign in every bar of the range
+editor.execute(&Command::RepeatBars { range, span: BarRepeatSpan::One })?; // a sign in every bar
 document.repeated_bar(staff, bar);               // the bar whose music is played there
 ```
 
@@ -3520,7 +3520,7 @@ go too, since they would repeat the rest that is left. `BarRange::bar_repeats_cl
 screen reader.
 
 **Selecting a sign.** Its ID would name the whole run, so a sign is selected as its bar on its staff
-(`Selection::bar_repeat_cell`). In `navigate.rs`, `first_stop`, `last_stop` and `beyond` stop at a sign as at
+(`Selection::bar_repeat_sign`). In `navigate.rs`, `first_stop`, `last_stop` and `beyond` stop at a sign as at
 an event.
 
 **Refusals**: `NothingToRepeat`, `BarRepeatLength`, `NotesOfAnotherStaff`, `InsideBarRepeat`, and the
@@ -3528,6 +3528,35 @@ violations `BarRepeatAcrossForm` and, for a note written under a sign, `BarRepea
 
 **Tests.** `repeat_input_tests.rs` (6): the music replaced and undone, signs put in three orders, a run cut,
 every refusal, the arrows, picked notes. The property test of step input puts signs over random bars.
+
+#### Two- and four-bar signs (`repeat_input`, F2.22g)
+
+The same command puts the signs that repeat two or four bars (ADR-0066 AG1–AG10): `span` says how many.
+A "sign" is now a group of `span` bars, and a run is a row of groups that all repeat the same written bars.
+
+```rust
+let range = range.for_bar_repeats(document, BarRepeatSpan::Two)?; // whole groups, or why not
+editor.execute(&Command::RepeatBars { range, span: BarRepeatSpan::Two })?;
+document.bar_repeat_sign(staff, bar);                             // the first and last bar of a sign
+```
+
+**Which bars.** `for_bar_repeats` accepts a range made of whole groups. A single bar grows to its group when
+the bars after it hold no notes (`has_notes`); otherwise, or past the end of the score, it answers
+`BarRepeatGroup(span)`. The window calls it as well, to know what to select afterwards.
+
+**Joining runs.** `plan` joins a neighbouring run only if it has the same span and is in step with the new
+groups; any other sign gives `InsideBarRepeat`. Each bar is then compared with the one it repeats, so the two
+bars of a group may have different lengths.
+
+**Breaks.** A forced break cannot fall inside a group. `RepeatBars` refuses a group over one, and `set_break`
+refuses a new one there: `BreakInBarRepeat`. A file may hold it, so changing or removing it stays allowed.
+`bars_inside_repeat_signs` lists the bars held to the one before them, for the line breaking.
+
+**One stop.** `select_bar_or_sign` turns a click on any bar into the whole sign, and in `navigate.rs` the
+arrows cross a sign in one step.
+
+**Tests.** Five more in `repeat_input_tests.rs`: groups of two and four, one bar standing for its group,
+lengths, breaks, one stop. The property test draws the three spans.
 
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)
 
@@ -11255,8 +11284,8 @@ if events.is_empty() && under_one_bar_repeat(doc, staff, bar) {
 ```
 
 The sign (`repeat1Bar` of Bravura) is centred in its bar as a whole-bar rest is. Its item has no target, so
-a click finds the bar on its staff, which is how a sign is selected. The two- and four-bar signs, which
-only a file can hold, are not drawn yet (F2.22g).
+a click finds the bar on its staff, which is how a sign is selected. The two- and four-bar signs came with
+F2.22g (below).
 
 **Updating.** A run that only grows or shrinks changes no events, so the changed cells do not tell which
 bars gained or lost a sign. The `Engraver` keeps where every run was (`repeat_index`) and engraves again its
@@ -11275,6 +11304,44 @@ the heavy one.
 
 **Tests.** The engraving oracle puts and empties signs at random and compares the updated page with a fresh
 one; `tests/note_input.rs` adds one with real keys. Screenshot `score-window-repeat`.
+
+#### Two- and four-bar signs, drawn and read (`repeat_sign`, `breaking`, `window`, F2.22g)
+
+**Drawing.** These signs stand on the middle barline of their bars, between two cells. A cell therefore draws
+nothing and only says which bar of which sign it is; the row, which knows where the barlines are, draws the
+sign and its number (`repeat_sign::draw_row`).
+
+```rust
+pub struct RepeatPart {
+    pub span: BarRepeatSpan, // two or four bars
+    pub part: u8,            // the bar's place in the sign, from 0
+}
+```
+
+Where a clef, a key or a meter changes at that barline, the sign stands left of it. If a break of a file cuts
+the sign, it is drawn whole before the end of the first system. Two glyphs of Bravura more: `repeat2Bars` and
+`repeat4Bars`.
+
+**One system.** In `breaking.rs`, `held` lists the bars that must stay with the one before them, and a system
+that ends there costs `SPLIT_COST` (5 000) more: less than a bar wider than the line, so a narrow page still
+has its breaks. When a sign comes or goes, `follow_held` compares the old and new lists, and only the bars
+that differ move the breaks.
+
+**In the window**, the submenu *Add → Measure repeats* holds the three commands: `notation.repeat-bar`,
+`notation.repeat-two-bars` and `notation.repeat-four-bars`, without default keys; 109 actions in all.
+`InputStep::RepeatBars` carries the span. The refusals say how many bars the sign takes, that another sign is
+in the way, or that a break cannot stand inside a sign.
+
+**What the screen reader hears**: "two-measure repeat, repeats measures 1 and 2, measures 3 and 4, Piano"
+(`score-reading-bars` for the pairs and the fours). Six languages, glossary `bar_repeat`.
+
+**Cost.** Benchmark `repeat_two_bars_step` (`notation_view`): 7.68 M instructions on the normal score and 98.33 M on
+the heavy one.
+
+**Tests.** The engraving oracle puts signs of the three kinds; `tests/systems.rs` (+4) checks the place of the
+sign, that no system cuts it, that the breaks after an edit are those of a fresh breaking, and a file with a
+break inside; the optimality test counts the new cost; `tests/note_input.rs` (+1) uses real keys. Screenshot
+`score-window-repeat-two`.
 
 #### Why a command did nothing (`toast`, `window`, F2.22h)
 

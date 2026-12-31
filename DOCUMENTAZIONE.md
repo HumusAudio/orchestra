@@ -3747,7 +3747,7 @@ Il modello conosce le ripetizioni di battuta da F1.10b (ADR-0025 §6); questo pa
 metterle (ADR-0066 R1–R10).
 
 ```rust
-editor.execute(&Command::RepeatBars(range))?;   // a sign in every bar of the range
+editor.execute(&Command::RepeatBars { range, span: BarRepeatSpan::One })?; // a sign in every bar
 document.repeated_bar(staff, bar);               // the bar whose music is played there
 ```
 
@@ -3763,7 +3763,7 @@ segni dopo, che ripeterebbero la pausa rimasta. `BarRange::bar_repeats_cleared` 
 schermo.
 
 **Selezionare un segno.** Il suo ID indicherebbe tutta la serie, quindi un segno si seleziona come la sua
-battuta sul suo rigo (`Selection::bar_repeat_cell`). In `navigate.rs`, `first_stop`, `last_stop` e `beyond` si
+battuta sul suo rigo (`Selection::bar_repeat_sign`). In `navigate.rs`, `first_stop`, `last_stop` e `beyond` si
 fermano su un segno come su un evento.
 
 **Rifiuti**: `NothingToRepeat`, `BarRepeatLength`, `NotesOfAnotherStaff`, `InsideBarRepeat`, e le violazioni
@@ -3772,6 +3772,38 @@ fermano su un segno come su un evento.
 **Test.** `repeat_input_tests.rs` (6): la musica sostituita e annullata, i segni messi in tre ordini diversi,
 una serie tagliata, ogni rifiuto, le frecce, le note scelte. Il test a proprietà dell'inserimento mette
 segni su battute a caso.
+
+#### I segni di due e quattro battute (`repeat_input`, F2.22g)
+
+Lo stesso comando mette i segni che ripetono due o quattro battute (ADR-0066 AG1–AG10): `span` dice quante.
+Un «segno» ora è un gruppo di `span` battute, e una serie è una fila di gruppi che ripetono tutti le stesse
+battute scritte.
+
+```rust
+let range = range.for_bar_repeats(document, BarRepeatSpan::Two)?; // whole groups, or why not
+editor.execute(&Command::RepeatBars { range, span: BarRepeatSpan::Two })?;
+document.bar_repeat_sign(staff, bar);                             // the first and last bar of a sign
+```
+
+**Quali battute.** `for_bar_repeats` accetta un intervallo fatto di gruppi interi. Una battuta sola si allarga
+al suo gruppo quando le battute dopo non hanno note (`has_notes`); altrimenti, o oltre la fine della
+partitura, risponde `BarRepeatGroup(span)`. La chiama anche la finestra, per sapere che cosa selezionare
+dopo.
+
+**Unire le serie.** `plan` unisce una serie vicina solo se ha lo stesso `span` ed è al passo con i gruppi
+nuovi; ogni altro segno dà `InsideBarRepeat`. Ogni battuta si confronta poi con quella che ripete, quindi le
+due battute di un gruppo possono avere durate diverse.
+
+**Interruzioni.** Un'interruzione forzata non può cadere dentro un gruppo. `RepeatBars` rifiuta un gruppo che
+ne scavalca una e `set_break` ne rifiuta una nuova lì: `BreakInBarRepeat`. Un file può contenerla, quindi
+cambiarla o toglierla resta permesso. `bars_inside_repeat_signs` elenca le battute legate a quella prima, per
+la divisione in sistemi.
+
+**Una fermata sola.** `select_bar_or_sign` trasforma un clic su una battuta qualsiasi nel segno intero, e in
+`navigate.rs` le frecce attraversano un segno in un passo.
+
+**Test.** Altri cinque in `repeat_input_tests.rs`: gruppi di due e di quattro, una battuta che sta per il suo
+gruppo, durate, interruzioni, una fermata sola. Il test a proprietà sorteggia i tre `span`.
 
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)
 
@@ -12016,7 +12048,7 @@ if events.is_empty() && under_one_bar_repeat(doc, staff, bar) {
 
 Il segno (`repeat1Bar` di Bravura) è centrato nella battuta come una pausa di battuta intera. Il suo elemento
 non ha un bersaglio, quindi un clic trova la battuta sul suo rigo, ed è così che un segno si seleziona. I
-segni di due e quattro battute, che solo un file può contenere, non sono ancora disegnati (F2.22g).
+segni di due e quattro battute sono arrivati con F2.22g (sotto).
 
 **L'aggiornamento.** Una serie che solo cresce o si accorcia non cambia eventi, quindi le celle cambiate non
 dicono quali battute hanno preso o perso il segno. L'`Engraver` ricorda dov'era ogni serie (`repeat_index`) e
@@ -12037,6 +12069,44 @@ su quella pesante.
 
 **Test.** L'oracolo dell'incisione mette e svuota segni a caso e confronta la pagina aggiornata con una nuova;
 `tests/note_input.rs` ne aggiunge uno con tasti veri. Screenshot `score-window-repeat`.
+
+#### I segni di due e quattro battute, disegnati e letti (`repeat_sign`, `breaking`, `window`, F2.22g)
+
+**Il disegno.** Questi segni stanno sulla stanghetta centrale delle loro battute, fra due celle. Una cella
+quindi non disegna niente e dice solo quale battuta di quale segno è; la riga, che sa dove sono le stanghette,
+disegna il segno e il suo numero (`repeat_sign::draw_row`).
+
+```rust
+pub struct RepeatPart {
+    pub span: BarRepeatSpan, // two or four bars
+    pub part: u8,            // the bar's place in the sign, from 0
+}
+```
+
+Dove su quella stanghetta cambia una chiave, un'armatura o un metro, il segno sta alla sua sinistra. Se
+un'interruzione di un file taglia il segno, è disegnato intero prima della fine del primo sistema. Due glifi di
+Bravura in più: `repeat2Bars` e `repeat4Bars`.
+
+**Un solo sistema.** In `breaking.rs`, `held` elenca le battute che devono restare con quella prima, e un
+sistema che finisce lì costa `SPLIT_COST` (5 000) in più: meno di una battuta più larga della riga, così una
+pagina stretta ha comunque le sue interruzioni. Quando un segno arriva o se ne va, `follow_held` confronta la
+lista vecchia e la nuova, e solo le battute diverse spostano le interruzioni.
+
+**Nella finestra**, il sottomenu *Aggiungi → Ripetizioni di battuta* contiene i tre comandi:
+`notation.repeat-bar`, `notation.repeat-two-bars` e `notation.repeat-four-bars`, senza tasti predefiniti; in
+tutto le azioni sono 109. `InputStep::RepeatBars` porta con sé lo `span`. I rifiuti dicono quante battute occupa
+il segno, che un altro segno è di mezzo, o che un'interruzione non può stare dentro un segno.
+
+**Cosa sente il lettore di schermo**: «ripetizione di due battute, ripete le battute 1 e 2, battute 3 e 4,
+Pianoforte» (`score-reading-bars` per le coppie e i gruppi di quattro). Sei lingue, glossario `bar_repeat`.
+
+**Costo.** Benchmark `repeat_two_bars_step` (`notation_view`): 7,68 M di istruzioni sulla partitura normale e 98,33 M
+su quella pesante.
+
+**Test.** L'oracolo dell'incisione mette segni dei tre tipi; `tests/systems.rs` (+4) controlla il posto del
+segno, che nessun sistema lo tagli, che dopo una modifica le interruzioni siano quelle di una divisione nuova,
+e un file con un'interruzione dentro; il test di ottimalità conta il nuovo costo; `tests/note_input.rs` (+1)
+usa tasti veri. Screenshot `score-window-repeat-two`.
 
 #### Perché un comando non ha fatto niente (`toast`, `window`, F2.22h)
 

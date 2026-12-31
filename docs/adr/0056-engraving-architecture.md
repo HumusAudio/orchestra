@@ -13,7 +13,8 @@
   F2.20a2a1, 2026-12-07; the vertical spacing of a row approved by the owner in F2.20a2a2,
   2026-12-07; instrument groups drawn approved by the owner in F2.20a2b2, 2026-12-08; the ink of
   a cell's columns approved by the owner in F2.20a3c, 2026-12-10; the index of drawn objects
-  approved by the owner in F2.20a4, 2026-12-10). The owner approved its content point by
+  approved by the owner in F2.20a4, 2026-12-10; bars held on one system approved by the owner in
+  F2.22g, 2026-12-31). The owner approved its content point by
   point before it was written: answers A–C (2026-12-03), questions
   Q1–Q8 of the analysis (2026-12-03) and the three recommendations from the measurements
   (lazy systems, compact items, the re-breaking target; 2026-12-03).
@@ -858,3 +859,18 @@ written: S1, S2 and S3 still run at once on opening and after every edit; only S
   S1 and S2 of every cell and column (about 250 ms on the development machine for the heavy
   score), which EG6 keeps at once: making them lazy too would need a new decision (noted for
   F2.23).
+
+## Bars held on one system (F2.22g, approved by the owner on 2026-12-31)
+
+A two- or four-bar repeat sign (ADR-0066 AG1–AG10) belongs to several cells and stands on a barline.
+
+- **R70 — A system that cuts a sign costs 5 000 more** (AG7, choice A; `breaking::SPLIT_COST`). The bars
+  of a sign after its first are **held** to the bar before them; ending a system between two held bars adds
+  the cost. It is finite and below the cost of a bar wider than the line, so a line too narrow for the
+  whole sign still gets its breaks. A forced break stays a fixed point (R60) and pays nothing. A sign put or
+  removed counts as a change of width of the bars that became, or are no longer, held, and of the bar
+  before each: the kept entries of EG5 stay right. **Rejected:** an infinite cost, which has no answer on a
+  narrow page; holding the bars as one wide bar, which would break the measures kept per bar.
+- **R71 — S4 draws the sign** (AG6). The cell of S1 has no item and says which bar of which sign it is
+  (`Cell::repeat`); the row, which knows the barlines, draws the sign and its number without a target. A
+  cell therefore never depends on its neighbours, and the early cutoff keeps its reach.

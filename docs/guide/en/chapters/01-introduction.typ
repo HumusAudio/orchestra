@@ -556,10 +556,11 @@ spelling*): C♯ becomes D♭, and every further press gives the next name, up t
 first again. The sound never changes, and tied notes change together. With several notes selected, each goes to
 its own next name.
 
-=== Repeating the previous measure
+=== Repeating the previous measures
 
 When a measure is the same as the one before it, you can write the repeat sign instead of the notes.
-Select a note or some measures and choose *Add → Repeat previous measure*. Every selected measure gets
+Select a note or some measures and choose *Add → Measure repeats → Repeat previous
+measure*. Every selected measure gets
 the sign, on each selected staff, and the music that was there goes; *Edit → Undo* brings it back.
 Signs one after the other all repeat the last written measure, and if you change that one, what they
 play changes with it.
@@ -567,17 +568,30 @@ play changes with it.
 #screenshot(
   "/dist/screenshots/score-window-repeat.png",
   [A measure repeat in the violin: after a click on the first chord of the second measure, *Add →
-    Repeat previous measure*.],
+    Measure repeats → Repeat previous measure*.],
 )
 
-A click selects a sign, and ← and → stop at it. *Delete* takes it away and leaves a rest; the signs
+For two or four measures that come back, the same menu has *Repeat previous two measures* and *Repeat
+previous four measures*. One sign takes two or four measures and stands on the barline in the middle, with
+its number above the staff. Select the measures it will take: four measures give two two-measure signs. If
+the measures after it are empty, selecting the first one is enough. The measures of a sign always stay on
+the same system.
+
+#screenshot(
+  "/dist/screenshots/score-window-repeat-two.png",
+  [A two-measure repeat in the violin: the third and fourth measures selected, then *Add → Measure repeats
+    → Repeat previous two measures*.],
+)
+
+A click on any of its measures selects a sign, and ← and → stop at it. *Delete* takes it away and leaves a rest; the signs
 right after it go too, because they would repeat the rest. You cannot write notes in a measure with
 a sign: delete the sign first.
 
-A measure cannot be repeated if it has another length, and signs cannot stand in the first measure or
-across a repeat, an ending or a jump. A message says why.
+A measure cannot be repeated if it has another length, and a sign needs enough measures before it. Signs
+cannot stand across a repeat, an ending or a jump, and a system or page break cannot fall inside one. Nor
+can a sign repeat measures that are under a sign of another kind. A message says why.
 
-This command has no key at first either.
+These commands have no keys at first either.
 
 === When a command cannot be carried out
 

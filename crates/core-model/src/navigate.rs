@@ -23,7 +23,7 @@
 //! in a voice by bar, then by their order in the bar's chunk (offset, then slot: grace chords
 //! before their main event). Empty bars are skipped, except those under a **bar repeat** (%,
 //! F2.22d3, ADR-0066 R9): the sign is a stop of its own, selected as its bar on its staff (a range
-//! of one cell), since the bar holds no event. Moves of single events (Shift+arrows) pass over it.
+//! of one cell; a two- or four-bar sign, as all its bars, AG9), since the bar holds no event. Moves of single events (Shift+arrows) pass over it.
 //!
 //! # Cost
 //! A move is O(staves) to list the staves, plus O(bars skipped) for empty bars and O(events of a
@@ -134,9 +134,11 @@ impl Selection {
             // anchor's staff, as a text selection collapses to an end.
             let (low, high) = bar_span(doc, range)?;
             let voice = voice_of(doc, range.anchor.staff)?;
-            if self.bar_repeat_cell(doc).is_some() {
-                // A bar-repeat sign: on to the stop beside it.
-                return beyond(doc, voice, low, direction, last_bar(doc)?);
+            if let Some(sign) = self.bar_repeat_sign(doc) {
+                // A bar-repeat sign: on to the stop beside it, from its edge that way (a two- or
+                // four-bar sign is one stop, AG9).
+                let edge = sign_edge(doc, sign, direction)?;
+                return beyond(doc, voice, edge, direction, last_bar(doc)?);
             }
             return match direction {
                 Direction::Previous => first_stop(doc, voice, low, high),
@@ -193,14 +195,18 @@ impl Selection {
     fn bar_move(&self, doc: &Document, staves: &[StaffId], direction: Direction) -> Option<Self> {
         let last = last_bar(doc)?;
         if let Some(range) = self.range() {
-            // A range moves as one cell: its focus, one bar on.
-            let index = doc.bars().index_of(range.focus.bar)?;
+            // A range moves as one cell: its focus, one bar on; a sign, as one bar (AG9).
+            let index = match self.bar_repeat_sign(doc) {
+                Some(sign) => sign_edge(doc, sign, direction)?,
+                None => doc.bars().index_of(range.focus.bar)?,
+            };
             let moved = step_bar(index, direction, last)?;
             let bar = doc.bars().id_at(moved)?;
-            return Some(Self::Range(BarRange::single(BarCell {
-                staff: range.focus.staff,
-                bar,
-            })));
+            let staff = range.focus.staff;
+            return Some(
+                sign(doc, staff, moved)
+                    .unwrap_or(Self::Range(BarRange::single(BarCell { staff, bar }))),
+            );
         }
         let (voice, bar, at_start) = match cursor(doc, self) {
             Some(cursor) => {
@@ -271,8 +277,8 @@ impl Selection {
 
     /// [`Move::Vertical`].
     fn vertical(&self, doc: &Document, staves: &[StaffId], direction: Direction) -> Option<Self> {
-        if let Some(cell) = self.bar_repeat_cell(doc) {
-            // From a bar-repeat sign: the start of the same bar on another staff.
+        if let Some(BarRange { anchor: cell, .. }) = self.bar_repeat_sign(doc) {
+            // From a bar-repeat sign: the start of its first bar on another staff.
             let bar = doc.bars().index_of(cell.bar)?;
             return other_staff(doc, staves, (cell.staff, bar, Duration::ZERO), direction);
         }
@@ -558,12 +564,19 @@ fn other_staff(
     })
 }
 
-/// The selection of the bar-repeat sign of `bar` on `staff`, `None` without one (F2.22d3, R9).
-/// Cost of [`Document::bar_repeat_at`].
+/// The selection of the bar-repeat sign covering `bar` on `staff`, `None` without one (F2.22d3, R9;
+/// every bar of a two- or four-bar sign, F2.22g, AG9). Cost of [`Document::bar_repeat_at`].
 fn sign(doc: &Document, staff: StaffId, bar: BarIndex) -> Option<Selection> {
-    doc.bar_repeat_at(staff, bar)?;
-    let bar = doc.bars().id_at(bar)?;
-    Some(Selection::Range(BarRange::single(BarCell { staff, bar })))
+    doc.bar_repeat_sign(staff, bar).map(Selection::Range)
+}
+
+/// The bar at the edge of `sign` (first to last bar) that way: where a move from it starts. O(1)
+/// average.
+fn sign_edge(doc: &Document, sign: BarRange, direction: Direction) -> Option<BarIndex> {
+    doc.bars().index_of(match direction {
+        Direction::Previous => sign.anchor.bar,
+        Direction::Next => sign.focus.bar,
+    })
 }
 
 /// The first stop of `voice` from bar `from` to bar `to` (both included): an event, or the
@@ -839,7 +852,7 @@ mod tests {
         );
         // Primary+End and Primary+Home on the cursor's staff.
         let _ = selection.navigate(&doc, Move::Last, None);
-        assert!(selection.bar_repeat_cell(&doc).is_some(), "the last sign");
+        assert!(selection.bar_repeat_sign(&doc).is_some(), "the last sign");
         assert!(selection.navigate(&doc, Move::First, None));
         assert_eq!(selection, event(flute3));
     }

@@ -289,6 +289,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_repeat),
     },
     Scene {
+        name: "score-window-repeat-two",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_repeat_two),
+    },
+    Scene {
         name: "score-window-refusal",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1463,12 +1469,43 @@ fn record_dynamic_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneCo
 }
 
 /// A bar repeat (F2.22d3, ADR-0066 precisions R2–R10): `score-window`, a click on the second bar's
-/// first chord, then Alt+A, R (*Add → Repeat previous measure*): the bar shows the sign and is
+/// first chord, then Alt+A, R, R (*Add → Measure repeats → Repeat previous measure*): the bar shows the sign and is
 /// selected. The guides' *Repeating the previous measure* section shows it.
 fn record_score_window_repeat(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
     let plain = Modifiers::default();
     let alt = Modifiers { alt: true, ..plain };
-    let keys = [('n', plain), ('n', plain), ('a', alt), ('r', plain)];
+    let keys = [
+        ('n', plain),
+        ('n', plain),
+        ('a', alt),
+        ('r', plain),
+        ('r', plain),
+    ];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// A two-bar repeat sign (F2.22g, ADR-0066 precisions AG1–AG10): `score-window`, a click on the second
+/// bar's first chord, Primary+→ to the third bar, Primary+Shift+→ over the third and the fourth, then
+/// Alt+A, R, T (*Add → Measure repeats → Repeat previous two measures*). The guides' *Repeating the
+/// previous measures* section shows it.
+fn record_score_window_repeat_two(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let alt = Modifiers { alt: true, ..plain };
+    let primary = Modifiers {
+        primary: true,
+        ..plain
+    };
+    let extend = Modifiers {
+        shift: true,
+        ..primary
+    };
+    let keys = [
+        ('→', primary),
+        ('→', extend),
+        ('a', alt),
+        ('r', plain),
+        ('t', plain),
+    ];
     record_typed(bounds, list, context, &keys);
 }
 
@@ -1482,6 +1519,7 @@ fn record_score_window_refusal(bounds: Rect, list: &mut DisplayList, context: &S
         ('n', plain),
         ('n', plain),
         ('a', alt),
+        ('r', plain),
         ('r', plain),
         ('n', plain),
         ('c', plain),

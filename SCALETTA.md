@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.84, approvata dal proprietario il 2026-12-30.**
+> **Stato di questo documento: v1.85, approvata dal proprietario il 2026-12-31.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -2134,3 +2134,4 @@ raccomandato.
 | 2026-12-29 | 1.82 | F2.22e3 diviso in F2.22e3a (modello, file versione 8, nomi disegnati) e F2.22e3b (abbreviazioni nelle 6 lingue, finestra dei nomi, guide); scelte AC1–AC10 approvate come raccomandate (precisioni dell'ADR-0068); F2.22e3a fatto (dettagli confermati, prova a mano fatta); PR #191 per F2.22f2; prossimo passo F2.22e3b | proprietario |
 | 2026-12-29 | 1.83 | F2.22e3b fatto (dettagli confermati, prova a mano ok); scelte AD1–AD5 (tabella delle abbreviazioni) e AE1–AE8 (finestra dei nomi) approvate come raccomandate (precisioni dell'ADR-0068); prossimo passo F2.22g | proprietario |
 | 2026-12-30 | 1.84 | F2.22e3a: corrette le regressioni evitabili dei benchmark, accettate dal proprietario le 7 rimaste (PR #192); `zbus` 5.19.2 e `zvariant` 5.15.2 (ADR-0038 S9); in F2.23 la nota sulla ripetizione di battuta sulla partitura pesante; PR #193 per F2.22e3b; prossimo passo F2.22g | proprietario |
+| 2026-12-31 | 1.85 | Benchmark della CI divisi in quattro parti parallele, senza rimisurare lo stesso codice (ADR-0069, scelte AF1–AF8 come raccomandate; PR #195, che contiene la #194); prossimo passo F2.22g | proprietario |

@@ -18,6 +18,9 @@
 //!   crosses one; the breaks between them are still optimal; the system before a forced break is
 //!   justified; a page break starts a page; setting, moving and removing breaks updates the
 //!   breaking like a fresh one, from the system before the break.
+//! - Two- and four-bar repeat signs (F2.22g, ADR-0066 AG6–AG8): on their middle barline with their
+//!   number, before it when something changes there; their bars on one system at any page width
+//!   that has room for them; putting and removing them updates the breaking like a fresh one.
 
 #![expect(
     clippy::expect_used,
@@ -25,11 +28,13 @@
 )]
 
 use orchestra_core_model::{
-    Alteration, BreakKind, Clef, ClefSign, Command, Document, DynamicLevel, DynamicMark,
-    DynamicPlacement, Editor, EventChange, Key, MarkSpec, MeterMode, Mode, Pitch, ScorePoint, Step,
+    Alteration, BarCell, BarRange, BarRepeatSpan, BreakKind, Clef, ClefSign, Command, Document,
+    DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, Editor, EventChange, Interval,
+    Key, MarkSpec, MeterMode, Metronome, Mode, Pitch, ScorePoint, Step, TempoMark,
+    bars_inside_repeat_signs,
 };
-use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, Rational};
-use orchestra_notation_layout::breaking::{BreakSetting, Breaker};
+use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
+use orchestra_notation_layout::breaking::{BreakSetting, Breaker, SPLIT_COST};
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
 use orchestra_notation_layout::item::Shape;
@@ -110,6 +115,13 @@ fn the_breaks_are_optimal() {
         .map(|b| doc.bars().index_of(b.bar()).expect("bar").get() as usize)
         .collect();
     assert!(!forced.is_empty(), "the full score has forced breaks");
+    // Its two-bar repeat sign over bars 30 and 31: no system starts at 31 (F2.22g).
+    let held: Vec<usize> = bars_inside_repeat_signs(&doc)
+        .into_iter()
+        .map(|at| at as usize)
+        .collect();
+    assert_eq!(held, [31]);
+    assert!(breaker.systems().iter().all(|s| s.first != 31));
     let crosses = |i: usize, j: usize| forced.iter().any(|&f| i < f && f < j);
     // Forward: `least[j]` is the least cost of breaking bars 0..j, over every run ending at j.
     let mut least = vec![f64::INFINITY; n + 1];
@@ -120,7 +132,9 @@ fn the_breaks_are_optimal() {
                 && !crosses(i, j)
                 && let Some(fit) = breaker.fit_of(&engraver, i, j - i)
             {
-                least[j] = least[j].min(least[i] + fit.cost);
+                // A system ending inside the group of a repeat sign pays for it (F2.22g).
+                let split = if held.contains(&j) { SPLIT_COST } else { 0.0 };
+                least[j] = least[j].min(least[i] + fit.cost + split);
             }
         }
     }
@@ -733,4 +747,242 @@ fn a_dynamic_places_again_only_its_system() {
         let out = view.apply(editor.document(), &engraver, &mut words, &change, &update);
         assert_eq!(out.placed, 1, "{step}: {out:?}");
     }
+}
+
+/// The command that puts signs of `span` on bars `from..=to` of the first staff.
+fn signs(doc: &Document, from: u32, to: u32, span: BarRepeatSpan) -> Command {
+    let staff = doc.tracks()[0].instrument().staves()[0].id();
+    let cell = |bar| BarCell {
+        staff,
+        bar: doc.bars().id_at(BarIndex::new(bar)).expect("bar"),
+    };
+    Command::RepeatBars {
+        range: BarRange {
+            anchor: cell(from),
+            focus: cell(to),
+        },
+        span,
+    }
+}
+
+/// The ink of every glyph named `name` on the first staff of `row`: (bar, left, right, top, bottom),
+/// x from the row's start.
+fn inks(row: &PlacedRow, name: &str) -> Vec<(usize, f32, f32, f32, f32)> {
+    let mut out = Vec::new();
+    for (k, bar) in row.bars.iter().enumerate() {
+        for item in bar.staff(0) {
+            if matches!(item.shape(), Shape::Glyph(g) if g.name() == name) {
+                let (left, top, right, bottom) = item.bounds();
+                out.push((k, bar.x + left, bar.x + right, top, bottom));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_group_sign_stands_on_its_middle_barline() {
+    use BarRepeatSpan::{Four, Two};
+    for (span, to, sign, number, middles) in [
+        (Two, 7, "repeat2Bars", "timeSig2", [4, 6].as_slice()),
+        (Four, 7, "repeat4Bars", "timeSig4", &[5]),
+    ] {
+        let mut editor = Editor::new(plain(Size::Normal, Instruments::Plain));
+        let command = signs(editor.document(), 4, to, span);
+        editor.execute(&command).expect("signs");
+        let doc = editor.document();
+        let engraver = Engraver::new(doc, Options::default());
+        // Bars 3..9 in one row: bar b of the document is bar b − 3 of the row.
+        for force in [0.0, 1.0, 3.0] {
+            let placed = row(doc, &engraver, 3..9, force, false);
+            let found = inks(&placed, sign);
+            assert_eq!(found.len(), middles.len(), "{span:?}: one sign per group");
+            for (&(bar, left, right, _, _), &middle) in found.iter().zip(middles) {
+                assert_eq!(bar, middle - 3);
+                let edge = placed.bars[bar].x + placed.bars[bar].width;
+                // The barline is 0.16 thick and ends at `edge`.
+                let centre = f32::midpoint(left, right);
+                assert!((centre - (edge - 0.08)).abs() < 0.01, "{centre} at {edge}");
+                // Room on both sides, whatever the force.
+                assert!(left > placed.bars[bar].x, "{span:?} at force {force}");
+                let next = &placed.bars[bar + 1];
+                assert!(right < next.x + next.width, "{span:?} at force {force}");
+            }
+            for (_, left, right, _, bottom) in inks(&placed, number) {
+                assert!(bottom <= -0.49, "above the staff: {bottom}");
+                let (_, l, r, _, _) = found
+                    .iter()
+                    .copied()
+                    .min_by(|a, b| (a.1 - left).abs().total_cmp(&(b.1 - left).abs()))
+                    .expect("a sign");
+                let (over, under) = (f32::midpoint(left, right), f32::midpoint(l, r));
+                assert!((over - under).abs() < 0.01, "over the sign");
+            }
+            assert_eq!(inks(&placed, number).len(), middles.len());
+        }
+        // A new key at the middle barline: the sign ends before it.
+        let bar = doc
+            .bars()
+            .id_at(BarIndex::new(u32::try_from(middles[0] + 1).expect("small")))
+            .expect("bar");
+        editor
+            .execute(&Command::AddMark(MarkSpec::Key {
+                at: ScorePoint::start_of(bar),
+                key: Key::traditional(4, Mode::Major).expect("E major"),
+            }))
+            .expect("a key");
+        let engraver = Engraver::new(editor.document(), Options::default());
+        let placed = row(editor.document(), &engraver, 3..9, 1.0, false);
+        let (bar, left, right, _, _) = inks(&placed, sign)[0];
+        let end = placed.bars[bar].x + placed.bars[bar].width;
+        assert!(
+            right < end - 0.4 && left > placed.bars[bar].x,
+            "{right} {end}"
+        );
+    }
+}
+
+#[test]
+fn the_bars_of_a_sign_stay_on_one_system() {
+    let mut editor = Editor::new(plain(Size::Normal, Instruments::Plain));
+    for (from, to, span) in [
+        (4, 7, BarRepeatSpan::Two),
+        (12, 15, BarRepeatSpan::Four),
+        (31, 32, BarRepeatSpan::Two),
+        (84, 91, BarRepeatSpan::Four),
+    ] {
+        let command = signs(editor.document(), from, to, span);
+        editor.execute(&command).expect("signs");
+    }
+    let doc = editor.document();
+    let engraver = Engraver::new(doc, Options::default());
+    let held = bars_inside_repeat_signs(doc);
+    let mut would_split = 0;
+    for width in (12_u16..=40).map(|w| f32::from(w) * 5.0) {
+        let setting = BreakSetting::even(width, PrefixGaps::default());
+        let breaker = Breaker::new(doc, &engraver, setting);
+        for system in breaker.systems() {
+            let first = u32::try_from(system.first).expect("small");
+            if !held.contains(&first) {
+                continue;
+            }
+            would_split += 1;
+            // Only where the whole group does not fit on a line.
+            let repeat = doc.tracks()[0].instrument().bar_repeats();
+            let (start, bars) = repeat
+                .iter()
+                .map(|r| {
+                    let at = doc.bars().index_of(r.first()).expect("bar").get();
+                    (at, r.count(), r.span().bars())
+                })
+                .find(|&(at, count, _)| at < first && first < at + count)
+                .map(|(at, _, span)| (first - (first - at) % span, span))
+                .expect("a group");
+            assert!(
+                breaker
+                    .fit_of(&engraver, start as usize, bars as usize)
+                    .is_none(),
+                "bars {start}+{bars} fit on {width} but are cut"
+            );
+        }
+    }
+    assert!(
+        would_split > 0,
+        "a width too narrow for a group is tried too"
+    );
+}
+
+/// What a step is called and the command it runs on the editor's document.
+type NamedStep<'a> = (&'a str, &'a dyn Fn(&Editor) -> Command);
+
+#[test]
+fn signs_put_and_removed_follow_a_fresh_breaking() {
+    let (mut editor, mut engraver, mut breaker) = setup(Size::Normal);
+    let staff = editor.document().tracks()[0].instrument().staves()[0].id();
+    let clear = |editor: &Editor, b: u32| {
+        let bar = editor
+            .document()
+            .bars()
+            .id_at(BarIndex::new(b))
+            .expect("bar");
+        Command::ClearBars(BarRange::single(BarCell { staff, bar }))
+    };
+    let steps: [NamedStep<'_>; 7] = [
+        ("two over 40", &|e| {
+            signs(e.document(), 40, 43, BarRepeatSpan::Two)
+        }),
+        ("joined before", &|e| {
+            signs(e.document(), 38, 39, BarRepeatSpan::Two)
+        }),
+        ("four over 20", &|e| {
+            signs(e.document(), 20, 27, BarRepeatSpan::Four)
+        }),
+        ("bars before them", &|_| Command::InsertBars {
+            at: BarIndex::new(10),
+            count: 3,
+        }),
+        ("bars gone", &|_| Command::DeleteBars {
+            at: BarIndex::new(5),
+            count: 2,
+        }),
+        ("half of a group gone", &|_| Command::DeleteBars {
+            at: BarIndex::new(43),
+            count: 1,
+        }),
+        ("emptied", &|e| clear(e, 22)),
+    ];
+    for (name, command) in steps {
+        let command = command(&editor);
+        run(&mut editor, &mut engraver, &mut breaker, &command, name);
+    }
+    breaker.reoptimise(&engraver);
+    let fresh = Breaker::new(editor.document(), &engraver, breaker.setting());
+    assert_eq!(breaker.systems(), fresh.systems());
+}
+
+#[test]
+fn a_file_may_cut_a_group_and_its_sign_ends_the_system() {
+    let meter = Meter::new(&[4], 4).expect("4/4");
+    let quarter = Duration::from_rational(Rational::new(1, 4).expect("1/4"));
+    let tempo = Tempo::new(quarter, Rational::from_integer(100).expect("100")).expect("tempo");
+    let mut b = DocumentBuilder::new(
+        MeterMap::new(MeterChange::new(meter)).expect("map"),
+        TempoMark::immediate(None, Metronome::shown(tempo)).expect("tempo mark"),
+        Key::traditional(0, Mode::Major).expect("key"),
+    )
+    .expect("builder");
+    let bars: Vec<_> = (0..8).map(|_| b.add_bar().expect("bar")).collect();
+    let unison = Interval::new(0, Rational::ZERO);
+    let track = b
+        .add_instrument_track("Violin", unison, &[Clef::TREBLE])
+        .expect("track");
+    let staff = b
+        .document()
+        .track(track)
+        .expect("track")
+        .instrument()
+        .staves()[0]
+        .id();
+    b.add_bar_repeat(staff, bars[4], 2, BarRepeatSpan::Two)
+        .expect("a sign");
+    b.add_break(bars[5], BreakKind::System).expect("a break");
+    let doc = b.build().expect("a valid document");
+    let engraver = Engraver::new(&doc, Options::default());
+    let page = view(&doc, &engraver, PageGeometry::default());
+    let starts: Vec<usize> = page.systems().iter().map(|s| s.system.first).collect();
+    assert_eq!(starts, [0, 5], "the forced break wins");
+    let rows: Vec<&PlacedRow> = page
+        .systems()
+        .iter()
+        .map(|s| s.row.as_ref().expect("placed"))
+        .collect();
+    let found = inks(rows[0], "repeat2Bars");
+    assert_eq!(found.len(), 1);
+    let (bar, _, right, _, _) = found[0];
+    assert_eq!(bar, 4);
+    assert!(
+        right < row_width(rows[0]) - 0.5,
+        "whole, before the barline"
+    );
+    assert_eq!(inks(rows[1], "repeat2Bars").len(), 0);
 }

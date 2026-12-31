@@ -115,8 +115,15 @@ menu-add-slur = Bindebogen
     .mnemonic = b
 menu-add-key-signature = Tonart…
     .mnemonic = t
+# F2.22g (ADR-0066 AG1): the submenu of the three signs that repeat bars. Glossary: bar_repeat.
+menu-add-bar-repeats = Taktwiederholungen
+    .mnemonic = w
 menu-add-repeat-bar = Vorherigen Takt wiederholen
     .mnemonic = v
+menu-add-repeat-two-bars = Vorherige zwei Takte wiederholen
+    .mnemonic = z
+menu-add-repeat-four-bars = Vorherige vier Takte wiederholen
+    .mnemonic = i
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Format
@@ -286,7 +293,13 @@ score-bar-repeats-removed = { $count ->
        *[other] { $count } Taktwiederholungen entfernt
     }
 score-refused-bar-repeat = Hier steht eine Taktwiederholung: zuerst löschen
-score-refused-repeat-first = Vor dem ersten Takt gibt es nichts zu wiederholen
+score-refused-repeat-first = Vor diesem Takt stehen nicht genug Takte zum Wiederholen
+# F2.22g (AG2, AG4, AG8): the bars a two- or four-bar sign needs; a sign of another kind, or out of step
+# with these bars, beside; a system or page break asked for, or found, between the bars of one sign.
+score-refused-repeat-two = Dieses Zeichen braucht zwei Takte: beide auswählen, oder den ersten, wenn der nächste leer ist
+score-refused-repeat-four = Dieses Zeichen braucht vier Takte: alle auswählen, oder den ersten, wenn die nächsten leer sind
+score-refused-repeat-beside = Eine andere Taktwiederholung ist im Weg
+score-refused-repeat-break = Ein System- oder Seitenumbruch kann nicht in einer Taktwiederholung stehen
 score-refused-repeat-length = Der zu wiederholende Takt hat eine andere Länge
 score-refused-repeat-form = Eine Taktwiederholung kann nicht über eine Wiederholung, eine Volta oder einen Sprung reichen
 score-refused-repeat-staff = Hier sind Noten einer anderen Notenzeile gezeichnet
@@ -1202,8 +1215,22 @@ score-reading-barline =
     }
 score-reading-bar-end = Ende von { $bar }
 # F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
-score-reading-bar-repeat = Taktwiederholung
-score-reading-bar-repeat-source = wiederholt { $bar }
+# $bars is 1, 2 or 4, the bars the sign repeats (F2.22g); $bar is then score-reading-bars.
+score-reading-bar-repeat =
+    { $bars ->
+       *[1] Taktwiederholung
+        [2] Zweitaktwiederholung
+        [4] Viertaktwiederholung
+    }
+score-reading-bar-repeat-source =
+    { $bars ->
+       *[other] wiederholt { $bar }
+    }
+score-reading-bars =
+    { $bars ->
+        [2] Takte { $from } und { $to }
+       *[other] Takte { $from } bis { $to }
+    }
 score-reading-clef =
     { $clef ->
        *[treble] Violinschlüssel
