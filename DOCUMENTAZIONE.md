@@ -12161,10 +12161,17 @@ Così la tastiera è sempre da qualche parte, e l'inserimento note continua lì.
 mostrato (`say_and_show`): quelle all'inizio o alla fine possono essere fuori vista. Nell'inserimento note senza
 niente di selezionato vale la battuta della linea blu (`bars_selection`).
 
-**Costo.** Benchmark `insert_bar_step` e `delete_bars_step` (`notation_view`): 6,33 e 3,19 M di istruzioni
-sulla partitura normale, 83,15 e 73,84 M su quella pesante.
+**Costo.** Benchmark `insert_bar_step` e `delete_bars_step` (`notation_view`): 6,33 e 7,29 M di istruzioni
+sulla partitura normale, 83,15 e 95,07 M su quella pesante.
 
-**Test.** `tests/note_input.rs` (+7) con tasti veri: Ins, Primario+B, il dialogo con un numero sbagliato e uno
+**La pagina bianca** (prova a mano del proprietario). Dopo un'eliminazione la vista restava vuota fino
+all'annullamento. L'errore era in `breaking.rs` (`notation-layout`): `follow_bars` scarta i sistemi dal punto in
+cui le battute cambiano, e `apply` li rifaceva solo se una battuta vicina aveva cambiato misura. Fra battute tutte
+uguali non succede. Ora la battuta in quel punto e quella prima contano sempre come cambiate. `tests/systems.rs`
+controlla che ogni battuta stia su un sistema, cosa che prima non faceva, e toglie battute da una partitura
+uniforme.
+
+**Test.** `tests/note_input.rs` (+8, con le battute disegnate dopo ogni eliminazione) con tasti veri: Ins, Primario+B, il dialogo con un numero sbagliato e uno
 giusto, l'eliminazione, le ultime battute e tutte le battute, l'inserimento note dopo un'eliminazione, il rifiuto
 nella ripetizione. Screenshot `bars-dialog` e `score-window-bars`. Sei lingue, glossario `insert_bars`.
 

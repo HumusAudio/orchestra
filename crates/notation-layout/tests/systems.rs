@@ -343,6 +343,9 @@ fn check(breaker: &Breaker, engraver: &Engraver, doc: &Document, step: &str) {
         assert_eq!(fit.force.to_bits(), system.force.to_bits(), "{step}: force");
         next += system.bars;
     }
+    // No bar left out: an empty list of systems used to pass the loop above unseen.
+    let covered: usize = breaker.systems().iter().map(|s| s.bars).sum();
+    assert_eq!(covered, doc.bars().len(), "{step}: every bar on a system");
 }
 
 /// Executes `command`, follows it with the engraver and the breaker, checks.
@@ -407,6 +410,31 @@ fn sharpen(editor: &Editor, bar: u32) -> Command {
             note,
             pitch: Pitch::new(Step::F, Alteration::chromatic(1).expect("sharp"), 5),
         },
+    }
+}
+
+/// Bars all alike, some of them deleted anywhere: no bar's measures change, and yet the systems
+/// from there on must be broken again. Until the owner's hand test of F2.22b1 they were lost, and
+/// the page went blank.
+#[test]
+fn bars_deleted_from_a_uniform_score_keep_the_others_on_systems() {
+    for at in [0, 1, 5, 12, 13, 14, 20, 26, 27, 35, 37] {
+        for count in [1, 3] {
+            let mut editor = Editor::new(orchestra_test_scores::empty_piano(40));
+            let mut engraver = Engraver::new(editor.document(), Options::default());
+            let line = PageGeometry::default().line_width();
+            let mut breaker = Breaker::new(
+                editor.document(),
+                &engraver,
+                BreakSetting::even(line, PrefixGaps::default()),
+            );
+            let command = Command::DeleteBars {
+                at: BarIndex::new(at),
+                count,
+            };
+            let step = format!("{count} bars gone at {at}");
+            run(&mut editor, &mut engraver, &mut breaker, &command, &step);
+        }
     }
 }
 

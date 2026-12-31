@@ -11396,10 +11396,16 @@ So the keyboard always stands somewhere, and note input goes on there. The numbe
 (`say_and_show`): those at the start or at the end may be out of sight. In note input with nothing selected, the
 bar is the blue line's (`bars_selection`).
 
-**Cost.** Benchmarks `insert_bar_step` and `delete_bars_step` (`notation_view`): 6.33 and 3.19 M
-instructions on the normal score, 83.15 and 73.84 M on the heavy one.
+**Cost.** Benchmarks `insert_bar_step` and `delete_bars_step` (`notation_view`): 6.33 and 7.29 M
+instructions on the normal score, 83.15 and 95.07 M on the heavy one.
 
-**Tests.** `tests/note_input.rs` (+7) with real keys: Insert, Primary+B, the dialog with a wrong number and a
+**The blank page** (the owner's hand test). After a deletion the view stayed empty until an undo. The mistake was
+in `breaking.rs` (`notation-layout`): `follow_bars` drops the systems from the place where the bars change, and
+`apply` made them again only if a bar nearby had changed its measures. Among bars all alike none does. Now the bar
+at that place and the one before it always count as changed. `tests/systems.rs` checks that every bar is on a
+system, which it did not before, and takes bars away from a uniform score.
+
+**Tests.** `tests/note_input.rs` (+8, with the bars drawn after every deletion) with real keys: Insert, Primary+B, the dialog with a wrong number and a
 right one, the deletion, the last bars and every bar, note input after a deletion, the refusal in the repeat.
 Screenshots `bars-dialog` and `score-window-bars`. Six languages, glossary `insert_bars`.
 

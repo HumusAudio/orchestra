@@ -2519,3 +2519,36 @@ fn bars_are_refused_inside_a_bar_repeat() {
         Some("Measures cannot be inserted inside a measure repeat")
     );
 }
+
+/// The bars drawn: those of the systems on the pages, with none waiting to be placed.
+fn drawn_bars(window: &MainWindow) -> usize {
+    let view = window.notation().unwrap();
+    assert_eq!(view.waiting(), 0);
+    assert_eq!(view.systems().len(), view.arrangement().0.len());
+    view.arrangement()
+        .0
+        .iter()
+        .map(ExactSizeIterator::len)
+        .sum()
+}
+
+#[test]
+fn the_page_still_shows_the_bars_left() {
+    // The owner's hand test of F2.22b1: after Primary+Delete the page was blank until an undo.
+    let (mut window, mut list) = four_notes();
+    select_bar_zero(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::ArrowRight, PRIMARY);
+    for left in [7, 6, 5] {
+        key(&mut window, &mut list, NamedKey::Delete, PRIMARY);
+        assert_eq!((bars(&window), drawn_bars(&window)), (left, left));
+    }
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Insert,
+        Modifiers::default(),
+    );
+    assert_eq!((bars(&window), drawn_bars(&window)), (6, 6));
+    chord_key(&mut window, &mut list, 'z', PRIMARY);
+    assert_eq!(drawn_bars(&window), 5);
+}
