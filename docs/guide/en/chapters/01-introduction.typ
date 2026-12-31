@@ -584,6 +584,40 @@ A *double click* on a time signature opens the dialog again. To take one away, c
 time signature before it goes on. The first one of the score cannot be deleted, only changed. And the time
 signature cannot change over a measure repeat: take the sign away first.
 
+=== Pickups and other irregular measures
+
+A measure can be shorter or longer than its time signature. Select it, or something in it, and choose *Format →
+Measure properties…*:
+
+- *Pickup measure*: the few beats before the first full measure. Orchestra proposes one beat; type another length
+  if you need it, such as `3/8`. On the first measure of the score it also turns on *Exclude from the measure
+  count*, so that the first full measure is number 1; you can turn it off.
+- *Incomplete or longer*: for example the short measure before a repeat sign. To make one, you can also just type
+  another length.
+- *Free, without a time signature*: a cadenza.
+
+#screenshot(
+  "/dist/screenshots/bar-dialog.png",
+  [*Format → Measure properties…* on the first measure, with *Pickup measure* chosen.],
+)
+
+Rests follow the new length: they are added to a longer measure, and those that no longer fit go away. Your notes
+always stay. A pickup made longer, or normal again, gets its rests at the start: the notes keep their place before the
+next measure. A pickup without notes has rests of its own length: a quarter rest for a quarter. If the notes are too many for the measure, a small *+* appears above it; a small *−* marks a measure shorter
+than its time signature. The two signs are only on the screen.
+
+#screenshot(
+  "/dist/screenshots/score-window-pickup.png",
+  [A pickup, with its −. The numbers at the start of the lines do not count it.],
+)
+
+=== Measure numbers
+
+Every line of the score begins with the number of its first measure, except the first line. To start again from
+another number, for example in a new movement, choose *Format → Measure properties…* and write it in *Restart the
+numbering from*; empty the field to go on from the measure before. A measure excluded from the count has no number,
+and the next one takes it.
+
 === C sharp or D flat
 
 The same sound has several names. To choose another one, select a note and press *J* (*Edit → Change enharmonic

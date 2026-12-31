@@ -16,7 +16,7 @@
   repeat signs. **Complete R1** and extend R2–R9 to them.
 - **Precisions** AH1–AH14 (F2.22b, owner's approval of 2026-12-31), at the end: bars put in and deleted
   (AH1–AH4, written in F2.22b1), meters (AH5–AH10, written in F2.22b2), irregular bars and bar numbers (AH11–AH14,
-  F2.22b3).
+  written in F2.22b3; a precision of ADR-0018 §5: an uncounted pickup leaves number 1 to the next bar).
 - **Precisions** W1–W8 (F2.22h, owner's approval of 2026-12-26), at the end: refusals on the screen.
   **Amends L7**: the reason is shown as well as said.
 - **Precisions** R1–R10 (F2.22d3, owner's approval of 2026-12-26), at the end: the one-bar repeat (%).
@@ -877,10 +877,38 @@ the model yet: a step of their own.
 (heavy); model tests and one more step in the property test of step input; `tests/meters.rs` with real keys and
 clicks; screenshots `meter-dialog` and `score-window-meter`; both guides.
 
-**F2.22b3 — irregular bars and numbers** (approved, not written yet).
+**F2.22b3 — irregular bars and numbers.**
 
 - **AH11 — *Measure properties…***: the actual length; normal, pickup, incomplete or longer, free; *don't
   count*; *restart from number…*.
 - **AH12 — A pickup** chosen on the first bar turns *don't count* on by itself; it can be turned off.
 - **AH13 — Bar numbers are drawn** (choice A), at the start of each system.
 - **AH14 — A small + or −** above a bar fuller or shorter than its meter, on the screen only.
+
+Details of the writing, confirmed by the owner on 2026-12-31: the dialog is in the *Format* menu, without a key, and is about
+the first selected bar alone. The bar changes in place and what follows moves in time (`KeepBars`). The rests follow the
+new length (`Command::ResizeBar`), notes are never removed. *Pickup* proposes one unit of the meter and must be shorter
+than it; another length typed into a normal bar makes it incomplete or longer. A length change over a bar repeat has
+its own reason (`LengthInBarRepeat`). The numbering restarts from 0 to 9999. The first system shows no number unless the
+numbering restarts there; a system whose first bar is not counted shows none. The numbers are in the italic of the
+score's words. The + stands for a bar longer than its meter or with too much music, the − for a shorter one; a free bar
+has neither. They have the caret's colour, and the screen reader says them of one selected bar.
+
+**A pickup grows at its start** (the owner's request after the hand test, 2026-12-31). A pickup made normal, or only
+longer, keeps its music where it is against the next barline, and the missing rests come before it. Every voice moves by
+the same amount, with its dynamics, hairpins and ottava lines; a clef, a key or a tempo on the barline stays. A bar with
+too much music for it moves only as far as the barline.
+
+**A silent pickup has rests of its own length** (the owner's request, same day; a precision of SI3 and AH8): a quarter
+rest in a pickup of a quarter, not a whole-bar rest, also after the bar is emptied or the meter changes. Any other bar
+keeps its whole-bar rest, and so does a pickup whose length no values write.
+
+**Precision of ADR-0026 §6** (same day). `AddBars` at the start of the score leaves one time signature, on the new
+first bar.
+
+**Precision of ADR-0018 §5.** The first bar is number 0 only if it is a **counted** pickup. With a pickup left out of the
+numbering the next bar was 0 too, and AH12 could not give it 1.
+
+**Cost and tests** of F2.22b3. No benchmark of its own: the numbers are in those of the page view, a new length costs as
+`meter_step`. Model tests and one more step in the property test of step input; the engraving oracle compares numbers
+and marks; `tests/meters.rs` with real keys; screenshots `bar-dialog` and `score-window-pickup`; both guides.

@@ -95,6 +95,8 @@ fn bars_before_a_pickup_are_whole() {
     assert_eq!(show(s.doc(), s.voice, s.bar(0)), cell(&["0 R"]));
     let length = |bar| s.doc().meter_map().bar_length(BarIndex::new(bar)).unwrap();
     assert_eq!((length(0), length(1)), (d(1, 1), d(1, 4)));
+    // One time signature, not a second one on the old first bar.
+    assert_eq!(s.doc().meter_map().meter_changes().len(), 1);
 }
 
 /// Inside a bar repeat (its source included) the bars are refused with a reason of their own;

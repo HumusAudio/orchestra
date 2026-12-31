@@ -179,7 +179,7 @@ fn spec(title: &str, message: &str, localizer: &Localizer) -> Option<DialogSpec<
 
 /// A label in `parent`, and under it the text field it names, holding `text`; `menu` is the field's
 /// context menu. Answers the field.
-fn field(
+pub(crate) fn field(
     ui: &mut Ui<WindowMessage>,
     parent: WidgetId,
     label: String,
@@ -537,7 +537,7 @@ fn set_rows(ui: &mut Ui<WindowMessage>, id: WidgetId, rows: Vec<String>, at: usi
 }
 
 /// Writes `text` into the field `id`.
-fn write(ui: &mut Ui<WindowMessage>, id: WidgetId, text: &str) {
+pub(crate) fn write(ui: &mut Ui<WindowMessage>, id: WidgetId, text: &str) {
     if let Some(field) = ui.widget_mut::<TextField<WindowMessage>>(id) {
         field.set_text(text);
         ui.request_layout(id);
@@ -546,7 +546,12 @@ fn write(ui: &mut Ui<WindowMessage>, id: WidgetId, text: &str) {
 
 /// The message `key` with its one argument, without Fluent's isolation marks; empty if it is
 /// missing (never: the parity test).
-fn named(key: &str, argument: &'static str, value: &str, localizer: &Localizer) -> String {
+pub(crate) fn named(
+    key: &str,
+    argument: &'static str,
+    value: &str,
+    localizer: &Localizer,
+) -> String {
     let mut args = FluentArgs::new();
     args.set(argument, value.to_owned());
     localizer

@@ -6,6 +6,8 @@
   were requested by the owner on reviewing the draft and added before acceptance.
 - **Amended by:** ADR-0019 (§2, beat grouping separate from the written meter; beats of a bar
   longer than its meter)
+- **Precision** (F2.22b3, ADR-0066 AH12): in §5 the first bar is number 0 only if the pickup is
+  **counted**; a pickup marked uncounted has no number, and the next bar is number 1.
 - **Date:** 2026-10-31
 - **Completes:** ADR-0005 §2 (the meter map) and ADR-0015 §3 (the domain newtypes)
 

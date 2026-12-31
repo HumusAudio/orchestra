@@ -45,6 +45,7 @@ use orchestra_ui::{Decorations, FixedLanguages, LanguageSource};
 use crate::about::{AboutTexts, about_dialog};
 use crate::actions::{self, ActionIds};
 use crate::autosave_dialogs::AutosavePlace;
+use crate::bar_dialog::BarDialog;
 use crate::bars_dialog::BarsDialog;
 use crate::dynamic_dialog::DynamicDialog;
 use crate::files::{FileTexts, ProjectTexts};
@@ -163,6 +164,8 @@ pub struct MainWindow {
     bars_dialog: Option<BarsDialog>,
     /// The *Time signature…* or the *Group beats…* dialog while it is open (F2.22b2).
     meter_dialog: Option<MeterDialog>,
+    /// The *Measure properties…* dialog while it is open (F2.22b3).
+    bar_dialog: Option<BarDialog>,
     /// The *Dynamic…* dialog while it is open (F2.22f1).
     dynamic_dialog: Option<DynamicDialog>,
     /// The *Instruments…* dialog while it is open (F2.22e2).
@@ -286,6 +289,7 @@ impl MainWindow {
             key_dialog: None,
             bars_dialog: None,
             meter_dialog: None,
+            bar_dialog: None,
             dynamic_dialog: None,
             instrument_dialog: None,
             names_dialog: None,
@@ -827,6 +831,7 @@ impl MainWindow {
                 | WindowMessage::Dynamic(_)
                 | WindowMessage::Bars(_)
                 | WindowMessage::Meter(_)
+                | WindowMessage::Bar(_)
                 | WindowMessage::OpenObject(_)
                 | WindowMessage::Instruments(_)
                 | WindowMessage::Names(_)

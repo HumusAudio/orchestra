@@ -149,6 +149,9 @@ menu-format-system-break = Systemumbruch
     .mnemonic = s
 menu-format-page-break = Seitenumbruch
     .mnemonic = t
+# F2.22b3 (ADR-0066 AH11): opens the dialog of bar-dialog-title. Glossary: bar_properties.
+menu-format-bar-properties = Takteigenschaften…
+    .mnemonic = k
 menu-format-flip-stem = Richtung umdrehen
     .mnemonic = h
 menu-format-auto-stem = Automatische Halsrichtung
@@ -261,11 +264,13 @@ score-measures-deleted = { $count ->
 # the beats of $count bars grouped, and why not. Glossary: group_beats.
 score-reading-meter = Taktart { $meter }
 score-reading-grouping = Schläge { $grouping }
+score-measure-changed = Takteigenschaften geändert
 score-beats-grouped = { $count ->
         [one] Schläge in einem Takt gruppiert
        *[other] Schläge in { $count } Takten gruppiert
     }
 score-refused-meter-repeat = Die Taktart kann über einer Taktwiederholung nicht wechseln
+score-refused-length-repeat = Ein Takt kann seine Länge über einer Taktwiederholung nicht ändern
 score-refused-meter-pickup = Der Auftakt ist länger als diese Taktart
 score-refused-first-meter = Die erste Taktart kann nicht gelöscht werden: Doppelklicken Sie darauf, um sie zu ändern
 score-refused-beats = Schläge können nur in Takten mit derselben Taktart gruppiert werden
@@ -502,6 +507,22 @@ meter-dialog-total = Geben Sie Gruppen ein, die zusammen { $meter } ergeben, zum
 beats-dialog-title = Schläge gruppieren
 beats-dialog-message = Dies ändert, wie die Schläge der ausgewählten Takte gezählt und die Noten verbalkt werden, nicht die Taktart.
 beats-dialog-section = Wie in der Taktart
+# The dialog of menu-format-bar-properties (F2.22b3, ADR-0066 AH11-AH12), with dialog-ok and
+# dialog-cancel. $meter is the bar's time signature (4/4), $most the highest number.
+# Glossary: bar_properties, pickup.
+bar-dialog-title = Takteigenschaften
+bar-dialog-message = Geändert wird nur der erste ausgewählte Takt; seine Taktart ist { $meter }.
+bar-dialog-kind = Art des Takts
+bar-dialog-normal = Normal
+bar-dialog-pickup = Auftakt
+bar-dialog-irregular = Unvollständig oder länger
+bar-dialog-free = Frei, ohne Taktmaß
+bar-dialog-length = Tatsächliche Länge
+bar-dialog-uncounted = Takt nicht mitzählen
+bar-dialog-restart = Nummerierung neu beginnen mit
+bar-dialog-wrong-length = Geben Sie eine Länge ein, zum Beispiel 1/4 oder 5/8.
+bar-dialog-wrong-pickup = Ein Auftakt ist kürzer als { $meter }.
+bar-dialog-wrong-restart = Geben Sie eine Zahl von 0 bis { $most } ein, oder lassen Sie das Feld leer.
 key-dialog-title = Tonart
 key-dialog-message = Die Tonart gilt vom Anfang des ersten ausgewählten Takts bis zum nächsten Tonartwechsel.
 key-dialog-instruments = Dies ist die klingende Tonart: Transponierende Instrumente zeigen ihre eigene. Instrumente mit eigener Tonart behalten sie.
@@ -1284,6 +1305,9 @@ score-reading-barline =
         [repeat-end] Wiederholungszeichen Ende
         [repeat-both] Wiederholungszeichen Ende und Anfang
     }
+# F2.22b3 (ADR-0066 AH14): after the name of one selected bar, what its + or - shows.
+score-reading-bar-more = voller als seine Taktart
+score-reading-bar-less = kürzer als seine Taktart
 score-reading-bar-end = Ende von { $bar }
 # F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
 # $bars is 1, 2 or 4, the bars the sign repeats (F2.22g); $bar is then score-reading-bars.

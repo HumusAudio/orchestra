@@ -111,6 +111,9 @@
 mod bar_input;
 #[cfg(test)]
 mod bar_input_tests;
+mod bar_properties;
+#[cfg(test)]
+mod bar_properties_tests;
 mod bar_repeat;
 mod breaks;
 #[cfg(test)]
@@ -206,6 +209,10 @@ mod voice_move;
 mod voice_move_tests;
 
 pub use bar_input::delete_bars_commands;
+pub use bar_properties::{
+    BarFullness, BarProperties, bar_fullness, bar_properties, bar_properties_commands, length_text,
+    parse_length,
+};
 pub use bar_repeat::{BarRepeat, BarRepeatSpan, PassRule};
 pub use breaks::{BreakKind, SystemBreak};
 pub use change::{ChangeSet, OttavaReach};

@@ -1537,6 +1537,36 @@ fn meter_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), Comm
     Some(editor.execute(command).map(|_| ()))
 }
 
+/// Step 18 of the property test (F2.22b3): a random bar with another length, kind and numbering, as the
+/// *Measure properties…* dialog gives them (AH11), in one transaction. `None` when there is nothing to
+/// do.
+fn properties_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), CommandError>> {
+    use orchestra_core_time::{BarKind, IrregularBar};
+    let doc = editor.document();
+    let bar = *doc.bars().ids().get(b % doc.bars().len().max(1))?;
+    let length = crate::parse_length(["1/4", "3/4", "5/4", "1/8", "4/4", "7/8", "1/3"][a % 7])?;
+    let kind = [BarKind::AlignStart, BarKind::AlignEnd, BarKind::Free][a % 3];
+    let new = crate::BarProperties {
+        irregular: (!a.is_multiple_of(5)).then_some(IrregularBar { length, kind }),
+        uncounted: a.is_multiple_of(2),
+        restart: (a % 4 == 1).then_some(40),
+    };
+    let commands = crate::bar_properties_commands(doc, bar, new).ok()?;
+    if commands.is_empty() {
+        return None;
+    }
+    Some(
+        editor
+            .transact(|tx| {
+                for command in &commands {
+                    tx.execute(command)?;
+                }
+                Ok(())
+            })
+            .map(|_| ()),
+    )
+}
+
 /// Step 12 of the property test (F2.22d2b): a key from the start of a random bar to the next change
 /// (precisions Q2–Q3), or, by `a`, the notes of one or two random cells respelled by their keys (Q6),
 /// in one transaction as the window does it. Respelling is never refused. `None` when there is
@@ -1670,7 +1700,7 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..18, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..19, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {
@@ -1689,6 +1719,7 @@ proptest! {
                     14 => dynamic_step(&mut editor, a, b),
                     15 => slur_step(&mut editor, a, b),
                     17 => meter_step(&mut editor, a, b),
+                    18 => properties_step(&mut editor, a, b),
                     _ => key_step(&mut editor, a, b),
                 };
                 match ran {

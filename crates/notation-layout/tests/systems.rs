@@ -39,6 +39,7 @@ use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
 use orchestra_notation_layout::item::Shape;
 use orchestra_notation_layout::line::{BarInput, PlacedRow, PrefixGaps, RowSetting, place_row};
+use orchestra_notation_layout::numbers;
 use orchestra_notation_layout::page::{Margins, PageGeometry, PageView};
 use orchestra_notation_layout::text::Words;
 use orchestra_test_scores::{Instruments, Size, plain};
@@ -727,6 +728,11 @@ fn placed_systems_follow_edits_like_fresh_placements() {
             );
             // The page view adds the instruments' names and their indentation (F2.22e3a).
             view.names().of_system(system.first).draw(&mut again);
+            // And the bar number (F2.22b3).
+            let bar = placed.bars[0];
+            if let Some(label) = numbers::of_system(editor.document(), system.first, bar) {
+                numbers::draw(label, &mut again, &mut words);
+            }
             assert_eq!(
                 placed.row,
                 Some(again),

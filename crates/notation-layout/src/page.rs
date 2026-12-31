@@ -89,7 +89,10 @@
 
 use std::ops::Range;
 
-use orchestra_core_model::{BarId, ChangeSet, Document, IdSet, ObjectRef};
+use orchestra_core_model::{
+    BarFullness, BarId, BarLabel, ChangeSet, Document, IdSet, ObjectRef, bar_fullness,
+};
+use orchestra_core_time::BarIndex;
 
 use crate::breaking::{BreakSetting, BreakUpdate, Breaker, System, input_of};
 use crate::engraver::{Engraver, Update};
@@ -185,9 +188,29 @@ pub struct PlacedSystem {
     /// real ink of the placed row, or, while the system waits, an estimate (see the module
     /// documentation, "Lazy systems").
     pub ink: (f32, f32),
+    /// The number its first bar shows (F2.22b3, [`crate::numbers`]); `None` while it waits, too.
+    pub number: Option<BarLabel>,
+    /// Its bars that are fuller or shorter than their meter, by their place in the system, for the
+    /// view to mark on the screen (ADR-0066 AH14); empty while it waits.
+    pub fullness: Vec<(usize, BarFullness)>,
+    /// The highest ink of the music alone, without the number.
+    music_top: f32,
 }
 
 impl PlacedSystem {
+    /// Writes `number` in place of the one the system shows, and follows it with the ink. Answers
+    /// whether anything changed; never for a system that waits. O(items of its first bar on the first
+    /// staff).
+    fn renumber(&mut self, number: Option<BarLabel>, words: &mut Words) -> bool {
+        let Some(row) = self.row.as_mut().filter(|_| self.number != number) else {
+            return false;
+        };
+        let top = crate::numbers::redraw(self.number, number, row, words);
+        self.ink.0 = top.map_or(self.music_top, |top| top.min(self.music_top));
+        self.number = number;
+        true
+    }
+
     /// Whether the system is placed (its row is there), or waits with an estimated ink.
     #[must_use]
     pub const fn is_placed(&self) -> bool {
@@ -230,6 +253,9 @@ pub struct PageUpdate {
     /// segments (F2.21a2, ADR-0061 NV1, ADR-0056 EG7); a kept system that only moved needs no
     /// such list, since its new rectangle already makes the interface record it again.
     pub placed_systems: Vec<usize>,
+    /// Which systems were kept and only show another bar number (F2.22b3): their indices, ascending.
+    /// The view records them again too.
+    pub renumbered: Vec<usize>,
 }
 
 /// The page view of one document: breaking, placed systems, pages.
@@ -556,6 +582,7 @@ impl PageView {
             placed: 0,
             waiting: 0,
             placed_systems: Vec::new(),
+            renumbered: Vec::new(),
         };
         let old = std::mem::take(&mut self.systems);
         // The old systems by their first bar, to find a system that only moved down the list.
@@ -593,6 +620,13 @@ impl PageView {
             });
             if let Some(mut kept) = reusable {
                 kept.system = system;
+                // Bars put in or deleted before it change its number and nothing else.
+                if touched.numbers
+                    && let Some(bar) = ids.first()
+                    && kept.renumber(crate::numbers::of_system(doc, system.first, *bar), words)
+                {
+                    out.renumbered.push(placed.len());
+                }
                 placed.push(kept);
             } else if self.lazy {
                 // A lazy view leaves the system waiting (EG6). A system of the same bars keeps
@@ -645,14 +679,30 @@ impl PageView {
             },
         );
         self.names.of_system(system.first).draw(&mut row);
-        let bars = row.bars.iter().map(|b| b.bar).collect();
+        let bars: Vec<BarId> = row.bars.iter().map(|b| b.bar).collect();
+        let fullness = (0..bars.len())
+            .filter_map(|k| {
+                let index = u32::try_from(system.first + k).ok()?;
+                Some((k, bar_fullness(doc, BarIndex::new(index))?))
+            })
+            .collect();
         let ink = row.ink_extent();
-        PlacedSystem {
+        let mut placed = PlacedSystem {
             system,
-            bars,
             row: Some(row),
             ink,
-        }
+            number: None,
+            fullness,
+            music_top: ink.0,
+            bars,
+        };
+        // Above everything else, so last.
+        let number = placed
+            .bars
+            .first()
+            .and_then(|bar| crate::numbers::of_system(doc, system.first, *bar));
+        placed.renumber(number, words);
+        placed
     }
 
     /// A system left waiting (F2.21b, EG6): its bars and an ink, `kept` when the caller has one
@@ -667,17 +717,31 @@ impl PageView {
         let inputs: Vec<BarInput<'_>> = (system.first..system.first + system.bars)
             .filter_map(|b| input_of(engraver, b))
             .collect();
-        let bars = inputs
+        let bars: Vec<BarId> = inputs
             .iter()
             .filter_map(|input| doc.bars().id_at(input.bar))
             .collect();
-        let ink =
-            kept.unwrap_or_else(|| estimate_row(doc, engraver.staves(), &inputs, system.force));
+        let ink = kept.unwrap_or_else(|| {
+            let ink = estimate_row(doc, engraver.staves(), &inputs, system.force);
+            let numbered = bars
+                .first()
+                .and_then(|bar| crate::numbers::of_system(doc, system.first, *bar))
+                .is_some();
+            let top = if numbered {
+                ink.0.min(crate::numbers::USUAL_TOP)
+            } else {
+                ink.0
+            };
+            (top, ink.1)
+        });
         PlacedSystem {
             system,
             bars,
             row: None,
             ink,
+            number: None,
+            fullness: Vec::new(),
+            music_top: ink.0,
         }
     }
 
@@ -793,6 +857,8 @@ struct Touched {
     /// by the oracle: a meter change that rewrote no cell of a system still changed what it
     /// shows).
     from: Option<usize>,
+    /// Bars were put in or deleted: the bar numbers after them may be others.
+    numbers: bool,
 }
 
 impl Touched {
@@ -865,6 +931,11 @@ impl Touched {
             bars: touched,
             spans,
             from,
+            numbers: change
+                .inserted()
+                .iter()
+                .chain(change.removed())
+                .any(|o| matches!(o, ObjectRef::Bar(_))),
         }
     }
 

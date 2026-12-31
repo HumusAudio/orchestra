@@ -78,7 +78,8 @@ use orchestra_notation_layout::line::{
     BarInput, PlacedRow, PrefixGaps, RowSetting, place, place_row,
 };
 use orchestra_notation_layout::names::Names;
-use orchestra_notation_layout::page::{PageGeometry, PageView};
+use orchestra_notation_layout::numbers;
+use orchestra_notation_layout::page::{PageGeometry, PageView, PlacedSystem};
 use orchestra_notation_layout::text::Words;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence, TestRunner};
@@ -1086,6 +1087,37 @@ fn narrow_page() -> PageGeometry {
     }
 }
 
+/// The bar number and the bars fuller or shorter than their meter of a placed system (F2.22b3), like
+/// fresh ones; draws the number on `again`, the fresh placement of the same system.
+fn check_marks(
+    placed: &PlacedSystem,
+    doc: &Document,
+    again: &mut PlacedRow,
+    words: &mut Words,
+) -> Result<(), String> {
+    let system = placed.system;
+    let number = placed
+        .bars
+        .first()
+        .and_then(|bar| numbers::of_system(doc, system.first, *bar));
+    if let Some(label) = number {
+        numbers::draw(label, again, words);
+    }
+    let fullness: Vec<_> = (0..system.bars)
+        .filter_map(|k| {
+            let index = BarIndex::new(u32::try_from(system.first + k).ok()?);
+            Some((k, orchestra_core_model::bar_fullness(doc, index)?))
+        })
+        .collect();
+    if placed.number != number || placed.fullness != fullness {
+        return Err(format!(
+            "the number or the marks of the system at bar {} are stale",
+            system.first
+        ));
+    }
+    Ok(())
+}
+
 /// Checks the page view against a fresh breaking of the document (F2.20a3a, EG5): the same
 /// measures, the same kept optima from where they are valid, every kept system still the fit of
 /// its bars, the systems from the first one at or after the valid bar exactly the fresh
@@ -1178,6 +1210,7 @@ fn check_pages(
             },
         );
         names.of_system(system.first).draw(&mut again);
+        check_marks(placed, doc, &mut again, words)?;
         if placed.row.as_ref() != Some(&again) {
             return Err(format!(
                 "the placed system at bar {} is stale",

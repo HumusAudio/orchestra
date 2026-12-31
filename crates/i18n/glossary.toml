@@ -2993,3 +2993,28 @@ es = "Agrupar los tiempos, agrupación de los tiempos, Mantener el contenido de 
 sources = ["musescore-ui", "dorico-fr"]
 note = """How the beats of a bar are grouped (2+2+3 in 7/8), apart from the time signature that is written (ADR-0019; menu-add-group-beats, meter-dialog-*, beats-dialog-*, score-beats-grouped, score-reading-grouping; F2.22b2, ADR-0066 precisions AH5-AH10). Dorico's manuals name it 'custom beat groupings for meters', fr 'groupements de temps adaptés à des métriques', de 'Benutzerdefinierte Zählzeitgruppierungen für Metren' (tables of contents of the Dorico Elements 2 manuals, read 2026-12-31). The word for a beat is that of the term 'beat' (movimento, temps, Schlag, tiempo), which the screen reader already says, hence de 'Schläge' and not 'Zählzeiten'. No Italian or Spanish manual with the phrase was found: it and es follow the same form, and 'raggruppamento' and 'agrupación' are the words MuseScore uses for beams. The time signature itself is the term 'time_signature'. Mnemonics in the Add menu: g and p in English, i and m in it, t and g in fr, a and s in de, n and t in es. Review by native speakers welcome."""
 review = true
+
+[[term]]
+id = "bar_properties"
+category = "notation"
+en-US = "Measure properties, Actual length, Exclude from the measure count, Restart the numbering from"
+en-GB = "Bar properties, Actual length, Exclude from the bar count, Restart the numbering from"
+it = "Proprietà della battuta, Durata effettiva, Escludi dal conteggio delle battute, Ricomincia la numerazione da"
+fr = "Propriétés de la mesure, Durée réelle, Ne pas compter cette mesure, Reprendre la numérotation à"
+de = "Takteigenschaften, Tatsächliche Länge, Takt nicht mitzählen, Nummerierung neu beginnen mit"
+es = "Propiedades del compás, Duración real, Excluir de la numeración de compases, Reiniciar la numeración desde"
+sources = ["musescore-ui"]
+note = """The dialog about one bar (menu-format-bar-properties, bar-dialog-*, score-measure-changed; F2.22b3, ADR-0066 precisions AH11-AH14). MuseScore Studio's shipped catalogues (branch main, read 2026-12-31): 'Measure properties' (en-GB 'Bar properties'), 'proprietà della battuta', 'Propriétés de la mesure', 'Eigenschaften Takt' and, in 'Edit measure properties', 'Takteigenschaften bearbeiten' (the compound is the natural German form), 'Propiedades del compás'; 'Exclude from measure count' = 'Escludi dal conteggio battute', 'Mesure non comptée', 'Takt nicht mitzählen', 'Excluir del contador de compases'; the actual duration of a bar = 'durata effettiva della battuta', 'durée réelle de la mesure', 'effektive Taktlänge', 'duración real del compás'. 'Restart the numbering' has no counterpart there (MuseScore adds a number instead): written from the terms for numbering. The screen reader says 'fuller' or 'shorter than its time signature' for the + and the - above a bar. Review by native speakers welcome."""
+review = true
+
+[[term]]
+id = "pickup"
+category = "notation"
+en-US = "pickup measure"
+en-GB = "anacrusis"
+it = "battuta in levare"
+fr = "anacrouse"
+de = "Auftakt"
+es = "anacrusa"
+sources = ["musescore-ui"]
+note = """The incomplete bar before the first full one (bar-dialog-pickup, bar-dialog-wrong-pickup, score-refused-meter-pickup; F2.22b3). MuseScore Studio's shipped catalogues (branch main, read 2026-12-31), 'Create pickup measure': 'Create anacrusis', 'Crea battuta in levare', 'Créer une anacrouse', 'Auftakt erstellen', 'Crear compás de anacrusa'. fr: 'levée' is also in use; the catalogue's word is kept everywhere."""

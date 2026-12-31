@@ -3829,6 +3829,9 @@ da `InsideBarRepeat` perché la frase mostrata all'utente è un'altra.
 `delete_bars_commands` prepara i `DeleteBars` per la selezione: solo le battute che contengono qualcosa di
 selezionato, un comando per ogni serie di battute vicine, dall'ultima alla prima, così ogni indice resta giusto.
 
+**Una sola indicazione metrica.** Le battute inserite all'inizio prendono il metro della vecchia prima battuta, che lo
+conservava: il 4/4 compariva due volte. `AddBars` toglie il secondo (F2.22b3).
+
 **Test.** `bar_input_tests.rs` (6): le pause su ogni rigo all'inizio, in mezzo e alla fine, le battute prima di
 un'anacrusi, il rifiuto nella ripetizione, il limite di battute, le battute di una selezione, l'eliminazione. Il
 test a proprietà dell'inserimento note ha un passo in più, il 16.
@@ -3878,6 +3881,43 @@ l'impaginazione lo scrive nelle cifre disegnate e `Document::selectable` lo rile
 
 **Test.** `meter_input_tests.rs`: i testi all'andata e al ritorno, le scelte, i comandi, le battute vuote, la coda
 della partitura. Il test di proprietà dell'inserimento note ha un 17° passo.
+
+#### Le proprietà di una battuta (`bar_properties`, F2.22b3)
+
+`src/bar_properties.rs` (ADR-0066 AH11, AH12, AH14) è ciò che serve alla finestra *Proprietà della battuta…*: che cos'è
+una battuta (`bar_properties`), la sua durata come testo (`parse_length`, `length_text`) e i comandi che la rendono
+qualcos'altro.
+
+```rust
+let new = BarProperties { irregular: Some(IrregularBar { length, kind: BarKind::AlignEnd }), uncounted: true, restart: None };
+let commands = bar_properties_commands(doc, bar, new)?; // only what differs: ResizeBar, SetUncounted…
+```
+
+**Le pause seguono la durata.** `Command::ResizeBar` è `SetIrregularBar` con le battute mantenute, poi le pause: una
+battuta più lunga viene riempita, una più corta perde le pause che non ci stanno più, e quella a cavallo della nuova
+fine viene tagliata. Una battuta di sole pause riceve una pausa di battuta intera. Le note non si tolgono mai: la
+battuta è allora troppo piena, uno stato valido. Una voce che finiva prima della battuta resta com'è. Sopra una
+ripetizione di battuta il rifiuto è `LengthInBarRepeat`.
+
+**Un levare cresce dall'inizio.** È la fine di una battuta, perciò quando diventa più lungo le sue note restano prima
+della stanghetta successiva e le pause vengono davanti (`grow_at_start`): da un levare di 1/4 a un 4/4 normale, tre
+movimenti di pausa e poi le stesse note. Tutte le voci si spostano insieme, con dinamiche, forcelle e linee d'ottava;
+ciò che sta sulla stanghetta (una chiave, un'armatura, un tempo) no. I segni li sposta `rewrite::move_marks`, in comune
+con il cambio di metro. Una battuta con troppa musica si sposta solo fino alla stanghetta.
+
+**Un levare senza note** ha pause della sua stessa durata, una pausa di un quarto per un quarto, e non il segno di battuta
+intera: lo decide `step_input::empty_bar_rests` per ogni comando che svuota una battuta, e un cambio di metro lascia
+quelle pause come sono.
+
+**Più piena o più corta.** `bar_fullness` risponde `More` per una battuta più lunga del suo metro o con musica oltre la
+fine, `Less` per una più corta, niente per una libera.
+
+**La battuta 1 dopo un levare.** `MeterMap::display_number` (`core-time`) partiva da 0 ogni volta che la prima battuta
+era in levare. Se quel levare non era contato, la battuta dopo diventava 0. Ora solo un levare contato è 0, e la prima
+battuta intera è 1 in ogni caso.
+
+**Test.** `bar_properties_tests.rs` (10), un caso in più in `meter_map_cases.rs`; il test di proprietà dell'inserimento
+note ha un passo in più, il diciottesimo.
 
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)
 
@@ -5958,6 +5998,27 @@ uno strumento, nessun testo; il centro di uno e di due righi; nomi lunghi e una 
 bemolle; la parentesi; che cosa fa posare di nuovo un cambio di nome, e l'annulla come una vista nuova; le
 costanti contro il font. Anche l'oracolo cambia nomi (op 32) e dopo ogni passo confronta nomi, larghezze
 e sistemi con quelli nuovi.
+
+#### I numeri di battuta (`numbers`, `page`, F2.22b3)
+
+`src/numbers.rs` (ADR-0066 AH13) disegna, sopra il primo rigo all'estremità sinistra di ogni sistema, il numero della
+sua prima battuta: quello del documento (`Document::bar_label`), "8a" compreso in una volta con le lettere. Il primo
+sistema non ne mostra, a meno che la numerazione ricominci lì; nemmeno un sistema la cui prima battuta non è contata.
+Il numero si disegna dopo tutto il resto, sopra ciò che trova: la chiave, la linea di un'ottava, una nota acuta.
+
+**Le battute inserite o eliminate** cambiano i numeri successivi e nient'altro. Posare di nuovo tutti quei sistemi per
+una cifra costerebbe quanto aprire la pagina, perciò a un sistema conservato si riscrive solo il numero:
+
+```rust
+if touched.numbers && kept.renumber(numbers::of_system(doc, system.first, *bar), words) {
+    out.renumbered.push(placed.len()); // recorded again, not placed again
+}
+```
+
+Un sistema che aspetta di essere posato lascia il posto per un numero sopra una chiave di violino.
+`PlacedSystem::fullness` elenca le battute più piene o più corte del loro metro, perché la vista le segni.
+
+**Test.** L'oracolo, `systems.rs` e `spacing.rs` confrontano ogni sistema con uno nuovo, numero e segni compresi.
 
 #### Direzioni dei gambi scelte dall'utente (`cell`, `cell::grace`, `engraver`, F2.22c2b)
 
@@ -12256,6 +12317,23 @@ istruzioni per nanosecondo la partitura normale richiede circa 48 ms, appena ent
 **Test.** `tests/meters.rs` (6) con tasti e clic veri: un metro scritto, il raggruppamento chiesto, un'indicazione
 metrica cliccata, con doppio clic ed eliminata, il contenuto mantenuto, i movimenti battuta per battuta, la riga in
 vista. `ui` +1 per il pulsante. Schermate `meter-dialog` e `score-window-meter`. Sei lingue, glossario `group_beats`.
+
+#### Le proprietà di una battuta e il suo + o − (`bar_dialog`, `window::meter`, `notation::widgets`, F2.22b3)
+
+`notation.bar-properties`, nel menu *Formato*, non ha un tasto; in tutto le azioni sono 116.
+
+**`src/bar_dialog.rs`** riguarda la prima battuta selezionata. Il tipo e la durata si seguono: *Normale* scrive la durata
+del metro, un'altra durata scritta in una battuta normale la rende *Incompleta o più lunga*, e *In levare* propone
+un'unità del metro. Sulla prima battuta attiva anche *Escludi dal conteggio delle battute* (AH12); se l'utente non ha
+toccato la casella, un altro tipo la spegne di nuovo. Una riga dice che cosa non va, e intanto *OK* è spento.
+
+**Il + e il −** (AH14) li disegna il widget del sistema e non l'incisore, quindi esistono solo sullo schermo. Hanno il
+colore del cursore, `ink-selected`, perché non sono musica. Lo screen reader dice la stessa cosa di una singola battuta
+selezionata: «più corta della sua indicazione metrica».
+
+**Test.** `tests/meters.rs` (+4) con tasti veri: un levare e ritorno, la casella, durate e numeri giusti e sbagliati, i
+numeri dopo l'inserimento di una battuta. Screenshot `bar-dialog` e `score-window-pickup`. Sei lingue, glossario
+`bar_properties` e `pickup`.
 
 #### Perché un comando non ha fatto niente (`toast`, `window`, F2.22h)
 

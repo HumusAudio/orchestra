@@ -462,6 +462,7 @@ impl NotationView {
                 .collect()
         });
         let mut changed = update.placed_systems;
+        changed.extend(update.renumbered);
         changed.extend(waiting);
         self.refresh(ui, list, &changed, localizer);
         update.placed + self.follow(ui, list, doc, localizer)

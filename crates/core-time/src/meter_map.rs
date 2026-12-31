@@ -1552,7 +1552,8 @@ impl MeterMap {
 
     /// The number shown for `bar`, or `None` if it is uncounted (ADR-0018 §5).
     ///
-    /// By default bar 0 is numbered 0 if it is an `AlignEnd` pickup, otherwise 1; every bar adds
+    /// By default bar 0 is numbered 0 if it is a counted `AlignEnd` pickup, otherwise 1 (so the first
+    /// full bar after a pickup is 1 whether the pickup is counted or not, F2.22b3); every bar adds
     /// one; uncounted bars (free cadenzas in editions that do not number them) have no number and
     /// do not advance the count; a restart sets the number of its bar (or of the first counted bar
     /// from there, if the restart bar itself is uncounted). Free bars are counted by default
@@ -1575,14 +1576,17 @@ impl MeterMap {
             if let Some(&(k, n)) = after.checked_sub(1).and_then(|i| restarts.get(i)) {
                 (k, n)
             } else {
-                // No restart before `bar`: bar 0 is numbered 0 if it is a pickup, else 1.
-                let pickup = matches!(
-                    find(&self.sources.irregular_bars, BarIndex::FIRST),
-                    Some(IrregularBar {
-                        kind: BarKind::AlignEnd,
-                        ..
-                    })
-                );
+                // No restart before `bar`: bar 0 is numbered 0 if it is a pickup, else 1. A pickup
+                // that is not counted has no number, and leaves 1 to the first bar that has one.
+                let counted = uncounted.binary_search(&BarIndex::FIRST).is_err();
+                let pickup = counted
+                    && matches!(
+                        find(&self.sources.irregular_bars, BarIndex::FIRST),
+                        Some(IrregularBar {
+                            kind: BarKind::AlignEnd,
+                            ..
+                        })
+                    );
                 (BarIndex::FIRST, u32::from(!pickup))
             };
         // Uncounted bars in `from..bar` do not advance the count.

@@ -1025,7 +1025,7 @@ pub(crate) fn clear_tuplet(tx: &mut Transaction<'_>, id: TupletId) -> Result<(),
             .map(|(o, v)| (o, Rest::new(RestValue::Value(v), Some(p))))
             .collect()
     } else {
-        // A whole-bar rest when the tuplet was the bar's only music in this voice.
+        // The rests of an empty bar when the tuplet was the bar's only music in this voice.
         let alone = from.is_zero()
             && to == bar_length
             && !doc.meter_map().is_free(index)?
@@ -1037,7 +1037,10 @@ pub(crate) fn clear_tuplet(tx: &mut Transaction<'_>, id: TupletId) -> Result<(),
                         .is_some_and(|t| within(voice, t, id))
             });
         if alone {
-            vec![(Duration::ZERO, Rest::new(RestValue::WholeBar, None))]
+            crate::step_input::empty_bar_rests(doc, index)?
+                .into_iter()
+                .map(|(o, v)| (o, Rest::new(v, None)))
+                .collect()
         } else {
             crate::step_input::rest_values(doc, index, from, to)?
                 .into_iter()

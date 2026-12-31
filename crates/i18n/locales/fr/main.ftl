@@ -149,6 +149,9 @@ menu-format-system-break = Saut de système
     .mnemonic = s
 menu-format-page-break = Saut de page
     .mnemonic = p
+# F2.22b3 (ADR-0066 AH11): opens the dialog of bar-dialog-title. Glossary: bar_properties.
+menu-format-bar-properties = Propriétés de la mesure…
+    .mnemonic = r
 menu-format-flip-stem = Changer le sens
     .mnemonic = h
 menu-format-auto-stem = Sens automatique des hampes
@@ -261,12 +264,14 @@ score-measures-deleted = { $count ->
 # the beats of $count bars grouped, and why not. Glossary: group_beats.
 score-reading-meter = indication de mesure { $meter }
 score-reading-grouping = temps { $grouping }
+score-measure-changed = Propriétés de la mesure modifiées
 score-beats-grouped = { $count ->
         [one] Temps regroupés dans une mesure
        *[other] Temps regroupés dans { $count } mesures
     }
 score-refused-meter-repeat = L'indication de mesure ne peut pas changer sur une répétition de mesure
-score-refused-meter-pickup = La levée est plus longue que cette indication de mesure
+score-refused-length-repeat = Une mesure ne peut pas changer de durée sur une répétition de mesure
+score-refused-meter-pickup = L'anacrouse est plus longue que cette indication de mesure
 score-refused-first-meter = La première indication de mesure ne peut pas être supprimée : double-cliquez dessus pour la modifier
 score-refused-beats = Les temps ne peuvent être regroupés que dans des mesures ayant la même indication de mesure
 score-refused-insert-repeat = Impossible d'insérer des mesures dans une répétition de mesure
@@ -502,6 +507,22 @@ meter-dialog-total = Saisissez des groupes dont la somme est { $meter }, par exe
 beats-dialog-title = Regrouper les temps
 beats-dialog-message = Cela change la façon de compter les temps des mesures sélectionnées et leurs ligatures, pas l'indication de mesure.
 beats-dialog-section = Comme l'indication de mesure
+# The dialog of menu-format-bar-properties (F2.22b3, ADR-0066 AH11-AH12), with dialog-ok and
+# dialog-cancel. $meter is the bar's time signature (4/4), $most the highest number.
+# Glossary: bar_properties, pickup.
+bar-dialog-title = Propriétés de la mesure
+bar-dialog-message = Seule la première mesure sélectionnée est modifiée ; son indication de mesure est { $meter }.
+bar-dialog-kind = Type de mesure
+bar-dialog-normal = Normale
+bar-dialog-pickup = Anacrouse
+bar-dialog-irregular = Incomplète ou plus longue
+bar-dialog-free = Libre, non mesurée
+bar-dialog-length = Durée réelle
+bar-dialog-uncounted = Ne pas compter cette mesure
+bar-dialog-restart = Reprendre la numérotation à
+bar-dialog-wrong-length = Saisissez une durée, par exemple 1/4 ou 5/8.
+bar-dialog-wrong-pickup = Une anacrouse est plus courte que { $meter }.
+bar-dialog-wrong-restart = Saisissez un nombre de 0 à { $most }, ou laissez le champ vide.
 key-dialog-title = Armure
 key-dialog-message = La tonalité vaut du début de la première mesure sélectionnée jusqu'au prochain changement d'armure.
 key-dialog-instruments = C'est la tonalité réelle : les instruments transpositeurs affichent la leur. Les instruments qui ont leur propre armure la gardent.
@@ -1315,6 +1336,9 @@ score-reading-barline =
         [repeat-end] barre de fin de reprise
         [repeat-both] barre de fin et de début de reprise
     }
+# F2.22b3 (ADR-0066 AH14): after the name of one selected bar, what its + or - shows.
+score-reading-bar-more = plus remplie que son indication de mesure
+score-reading-bar-less = plus courte que son indication de mesure
 score-reading-bar-end = fin de la { $bar }
 # F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
 # $bars is 1, 2 or 4, the bars the sign repeats (F2.22g); $bar is then score-reading-bars.
