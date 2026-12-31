@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.87, approvata dal proprietario il 2026-12-31.**
+> **Stato di questo documento: v1.88, approvata dal proprietario il 2026-12-31.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1341,8 +1341,9 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22f2 | **Legature di portamento e grafia di una nota dalla finestra**: S sulla selezione e nell'inserimento note, X per cambiare lato, J per passare da una grafia all'altra (Do♯ ↔ Re♭; ADR-0066 AB7–AB10, Q10); M2B ne ha bisogno | ✅ PR #191 | 0,5–1 |
 | F2.22g | **Ripetizioni di due e quattro battute**: comando, segni a cavallo delle stanghette, battute tenute sullo stesso sistema (ADR-0066 R1); AG1–AG10 | ✅ | 1 |
 | F2.22b1 | **Inserire e togliere battute dalla finestra**: Ins, Ctrl+B, *Inserisci battute…* (Ctrl+Ins), *Elimina le battute selezionate* (Ctrl+Canc), pause di battuta intera su ogni rigo (ADR-0066 AH1–AH4) | ✅ PR #197 | 1 |
-| F2.22b2 | **Metri dalla finestra**: finestra *Indicazione di tempo…* (Maiusc+M), metri misti con il raggruppamento chiesto subito, cambi di metro, doppio clic sul tempo disegnato, *Raggruppa i movimenti…* (ADR-0066 AH5–AH10) | ⬜ | 1–2 |
+| F2.22b2 | **Metri dalla finestra**: finestra *Indicazione metrica…* (Maiusc+M), metri misti con il raggruppamento chiesto subito, cambi di metro, doppio clic sul tempo disegnato, *Raggruppa i movimenti…* (ADR-0066 AH5–AH10) | ✅ PR #198 | 1 |
 | F2.22b3 | **Battute irregolari e numeri di battuta**: finestra *Proprietà della battuta…* (levare, incomplete o più lunghe, libere, non contate, numerazione), numeri disegnati all'inizio di ogni sistema, + e − sopra le battute (ADR-0066 AH11–AH14) | ⬜ | 1–2 |
+| F2.22b4 | **Tempo ordinario e tagliato** (C e C tagliato): oggi non sono nel modello; cambio di formato del file con migrazione. Prima una breve analisi con le scelte del proprietario | ⬜ | 1 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU; anche uno strumento aggiunto o tolto, che reincide tutta la partitura (ADR-0068; anche *OK* nella finestra Strumenti, `instruments_step`) | ⬜ | 1 |
 | F2.24 | **Chiusura fase**: guide, documentazione, PR | ⬜ | 1–2 |
 
@@ -1685,6 +1686,9 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   il riquadro dell'intero font per i simboli: per Bravura è largo 2,75 em e alto 3,9 em.
 - **F2.23** Da ADR-0042 R2: se un budget sfora anche con `vello_cpu`, si rimisura il percorso GPU
   con `spikes/gpu-render` sulle versioni del momento.
+- **F2.23** Da F2.22b2: un cambio di metro dalla finestra (`meter_step`) costa 78 milioni di istruzioni
+  sulla partitura normale (circa 52 ms stimati, contro i 50 dall'input al fotogramma) e 300 milioni su
+  quella pesante. È un comando raro (ADR-0026 R11): misurarlo in tempo reale.
 - **F2.23** Da F1.11c (ADR-0026 §11 R11): misurare in tempo reale sul portatile di riferimento il
   cambio di metro `Rewrite` di una sezione lunga della partitura pesante (60 battute × 41 voci,
   ≈ 118 milioni di istruzioni); se supera i 16 ms, ottimizzarlo (per esempio con uno spostamento in
@@ -2140,3 +2144,4 @@ raccomandato.
 | 2026-12-31 | 1.85 | Benchmark della CI divisi in quattro parti parallele, senza rimisurare lo stesso codice (ADR-0069, scelte AF1–AF8 come raccomandate; PR #195, che contiene la #194); prossimo passo F2.22g | proprietario |
 | 2026-12-31 | 1.86 | F2.22g fatto (prova a mano ok, dettagli confermati); scelte AG1–AG10 approvate come raccomandate (precisioni dell'ADR-0066, R70–R71 dell'ADR-0056; AG2 = A, AG7 = A, AG8 = A); PR #196; nuova decisione aperta D28; prossimo passo F2.22b | proprietario |
 | 2026-12-31 | 1.87 | F2.22b diviso in F2.22b1 (battute inserite e tolte), F2.22b2 (metri e suddivisioni) e F2.22b3 (battute irregolari e numeri di battuta), una PR ciascuno; scelte AH1–AH14 approvate come raccomandate (precisioni dell'ADR-0066; AH5 = A, AH13 = A); F2.22b1 fatto (prova a mano ok dopo la correzione della pagina bianca, dettagli confermati; PR #197); prossimo passo F2.22b2 | proprietario |
+| 2026-12-31 | 1.88 | F2.22b2 fatto (PR #198; prova a mano ok, dettagli confermati); nuovo F2.22b4 (tempo ordinario e tagliato, con cambio di formato del file), dopo F2.22b3; in F2.23 la misura di un cambio di metro dalla finestra; prossimo passo F2.22b3 | proprietario |
