@@ -149,6 +149,9 @@ menu-format-system-break = Interruzione di sistema
     .mnemonic = s
 menu-format-page-break = Interruzione di pagina
     .mnemonic = p
+# F2.22b3 (ADR-0066 AH11): opens the dialog of bar-dialog-title. Glossary: bar_properties.
+menu-format-bar-properties = Proprietà della battuta…
+    .mnemonic = b
 menu-format-flip-stem = Inverti direzione
     .mnemonic = v
 menu-format-auto-stem = Direzione automatica dei gambi
@@ -261,11 +264,13 @@ score-measures-deleted = { $count ->
 # the beats of $count bars grouped, and why not. Glossary: group_beats.
 score-reading-meter = indicazione metrica { $meter }
 score-reading-grouping = movimenti { $grouping }
+score-measure-changed = Proprietà della battuta cambiate
 score-beats-grouped = { $count ->
         [one] Movimenti raggruppati in una battuta
        *[other] Movimenti raggruppati in { $count } battute
     }
 score-refused-meter-repeat = L'indicazione metrica non può cambiare sopra una ripetizione di battuta
+score-refused-length-repeat = Una battuta non può cambiare durata sopra una ripetizione di battuta
 score-refused-meter-pickup = La battuta in levare è più lunga di questa indicazione metrica
 score-refused-first-meter = La prima indicazione metrica non si può eliminare: fai doppio clic per cambiarla
 score-refused-beats = I movimenti si possono raggruppare solo in battute con la stessa indicazione metrica
@@ -502,6 +507,22 @@ meter-dialog-total = Scrivi gruppi la cui somma sia { $meter }, per esempio 2+2+
 beats-dialog-title = Raggruppa i movimenti
 beats-dialog-message = Cambia il modo di contare i movimenti delle battute selezionate e le loro travature, non l'indicazione metrica.
 beats-dialog-section = Come l'indicazione metrica
+# The dialog of menu-format-bar-properties (F2.22b3, ADR-0066 AH11-AH12), with dialog-ok and
+# dialog-cancel. $meter is the bar's time signature (4/4), $most the highest number.
+# Glossary: bar_properties, pickup.
+bar-dialog-title = Proprietà della battuta
+bar-dialog-message = Cambiano solo la prima battuta selezionata, la cui indicazione metrica è { $meter }.
+bar-dialog-kind = Tipo di battuta
+bar-dialog-normal = Normale
+bar-dialog-pickup = In levare
+bar-dialog-irregular = Incompleta o più lunga
+bar-dialog-free = Libera, senza misura
+bar-dialog-length = Durata effettiva
+bar-dialog-uncounted = Escludi dal conteggio delle battute
+bar-dialog-restart = Ricomincia la numerazione da
+bar-dialog-wrong-length = Scrivi una durata, per esempio 1/4 o 5/8.
+bar-dialog-wrong-pickup = Una battuta in levare è più corta di { $meter }.
+bar-dialog-wrong-restart = Scrivi un numero da 0 a { $most }, oppure lascia vuoto il campo.
 key-dialog-title = Armatura di chiave
 key-dialog-message = La tonalità vale dall'inizio della prima battuta selezionata fino al cambio di armatura successivo.
 key-dialog-instruments = È la tonalità in suoni reali: gli strumenti traspositori mostrano la loro. Gli strumenti con un'armatura propria la tengono.
@@ -1239,6 +1260,9 @@ score-reading-barline =
         [repeat-end] stanghetta di fine ritornello
         [repeat-both] stanghetta di fine e inizio ritornello
     }
+# F2.22b3 (ADR-0066 AH14): after the name of one selected bar, what its + or - shows.
+score-reading-bar-more = più piena della sua indicazione metrica
+score-reading-bar-less = più corta della sua indicazione metrica
 score-reading-bar-end = fine della { $bar }
 # F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
 # $bars is 1, 2 or 4, the bars the sign repeats (F2.22g); $bar is then score-reading-bars.

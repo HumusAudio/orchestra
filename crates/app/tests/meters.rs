@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Meters and beat groupings in the main window (SCALETTA F2.22b2, ADR-0066 precisions AH5–AH10):
+//! Meters and beat groupings in the main window (SCALETTA F2.22b2, ADR-0066 precisions AH5–AH10)
+//! and the properties of a bar (F2.22b3, AH11–AH14):
 //! the two dialogs from their keys and menus, what is typed and what is chosen, *OK* off while a
 //! mixed meter has no grouping, a time signature double-clicked and deleted, the refusals, and the
 //! page drawn after each change. Real keys and clicks into the window, headless (CLAUDE.md §3), on
@@ -13,8 +14,10 @@
 
 use accesskit::Role;
 use orchestra_app::{MainWindow, SceneContext};
-use orchestra_core_model::{BarId, Command, Document, RestValue, Selected, meter_text};
-use orchestra_core_time::BarIndex;
+use orchestra_core_model::{
+    BarFullness, BarId, Command, Document, RestValue, Selected, meter_text,
+};
+use orchestra_core_time::{BarIndex, BarKind};
 use orchestra_notation_layout::item::Item;
 use orchestra_test_scores::empty_piano;
 use orchestra_ui::{
@@ -449,4 +452,170 @@ fn the_row_of_a_typed_meter_is_in_sight() {
     // Not among them: a row of its own at the end.
     retype(&mut window, &mut list, "15/16");
     assert!(window.ui().rect(common).unwrap().y0 < top);
+}
+
+/// Opens *Measure properties…* (no key by default: by its action, as the menu does).
+fn open_properties(window: &mut MainWindow, list: &mut DisplayList) {
+    let action = window.actions().unwrap().bar_properties;
+    window.run_action(action, list);
+    window.layout(WINDOW, list);
+    assert_eq!(dialogs(window), 1);
+}
+
+/// The irregular bars: which, how long (over 8) and of what kind.
+fn irregular(window: &MainWindow) -> Vec<(u32, i64, BarKind)> {
+    document(window)
+        .meter_map()
+        .irregular_bars()
+        .iter()
+        .map(|(bar, it)| {
+            let length = it.length.as_rational();
+            let eighths = length.numerator() * 8 / length.denominator();
+            (bar.get(), eighths, it.kind)
+        })
+        .collect()
+}
+
+/// Whether the status line of the dialog says `line`.
+fn says(window: &mut MainWindow, line: &str) -> bool {
+    nodes(window, Role::Status).contains(&line.to_owned())
+}
+
+/// AH11, AH12, AH14: *Pickup* on the first bar proposes a quarter and leaves the bar out of the
+/// numbering, in one undo step; the bar is read as shorter, and the page marks it; back to
+/// *Normal* everything is as before.
+#[test]
+fn the_first_bar_becomes_a_pickup() {
+    let (mut window, mut list) = window(3);
+    let steps = undo_steps(&window);
+    open_properties(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::ArrowDown, PLAIN);
+    assert!(ok_enabled(&mut window));
+    key(&mut window, &mut list, NamedKey::Enter, PLAIN);
+    assert_eq!((dialogs(&window), undo_steps(&window)), (0, steps + 1));
+    assert_eq!(irregular(&window), [(0, 2, BarKind::AlignEnd)]);
+    let doc = document(&window);
+    assert_eq!(doc.meter_map().uncounted_bars(), [BarIndex::FIRST]);
+    let second = doc.bar_label(bar(&window, 1)).unwrap().unwrap();
+    assert_eq!(second.number, 1);
+    assert_eq!(silent_bars(&window), 3);
+    let marks = |window: &MainWindow| {
+        let state = window.notation().unwrap().state().unwrap();
+        state.view().systems()[0].fullness.clone()
+    };
+    assert_eq!(marks(&window), [(0, BarFullness::Less)]);
+    assert_eq!(reading(&window), "Measure properties changed");
+    // The bar after it and back: the reader says what the − shows.
+    key(&mut window, &mut list, NamedKey::ArrowRight, PRIMARY);
+    key(&mut window, &mut list, NamedKey::ArrowLeft, PRIMARY);
+    assert!(
+        reading(&window).ends_with("shorter than its time signature"),
+        "{}",
+        reading(&window)
+    );
+    open_properties(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::ArrowUp, PLAIN);
+    // The check box stays as it was saved: the user turns it off.
+    for _ in 0..2 {
+        key(&mut window, &mut list, NamedKey::Tab, PLAIN);
+    }
+    key(&mut window, &mut list, NamedKey::Space, PLAIN);
+    key(&mut window, &mut list, NamedKey::Enter, PLAIN);
+    assert_eq!(irregular(&window), []);
+    assert_eq!(document(&window).meter_map().uncounted_bars(), []);
+    assert_eq!(marks(&window), []);
+}
+
+/// AH12: the check box *Pickup* turned on goes off with another kind, and stays when the user has
+/// chosen; on another bar it is never touched.
+#[test]
+fn the_check_box_follows_the_pickup() {
+    let (mut window, mut list) = window(3);
+    open_properties(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::ArrowDown, PLAIN);
+    key(&mut window, &mut list, NamedKey::ArrowDown, PLAIN);
+    key(&mut window, &mut list, NamedKey::Enter, PLAIN);
+    assert_eq!(irregular(&window), [(0, 2, BarKind::AlignStart)]);
+    assert_eq!(document(&window).meter_map().uncounted_bars(), []);
+    key(&mut window, &mut list, NamedKey::ArrowRight, PRIMARY);
+    open_properties(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::ArrowDown, PLAIN);
+    key(&mut window, &mut list, NamedKey::Enter, PLAIN);
+    assert_eq!(irregular(&window)[1..], [(1, 2, BarKind::AlignEnd)]);
+    assert_eq!(document(&window).meter_map().uncounted_bars(), []);
+}
+
+/// AH11: a length typed into a normal bar makes it a longer one; what is no length, a pickup too
+/// long and a wrong number keep *OK* off and say why; the same answer again changes nothing.
+#[test]
+fn a_length_and_a_number_are_typed() {
+    let (mut window, mut list) = window(3);
+    key(&mut window, &mut list, NamedKey::ArrowRight, PRIMARY);
+    open_properties(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::Tab, PLAIN);
+    retype(&mut window, &mut list, "5/");
+    assert!(!ok_enabled(&mut window));
+    assert!(says(&mut window, "Type a length, such as 1/4 or 5/8."));
+    retype(&mut window, &mut list, "5/4");
+    assert!(ok_enabled(&mut window));
+    // A pickup is shorter than the meter: the kind chosen now proposes a length that is.
+    key(&mut window, &mut list, NamedKey::Tab, SHIFT);
+    key(&mut window, &mut list, NamedKey::ArrowUp, PLAIN);
+    assert!(ok_enabled(&mut window));
+    key(&mut window, &mut list, NamedKey::Tab, PLAIN);
+    retype(&mut window, &mut list, "5/4");
+    assert!(!ok_enabled(&mut window));
+    assert!(says(&mut window, "A pickup measure is shorter than 4/4."));
+    key(&mut window, &mut list, NamedKey::Tab, SHIFT);
+    key(&mut window, &mut list, NamedKey::ArrowDown, PLAIN);
+    for _ in 0..3 {
+        key(&mut window, &mut list, NamedKey::Tab, PLAIN);
+    }
+    retype(&mut window, &mut list, "x");
+    assert!(!ok_enabled(&mut window));
+    assert!(says(
+        &mut window,
+        "Type a number from 0 to 9999, or leave the field empty."
+    ));
+    retype(&mut window, &mut list, "40");
+    key(&mut window, &mut list, NamedKey::Enter, PLAIN);
+    assert_eq!(irregular(&window), [(1, 10, BarKind::AlignStart)]);
+    assert_eq!(
+        document(&window).meter_map().numbering_restarts(),
+        [(BarIndex::new(1), 40)]
+    );
+    let steps = undo_steps(&window);
+    open_properties(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::Enter, PLAIN);
+    assert_eq!((dialogs(&window), undo_steps(&window)), (0, steps));
+}
+
+/// AH13: every system but the first shows its first bar's number, and the number follows the bars
+/// put in before it without the music being placed again.
+#[test]
+fn the_numbers_follow_the_bars() {
+    let (mut window, mut list) = window(40);
+    let numbers = |window: &MainWindow| -> Vec<(usize, Option<u32>)> {
+        let state = window.notation().unwrap().state().unwrap();
+        let systems = state.view().systems().iter();
+        systems
+            .map(|s| (s.system.first, s.number.map(|label| label.number)))
+            .collect()
+    };
+    let check = |window: &MainWindow| {
+        let all = numbers(window);
+        assert!(all.len() > 2);
+        assert_eq!(all[0], (0, None));
+        for (first, number) in &all[1..] {
+            assert_eq!(number.unwrap() as usize, first + 1);
+        }
+    };
+    check(&window);
+    // Insert puts one empty bar before the selected one.
+    let insert = window.actions().unwrap().insert_bar;
+    window.run_action(insert, &mut list);
+    window.layout(WINDOW, &mut list);
+    window.finish_view(&mut list);
+    assert_eq!(document(&window).bars().len(), 41);
+    check(&window);
 }

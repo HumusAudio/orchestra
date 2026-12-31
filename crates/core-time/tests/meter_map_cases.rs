@@ -518,6 +518,20 @@ fn grouping_on_a_pickup() {
 // Numbering, editing, errors
 // ------------------------------------------------------------------------------------------------
 
+/// The first full bar after a pickup is number 1, whether the pickup is counted (it is 0) or not
+/// (ADR-0066 AH12).
+#[test]
+fn an_uncounted_pickup_leaves_one_to_the_next_bar() {
+    let mut map = map_of(&[4], 4);
+    map.set_irregular_bar(bar(0), irregular(d(1, 4), BarKind::AlignEnd))
+        .unwrap();
+    assert_eq!(map.display_number(bar(1)).unwrap(), Some(1));
+    map.set_numbering(bar(0), orchestra_core_time::BarCounting::Uncounted);
+    assert_eq!(map.display_number(bar(0)).unwrap(), None);
+    assert_eq!(map.display_number(bar(1)).unwrap(), Some(1));
+    assert_eq!(map.display_number(bar(5)).unwrap(), Some(5));
+}
+
 /// Uncounted bars and restarts.
 #[test]
 fn numbering_rules() {

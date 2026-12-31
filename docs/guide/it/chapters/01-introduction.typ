@@ -620,6 +620,39 @@ Un *doppio clic* su un'indicazione metrica riapre la finestra. Per toglierne una
 prosegue l'indicazione metrica precedente. La prima della partitura non si può eliminare, solo cambiare. E
 l'indicazione metrica non può cambiare sopra una ripetizione di battuta: togli prima il segno.
 
+=== Levare e altre battute irregolari
+
+Una battuta può essere più corta o più lunga della sua indicazione metrica. Selezionala, o seleziona qualcosa al suo
+interno, e scegli *Formato → Proprietà della battuta…*:
+
+- *In levare*: i pochi movimenti prima della prima battuta intera. Orchestra propone un movimento; se ti serve,
+  scrivi un'altra durata, per esempio `3/8`. Sulla prima battuta della partitura attiva anche *Escludi dal conteggio
+  delle battute*, così la prima battuta intera è la numero 1; puoi disattivarlo.
+- *Incompleta o più lunga*: per esempio la battuta corta prima di un ritornello. Per ottenerla puoi anche solo
+  scrivere un'altra durata.
+- *Libera, senza misura*: una cadenza.
+
+#screenshot(
+  "/dist/screenshots/bar-dialog.png",
+  [*Formato → Proprietà della battuta…* sulla prima battuta, con *In levare* selezionato.],
+)
+
+Le pause seguono la nuova durata: si aggiungono a una battuta più lunga, e quelle che non ci stanno più spariscono.
+Le tue note restano sempre. Se sono troppe per la battuta, sopra compare un piccolo *+*; un piccolo *−* segna una
+battuta più corta della sua indicazione metrica. I due segni sono solo sullo schermo.
+
+#screenshot(
+  "/dist/screenshots/score-window-pickup.png",
+  [Un levare, con il suo −. I numeri all'inizio delle righe non lo contano.],
+)
+
+=== Numeri di battuta
+
+Ogni riga della partitura comincia con il numero della sua prima battuta, tranne la prima. Per ricominciare da un
+altro numero, per esempio in un nuovo movimento, scegli *Formato → Proprietà della battuta…* e scrivilo in *Ricomincia
+la numerazione da*; svuota il campo per proseguire dalla battuta precedente. Una battuta esclusa dal conteggio non ha
+numero, e lo prende la successiva.
+
 === Do diesis o Re bemolle
 
 Lo stesso suono ha più nomi. Per sceglierne un altro seleziona una nota e premi *J* (*Modifica → Cambia grafia

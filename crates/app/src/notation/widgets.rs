@@ -33,7 +33,7 @@
 
 use std::rc::Rc;
 
-use orchestra_core_model::{Direction, Move, PitchShift};
+use orchestra_core_model::{BarFullness, Direction, Move, PitchShift};
 use orchestra_ui::{
     AccessInfo, AccessRole, ButtonState, ColorToken, Constraints, EventCx, Handled, Key, LayoutCx,
     Modifiers, NamedKey, Point, PointerButton, RecordCx, Recorder, Rect, Size, StrokeStyle,
@@ -454,6 +454,13 @@ impl Widget<WindowMessage> for SystemWidget {
                 }
             }
         }
+        // The + and − of the bars fuller or shorter than their meter (F2.22b3, ADR-0066 AH14).
+        for (k, fullness) in &system.fullness {
+            if let (Some(bar), Some(staff_top)) = (row.bars.get(*k), row.staff_tops.first()) {
+                let origin = Point::new(left + bar.x * space, line + staff_top * space);
+                record_fullness(recorder, bar, *fullness, origin, space);
+            }
+        }
         // The note-input caret on top of the music (F2.22a2a, ADR-0066 SI7), when its bar is in
         // this system: a line across its staff and the duration above it, in `ink-selected`
         // (choice J7). Its x is found among the bar's items now, so it follows every re-layout.
@@ -528,6 +535,51 @@ impl Widget<WindowMessage> for SystemWidget {
             cx.emit(WindowMessage::OpenObject(object));
         }
         Handled::Yes
+    }
+}
+
+/// Half the length of the strokes of a + or a −, staff spaces: about a notehead wide in all.
+const MARK_HALF: f32 = 0.6;
+/// Half their thickness, staff spaces: thicker than a staff line, or a − would pass for a ledger line.
+const MARK_THICK: f32 = 0.14;
+/// How far the middle of the mark stands from the bar's end, and its edge from what is under it, staff
+/// spaces.
+const MARK_GAP: f32 = 0.5;
+
+/// Draws a small + (`More`) or − (`Less`) above the end of `bar` on the first staff, whose top line at
+/// the bar's left edge is `origin`: over whatever stands there. In `ink-selected`, as the caret: it is
+/// on the screen only, never on paper, and must not be taken for music. O(items of the bar on that
+/// staff), for the marked bars alone.
+fn record_fullness(
+    recorder: &mut Recorder<'_>,
+    bar: &orchestra_notation_layout::line::PlacedBar,
+    fullness: BarFullness,
+    origin: Point,
+    space: f32,
+) {
+    let x = bar.width - MARK_GAP - MARK_HALF;
+    let under = bar
+        .staff(0)
+        .iter()
+        .map(orchestra_notation_layout::item::Item::bounds)
+        .filter(|(left, _, right, _)| *left < x + MARK_HALF && *right > x - MARK_HALF)
+        .map(|(_, top, ..)| top)
+        .fold(0.0, f32::min);
+    let y = under - MARK_GAP - MARK_HALF;
+    let mut stroke = |half_x: f32, half_y: f32| {
+        recorder.fill_rect(
+            Rect::new(
+                origin.x + (x - half_x) * space,
+                origin.y + (y - half_y) * space,
+                origin.x + (x + half_x) * space,
+                origin.y + (y + half_y) * space,
+            ),
+            ColorToken::InkSelected,
+        );
+    };
+    stroke(MARK_HALF, MARK_THICK);
+    if fullness == BarFullness::More {
+        stroke(MARK_THICK, MARK_HALF);
     }
 }
 

@@ -156,6 +156,9 @@ menu-format-system-break = System break
     .mnemonic = s
 menu-format-page-break = Page break
     .mnemonic = p
+# F2.22b3 (ADR-0066 AH11): opens the dialog of bar-dialog-title. Glossary: bar_properties.
+menu-format-bar-properties = Measure properties…
+    .mnemonic = r
 menu-format-flip-stem = Flip direction
     .mnemonic = f
 menu-format-auto-stem = Automatic stem direction
@@ -268,11 +271,13 @@ score-measures-deleted = { $count ->
 # the beats of $count bars grouped, and why not. Glossary: group_beats.
 score-reading-meter = time signature { $meter }
 score-reading-grouping = beats { $grouping }
+score-measure-changed = Measure properties changed
 score-beats-grouped = { $count ->
         [one] Beats grouped in one measure
        *[other] Beats grouped in { $count } measures
     }
 score-refused-meter-repeat = The time signature cannot change over a measure repeat
+score-refused-length-repeat = A measure cannot change its length over a measure repeat
 score-refused-meter-pickup = The pickup measure is longer than this time signature
 score-refused-first-meter = The first time signature cannot be deleted: double-click it to change it
 score-refused-beats = The beats can be grouped only in measures with the same time signature
@@ -509,6 +514,22 @@ meter-dialog-total = Type groups that add up to { $meter }, such as 2+2+3 for 7/
 beats-dialog-title = Group beats
 beats-dialog-message = This changes how the beats of the selected measures are counted and beamed, not the time signature.
 beats-dialog-section = As in the time signature
+# The dialog of menu-format-bar-properties (F2.22b3, ADR-0066 AH11-AH12), with dialog-ok and
+# dialog-cancel. $meter is the bar's time signature (4/4), $most the highest number.
+# Glossary: bar_properties, pickup.
+bar-dialog-title = Measure properties
+bar-dialog-message = These change only the first selected measure, whose time signature is { $meter }.
+bar-dialog-kind = Type of measure
+bar-dialog-normal = Normal
+bar-dialog-pickup = Pickup measure
+bar-dialog-irregular = Incomplete or longer
+bar-dialog-free = Free, without a time signature
+bar-dialog-length = Actual length
+bar-dialog-uncounted = Exclude from the measure count
+bar-dialog-restart = Restart the numbering from
+bar-dialog-wrong-length = Type a length, such as 1/4 or 5/8.
+bar-dialog-wrong-pickup = A pickup measure is shorter than { $meter }.
+bar-dialog-wrong-restart = Type a number from 0 to { $most }, or leave the field empty.
 key-dialog-title = Key signature
 key-dialog-message = The key holds from the start of the first selected measure to the next key change.
 key-dialog-instruments = This is the key at concert pitch: transposing instruments show their own. Instruments with a key signature of their own keep it.
@@ -1246,6 +1267,9 @@ score-reading-barline =
         [repeat-end] end repeat barline
         [repeat-both] end and start repeat barline
     }
+# F2.22b3 (ADR-0066 AH14): after the name of one selected bar, what its + or - shows.
+score-reading-bar-more = fuller than its time signature
+score-reading-bar-less = shorter than its time signature
 score-reading-bar-end = end of { $bar }
 # F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
 # $bars is 1, 2 or 4, the bars the sign repeats (F2.22g); $bar is then score-reading-bars.

@@ -242,6 +242,15 @@ pub enum Command {
         /// What happens to the music.
         mode: MeterMode,
     },
+    /// [`SetIrregularBar`](Self::SetIrregularBar) with the bars kept, as the *Measure properties…*
+    /// dialog does it (ADR-0066 AH11, `crate::bar_properties`): the rests of the bar follow its new
+    /// length, its notes stay.
+    ResizeBar {
+        /// The bar.
+        bar: BarId,
+        /// Its new length and kind, or `None` for a regular bar.
+        irregular: Option<IrregularBar>,
+    },
     /// Moves a played note from the DAW view (ADR-0028 §2–§5, `crate::daw_command`): within the
     /// tolerance threshold of its track an onset offset, beyond it a written move to the grid
     /// with the residual as the offset, unless the user chose
@@ -605,6 +614,9 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
             irregular,
             mode,
         } => meter_command::set_irregular_bar(tx, *bar, *irregular, *mode),
+        Command::ResizeBar { bar, irregular } => {
+            crate::bar_properties::resize_bar(tx, *bar, *irregular)
+        }
         Command::MovePlayed(order) => daw_command::move_played(tx, order),
         Command::ResizePlayed(order) => daw_command::resize_played(tx, order),
         Command::SetTolerance { track, tolerance } => {

@@ -48,9 +48,9 @@
 mod objects;
 
 use orchestra_core_model::{
-    BarId, BarRange, BarRepeatSpan, BaseValue, BreakKind, CommandError, Document, DocumentError,
-    EventRef, GraceKind, Key, Mode, Note, NoteValue, Pitch, RestValue, Selected, Selection, Staff,
-    StaffId, Step, Tie, Violation, grouping_text, meter_text,
+    BarFullness, BarId, BarRange, BarRepeatSpan, BaseValue, BreakKind, CommandError, Document,
+    DocumentError, EventRef, GraceKind, Key, Mode, Note, NoteValue, Pitch, RestValue, Selected,
+    Selection, Staff, StaffId, Step, Tie, Violation, bar_fullness, grouping_text, meter_text,
 };
 use orchestra_core_time::{BarPosition, Duration, MeterChange, MeterMapError};
 use orchestra_i18n::{FluentArgs, Localizer};
@@ -188,6 +188,9 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
         // A time signature over a bar repeat (F2.22b2), and a tie or a slur that a shorter bar
         // would turn back when the bars are kept (ADR-0026 Y7).
         CommandError::Document(DocumentError::MeterInBarRepeat(_)) => "score-refused-meter-repeat",
+        CommandError::Document(DocumentError::LengthInBarRepeat(_)) => {
+            "score-refused-length-repeat"
+        }
         CommandError::Document(DocumentError::MeterMap(MeterMapError::PickupLongerThanMeter {
             ..
         })) => "score-refused-meter-pickup",
@@ -1037,6 +1040,17 @@ impl Reader<'_> {
         args.set("first", self.staff(*order.get(top)?)?);
         args.set("last", self.staff(*order.get(bottom)?)?);
         out.push(self.format("score-reading-range", &args)?);
+        // What the + or − above one selected bar shows (F2.22b3, ADR-0066 AH14).
+        let fullness = (bar_count == 1)
+            .then(|| bar_fullness(self.doc, a))
+            .flatten();
+        if let Some(fullness) = fullness {
+            let key = match fullness {
+                BarFullness::More => "score-reading-bar-more",
+                BarFullness::Less => "score-reading-bar-less",
+            };
+            out.push(self.format(key, &FluentArgs::new())?);
+        }
         Some(())
     }
 }

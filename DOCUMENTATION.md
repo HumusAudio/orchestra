@@ -3632,6 +3632,32 @@ of `InsideBarRepeat` spoke of signs beside each other.
 **Tests.** `meter_input_tests.rs`: texts there and back, the choices, the commands, the silent bars, the tail of the
 score. The property test of note input has a 17th step.
 
+#### The properties of a bar (`bar_properties`, F2.22b3)
+
+`src/bar_properties.rs` (ADR-0066 AH11, AH12, AH14) is what the *Measure properties…* dialog needs: what a bar is
+(`bar_properties`), its length as text (`parse_length`, `length_text`), and the commands that make it something
+else.
+
+```rust
+let new = BarProperties { irregular: Some(IrregularBar { length, kind: BarKind::AlignEnd }), uncounted: true, restart: None };
+let commands = bar_properties_commands(doc, bar, new)?; // only what differs: ResizeBar, SetUncounted…
+```
+
+**The rests follow the length.** `Command::ResizeBar` is `SetIrregularBar` with the bars kept, then the rests: a
+longer bar is filled up, a shorter one loses the rests that no longer fit, and the rest across its new end is cut. A
+bar of rests alone gets one whole-bar rest. Notes are never removed: the bar is then overfull, a valid state. A voice
+that ended before the bar did is left as it is. Over a bar repeat the refusal is `LengthInBarRepeat`.
+
+**Fuller or shorter.** `bar_fullness` answers `More` for a bar longer than its meter or with music past its end,
+`Less` for a shorter one, nothing for a free one.
+
+**Bar 1 after a pickup.** `MeterMap::display_number` (`core-time`) started from 0 whenever the first bar was a
+pickup. When that pickup was not counted, the bar after it became 0. Now only a counted pickup is 0, and the first
+full bar is 1 either way.
+
+**Tests.** `bar_properties_tests.rs` (7), one case more in `meter_map_cases.rs`; the property test of note input has
+one more step, the 18th.
+
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)
 
 `src/stem.rs` (step F2.22c2b, ADR-0067, ADR-0066 M8–M10, the owner's choices N1–N7 of 2026-12-24)
@@ -5562,6 +5588,27 @@ about 0.25 million, mostly the first use of the face; each word is shaped once.
 instrument, no text; the centre of one and two staves; long names and an endless word; the flat; the
 bracket; what a renaming places again, and undo like a fresh view; the constants against the font. The
 oracle renames too (op 32) and compares names, widths and systems with fresh ones after every step.
+
+#### The bar numbers (`numbers`, `page`, F2.22b3)
+
+`src/numbers.rs` (ADR-0066 AH13) draws, above the first staff at the left end of each system, the number of its first
+bar: the document's own (`Document::bar_label`), "8a" in a lettered volta included. The first system shows none unless
+the numbering restarts there; neither does a system whose first bar is not counted. The number is drawn after
+everything else, above whatever stands there: the clef, an ottava's line, a high note.
+
+**Bars put in or deleted** change the numbers after them and nothing else. Placing all those systems again for a digit
+would cost as much as opening the page, so a kept system only gets its number written again:
+
+```rust
+if touched.numbers && kept.renumber(numbers::of_system(doc, system.first, *bar), words) {
+    out.renumbered.push(placed.len()); // recorded again, not placed again
+}
+```
+
+A system waiting to be placed leaves room for a number over a treble clef. `PlacedSystem::fullness` lists the bars that
+are fuller or shorter than their meter, for the view to mark.
+
+**Tests.** The oracle, `systems.rs` and `spacing.rs` compare every system with a fresh one, number and marks included.
 
 #### Stem directions chosen by the user (`cell`, `cell::grace`, `engraver`, F2.22c2b)
 
@@ -11490,6 +11537,23 @@ instructions per nanosecond the normal score takes some 48 ms, just within the 5
 **Tests.** `tests/meters.rs` (6) with real keys and clicks: a meter typed, the grouping asked, a time signature
 clicked, double-clicked and deleted, the contents kept, the beats bar by bar, the row in sight. `ui` +1 for the
 button. Screenshots `meter-dialog` and `score-window-meter`. Six languages, glossary `group_beats`.
+
+#### The properties of a bar and its + or − (`bar_dialog`, `window::meter`, `notation::widgets`, F2.22b3)
+
+`notation.bar-properties`, in the *Format* menu, has no key; 116 actions in all.
+
+**`src/bar_dialog.rs`** is about the first selected bar. The kind and the length follow each other: *Normal* writes the
+meter's length, another length typed into a normal bar makes it *Incomplete or longer*, and *Pickup measure* proposes
+one unit of the meter. On the first bar it also turns on *Exclude from the measure count* (AH12); if the user has not
+touched the box, another kind turns it off again. A line says what is wrong, and *OK* is off meanwhile.
+
+**The + and −** (AH14) are drawn by the system's widget and not by the engraver, so they are on the screen only. They
+have the caret's colour, `ink-selected`, because they are not music. The screen reader says the same of one selected
+bar: "shorter than its time signature".
+
+**Tests.** `tests/meters.rs` (+4) with real keys: a pickup and back, the check box, lengths and numbers right and wrong,
+the numbers after a bar is put in. Screenshots `bar-dialog` and `score-window-pickup`. Six languages, glossary
+`bar_properties` and `pickup`.
 
 #### Why a command did nothing (`toast`, `window`, F2.22h)
 

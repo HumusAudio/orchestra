@@ -149,6 +149,9 @@ menu-format-system-break = Salto de sistema
     .mnemonic = s
 menu-format-page-break = Salto de página
     .mnemonic = p
+# F2.22b3 (ADR-0066 AH11): opens the dialog of bar-dialog-title. Glossary: bar_properties.
+menu-format-bar-properties = Propiedades del compás…
+    .mnemonic = c
 menu-format-flip-stem = Invertir dirección
     .mnemonic = i
 menu-format-auto-stem = Dirección automática de las plicas
@@ -261,11 +264,13 @@ score-measures-deleted = { $count ->
 # the beats of $count bars grouped, and why not. Glossary: group_beats.
 score-reading-meter = indicación de compás { $meter }
 score-reading-grouping = tiempos { $grouping }
+score-measure-changed = Propiedades del compás cambiadas
 score-beats-grouped = { $count ->
         [one] Tiempos agrupados en un compás
        *[other] Tiempos agrupados en { $count } compases
     }
 score-refused-meter-repeat = La indicación de compás no puede cambiar sobre una repetición de compás
+score-refused-length-repeat = Un compás no puede cambiar de duración sobre una repetición de compás
 score-refused-meter-pickup = La anacrusa es más larga que esta indicación de compás
 score-refused-first-meter = La primera indicación de compás no se puede eliminar: haga doble clic en ella para cambiarla
 score-refused-beats = Los tiempos solo se pueden agrupar en compases con la misma indicación de compás
@@ -502,6 +507,22 @@ meter-dialog-total = Escriba grupos que sumen { $meter }, por ejemplo 2+2+3 para
 beats-dialog-title = Agrupar los tiempos
 beats-dialog-message = Cambia cómo se cuentan los tiempos de los compases seleccionados y sus barrados, no la indicación de compás.
 beats-dialog-section = Como la indicación de compás
+# The dialog of menu-format-bar-properties (F2.22b3, ADR-0066 AH11-AH12), with dialog-ok and
+# dialog-cancel. $meter is the bar's time signature (4/4), $most the highest number.
+# Glossary: bar_properties, pickup.
+bar-dialog-title = Propiedades del compás
+bar-dialog-message = Solo cambia el primer compás seleccionado, cuya indicación de compás es { $meter }.
+bar-dialog-kind = Tipo de compás
+bar-dialog-normal = Normal
+bar-dialog-pickup = Anacrusa
+bar-dialog-irregular = Incompleto o más largo
+bar-dialog-free = Libre, sin medida
+bar-dialog-length = Duración real
+bar-dialog-uncounted = Excluir de la numeración de compases
+bar-dialog-restart = Reiniciar la numeración desde
+bar-dialog-wrong-length = Escriba una duración, por ejemplo 1/4 o 5/8.
+bar-dialog-wrong-pickup = Una anacrusa es más corta que { $meter }.
+bar-dialog-wrong-restart = Escriba un número del 0 al { $most }, o deje el campo vacío.
 key-dialog-title = Armadura
 key-dialog-message = La tonalidad vale desde el principio del primer compás seleccionado hasta el siguiente cambio de armadura.
 key-dialog-instruments = Es la tonalidad real: los instrumentos transpositores muestran la suya. Los instrumentos con armadura propia la conservan.
@@ -1236,6 +1257,9 @@ score-reading-barline =
         [repeat-end] barra de fin de repetición
         [repeat-both] barra de fin e inicio de repetición
     }
+# F2.22b3 (ADR-0066 AH14): after the name of one selected bar, what its + or - shows.
+score-reading-bar-more = más lleno que su indicación de compás
+score-reading-bar-less = más corto que su indicación de compás
 score-reading-bar-end = final del { $bar }
 # F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
 # $bars is 1, 2 or 4, the bars the sign repeats (F2.22g); $bar is then score-reading-bars.

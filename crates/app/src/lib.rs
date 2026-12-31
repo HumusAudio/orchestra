@@ -43,6 +43,7 @@
 mod about;
 mod actions;
 mod autosave_dialogs;
+mod bar_dialog;
 mod bars_dialog;
 mod dynamic_dialog;
 mod file_failure;
@@ -70,6 +71,7 @@ pub use autosave_dialogs::{
     AutosavePlace, UNAVAILABLE_REASONS, Unavailable, autosave_error_dialog,
     autosave_unavailable_dialog, failure_key, unavailable_reason,
 };
+pub use bar_dialog::BarMessage;
 pub use bars_dialog::BarsMessage;
 pub use dynamic_dialog::DynamicMessage;
 pub use file_failure::FileFailureTexts;

@@ -313,6 +313,18 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_meter),
     },
     Scene {
+        name: "bar-dialog",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_bar_dialog),
+    },
+    Scene {
+        name: "score-window-pickup",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_pickup),
+    },
+    Scene {
         name: "score-window-bars",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1595,6 +1607,49 @@ fn record_score_window_meter(bounds: Rect, list: &mut DisplayList, context: &Sce
     record_typed(bounds, list, context, &meter_keys("3/4\n"));
 }
 
+/// The keys that empty the first bar on every staff and open *Measure properties…* on it, *Pickup*
+/// chosen: N twice as in [`meter_keys`], the bar before, Shift+↓ down to the last staff, Delete,
+/// *Format → Measure properties…*, one row down.
+fn pickup_keys() -> Vec<(char, Modifiers)> {
+    let plain = Modifiers::default();
+    let alt = Modifiers { alt: true, ..plain };
+    let shift = Modifiers {
+        shift: true,
+        ..plain
+    };
+    let primary = Modifiers {
+        primary: true,
+        ..plain
+    };
+    vec![
+        ('n', plain),
+        ('n', plain),
+        ('←', primary),
+        ('↓', shift),
+        ('↓', shift),
+        ('↓', shift),
+        ('\u{7f}', plain),
+        ('o', alt),
+        ('r', plain),
+        ('↓', plain),
+    ]
+}
+
+/// The *Measure properties…* dialog (F2.22b3, ADR-0066 precisions AH11, AH12) as *Pickup* is chosen
+/// for the first bar: a quarter, not counted. The guides' *Pickups and other irregular measures*
+/// section shows it.
+fn record_bar_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    record_typed(bounds, list, context, &pickup_keys());
+}
+
+/// The score after it (F2.22b3, AH13, AH14): the pickup with its −, and the numbers of the systems.
+/// The same section shows it.
+fn record_score_window_pickup(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let mut keys = pickup_keys();
+    keys.push(('\n', Modifiers::default()));
+    record_typed(bounds, list, context, &keys);
+}
+
 /// Why a command did nothing (F2.22h, ADR-0066 precisions W1–W3): the bar repeat of
 /// `score-window-repeat`, then N and C, a note written under the sign: refused, and the reason shows
 /// at the bottom of the score. The guides' *When a command cannot be carried out* section shows it.
@@ -1722,7 +1777,7 @@ fn record_key_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneContex
 /// `score-window`, a click on the second bar's first chord, the focus in the score (the notation
 /// view's actions work while it is there, ADR-0048 AM3, as after the click a user makes), then
 /// `keys` pressed and released in turn, each a character with its modifiers (a line feed stands
-/// for the Enter key, F2.22d1, and the arrows → and ↓ for their keys, F2.22d2a), with a layout after
+/// for the Enter key, F2.22d1, U+007F for Delete, and the arrows →, ← and ↓ for their keys, F2.22d2a), with a layout after
 /// each as the event loop does. Shared by the scenes of note input.
 fn record_typed(
     bounds: Rect,
@@ -1753,6 +1808,8 @@ fn record_typed(
                     key: match c {
                         '\n' => Key::Named(NamedKey::Enter),
                         '→' => Key::Named(NamedKey::ArrowRight),
+                        '←' => Key::Named(NamedKey::ArrowLeft),
+                        '\u{7f}' => Key::Named(NamedKey::Delete),
                         '↓' => Key::Named(NamedKey::ArrowDown),
                         _ => Key::Character(c.to_string()),
                     },
@@ -1765,7 +1822,7 @@ fn record_typed(
             );
         }
         // The text of a plain key follows it, as the system sends it: only a text field takes it.
-        if !c.is_control() && !"→↓".contains(c) && modifiers == Modifiers::default() {
+        if !c.is_control() && !"→←↓".contains(c) && modifiers == Modifiers::default() {
             window.input(&InputEvent::Text(c.to_string()), list);
         }
         window.layout(bounds, list);

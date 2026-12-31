@@ -90,6 +90,7 @@ use orchestra_ui::{ActionId, ActionState, DisplayList};
 use super::MainWindow;
 use crate::WindowMessage;
 use crate::actions::ActionIds;
+use crate::bar_dialog::BarMessage;
 use crate::bars_dialog::{BarsDialog, BarsMessage, BarsPlace};
 use crate::dynamic_dialog::{DynamicDialog, DynamicMessage};
 use crate::instrument_dialog::{InstrumentDialog, InstrumentMessage, KindName};
@@ -304,6 +305,8 @@ pub(super) enum InputStep {
     TimeSignature,
     /// *Group beats…* (F2.22b2, precision AH10): the dialog that groups the selected bars' beats.
     GroupBeats,
+    /// *Measure properties…* (F2.22b3, precision AH11): the dialog about the first selected bar.
+    BarProperties,
     /// *Instruments…* (F2.22e2, ADR-0068 AA1): the dialog that adds and removes instruments.
     Instruments,
     /// *Respell by key signature* (F2.22d2b, precision V10).
@@ -344,6 +347,8 @@ pub(super) enum ScoreInput {
     Bars(BarsStep),
     /// A choice in the *Time signature…* or the *Group beats…* dialog, or its closing (F2.22b2).
     Meter(MeterMessage),
+    /// A choice in the *Measure properties…* dialog, or its closing (F2.22b3).
+    Bar(BarMessage),
     /// A double click on the object that carries this ID (F2.22b2).
     OpenObject(NonZeroU64),
     /// A choice in the *Instruments…* dialog, or its closing (F2.22e2).
@@ -517,6 +522,7 @@ pub(super) fn score_message(
         WindowMessage::Dynamic(message) => return dynamic_message(dynamic, message),
         WindowMessage::Bars(message) => bars_message(bars, &message),
         WindowMessage::Meter(message) => ScoreInput::Meter(message),
+        WindowMessage::Bar(message) => ScoreInput::Bar(message),
         WindowMessage::OpenObject(raw) => ScoreInput::OpenObject(raw),
         WindowMessage::Instruments(message) => ScoreInput::Instruments(message),
         WindowMessage::Names(message) => names_message(names, &message),
@@ -628,6 +634,7 @@ fn bar_states(
         (ids.delete_bars, named),
         (ids.time_signature, named),
         (ids.group_beats, named),
+        (ids.bar_properties, named),
         (ids.insert_bars, staves),
         (ids.append_bar, staves),
     ]
@@ -693,6 +700,7 @@ fn single_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
         (ids.delete_bars, InputStep::DeleteBars),
         (ids.time_signature, InputStep::TimeSignature),
         (ids.group_beats, InputStep::GroupBeats),
+        (ids.bar_properties, InputStep::BarProperties),
         (ids.instruments, InputStep::Instruments),
         (ids.respell, InputStep::Respell),
         (ids.ottava_alta, InputStep::Ottava(OttavaKind::OttavaAlta)),
@@ -763,6 +771,7 @@ impl MainWindow {
                 ScoreInput::Dynamic(confirmed) => self.dynamic_answer(confirmed, list),
                 ScoreInput::Bars(step) => self.bars_step(step, list),
                 ScoreInput::Meter(message) => self.meter_message(&message, list),
+                ScoreInput::Bar(message) => self.bar_message(&message, list),
                 ScoreInput::OpenObject(raw) => self.open_object(raw, list),
                 ScoreInput::Instruments(message) => self.instrument_message(message, list),
                 ScoreInput::OpenNames(staff) => self.open_names_of(staff, list),
@@ -914,6 +923,7 @@ impl MainWindow {
             InputStep::KeySignature => self.open_key_dialog(list),
             InputStep::TimeSignature => self.open_meter_dialog(list),
             InputStep::GroupBeats => self.open_beats_dialog(list),
+            InputStep::BarProperties => self.open_bar_dialog(list),
             InputStep::RepeatBars(span) => self.repeat_bars(span, list),
             InputStep::InsertBar => self.add_bars(1, BarsPlace::Before, list),
             InputStep::BarsDialog => self.open_bars_dialog(list),

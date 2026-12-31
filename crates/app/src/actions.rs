@@ -502,6 +502,17 @@ action_table! {
     /// `notation.page-break` (F2.22d1): a new page after the selected music, Primary+Enter.
     page_break => in_score_once(notation, "notation.page-break", "menu-format-page-break",
         arrow(PRIMARY, NamedKey::Enter)?),
+    /// `notation.bar-properties` (F2.22b3, ADR-0066 precision AH11): the dialog that makes the first
+    /// selected bar a pickup, incomplete, longer or free, and changes its number. In the Format menu,
+    /// after the breaks. No default key; the user can give it one.
+    bar_properties => ActionSpec {
+        identifier: "notation.bar-properties",
+        name: "menu-format-bar-properties",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
     /// `notation.plain-values` (F2.22d2a, ADR-0066 precision V8): the tuplets of the selection
     /// turned into normal notes, which keep their written values. Last in the *Tuplets* submenu of
     /// the Add menu. No default key; the user can give it one.
@@ -1153,12 +1164,14 @@ fn bars_menu(ids: &ActionIds) -> MenuModel {
         .action(ids.append_bar)
 }
 
-/// The *Format* menu: how the music is laid out (F2.22d1, ADR-0066 precision U9): the breaks, then the
-/// stems of the selected chords, which were in the Edit menu until then (F2.22c2b). O(1).
+/// The *Format* menu: how the music is laid out (F2.22d1, ADR-0066 precision U9): the breaks, the
+/// properties of a bar (F2.22b3), then the stems of the selected chords, which were in the Edit menu until then (F2.22c2b). O(1).
 fn format_menu(ids: &ActionIds) -> MenuModel {
     MenuModel::new()
         .action(ids.system_break)
         .action(ids.page_break)
+        .separator()
+        .action(ids.bar_properties)
         .separator()
         .action(ids.flip_stem)
         .action(ids.auto_stem)

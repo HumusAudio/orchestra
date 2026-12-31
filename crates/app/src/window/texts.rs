@@ -7,6 +7,7 @@ use orchestra_ui::{ActionId, MenuModel, Platform, SystemTexts, WindowButtonNames
 
 use crate::about::AboutTexts;
 use crate::actions::{self, ActionIds, ActionTexts};
+use crate::bar_dialog::BarMessage;
 use crate::bars_dialog::BarsMessage;
 use crate::dynamic_dialog::DynamicMessage;
 use crate::files::{FileTexts, ProjectTexts};
@@ -54,6 +55,8 @@ pub enum WindowMessage {
     Bars(BarsMessage),
     /// A control or a button of the *Time signature…* dialog, or of *Group beats…* (F2.22b2).
     Meter(MeterMessage),
+    /// A control or a button of the *Measure properties…* dialog (F2.22b3).
+    Bar(BarMessage),
     /// A double click on an object of the score, by the ID its items carry (F2.22b2, ADR-0066
     /// AH9): a time signature opens its dialog, anything else nothing.
     OpenObject(std::num::NonZeroU64),

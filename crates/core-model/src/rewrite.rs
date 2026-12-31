@@ -719,7 +719,7 @@ impl Silent {
 
 /// Whether `event`, of a voice whose own staff is `home`, is a rest that says nothing but its length:
 /// no fermata, in no tuplet, on the voice's staff (ADR-0066 AH8). O(1).
-fn is_plain_rest(event: &Event, home: StaffId) -> bool {
+pub(crate) fn is_plain_rest(event: &Event, home: StaffId) -> bool {
     matches!(event.body(), EventBody::Rest(_))
         && event.grace().is_none()
         && event.tuplet().is_none()

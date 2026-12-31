@@ -7,6 +7,9 @@
 //! (`orchestra_core_model::meter_input`); this module opens the dialogs on the selection, runs the
 //! commands in one undo step and keeps the selection and the caret on a bar that exists.
 //!
+//! The *Measure properties…* dialog ([`crate::bar_dialog`], F2.22b3, AH11–AH12) is here too: it changes
+//! the length of one bar, its kind and its number, in one undo step.
+//!
 //! # Cost
 //! A new meter writes again the music up to the next one (ADR-0026 R11: a rare command, which may
 //! take more than a frame on a large score); the benchmark `meter_step` measures the whole path.
@@ -14,11 +17,13 @@
 use std::num::NonZeroU64;
 
 use orchestra_core_model::{
-    BarCell, BarId, Caret, Command, Selected, beats_of, group_beats_commands, set_meter_command,
+    BarCell, BarId, Caret, Command, Selected, bar_properties, bar_properties_commands, beats_of,
+    group_beats_commands, set_meter_command,
 };
 use orchestra_ui::DisplayList;
 
 use super::MainWindow;
+use crate::bar_dialog::{BarDialog, BarMessage};
 use crate::meter_dialog::{MeterAnswer, MeterDialog, MeterMessage};
 use crate::notation::reading;
 
@@ -181,6 +186,66 @@ impl MainWindow {
         let commands = group_beats_commands(document, &selection, grouping);
         if !commands.is_empty() && self.run_commands(&commands, list) {
             self.say_and_show(|localizer| reading::beats_grouped(commands.len(), localizer));
+        }
+    }
+
+    /// *Measure properties…* (AH11): the dialog for the first selected bar (in note input with nothing
+    /// selected, the caret's). Nothing without one (the action is disabled then).
+    pub(super) fn open_bar_dialog(&mut self, list: &mut DisplayList) {
+        let selection = self.bars_selection();
+        let (Some(flow), Some(localizer)) = (self.flow.as_ref(), self.localizer.as_deref()) else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let Some((bar, first, meter, present)) =
+            selection.bar_span(document).and_then(|(at, _)| {
+                let bar = document.bars().id_at(at)?;
+                let meter = document.meter_map().meter_at(at).ok()?;
+                Some((bar, at.get() == 0, meter, bar_properties(document, bar)?))
+            })
+        else {
+            return;
+        };
+        let menu = self.actions.as_ref().map(crate::actions::field_menu);
+        self.bar_dialog = BarDialog::open(
+            &mut self.ui,
+            (bar, first),
+            (meter, present),
+            menu.as_ref(),
+            localizer,
+            list,
+        );
+    }
+
+    /// A message of the *Measure properties…* dialog: a choice is shown at once, *OK* carries out the
+    /// answer (it is off while there is none) and says it, since what changed may be a number out of
+    /// sight. Nothing when the bar is so already.
+    pub(super) fn bar_message(&mut self, message: &BarMessage, list: &mut DisplayList) {
+        let (Some(dialog), Some(localizer)) = (self.bar_dialog.as_mut(), self.localizer.as_deref())
+        else {
+            return;
+        };
+        match message {
+            BarMessage::Cancelled => self.bar_dialog = None,
+            BarMessage::Confirmed => {
+                let answer = dialog.answer();
+                self.bar_dialog = None;
+                let commands = answer.zip(self.flow.as_ref()).map(|((bar, new), flow)| {
+                    bar_properties_commands(flow.project().editor().document(), bar, new)
+                });
+                match commands {
+                    Some(Ok(commands)) if !commands.is_empty() => {
+                        if self.run_meter(&commands, None, list) {
+                            self.say(|localizer| {
+                                reading::plain("score-measure-changed", localizer)
+                            });
+                        }
+                    }
+                    Some(Err(error)) => self.say_refusal(&error.into()),
+                    _ => {}
+                }
+            }
+            _ => dialog.choose(&mut self.ui, message, localizer),
         }
     }
 
