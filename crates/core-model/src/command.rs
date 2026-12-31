@@ -592,7 +592,13 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
             mark_command::set_numbering_restart(tx, *bar, *number)
         }
         Command::ChangeMeter { bar, change, mode } => {
-            meter_command::change_meter(tx, *bar, *change, *mode)
+            meter_command::change_meter(tx, *bar, *change, *mode).map_err(|error| match error {
+                // Named for what the user asked, as in `add_bars`.
+                CommandError::Document(DocumentError::InsideBarRepeat(id)) => {
+                    DocumentError::MeterInBarRepeat(id).into()
+                }
+                other => other,
+            })
         }
         Command::SetIrregularBar {
             bar,

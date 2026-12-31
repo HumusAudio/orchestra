@@ -680,6 +680,20 @@ action_table! {
     /// sounds. In the Edit menu. J, as in MuseScore.
     next_spelling => in_score_once(notation, "notation.next-spelling", "menu-edit-next-spelling",
         ch(NONE, 'j')?),
+    /// `notation.time-signature` (F2.22b2, ADR-0066 precisions AH5–AH7): the dialog that sets the meter
+    /// from the first selected bar on. In the Add menu. Shift+M, as in Dorico.
+    time_signature => in_score_once(notation, "notation.time-signature", "menu-add-time-signature",
+        ch(SHIFT, 'm')?),
+    /// `notation.group-beats` (F2.22b2, precision AH10): the dialog that says how the beats of the
+    /// selected bars are grouped. In the Add menu. No default key.
+    group_beats => ActionSpec {
+        identifier: "notation.group-beats",
+        name: "menu-add-group-beats",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
     /// `notation.key-signature` (F2.22d2b, ADR-0066 precisions V9, Q1–Q5): the dialog that sets the
     /// key from the first selected bar on. In the Add menu. No default key.
     key_signature => ActionSpec {
@@ -1229,11 +1243,12 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         add = add.submenu(name, mnemonic, items);
     }
     let (name, mnemonic) = title(10);
-    let add = add.action(ids.slur).action(ids.key_signature).submenu(
-        name,
-        mnemonic,
-        bar_repeats_menu(ids),
-    );
+    let add = add
+        .action(ids.slur)
+        .action(ids.key_signature)
+        .action(ids.time_signature)
+        .action(ids.group_beats)
+        .submenu(name, mnemonic, bar_repeats_menu(ids));
     let mut bar = MenuModel::new();
     for (index, items) in [file, edit, view, add, format_menu(ids), help]
         .into_iter()

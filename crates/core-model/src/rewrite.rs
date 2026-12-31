@@ -26,12 +26,14 @@
 //!    new ones and no performance offsets, ADR-0026 §7 rule 2), written with `split_values` inside
 //!    its tuplet (ADR-0026 Z3, ADR-0026 Z5); its own ties go on from the last part, and the slurs
 //!    that ended on it end on the last part. Whole-bar rests become rests of written values
-//!    (ADR-0026 R6).
+//!    (ADR-0026 R6), except in a new bar that only rests fill: it gets one whole-bar rest
+//!    (ADR-0066 AH8, `silent_bars`).
 //! 6. The marks with a point (ADR-0026 R7) and the form markings (ADR-0026 R9): removed, then
 //!    inserted again at their new places. Two phases, because a mark moved into a place another
 //!    mark has not left yet would be refused as a duplicate.
 //! 7. The meter map of the region in one bulk edit (ADR-0026 Z1), and the bars the grid no longer
 //!    needs removed at the end of the region (they are empty by then).
+//!    Then the rests after the music of a last bar that the change made longer (AH8).
 //! 8. ADR-0026 R12: if the region ended at a free bar, the old meter is set again at the first bar
 //!    after the free bars, so that the change does not reach past them.
 //!
@@ -52,7 +54,7 @@ use crate::document::{Document, DocumentError, is_whole_bar_rest};
 use crate::edit::{Edit, Object};
 use crate::editor::{CommandError, Transaction};
 use crate::event::{Chord, Event, EventBody, Note, NoteValue, PlacedEvent, Rest, RestValue};
-use crate::id::{BarId, VoiceId};
+use crate::id::{BarId, EventId, VoiceId};
 use crate::marking::GraceAttach;
 use crate::marks::{Mark, ScorePoint};
 use crate::tempo_mark::TempoMarkChange;
@@ -263,6 +265,16 @@ impl Region {
         Ok(ScorePoint::new(self.bar(k)?, offset))
     }
 
+    /// Where the old music ends in the last new bar. O(1).
+    fn tail_start(&self) -> Result<Duration, DocumentError> {
+        let start = self
+            .grid
+            .starts
+            .last()
+            .ok_or(DocumentError::inconsistent())?;
+        Ok(self.total.checked_sub(*start)?)
+    }
+
     /// The ID of the new bar `k`. O(1).
     fn bar(&self, k: usize) -> Result<BarId, DocumentError> {
         self.ids
@@ -325,7 +337,8 @@ pub(crate) fn rewrite(
         })?;
     }
 
-    // 5. The events.
+    // 5. The events, and which voices will need rests at the end of the last bar.
+    let short = short_voices(tx.document(), &region)?;
     move_events(tx, &region)?;
     // 6. The marks and the form.
     move_marks(tx, &region)?;
@@ -354,6 +367,22 @@ pub(crate) fn rewrite(
             at: BarIndex::new(region.first.saturating_add(new_count)),
             count: old_count.saturating_sub(new_count),
         })?;
+    }
+
+    // The rests after the end of the old music, in a last bar that is longer now (AH8): only the
+    // new meter map knows its length.
+    if !short.is_empty() {
+        let last = region.grid.len().saturating_sub(1);
+        let (bar, from) = (region.bar(last)?, region.tail_start()?);
+        let to = region
+            .grid
+            .lengths
+            .get(last)
+            .copied()
+            .ok_or(DocumentError::inconsistent())?;
+        for voice in short {
+            crate::step_input::fill_rests(tx, voice, bar, from, to)?;
+        }
     }
 
     // 8. ADR-0026 R12: if the region ended at a free bar, the meter after the free bars is put back
@@ -600,10 +629,210 @@ fn move_events(tx: &mut Transaction<'_>, region: &Region) -> Result<(), CommandE
             }
         }
     }
-    for (voice, placed, p, bar_length) in all {
-        move_event(tx, region, voice, &placed, p, bar_length)?;
+    // The events of one voice are one run of the list (the loop above goes voice by voice).
+    for run in all.chunk_by(|a, b| a.0 == b.0) {
+        let Some(&(voice, ..)) = run.first() else {
+            continue;
+        };
+        let mut silent = silent_bars(tx.document(), region, voice, run)?;
+        for (_, placed, p, bar_length) in run {
+            move_event(tx, region, voice, placed, *p, *bar_length, &mut silent)?;
+        }
+        silent.fill(tx, region, voice)?;
     }
     Ok(())
+}
+
+/// What a new bar holds of one voice, for ADR-0066 AH8.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Silence {
+    /// Music, or nothing, or rests that do not fill it: its rests are written as values (R6).
+    No,
+    /// Rests alone, which fill it: it gets one whole-bar rest, not written yet.
+    Wanted,
+    /// The same, and its whole-bar rest is there.
+    Written,
+}
+
+/// The new bars of the region that one voice leaves silent (ADR-0066 AH8).
+struct Silent(Vec<Silence>);
+
+impl Silent {
+    /// Whether the new bar `k` gets one whole-bar rest. O(1).
+    fn is(&self, k: usize) -> bool {
+        self.0.get(k).is_some_and(|s| *s != Silence::No)
+    }
+
+    /// Takes the bar `k`, whose whole-bar rest the caller writes; `false` if it has it already, or
+    /// is not silent. O(1).
+    fn take(&mut self, k: usize) -> bool {
+        match self.0.get_mut(k) {
+            Some(s) if *s == Silence::Wanted => {
+                *s = Silence::Written;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Writes the whole-bar rests that no old rest became: the later bars of a rest that covered
+    /// several. O(new bars) edits.
+    fn fill(
+        &mut self,
+        tx: &mut Transaction<'_>,
+        region: &Region,
+        voice: VoiceId,
+    ) -> Result<(), CommandError> {
+        for k in 0..self.0.len() {
+            if !self.take(k) {
+                continue;
+            }
+            let (_, content) = tx
+                .document()
+                .voice(voice)
+                .ok_or(DocumentError::UnknownVoice(voice))?;
+            let staff = content.home_staff();
+            let id = EventId::from_counter(tx.new_id()?);
+            let rest = Rest::new(RestValue::WholeBar, None);
+            tx.apply(Edit::Insert(Object::Event {
+                voice,
+                bar: region.bar(k)?,
+                placed: PlacedEvent::new(
+                    Duration::ZERO,
+                    Event::new(id, staff, EventBody::Rest(rest)),
+                ),
+                place: None,
+            }))?;
+        }
+        Ok(())
+    }
+}
+
+/// Which new bars `events`, all those of `voice` in the region, leave silent (ADR-0066 AH8): bars
+/// that plain rests fill, from their start to their end (or to the end of the old music, in a last
+/// bar that reaches past it). A rest with a fermata, in a tuplet, or drawn away from the voice's
+/// own staff says something of its own and is kept as it is, so its bar is not silent.
+///
+/// # Why before the events move
+/// The rests of a silent bar are then never written as values: fewer edits, and an empty bar can
+/// take a meter whose length no written rests add up to (4/3).
+///
+/// # Complexity
+/// O(e log n + touched bars) for e events and n new bars.
+fn silent_bars(
+    doc: &Document,
+    region: &Region,
+    voice: VoiceId,
+    events: &[(VoiceId, PlacedEvent, Duration, Duration)],
+) -> Result<Silent, DocumentError> {
+    let grid = &region.grid;
+    let (_, content) = doc.voice(voice).ok_or(DocumentError::UnknownVoice(voice))?;
+    // For each new bar, how much of it rests cover; `None` once something else is in it.
+    let mut covered = vec![Some(Duration::ZERO); grid.len()];
+    for (_, placed, start, bar_length) in events {
+        let event = placed.event();
+        if let Some(grace) = event.grace() {
+            let (k, _) = grid.locate(*start, grace.attach == GraceAttach::After)?;
+            if let Some(slot) = covered.get_mut(k) {
+                *slot = None;
+            }
+            continue;
+        }
+        let end = start.checked_add(content.metric_duration(event, *bar_length)?)?;
+        let plain = matches!(event.body(), EventBody::Rest(_))
+            && event.tuplet().is_none()
+            && event.fermata().is_none()
+            && event.staff() == content.home_staff();
+        let (first, _) = grid.locate(*start, false)?;
+        for k in first..grid.len() {
+            let (Some(&from), Some(&length)) = (grid.starts.get(k), grid.lengths.get(k)) else {
+                break;
+            };
+            if from >= end {
+                break;
+            }
+            let overlap = end
+                .min(from.checked_add(length)?)
+                .checked_sub(from.max(*start));
+            if let Some(slot) = covered.get_mut(k) {
+                *slot = match (*slot, plain, overlap) {
+                    (Some(sum), true, Ok(part)) => Some(sum.checked_add(part)?),
+                    _ => None,
+                };
+            }
+        }
+    }
+    let mut silent = Vec::with_capacity(grid.len());
+    for ((&from, &length), covered) in grid.starts.iter().zip(&grid.lengths).zip(covered) {
+        let wanted = from
+            .checked_add(length)?
+            .min(region.total)
+            .checked_sub(from)?;
+        silent.push(if covered == Some(wanted) {
+            Silence::Wanted
+        } else {
+            Silence::No
+        });
+    }
+    Ok(Silent(silent))
+}
+
+/// The voices whose music reaches the end of the score exactly, when the last new bar is longer
+/// than what was left for it: the rest of that bar is filled with rests (ADR-0066 AH8), or it
+/// would look like a mistake. Nothing when the last bar ends where the music did, nor for a voice
+/// that left the end of the score empty (its emptiness is what the user wrote), or for a last
+/// bar that gets a whole-bar rest anyway (`fill_rests` finds it full: see the filter).
+///
+/// # Complexity
+/// O(voices + events of the last old bar).
+fn short_voices(doc: &Document, region: &Region) -> Result<Vec<VoiceId>, DocumentError> {
+    if region.grid.end()? <= region.total {
+        return Ok(Vec::new());
+    }
+    let from = region
+        .grid
+        .starts
+        .last()
+        .copied()
+        .ok_or(DocumentError::inconsistent())?;
+    let mut short = Vec::new();
+    for voice in doc
+        .instruments()
+        .flat_map(crate::document::Instrument::voices)
+    {
+        // Whether an event ends exactly at the end of the old music, and whether one goes past it:
+        // the last bar is overfull there already, and gets nothing.
+        let (mut reaches, mut past) = (false, false);
+        // The old bars that meet the last new bar, from the last one back.
+        let mut events = Vec::new();
+        for k in (0..region.old_starts.len()).rev() {
+            let (start, end) = region.old_bar(k)?;
+            if end <= from {
+                break;
+            }
+            let index = region
+                .first
+                .saturating_add(u32::try_from(k).map_err(|_| DocumentError::TooManyBars)?);
+            let length = end.checked_sub(start)?;
+            for placed in voice.events_at(BarIndex::new(index)) {
+                let p = start.checked_add(placed.offset())?;
+                if placed.event().grace().is_none() {
+                    let stop = p.checked_add(voice.metric_duration(placed.event(), length)?)?;
+                    reaches |= stop == region.total;
+                    past |= stop > region.total;
+                }
+                events.push((voice.id(), placed.clone(), p, length));
+            }
+        }
+        if reaches
+            && !past
+            && !silent_bars(doc, region, voice.id(), &events)?
+                .is(region.grid.len().saturating_sub(1))
+        {
+            short.push(voice.id());
+        }
+    }
+    Ok(short)
 }
 
 /// Moves one event of the region (see [`move_events`]). `start` is its position relative to the
@@ -615,6 +844,7 @@ fn move_event(
     placed: &PlacedEvent,
     start: Duration,
     bar_length: Duration,
+    silent: &mut Silent,
 ) -> Result<(), CommandError> {
     let event = placed.event();
     let grid = &region.grid;
@@ -642,6 +872,12 @@ fn move_event(
     let to = grid.starts.partition_point(|&c| c < limit);
     let cuts: Vec<Duration> = grid.starts.get(from..to).unwrap_or(&[]).to_vec();
     let (bar, offset) = grid.locate(start, false)?;
+    // Of the parts in silent bars nothing is written (AH8): the first bar's whole-bar rest is this
+    // rest, with its ID, and `Silent::fill` writes the others.
+    let last = grid.starts.partition_point(|&c| c < end).saturating_sub(1);
+    if (bar..=last.max(bar)).any(|k| silent.is(k)) {
+        return move_rest(tx, region, voice, event, (start, end), silent);
+    }
     if cuts.is_empty() && !whole {
         return replace_event_at(tx, voice, region.bar(bar)?, offset, event.clone());
     }
@@ -677,6 +913,77 @@ fn move_event(
         .map(|(bar, offset, value)| Ok((region.bar(bar)?, offset, value)))
         .collect::<Result<_, CommandError>>()?;
     write_parts(tx, voice, event, &placed)
+}
+
+/// Moves a plain rest that lies, at least in part, in silent bars (ADR-0066 AH8): in the first of
+/// them it becomes the whole-bar rest if none is there yet, keeping its ID; what lies in the other
+/// bars is written as values (R6), with the ID if no silent bar took it. A rest left with nothing
+/// goes: its bar has its whole-bar rest.
+///
+/// # Complexity
+/// O(new bars it covers) edits.
+fn move_rest(
+    tx: &mut Transaction<'_>,
+    region: &Region,
+    voice: VoiceId,
+    event: &Event,
+    (start, end): (Duration, Duration),
+    silent: &mut Silent,
+) -> Result<(), CommandError> {
+    let grid = &region.grid;
+    let (first, _) = grid.locate(start, false)?;
+    let mut parts: Vec<(usize, Duration, NoteValue)> = Vec::new();
+    let mut taken = None;
+    for k in first..grid.len() {
+        let Some(&from) = grid.starts.get(k) else {
+            break;
+        };
+        if from >= end {
+            break;
+        }
+        if silent.is(k) {
+            if taken.is_none() && silent.take(k) {
+                taken = Some(k);
+            }
+            continue;
+        }
+        // The part in this bar; in the last one it may go on past its end (R8).
+        let stop = grid
+            .starts
+            .get(k.saturating_add(1))
+            .map_or(end, |next| end.min(*next));
+        let at = start.max(from);
+        push_parts(
+            &mut parts,
+            k,
+            at.checked_sub(from)?,
+            stop.checked_sub(at)?,
+            Rational::ONE,
+        )?;
+    }
+    let mut placed: Vec<(BarId, Duration, RestValue)> = Vec::with_capacity(parts.len() + 1);
+    if let Some(k) = taken {
+        placed.push((region.bar(k)?, Duration::ZERO, RestValue::WholeBar));
+    }
+    for (k, offset, value) in parts {
+        placed.push((region.bar(k)?, offset, RestValue::Value(value)));
+    }
+    let mut placed = placed.into_iter();
+    let Some((bar, offset, value)) = placed.next() else {
+        return tx.apply(Edit::Remove(crate::edit::ObjectRef::Event(event.id())));
+    };
+    let rest = |id, value| Event::new(id, event.staff(), EventBody::Rest(Rest::new(value, None)));
+    replace_event_at(tx, voice, bar, offset, rest(event.id(), value))?;
+    for (bar, offset, value) in placed {
+        let id = EventId::from_counter(tx.new_id()?);
+        tx.apply(Edit::Insert(Object::Event {
+            voice,
+            bar,
+            placed: PlacedEvent::new(offset, rest(id, value)),
+            place: None,
+        }))?;
+    }
+    Ok(())
 }
 
 /// Writes the parts of a split event (ADR-0026 R5, ADR-0026 R6): the first keeps the event's IDs,

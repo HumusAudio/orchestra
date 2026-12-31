@@ -127,6 +127,11 @@ menu-add-slur = Bindebogen
     .mnemonic = b
 menu-add-key-signature = Tonart…
     .mnemonic = t
+# F2.22b2 (ADR-0066 AH5-AH10): the meter, and how its beats are grouped. Glossary: group_beats.
+menu-add-time-signature = Taktart…
+    .mnemonic = a
+menu-add-group-beats = Schläge gruppieren…
+    .mnemonic = s
 # F2.22g (ADR-0066 AG1): the submenu of the three signs that repeat bars. Glossary: bar_repeat.
 menu-add-bar-repeats = Taktwiederholungen
     .mnemonic = w
@@ -252,6 +257,18 @@ score-measures-deleted = { $count ->
         [one] Takt gelöscht
        *[other] { $count } Takte gelöscht
     }
+# F2.22b2 (ADR-0066 AH5-AH10): a time signature read on the score ($meter is 7/8, $grouping 2+2+3),
+# the beats of $count bars grouped, and why not. Glossary: group_beats.
+score-reading-meter = Taktart { $meter }
+score-reading-grouping = Schläge { $grouping }
+score-beats-grouped = { $count ->
+        [one] Schläge in einem Takt gruppiert
+       *[other] Schläge in { $count } Takten gruppiert
+    }
+score-refused-meter-repeat = Die Taktart kann über einer Taktwiederholung nicht wechseln
+score-refused-meter-pickup = Der Auftakt ist länger als diese Taktart
+score-refused-first-meter = Die erste Taktart kann nicht gelöscht werden: Doppelklicken Sie darauf, um sie zu ändern
+score-refused-beats = Schläge können nur in Takten mit derselben Taktart gruppiert werden
 score-refused-insert-repeat = In eine Taktwiederholung können keine Takte eingefügt werden
 score-refused-no-measures-left = Eine Partitur braucht mindestens einen Takt
 score-refused-too-many-measures = So viele Takte kann eine Partitur nicht haben
@@ -466,6 +483,25 @@ bars-dialog-after = Nach der Auswahl
 bars-dialog-start = Am Anfang der Partitur
 bars-dialog-end = Am Ende der Partitur
 bars-dialog-wrong = Geben Sie eine Zahl von 1 bis { $most } ein.
+# The dialogs of menu-add-time-signature and menu-add-group-beats (F2.22b2, ADR-0066 AH5-AH10), with
+# dialog-ok and dialog-cancel. $number is the whole numerator (7), $meter what was typed (7/8).
+# Glossary: group_beats.
+meter-dialog-title = Taktart
+meter-dialog-message = Sie gilt vom Anfang des ersten ausgewählten Takts bis zur nächsten Taktart, und die Musik dazwischen wird in die neuen Takte umgeschrieben.
+meter-dialog-common = Gebräuchliche Taktarten
+meter-dialog-meter = Taktart
+meter-dialog-beats = Gruppierung der Schläge
+meter-dialog-keep = Inhalt der Takte beibehalten
+meter-dialog-usual = Übliche Schläge
+meter-dialog-choose = Gruppierung wählen
+meter-dialog-whole = { $number }, nicht gruppiert
+meter-dialog-wrong = Geben Sie eine Taktart ein, zum Beispiel 7/8 oder 3+2+2/8.
+meter-dialog-missing = Wählen Sie, wie die Schläge gruppiert sind.
+meter-dialog-later = Die Gruppierung kann später Takt für Takt mit „Schläge gruppieren…“ geändert werden.
+meter-dialog-total = Geben Sie Gruppen ein, die zusammen { $meter } ergeben, zum Beispiel 2+2+3 für 7/8.
+beats-dialog-title = Schläge gruppieren
+beats-dialog-message = Dies ändert, wie die Schläge der ausgewählten Takte gezählt und die Noten verbalkt werden, nicht die Taktart.
+beats-dialog-section = Wie in der Taktart
 key-dialog-title = Tonart
 key-dialog-message = Die Tonart gilt vom Anfang des ersten ausgewählten Takts bis zum nächsten Tonartwechsel.
 key-dialog-instruments = Dies ist die klingende Tonart: Transponierende Instrumente zeigen ihre eigene. Instrumente mit eigener Tonart behalten sie.

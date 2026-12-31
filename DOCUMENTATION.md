@@ -2127,7 +2127,8 @@ How it works, in order (`rewrite::rewrite`):
    first version did, and every test failed): each moves with one `Replace`; one that now crosses
    a barline becomes a tie chain inside its tuplet (`split_values`, Z5), its first part keeping
    its IDs and markings; its ties go on from the last part, and so do the slurs that ended on it;
-   `After` graces stay at the end of their bar; whole-bar rests become written rests.
+   `After` graces stay at the end of their bar; whole-bar rests become written rests, except in a bar that
+   only rests fill (F2.22b2, ADR-0066 AH8).
 5. **The marks and the form markings** (R7, R9): removed, then inserted again at their new places
    (two phases, so that a mark never lands where another has not left yet).
 6. **The meter map** of the region in one bulk edit (`MeterEdit::Span`, Z1), then the bars the grid
@@ -3585,6 +3586,49 @@ one command for each run of neighbouring bars, from the last to the first, so th
 **Tests.** `bar_input_tests.rs` (6): the rests on every staff at the start, in the middle and at the end, bars
 before a pickup, the refusal in the repeat, the limit of bars, the bars of a selection, the deletion. The
 property test of note input has one more step, the 16th.
+
+#### Meters and beats from the window (`meter_input`, `rewrite`, F2.22b2)
+
+The commands on meters were there since F1.11c. `src/meter_input.rs` (ADR-0066 AH5–AH10) is what the window needs
+around them: texts read and written, the choices to offer, the commands planned for a selection.
+
+```rust
+let change = MeterChange { meter: parse_meter("7/8")?, grouping: parse_grouping("2+2+3", &meter)? };
+let command = set_meter_command(doc, bar, change, false)?; // None: it is there already
+```
+
+**Texts.** `parse_meter` reads `7/8` and `3+2+2/8`, spaces allowed; `meter_text` writes it back.
+`parse_grouping` answers two things at once: the outer `Option` says whether the text is valid, the inner one is
+the model's own value, where `None` is the usual counting. `is_mixed` says for which meters nothing is usual
+(5/8, 7/8, 11/8…), and `grouping_choices` lists the ways of counting to offer.
+
+**Commands.** `set_meter_command` chooses `Rewrite`, or `KeepBars` when the contents of the bars must stay. The
+same meter with another grouping is always `KeepBars`: no barline moves. `remove_meter_command` answers nothing
+for the first bar. `beats_of` gives the meter the selected bars share and the first one's own grouping;
+`group_beats_commands` changes only the bars that need it.
+
+**An empty bar stays an empty bar** (AH8, a precision of ADR-0026 R6). Before, a rewrite turned every whole-bar
+rest into quarter and half rests, so an empty score from 4/4 to 3/4 filled with them. Now `silent_bars` looks at
+the events of a voice before they move:
+
+```rust
+enum Silence { No, Wanted, Written } // for each new bar, what one voice leaves in it
+```
+
+A new bar that plain rests fill gets one whole-bar rest. The old rest keeps its ID in the first of them. A rest with
+a fermata, in a tuplet or on another staff says something of its own and stays as written. When the last bar of the
+score comes out longer than the music left for it, `short_voices` finds the voices that reached the end, and rests
+fill the remainder.
+
+**A time signature can be selected.** `Selected::Meter(BarId)`: a time signature has no ID, and its bar's number
+already names the barline. `BarId::meter_target` sets the highest bit of that number, the layout writes it in the
+drawn digits, and `Document::selectable` reads it back.
+
+**A refusal of its own.** A meter change over a bar repeat is now `DocumentError::MeterInBarRepeat`: the sentence
+of `InsideBarRepeat` spoke of signs beside each other.
+
+**Tests.** `meter_input_tests.rs`: texts there and back, the choices, the commands, the silent bars, the tail of the
+score. The property test of note input has a 17th step.
 
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)
 
@@ -11375,7 +11419,7 @@ break inside; the optimality test counts the new cost; `tests/note_input.rs` (+1
 
 Four actions, all in the score's context: `notation.insert-bar` (Insert), `notation.insert-bars`
 (Primary+Insert), `notation.append-bar` (Primary+B) and `notation.delete-bars` (Primary+Delete and
-Primary+Backspace). 113 actions in all. The first three are in the *Add → Measures* submenu, the last in *Edit*.
+Primary+Backspace). 113 actions in all then. The first three are in the *Add → Measures* submenu, the last in *Edit*.
 
 **`src/bars_dialog.rs`** asks how many bars, and where. It opens on 1, selected. "Before" and "after the
 selection" are there only when something is selected. The places are a list (`ListBox`) and not a row of
@@ -11408,6 +11452,42 @@ system, which it did not before, and takes bars away from a uniform score.
 **Tests.** `tests/note_input.rs` (+8, with the bars drawn after every deletion) with real keys: Insert, Primary+B, the dialog with a wrong number and a
 right one, the deletion, the last bars and every bar, note input after a deletion, the refusal in the repeat.
 Screenshots `bars-dialog` and `score-window-bars`. Six languages, glossary `insert_bars`.
+
+#### The time signature and the beats (`meter_dialog`, `window::meter`, F2.22b2)
+
+Two actions in the *Add* menu: `notation.time-signature` (Shift+M) and `notation.group-beats` (no key). 115 actions
+in all.
+
+**`src/meter_dialog.rs`** holds both dialogs. *Time signature…* has the common meters on the left; on the right a
+field for the meter, a field and a list for the grouping, and *Keep the contents of the measures*. *Group beats…*
+has only the grouping. The fields hold the answer and the lists write into them, so what will happen is always
+visible as text. A text that no row says gets a row of its own, brought into sight.
+
+**A mixed meter must be asked about** (AH6). For 7/8 the first row says *Choose a grouping* and *OK* is off, with a
+line that says what is missing. `ui` had no way of doing that, so there is one now:
+
+```rust
+self.ui.set_default_enabled(panel, answer.is_some())?; // the button and Enter together
+```
+
+Escape and *Cancel* always work.
+
+**`src/window/meter.rs`** opens the dialogs and runs the commands. After a rewrite the selected bars may be gone: the
+bar of the change is selected then, and note input goes on there. The new meter is read aloud; the number of bars
+grouped is also shown, because without short notes nothing changes on the page.
+
+**On the page** (AH9). A click selects a time signature and the screen reader says "time signature 3/4, measure 5". A
+double click sends `WindowMessage::OpenObject` after the click: the view does not know what the object is, the window
+does. Delete takes the selected ones away from the last to the first, so no bar is written twice. The first one stays,
+and the reason is said and shown.
+
+**Cost.** Benchmark `meter_step` (`notation_view`): 78.11 M instructions on the normal score, 299.92 M on the heavy
+one. It is a rare command that changes everything up to the next time signature (ADR-0026 R11). At about 1.5
+instructions per nanosecond the normal score takes some 52 ms, a little over the 50 ms from input to frame.
+
+**Tests.** `tests/meters.rs` (6) with real keys and clicks: a meter typed, the grouping asked, a time signature
+clicked, double-clicked and deleted, the contents kept, the beats bar by bar, the row in sight. `ui` +1 for the
+button. Screenshots `meter-dialog` and `score-window-meter`. Six languages, glossary `group_beats`.
 
 #### Why a command did nothing (`toast`, `window`, F2.22h)
 

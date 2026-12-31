@@ -55,6 +55,10 @@ pub enum Selected {
     /// Any other object drawn with an ID: a slur, a dynamic, a hairpin, an ottava line, a clef or
     /// key change, a tempo mark, a tuplet, a group.
     Object(NonZeroU64),
+    /// The time signature at the start of this bar (F2.22b2, ADR-0066 AH9). It has no ID of its own
+    /// (the meter map keys it by its bar, ADR-0018), and the bar's own ID already names the barline
+    /// that ends the bar: its drawn items carry [`BarId::meter_target`].
+    Meter(BarId),
 }
 
 impl Selected {
@@ -73,6 +77,25 @@ impl Selected {
                 None => NonZeroU64::MIN,
             },
             Self::Object(raw) => raw,
+            Self::Meter(bar) => bar.meter_target(),
+        }
+    }
+}
+
+/// The bit that tells the target of a bar's time signature from the bar's ID. IDs come from a
+/// counter that starts at 1, so no document that can exist reaches it.
+const METER_BIT: u64 = 1 << 63;
+
+impl BarId {
+    /// The value that the drawn items of the time signature at the start of this bar carry, in
+    /// place of the ID the model does not give it (F2.22b2); [`Document::selectable`] reads it
+    /// back. O(1).
+    #[must_use]
+    pub const fn meter_target(self) -> NonZeroU64 {
+        // Never 0: the bit is set.
+        match NonZeroU64::new(self.get() | METER_BIT) {
+            Some(raw) => raw,
+            None => NonZeroU64::MIN,
         }
     }
 }
@@ -96,8 +119,23 @@ impl Document {
         if self.events.contains_key(&event) {
             return Selected::Event(event);
         }
+        // Only for a bar that has a time signature: any other value stays what it is.
+        if raw.get() & METER_BIT != 0
+            && let Some(bar) = NonZeroU64::new(raw.get() & !METER_BIT).map(BarId::from_counter)
+            && shows_meter(self, bar)
+        {
+            return Selected::Meter(bar);
+        }
         Selected::Object(raw)
     }
+}
+
+/// Whether the document has the bar `bar` and a time signature stands at its start (F2.22b2).
+/// O(log m) for m meter changes.
+fn shows_meter(doc: &Document, bar: BarId) -> bool {
+    doc.bars()
+        .index_of(bar)
+        .is_some_and(|index| doc.meter_map().meter_change_at(index).is_some())
 }
 
 /// One cell of a range: a bar on a staff.
@@ -251,6 +289,8 @@ impl Selection {
                     Selected::Note(id) => doc.note(id).is_some(),
                     Selected::Event(id) => doc.event(id).is_some(),
                     Selected::Object(raw) => removed.binary_search(&raw.get()).is_err(),
+                    // The bar stays when its time signature goes.
+                    Selected::Meter(bar) => shows_meter(doc, bar),
                 });
                 let changed = objects.len() != before;
                 if objects.is_empty() {

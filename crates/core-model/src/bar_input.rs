@@ -88,7 +88,7 @@ pub(crate) fn rest_bars(
 
 impl Selection {
     /// The first and the last bar that hold something selected: the bars of a range, or those of
-    /// the selected notes, chords, rests and key changes. `None` when the selection names none of
+    /// the selected notes, chords, rests, key changes and time signatures. `None` when the selection names none of
     /// them (nothing selected, or only marks that lie over several bars).
     ///
     /// # Complexity
@@ -107,13 +107,15 @@ impl Selection {
         })
     }
 
-    /// The bar of each selected note, chord, rest and key change, in the order they were selected;
+    /// The bar of each selected note, chord, rest, key change and time signature, in the order they were selected;
     /// nothing for the other objects, which may lie over several bars, nor for a range.
     fn object_bars<'a>(&'a self, doc: &'a Document) -> impl Iterator<Item = BarIndex> + 'a {
         self.objects().iter().filter_map(|object| {
             let bar = match *object {
                 Selected::Event(id) => doc.event(id)?.bar(),
                 Selected::Note(id) => doc.note(id)?.0.bar(),
+                // A drawn time signature is named by its bar (F2.22b2, AH9).
+                Selected::Meter(bar) => bar,
                 Selected::Object(raw) => match doc.object(raw)? {
                     ObjectRef::KeyChange(id) => doc
                         .key_changes()

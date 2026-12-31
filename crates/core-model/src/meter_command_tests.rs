@@ -213,7 +213,7 @@ fn bar_repeats_keep_their_lengths() {
     let inside = CommandError::Document(DocumentError::InsideBarRepeat(repeat));
     assert_eq!(
         refused(&mut editor, &change(bars[6], Some(meter(3, 4)))),
-        inside
+        CommandError::Document(DocumentError::MeterInBarRepeat(repeat))
     );
     let short = Some(IrregularBar {
         length: d(1, 2),
@@ -505,11 +505,12 @@ fn rewrite_stops_at_the_next_meter_change() {
     );
 }
 
-/// A whole-bar rest becomes rests of written values (ADR-0026 R6), split at the new barline; the
-/// end repeat at the end of old bar 2 falls inside a bar and splits it (ADR-0026 R9).
+/// A whole-bar rest cut by a new barline becomes a whole-bar rest in each new bar that rests alone
+/// fill (ADR-0066 AH8); the end repeat at the end of old bar 2 falls inside a bar and splits it
+/// (ADR-0026 R9).
 #[test]
-fn rewrite_turns_whole_bar_rests_into_values() {
-    use crate::event::{BaseValue, EventBody, NoteValue, RestValue};
+fn rewrite_keeps_silent_bars_as_whole_bar_rests() {
+    use crate::event::{EventBody, RestValue};
     let mut editor = rich_without_bar_repeat();
     let lh = editor.document().instruments().next().unwrap().voices()[1].id();
     let bars = editor.document().bars().ids().to_vec();
@@ -520,16 +521,9 @@ fn rewrite_turns_whole_bar_rests_into_values() {
         EventBody::Rest(r) => r.value(),
         EventBody::Chord(_) => panic!("a rest"),
     };
-    assert_eq!(
-        rest_value(2),
-        RestValue::Value(NoteValue::new(BaseValue::Half, 1).unwrap())
-    );
-    assert_eq!(
-        rest_value(3),
-        RestValue::Value(NoteValue::plain(BaseValue::Quarter))
-    );
+    assert_eq!(rest_value(2), RestValue::WholeBar);
+    assert_eq!(rest_value(3), RestValue::WholeBar);
     // The section 1–2 now ends with the 1/4 part of new bar 3.
-    // (A whole-bar rest becomes a written rest even where no barline cuts it: see the 2/2 case.)
     assert_eq!(doc.form().repeat_ends()[0].bar(), ids[3]);
     assert_eq!(lengths(&editor, 3)[0], d(1, 4));
 }
@@ -608,27 +602,32 @@ fn rewrite_refuses_bar_repeats() {
         .id();
     assert_eq!(
         refused(&mut editor, &rewrite(bars[3], Some(meter(3, 4)))),
-        CommandError::Document(DocumentError::InsideBarRepeat(repeat))
+        CommandError::Document(DocumentError::MeterInBarRepeat(repeat))
     );
 }
 
-/// A whole-bar rest becomes a written rest even when its new bar has the same length (ADR-0026 R6):
-/// under a 2/2 from bar 2, the left hand's whole-bar rest of bar 2 is a whole rest.
+/// A whole-bar rest whose new bar has the same length stays as it is, with its ID (ADR-0066 AH8):
+/// the left hand's, under a 2/2 from bar 2.
 #[test]
-fn rewrite_writes_whole_bar_rests_even_when_aligned() {
-    use crate::event::{BaseValue, EventBody, NoteValue, RestValue};
+fn rewrite_leaves_aligned_whole_bar_rests() {
+    use crate::event::{EventBody, RestValue};
     let mut editor = rich_without_bar_repeat();
     let lh = editor.document().instruments().next().unwrap().voices()[1].id();
     let bars = editor.document().bars().ids().to_vec();
+    let before = editor.document().events(lh, bars[2]).unwrap()[0]
+        .event()
+        .id();
     execute_checked(&mut editor, &rewrite(bars[2], Some(meter(2, 2))));
     let doc = editor.document();
+    assert_eq!(
+        doc.events(lh, bars[2]).unwrap()[0].event().id(),
+        before,
+        "the same rest"
+    );
     let EventBody::Rest(rest) = doc.events(lh, bars[2]).unwrap()[0].event().body() else {
         panic!("a rest");
     };
-    assert_eq!(
-        rest.value(),
-        RestValue::Value(NoteValue::plain(BaseValue::Whole))
-    );
+    assert_eq!(rest.value(), RestValue::WholeBar);
 }
 
 /// A split note's own tie goes on from its last part (ADR-0026 R5), and an `After` grace note at

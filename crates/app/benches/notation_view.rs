@@ -100,6 +100,10 @@
 //!   systems broken again, those in sight placed, the message shown, the layout.
 //! - `delete_bars_step` (F2.22b1, AH3): Primary+Delete on the same range: its bars gone on every staff
 //!   with all that was in them, the rest as above.
+//! - `meter_step` (F2.22b2, ADR-0066 AH5–AH8): 3/4 typed in the *Time signature…* dialog opened on the
+//!   same range, near the start, and Enter: the music of every voice up to the next meter change
+//!   written again in the new bars, those bars engraved, the layout. With `key_step` the heaviest:
+//!   the whole score changes.
 //! - `dynamic_step` (F2.22f1, precisions AB2–AB4): *mf* over the range of `select_range`: a sign for
 //!   each instrument in one transaction, their rows engraved again, the layout.
 //! - `hairpin_step` (F2.22f1, precision AB5): `<` over the same range.
@@ -989,6 +993,48 @@ fn delete_bars_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayLis
     (window, list)
 }
 
+// The *Time signature…* dialog open with 3/4 typed: Enter writes the music again in the new bars.
+fn to_meter(size: Size) -> (MainWindow, DisplayList) {
+    let ready = || {
+        let (mut window, mut list) = to_selected_range(size);
+        window.run_action(window.actions().unwrap().time_signature, &mut list);
+        window.layout(WINDOW, &mut list);
+        window.input(
+            &InputEvent::Key {
+                key: Key::Character("a".to_owned()),
+                physical: PhysicalKey::Other,
+                state: ButtonState::Pressed,
+                repeat: false,
+                modifiers: Modifiers {
+                    primary: true,
+                    ..Modifiers::default()
+                },
+            },
+            &mut list,
+        );
+        for text in ["3", "/", "4"] {
+            window.input(&InputEvent::Text(text.to_owned()), &mut list);
+        }
+        window.layout(WINDOW, &mut list);
+        (window, list)
+    };
+    let (mut window, mut list) = ready();
+    let before = undo_steps(&window);
+    window.input(&named(NamedKey::Enter), &mut list);
+    assert_eq!(undo_steps(&window), before + 1);
+    ready()
+}
+
+#[library_benchmark]
+#[bench::normal(to_meter(Size::Normal))]
+#[bench::heavy(to_meter(Size::Heavy))]
+fn meter_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.input(black_box(&named(NamedKey::Enter)), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 // The *Instruments…* dialog open with a violin chosen on the left and added: Enter puts it in the
 // score, which is engraved again from the start (ADR-0068; its time is for F2.23 to judge).
 fn to_instruments(size: Size) -> (MainWindow, DisplayList) {
@@ -1084,6 +1130,7 @@ library_benchmark_group!(
         repeat_two_bars_step,
         insert_bar_step,
         delete_bars_step,
+        meter_step,
         instruments_step,
         refusal_step
     ]

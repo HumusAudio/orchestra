@@ -99,7 +99,7 @@ impl Caret {
         let picked = selection.objects().last().and_then(|object| match object {
             Selected::Event(event) => Some(*event),
             Selected::Note(note) => doc.note(*note).map(|(found, _)| found.event().id()),
-            Selected::Object(_) => None,
+            Selected::Object(_) | Selected::Meter(_) => None,
         });
         if let Some(event) = picked.and_then(|id| doc.event(id)) {
             return Some(Self {

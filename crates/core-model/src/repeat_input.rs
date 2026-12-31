@@ -138,7 +138,7 @@ impl Selection {
                 let placed = match *object {
                     Selected::Event(id) => doc.event(id)?,
                     Selected::Note(id) => doc.note(id)?.0,
-                    Selected::Object(_) => return None,
+                    Selected::Object(_) | Selected::Meter(_) => return None,
                 };
                 let (_, voice) = doc.voice(placed.voice())?;
                 let staff = order.iter().position(|s| *s == voice.home_staff())?;

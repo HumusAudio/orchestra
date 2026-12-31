@@ -518,6 +518,15 @@ impl Widget<WindowMessage> for SystemWidget {
         }
         let click = click(cx, hit);
         cx.emit(WindowMessage::ScoreClick(click));
+        // After the click, which selected the object: a time signature opens its dialog (F2.22b2,
+        // ADR-0066 AH9); the window, with the document in hand, tells what the object is.
+        if double
+            && !click.toggle
+            && !click.extend
+            && let Some(object) = hit.and_then(|hit| hit.object)
+        {
+            cx.emit(WindowMessage::OpenObject(object));
+        }
         Handled::Yes
     }
 }

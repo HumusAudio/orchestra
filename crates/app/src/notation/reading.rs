@@ -50,9 +50,9 @@ mod objects;
 use orchestra_core_model::{
     BarId, BarRange, BarRepeatSpan, BaseValue, BreakKind, CommandError, Document, DocumentError,
     EventRef, GraceKind, Key, Mode, Note, NoteValue, Pitch, RestValue, Selected, Selection, Staff,
-    StaffId, Step, Tie, Violation,
+    StaffId, Step, Tie, Violation, grouping_text, meter_text,
 };
-use orchestra_core_time::{BarPosition, Duration};
+use orchestra_core_time::{BarPosition, Duration, MeterChange, MeterMapError};
 use orchestra_i18n::{FluentArgs, Localizer};
 
 /// The reading of `selection` in `localizer`'s language (see the module documentation); `None`
@@ -185,6 +185,12 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
         CommandError::Document(DocumentError::InsertInBarRepeat(_)) => {
             "score-refused-insert-repeat"
         }
+        // A time signature over a bar repeat (F2.22b2), and a tie or a slur that a shorter bar
+        // would turn back when the bars are kept (ADR-0026 Y7).
+        CommandError::Document(DocumentError::MeterInBarRepeat(_)) => "score-refused-meter-repeat",
+        CommandError::Document(DocumentError::MeterMap(MeterMapError::PickupLongerThanMeter {
+            ..
+        })) => "score-refused-meter-pickup",
         CommandError::Document(DocumentError::NoBarsLeft) => "score-refused-no-measures-left",
         CommandError::Document(DocumentError::TooManyBars) => "score-refused-too-many-measures",
         CommandError::Document(DocumentError::BreakInBarRepeat(_)) => "score-refused-repeat-break",
@@ -480,6 +486,37 @@ pub(crate) fn instruments_changed(
     Some(segments.join(&separator))
 }
 
+/// "time signature 7/8", with "beats 2+2+3" when it is counted by a grouping of its own (F2.22b2):
+/// a time signature on the score, and what is heard after a new one was set.
+pub(crate) fn meter_name(change: &MeterChange, localizer: &Localizer) -> Option<String> {
+    let mut args = FluentArgs::new();
+    args.set("meter", meter_text(&change.meter));
+    let mut text = localizer.format("score-reading-meter", Some(&args)).ok()?;
+    if let Some(grouping) = &change.grouping {
+        let mut args = FluentArgs::new();
+        args.set("grouping", grouping_text(grouping, &change.meter));
+        text.push_str(&localizer.format("score-reading-separator", None).ok()?);
+        text.push_str(
+            &localizer
+                .format("score-reading-grouping", Some(&args))
+                .ok()?,
+        );
+    }
+    Some(text.replace(['\u{2068}', '\u{2069}'], ""))
+}
+
+/// What the user hears and sees after the beats of `count` bars were grouped anew (F2.22b2, AH10):
+/// only the beams show it, and bars without short notes nothing.
+pub(crate) fn beats_grouped(count: usize, localizer: &Localizer) -> Option<String> {
+    counted("score-beats-grouped", count, localizer)
+}
+
+/// Why nothing happened to the first time signature (AH9), or why *Group beats…* did not open
+/// (AH10): the message `key`, shown too.
+pub(crate) fn plain(key: &str, localizer: &Localizer) -> Option<String> {
+    news(key, &[], localizer)
+}
+
 /// What the screen reader hears after a new key was set (F2.22d2b, precision Q3): "key signature,
 /// D major, 2 sharps", the words it uses for a key signature on the score (ADR-0065 RD9).
 pub(crate) fn key_set(key: Key, localizer: &Localizer) -> Option<String> {
@@ -603,6 +640,15 @@ impl Reader<'_> {
             Selected::Event(id) => {
                 let event = self.doc.event(id)?;
                 self.note(&event, None, out)
+            }
+            Selected::Meter(bar) => {
+                // A time signature (F2.22b2, AH9): what it says, and its bar; no beat, it stands
+                // before the first one.
+                let index = self.doc.bars().index_of(bar)?;
+                let change = self.doc.meter_map().meter_change_at(index)?;
+                out.push(meter_name(&change, self.localizer)?);
+                out.push(self.bar(bar)?);
+                Some(())
             }
             Selected::Object(raw) => {
                 // A kind with a reading (RD9) says itself; any other says only that one item is

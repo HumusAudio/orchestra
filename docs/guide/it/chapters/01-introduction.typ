@@ -585,6 +585,41 @@ lettore di schermo senti quante note sono state riscritte.
 
 Neanche questi due comandi hanno un tasto all'inizio.
 
+=== Indicazioni metriche
+
+Per cambiare l'indicazione metrica, seleziona una nota o una battuta e premi *Maiusc+M*, oppure scegli
+*Aggiungi → Indicazione metrica…*. Scegline una comune a sinistra, o scrivine un'altra: `7/8`, `15/16`, o una
+somma come `3+2+2/8`. Premi *Invio*, oppure *OK*. Vale dall'inizio della prima battuta selezionata fino
+all'indicazione metrica successiva.
+
+La musica compresa tiene il suo ordine e le sue durate, e si spostano le stanghette: da 4/4 a 3/4 il quarto
+movimento di ogni battuta passa in quella dopo. Le note a cavallo di una nuova stanghetta vengono divise e
+legate. Le battute con sole pause restano vuote, con una pausa di battuta intera ciascuna. Per cambiare
+l'indicazione metrica e lasciare ogni nota nella sua battuta, attiva *Mantieni il contenuto delle battute*:
+alcune potranno contenere troppo o troppo poco, e deciderai tu che cosa farne.
+
+#screenshot(
+  "/dist/screenshots/score-window-meter.png",
+  [Da 4/4 a 3/4 alla seconda battuta: le note proseguono nelle nuove battute.],
+)
+
+*5/8, 7/8, 11/8 e simili* si possono contare in più modi, perciò Orchestra lo chiede: 7/8 può essere 2+2+3, 3+2+2
+o 2+3+2, oppure sette senza gruppi. Scegli una riga o scrivi i gruppi; fino ad allora *OK* resta spento e una riga
+dice che cosa manca.
+
+#screenshot(
+  "/dist/screenshots/meter-dialog.png",
+  [La finestra Indicazione metrica con 7/8: i movimenti sono ancora da raggruppare.],
+)
+
+Puoi cambiare il raggruppamento solo di alcune battute: selezionale e scegli *Aggiungi → Raggruppa i movimenti…*.
+Funziona con ogni indicazione metrica, per esempio 9/8 contati 3+2+2+2. Le travature seguono i nuovi movimenti;
+l'indicazione metrica sulla partitura non cambia. La prima riga torna ai movimenti dell'indicazione metrica.
+
+Un *doppio clic* su un'indicazione metrica riapre la finestra. Per toglierne una, facci clic e premi *Canc*:
+prosegue l'indicazione metrica precedente. La prima della partitura non si può eliminare, solo cambiare. E
+l'indicazione metrica non può cambiare sopra una ripetizione di battuta: togli prima il segno.
+
 === Do diesis o Re bemolle
 
 Lo stesso suono ha più nomi. Per sceglierne un altro seleziona una nota e premi *J* (*Modifica → Cambia grafia

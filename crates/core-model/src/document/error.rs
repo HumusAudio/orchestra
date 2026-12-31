@@ -201,6 +201,9 @@ pub enum DocumentError {
     /// Bars asked for between the source of this bar repeat and its end (ADR-0066 AH4): they would
     /// change what the sign repeats, or stand under it.
     InsertInBarRepeat(BarRepeatId),
+    /// A meter change whose bars meet this bar repeat or its source (ADR-0026 Y5, R10): the sign
+    /// would no longer repeat a bar of its own length (F2.22b2).
+    MeterInBarRepeat(BarRepeatId),
     /// A bar repeat asked for in this bar, whose length is not that of the bar it would repeat
     /// (ADR-0066 R6).
     BarRepeatLength(BarId),
@@ -452,6 +455,9 @@ impl fmt::Display for DocumentError {
                 "a repeat sign of {} bars needs whole groups of them, or a bar followed by free ones",
                 span.bars()
             ),
+            Self::MeterInBarRepeat(id) => {
+                write!(f, "the meter cannot change over bar repeat {}", id.get())
+            }
             Self::InsertInBarRepeat(id) => {
                 write!(f, "bars cannot be inserted inside bar repeat {}", id.get())
             }

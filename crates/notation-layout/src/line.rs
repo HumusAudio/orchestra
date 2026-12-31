@@ -889,8 +889,11 @@ fn close_at_break(
             after += gaps.key_time;
         }
         let mut time_width = 0.0;
+        // The announcement at a line's end is the same time signature as the one it announces
+        // (F2.22b2): a click on either selects it.
+        let target = doc.bars().id_at(next).map(BarId::meter_target);
         for items in lists.iter_mut() {
-            time_width = time_signature(items, after, &meter, None);
+            time_width = time_signature(items, after, &meter, target);
         }
         after += time_width;
         any = true;
@@ -1271,8 +1274,10 @@ fn draw_prefix(
         if any {
             x += gaps.key_time;
         }
+        // Named by its bar, for a click on it (F2.22b2, ADR-0066 AH9).
+        let target = doc.bars().id_at(input.bar).map(BarId::meter_target);
         for items in lists.iter_mut() {
-            time_signature(items, x, m, None);
+            time_signature(items, x, m, target);
         }
         x += time_width;
         any = true;

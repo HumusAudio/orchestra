@@ -36,7 +36,7 @@ impl Selection {
                     ObjectRef::Slur(id) => Some(id),
                     _ => None,
                 },
-                Selected::Note(_) | Selected::Event(_) => None,
+                Selected::Note(_) | Selected::Event(_) | Selected::Meter(_) => None,
             })
             .collect()
     }
@@ -163,7 +163,7 @@ fn object_pairs(
         let event = match *object {
             Selected::Event(id) => Some(id),
             Selected::Note(id) => doc.note(id).map(|(event, _)| event.event().id()),
-            Selected::Object(_) => None,
+            Selected::Object(_) | Selected::Meter(_) => None,
         };
         let Some((event, (_, instrument))) = event.and_then(|e| Some((e, chord(doc, e)?))) else {
             continue;
