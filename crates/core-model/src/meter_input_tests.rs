@@ -199,6 +199,25 @@ fn rests_beside_music_are_written() {
     );
 }
 
+/// The music of an overfull bar that lies over a bar of rests is never swallowed by the whole-bar
+/// rest: the rewrite is refused, as every overlap (ADR-0026 R8), and nothing changes.
+#[test]
+fn music_over_rests_is_not_lost() {
+    let mut s = score(meter(&[4], 4), 2);
+    s.overwrite(0, d(0, 1), chord(v(BaseValue::Whole), p(Step::C, 5)));
+    s.overwrite(1, d(0, 1), rest(v(BaseValue::Half)));
+    s.overwrite(1, d(1, 2), rest(v(BaseValue::Quarter)));
+    set(&mut s, 0, "3/4", true);
+    let before = shown(&s);
+    assert_eq!(before[0], ["0 C5 1"], "a quarter too much");
+    let change = MeterChange::new(meter(&[6], 8));
+    let command = set_meter_command(s.doc(), s.bar(0), change, false)
+        .unwrap()
+        .unwrap();
+    assert!(s.editor.execute(&command).is_err());
+    assert_eq!(shown(&s), before);
+}
+
 /// With the bars kept (AH7) the contents stay where they are and the music after moves; the same
 /// time signature again is nothing, and only its counting changes nothing in the bars.
 #[test]

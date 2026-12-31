@@ -1686,8 +1686,8 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   il riquadro dell'intero font per i simboli: per Bravura è largo 2,75 em e alto 3,9 em.
 - **F2.23** Da ADR-0042 R2: se un budget sfora anche con `vello_cpu`, si rimisura il percorso GPU
   con `spikes/gpu-render` sulle versioni del momento.
-- **F2.23** Da F2.22b2: un cambio di metro dalla finestra (`meter_step`) costa 78 milioni di istruzioni
-  sulla partitura normale (circa 52 ms stimati, contro i 50 dall'input al fotogramma) e 300 milioni su
+- **F2.23** Da F2.22b2: un cambio di metro dalla finestra (`meter_step`) costa 73 milioni di istruzioni
+  sulla partitura normale (circa 48 ms stimati, appena entro i 50 dall'input al fotogramma) e 285 su
   quella pesante. È un comando raro (ADR-0026 R11): misurarlo in tempo reale.
 - **F2.23** Da F1.11c (ADR-0026 §11 R11): misurare in tempo reale sul portatile di riferimento il
   cambio di metro `Rewrite` di una sezione lunga della partitura pesante (60 battute × 41 voci,

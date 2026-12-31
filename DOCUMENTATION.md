@@ -3616,7 +3616,9 @@ enum Silence { No, Wanted, Written } // for each new bar, what one voice leaves 
 ```
 
 A new bar that plain rests fill gets one whole-bar rest. The old rest keeps its ID in the first of them. A rest with
-a fermata, in a tuplet or on another staff says something of its own and stays as written. When the last bar of the
+a fermata, in a tuplet or on another staff says something of its own and stays as written. Only the rests are measured:
+measuring every note too made the whole rewrite 20 % dearer, and the CI refused it. The music of an overfull bar that
+lies over rests is written all the same (`Silent::keep`), so nothing is lost and the overlap is refused as before. When the last bar of the
 score comes out longer than the music left for it, `short_voices` finds the voices that reached the end, and rests
 fill the remainder.
 
@@ -11481,9 +11483,9 @@ double click sends `WindowMessage::OpenObject` after the click: the view does no
 does. Delete takes the selected ones away from the last to the first, so no bar is written twice. The first one stays,
 and the reason is said and shown.
 
-**Cost.** Benchmark `meter_step` (`notation_view`): 78.11 M instructions on the normal score, 299.92 M on the heavy
+**Cost.** Benchmark `meter_step` (`notation_view`): 72.55 M instructions on the normal score, 285.07 M on the heavy
 one. It is a rare command that changes everything up to the next time signature (ADR-0026 R11). At about 1.5
-instructions per nanosecond the normal score takes some 52 ms, a little over the 50 ms from input to frame.
+instructions per nanosecond the normal score takes some 48 ms, just within the 50 ms from input to frame.
 
 **Tests.** `tests/meters.rs` (6) with real keys and clicks: a meter typed, the grouping asked, a time signature
 clicked, double-clicked and deleted, the contents kept, the beats bar by bar, the row in sight. `ui` +1 for the

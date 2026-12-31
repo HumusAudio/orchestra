@@ -54,7 +54,7 @@ use crate::document::{Document, DocumentError, is_whole_bar_rest};
 use crate::edit::{Edit, Object};
 use crate::editor::{CommandError, Transaction};
 use crate::event::{Chord, Event, EventBody, Note, NoteValue, PlacedEvent, Rest, RestValue};
-use crate::id::{BarId, EventId, VoiceId};
+use crate::id::{BarId, EventId, StaffId, VoiceId};
 use crate::marking::GraceAttach;
 use crate::marks::{Mark, ScorePoint};
 use crate::tempo_mark::TempoMarkChange;
@@ -654,13 +654,22 @@ enum Silence {
     Written,
 }
 
-/// The new bars of the region that one voice leaves silent (ADR-0066 AH8).
+/// The new bars of the region that one voice leaves silent (ADR-0066 AH8): one entry for each new bar,
+/// or no entry at all when the voice leaves none silent, as most do.
 struct Silent(Vec<Silence>);
 
 impl Silent {
     /// Whether the new bar `k` gets one whole-bar rest. O(1).
     fn is(&self, k: usize) -> bool {
         self.0.get(k).is_some_and(|s| *s != Silence::No)
+    }
+
+    /// Something else is in `bars`: they are not silent. A whole-bar rest written already stays, and
+    /// the local check judges it. O(their number).
+    fn keep(&mut self, bars: std::ops::RangeInclusive<usize>) {
+        for bar in self.0.get_mut(bars).into_iter().flatten() {
+            *bar = Silence::No;
+        }
     }
 
     /// Takes the bar `k`, whose whole-bar rest the caller writes; `false` if it has it already, or
@@ -708,6 +717,16 @@ impl Silent {
     }
 }
 
+/// Whether `event`, of a voice whose own staff is `home`, is a rest that says nothing but its length:
+/// no fermata, in no tuplet, on the voice's staff (ADR-0066 AH8). O(1).
+fn is_plain_rest(event: &Event, home: StaffId) -> bool {
+    matches!(event.body(), EventBody::Rest(_))
+        && event.grace().is_none()
+        && event.tuplet().is_none()
+        && event.fermata().is_none()
+        && event.staff() == home
+}
+
 /// Which new bars `events`, all those of `voice` in the region, leave silent (ADR-0066 AH8): bars
 /// that plain rests fill, from their start to their end (or to the end of the old music, in a last
 /// bar that reaches past it). A rest with a fermata, in a tuplet, or drawn away from the voice's
@@ -718,7 +737,8 @@ impl Silent {
 /// take a meter whose length no written rests add up to (4/3).
 ///
 /// # Complexity
-/// O(e log n + touched bars) for e events and n new bars.
+/// O(e) for e events when no plain rests fill a new bar; O(e log n + touched bars + n) otherwise, for
+/// n new bars. The lengths of the notes, the dear part, are never read here.
 fn silent_bars(
     doc: &Document,
     region: &Region,
@@ -727,23 +747,32 @@ fn silent_bars(
 ) -> Result<Silent, DocumentError> {
     let grid = &region.grid;
     let (_, content) = doc.voice(voice).ok_or(DocumentError::UnknownVoice(voice))?;
-    // For each new bar, how much of it rests cover; `None` once something else is in it.
-    let mut covered = vec![Some(Duration::ZERO); grid.len()];
+    let home = content.home_staff();
+    // First the plain rests alone: how much of each new bar they cover. Most voices of a full
+    // score have few or none, and then nothing else is computed.
+    let mut covered: Vec<Duration> = Vec::new();
     for (_, placed, start, bar_length) in events {
         let event = placed.event();
-        if let Some(grace) = event.grace() {
-            let (k, _) = grid.locate(*start, grace.attach == GraceAttach::After)?;
-            if let Some(slot) = covered.get_mut(k) {
-                *slot = None;
+        if !is_plain_rest(event, home) {
+            continue;
+        }
+        if covered.is_empty() {
+            covered.resize(grid.len(), Duration::ZERO);
+        }
+        let length = content.metric_duration(event, *bar_length)?;
+        let end = start.checked_add(length)?;
+        let (first, _) = grid.locate(*start, false)?;
+        // Nearly every rest lies inside one bar: all of it counts there.
+        if grid
+            .starts
+            .get(first.saturating_add(1))
+            .is_some_and(|&next| end <= next)
+        {
+            if let Some(sum) = covered.get_mut(first) {
+                *sum = sum.checked_add(length)?;
             }
             continue;
         }
-        let end = start.checked_add(content.metric_duration(event, *bar_length)?)?;
-        let plain = matches!(event.body(), EventBody::Rest(_))
-            && event.tuplet().is_none()
-            && event.fermata().is_none()
-            && event.staff() == content.home_staff();
-        let (first, _) = grid.locate(*start, false)?;
         for k in first..grid.len() {
             let (Some(&from), Some(&length)) = (grid.starts.get(k), grid.lengths.get(k)) else {
                 break;
@@ -751,28 +780,41 @@ fn silent_bars(
             if from >= end {
                 break;
             }
-            let overlap = end
+            // A rest past the end of the last bar (R8) starts after it: nothing of the bar.
+            let part = end
                 .min(from.checked_add(length)?)
                 .checked_sub(from.max(*start));
-            if let Some(slot) = covered.get_mut(k) {
-                *slot = match (*slot, plain, overlap) {
-                    (Some(sum), true, Ok(part)) => Some(sum.checked_add(part)?),
-                    _ => None,
-                };
+            if let (Some(sum), Ok(part)) = (covered.get_mut(k), part) {
+                *sum = sum.checked_add(part)?;
             }
         }
     }
-    let mut silent = Vec::with_capacity(grid.len());
+    let mut silent = Vec::with_capacity(covered.len());
     for ((&from, &length), covered) in grid.starts.iter().zip(&grid.lengths).zip(covered) {
         let wanted = from
             .checked_add(length)?
             .min(region.total)
             .checked_sub(from)?;
-        silent.push(if covered == Some(wanted) {
+        silent.push(if covered == wanted {
             Silence::Wanted
         } else {
             Silence::No
         });
+    }
+    if !silent.contains(&Silence::Wanted) {
+        return Ok(Silent(Vec::new()));
+    }
+    // Then the grace notes, which last zero and so can stand among rests that fill a bar. A longer
+    // event cannot, unless an overfull bar lies over the rests: `move_event`, which knows where each
+    // event ends, sees to that.
+    for (_, placed, start, _) in events {
+        let Some(grace) = placed.event().grace() else {
+            continue;
+        };
+        let (k, _) = grid.locate(*start, grace.attach == GraceAttach::After)?;
+        if let Some(bar) = silent.get_mut(k) {
+            *bar = Silence::No;
+        }
     }
     Ok(Silent(silent))
 }
@@ -874,9 +916,17 @@ fn move_event(
     let (bar, offset) = grid.locate(start, false)?;
     // Of the parts in silent bars nothing is written (AH8): the first bar's whole-bar rest is this
     // rest, with its ID, and `Silent::fill` writes the others.
-    let last = grid.starts.partition_point(|&c| c < end).saturating_sub(1);
-    if (bar..=last.max(bar)).any(|k| silent.is(k)) {
-        return move_rest(tx, region, voice, event, (start, end), silent);
+    if !silent.0.is_empty() {
+        let last = grid.starts.partition_point(|&c| c < end).saturating_sub(1);
+        let bars = bar..=last.max(bar);
+        if bars.clone().any(|k| silent.is(k)) {
+            if is_plain_rest(event, content.home_staff()) {
+                return move_rest(tx, region, voice, event, (start, end), silent);
+            }
+            // The music of an overfull bar over the rests: it is written, never swallowed by the
+            // whole-bar rest, and the local check refuses the overlap (ADR-0026 X3).
+            silent.keep(bars);
+        }
     }
     if cuts.is_empty() && !whole {
         return replace_event_at(tx, voice, region.bar(bar)?, offset, event.clone());

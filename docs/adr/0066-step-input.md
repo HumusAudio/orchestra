@@ -873,7 +873,7 @@ bar repeat has its own reason (`MeterInBarRepeat`). *Group beats…* is refused,
 different meters. A following time signature that now says the same stays on the page. *C* and cut time are not in
 the model yet: a step of their own.
 
-**Cost and tests** of F2.22b2. Benchmark `meter_step` (`notation_view`): 78.11 M instructions (normal), 299.92 M
+**Cost and tests** of F2.22b2. Benchmark `meter_step` (`notation_view`): 72.55 M instructions (normal), 285.07 M
 (heavy); model tests and one more step in the property test of step input; `tests/meters.rs` with real keys and
 clicks; screenshots `meter-dialog` and `score-window-meter`; both guides.
 
