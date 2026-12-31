@@ -602,7 +602,8 @@ Measure properties…*:
 )
 
 Rests follow the new length: they are added to a longer measure, and those that no longer fit go away. Your notes
-always stay. If they are too many for the measure, a small *+* appears above it; a small *−* marks a measure shorter
+always stay. A pickup made longer, or normal again, gets its rests at the start: the notes keep their place before the
+next measure. If they are too many for the measure, a small *+* appears above it; a small *−* marks a measure shorter
 than its time signature. The two signs are only on the screen.
 
 #screenshot(

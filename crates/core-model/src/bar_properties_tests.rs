@@ -123,6 +123,62 @@ fn a_short_voice_is_cut_too() {
     );
 }
 
+/// A pickup that grows gets its rests at the start, in every voice: the notes keep their place before
+/// the barline, with the dynamic and the hairpin on them; a hairpin that ends on the barline stays.
+#[test]
+fn a_pickup_grows_at_its_start() {
+    let mut s = score(meter(&[4], 4), 2);
+    resize(&mut s, 0, irregular(d(1, 4), BarKind::AlignEnd));
+    s.overwrite(0, d(0, 1), chord(v(BaseValue::Eighth), p(Step::C, 5)));
+    s.overwrite(0, d(1, 8), chord(v(BaseValue::Eighth), p(Step::D, 5)));
+    let instrument = s.doc().voice(s.voice).unwrap().0.id();
+    let at = |s: &Score, bar, offset| crate::ScorePoint::new(s.bar(bar), offset);
+    let (first, second) = (at(&s, 0, d(0, 1)), at(&s, 0, d(1, 8)));
+    let next = at(&s, 1, d(0, 1));
+    let placement = crate::DynamicPlacement::instrument(crate::step_input_tests::staff_of(&s));
+    for spec in [
+        crate::MarkSpec::Dynamic {
+            instrument,
+            at: first,
+            placement,
+            mark: crate::DynamicMark::from_text("p").unwrap(),
+        },
+        crate::MarkSpec::Hairpin {
+            instrument,
+            start: second,
+            end: next,
+            placement,
+            shape: crate::HairpinShape::CRESCENDO,
+        },
+    ] {
+        s.run(&Command::AddMark(spec));
+    }
+    resize(&mut s, 0, None);
+    assert_eq!(shown(&s, 0), cell(&["0 r2.", "3/4 C5 8", "7/8 D5 8"]));
+    let owner = s.doc().voice(s.voice).unwrap().0;
+    assert_eq!(owner.dynamics()[0].at(), at(&s, 0, d(3, 4)));
+    let hairpin = &owner.hairpins()[0];
+    assert_eq!((hairpin.start(), hairpin.end()), (at(&s, 0, d(7, 8)), next));
+    assert_eq!(bar_fullness(s.doc(), BarIndex::new(0)), None);
+}
+
+/// A longer pickup grows at its start too. One made of a whole bar of notes, too many for it, is as it
+/// was when it is normal again: nothing is pushed past the barline.
+#[test]
+fn a_pickup_grows_no_further_than_the_barline() {
+    let mut s = score(meter(&[4], 4), 2);
+    resize(&mut s, 0, irregular(d(1, 4), BarKind::AlignEnd));
+    s.overwrite(0, d(0, 1), chord(v(BaseValue::Quarter), p(Step::C, 5)));
+    resize(&mut s, 0, irregular(d(2, 4), BarKind::AlignEnd));
+    assert_eq!(shown(&s, 0), cell(&["0 r4", "1/4 C5 4"]));
+    s.overwrite(1, d(0, 1), chord(v(BaseValue::Half), p(Step::C, 5)));
+    s.overwrite(1, d(1, 2), chord(v(BaseValue::Half), p(Step::D, 5)));
+    let full = shown(&s, 1);
+    resize(&mut s, 1, irregular(d(1, 4), BarKind::AlignEnd));
+    resize(&mut s, 1, None);
+    assert_eq!(shown(&s, 1), full);
+}
+
 /// Notes are never removed: the bar is overfull, and says so; regular again, it is as it was.
 #[test]
 fn notes_stay_in_a_short_bar() {

@@ -256,13 +256,17 @@ impl Region {
         Ok(Some(start.checked_add(point.offset)?))
     }
 
-    /// A point moved into the new bars (ADR-0026 R7): unchanged outside the region. O(log n).
-    fn moved(&self, doc: &Document, point: ScorePoint) -> Result<ScorePoint, DocumentError> {
+    /// A point moved into the new bars (ADR-0026 R7); `None` outside the region. O(log n).
+    fn moved(
+        &self,
+        doc: &Document,
+        point: ScorePoint,
+    ) -> Result<Option<ScorePoint>, DocumentError> {
         let Some(p) = self.position(doc, point)? else {
-            return Ok(point);
+            return Ok(None);
         };
         let (k, offset) = self.grid.locate(p, false)?;
-        Ok(ScorePoint::new(self.bar(k)?, offset))
+        Ok(Some(ScorePoint::new(self.bar(k)?, offset)))
     }
 
     /// Where the old music ends in the last new bar. O(1).
@@ -341,7 +345,7 @@ pub(crate) fn rewrite(
     let short = short_voices(tx.document(), &region)?;
     move_events(tx, &region)?;
     // 6. The marks and the form.
-    move_marks(tx, &region)?;
+    move_marks(tx, &|doc, point, _| region.moved(doc, point))?;
     move_form(tx, &region)?;
 
     // 7. The meter map, then the bars no longer needed.
@@ -1130,101 +1134,111 @@ pub(crate) fn write_parts(
     Ok(())
 }
 
-/// Step 6 for the marks with a point (ADR-0026 R7): every mark with a point (or an end) in the
-/// region is removed, then inserted again at its moved points. O(k) edits for the k marks
-/// concerned, each O(list).
-fn move_marks(tx: &mut Transaction<'_>, region: &Region) -> Result<(), CommandError> {
+/// What a point of a mark says, for a move that treats the start of a bar in a special way
+/// (`crate::bar_properties`, where the music of a pickup moves and its barline does not).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PointKind {
+    /// Where a mark on the notes stands or starts: a dynamic, a hairpin, an ottava line.
+    Music,
+    /// The exclusive end of a line: at the start of a bar, the music before that bar.
+    End,
+    /// Something in force from there on: a clef, a key, a tempo, a pass rule.
+    State,
+}
+
+/// Where a point of a mark goes, or `None` if it stays ([`move_marks`]).
+pub(crate) type MovePoint<'a> =
+    dyn Fn(&Document, ScorePoint, PointKind) -> Result<Option<ScorePoint>, DocumentError> + 'a;
+
+/// Step 6 for the marks with a point (ADR-0026 R7): every mark with a point (or an end) that
+/// `to` moves is removed, then inserted again at its moved points; `to` answers `None` for a point
+/// that stays. O(marks of the score) calls of `to`, and O(k) edits for the k marks moved, each
+/// O(list).
+///
+/// # Errors
+/// Those of `to`; the edits'.
+pub(crate) fn move_marks(tx: &mut Transaction<'_>, to: &MovePoint<'_>) -> Result<(), CommandError> {
+    use PointKind::{End, Music, State};
     let doc = tx.document();
-    let touches = |point: ScorePoint| region.old_index(doc, point.bar).is_some();
+    // Both ends of a line, or `None` when neither moves.
+    let ends = |start: ScorePoint, kind, end: ScorePoint| -> Result<_, DocumentError> {
+        let (a, b) = (to(doc, start, kind)?, to(doc, end, End)?);
+        Ok((a.is_some() || b.is_some()).then(|| (a.unwrap_or(start), b.unwrap_or(end))))
+    };
     let mut moved: Vec<Object> = Vec::new();
     for instrument in doc.instruments() {
         let owner = instrument.id();
-        for d in instrument.dynamics().iter().filter(|d| touches(d.at())) {
-            moved.push(Object::Dynamic {
-                instrument: owner,
-                dynamic: d.with_point(region.moved(doc, d.at())?),
-            });
-        }
-        for h in instrument
-            .hairpins()
-            .iter()
-            .filter(|h| touches(h.start()) || touches(h.end()))
-        {
-            moved.push(Object::Hairpin {
-                instrument: owner,
-                hairpin: h.with_points(region.moved(doc, h.start())?, region.moved(doc, h.end())?),
-            });
-        }
-        for o in instrument
-            .ottavas()
-            .iter()
-            .filter(|o| touches(o.start()) || touches(o.end()))
-        {
-            moved.push(Object::Ottava(o.with_points(
-                region.moved(doc, o.start())?,
-                region.moved(doc, o.end())?,
-            )));
-        }
-        for r in instrument
-            .pass_rules()
-            .iter()
-            .filter(|r| touches(r.start()) || touches(r.end()))
-        {
-            moved.push(Object::PassRule {
-                instrument: owner,
-                rule: r.with_points(region.moved(doc, r.start())?, region.moved(doc, r.end())?),
-            });
-        }
-        for m in instrument
-            .key_overrides()
-            .as_slice()
-            .iter()
-            .filter(|m| touches(m.point()))
-        {
-            moved.push(Object::KeyOverride {
-                instrument: owner,
-                mark: m.moved_to(region.moved(doc, m.point())?),
-            });
-        }
-        for staff in instrument.staves() {
-            for m in staff
-                .clef_changes()
-                .as_slice()
-                .iter()
-                .filter(|m| touches(m.point()))
-            {
-                moved.push(Object::ClefChange {
-                    staff: staff.id(),
-                    mark: m.moved_to(region.moved(doc, m.point())?),
+        for d in instrument.dynamics() {
+            if let Some(point) = to(doc, d.at(), Music)? {
+                moved.push(Object::Dynamic {
+                    instrument: owner,
+                    dynamic: d.with_point(point),
                 });
             }
         }
+        for h in instrument.hairpins() {
+            if let Some((start, end)) = ends(h.start(), Music, h.end())? {
+                moved.push(Object::Hairpin {
+                    instrument: owner,
+                    hairpin: h.with_points(start, end),
+                });
+            }
+        }
+        for o in instrument.ottavas() {
+            if let Some((start, end)) = ends(o.start(), Music, o.end())? {
+                moved.push(Object::Ottava(o.with_points(start, end)));
+            }
+        }
+        for r in instrument.pass_rules() {
+            if let Some((start, end)) = ends(r.start(), State, r.end())? {
+                moved.push(Object::PassRule {
+                    instrument: owner,
+                    rule: r.with_points(start, end),
+                });
+            }
+        }
+        for m in instrument.key_overrides().as_slice() {
+            if let Some(point) = to(doc, m.point(), State)? {
+                moved.push(Object::KeyOverride {
+                    instrument: owner,
+                    mark: m.moved_to(point),
+                });
+            }
+        }
+        for staff in instrument.staves() {
+            for m in staff.clef_changes().as_slice() {
+                if let Some(point) = to(doc, m.point(), State)? {
+                    moved.push(Object::ClefChange {
+                        staff: staff.id(),
+                        mark: m.moved_to(point),
+                    });
+                }
+            }
+        }
     }
-    for m in doc
-        .key_changes()
-        .as_slice()
-        .iter()
-        .filter(|m| touches(m.point()))
-    {
-        moved.push(Object::KeyChange(m.moved_to(region.moved(doc, m.point())?)));
+    for m in doc.key_changes().as_slice() {
+        if let Some(point) = to(doc, m.point(), State)? {
+            moved.push(Object::KeyChange(m.moved_to(point)));
+        }
     }
     for m in doc.tempo_marks().as_slice() {
-        let gradual_end = match m.value().change() {
-            Some(TempoMarkChange::Gradual(g)) => Some(g),
+        let start = to(doc, m.point(), State)?;
+        let end = match m.value().change() {
+            Some(TempoMarkChange::Gradual(g)) => to(doc, g.end, End)?,
             _ => None,
         };
-        if !touches(m.point()) && !gradual_end.is_some_and(|g| touches(g.end)) {
+        if start.is_none() && end.is_none() {
             continue;
         }
-        let value = match gradual_end {
-            Some(g) => m.value().with_gradual_end(region.moved(doc, g.end)?)?,
+        let value = match end {
+            Some(end) => m.value().with_gradual_end(end)?,
             None => m.value().clone(),
         };
-        let to = region.moved(doc, m.point())?;
+        let at = start.unwrap_or_else(|| m.point());
         moved.push(Object::TempoMark(Mark::new(
             m.id(),
-            to.bar,
-            to.offset,
+            at.bar,
+            at.offset,
             value,
         )));
     }

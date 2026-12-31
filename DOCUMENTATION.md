@@ -3583,6 +3583,9 @@ step.
 `delete_bars_commands` prepares the `DeleteBars` for the selection: only the bars that hold something selected,
 one command for each run of neighbouring bars, from the last to the first, so that every index stays right.
 
+**One time signature.** Bars put in at the start take the meter of the old first bar, which used to keep it too: 4/4
+was printed twice. `AddBars` takes the second away (F2.22b3).
+
 **Tests.** `bar_input_tests.rs` (6): the rests on every staff at the start, in the middle and at the end, bars
 before a pickup, the refusal in the repeat, the limit of bars, the bars of a selection, the deletion. The
 property test of note input has one more step, the 16th.
@@ -3648,6 +3651,12 @@ longer bar is filled up, a shorter one loses the rests that no longer fit, and t
 bar of rests alone gets one whole-bar rest. Notes are never removed: the bar is then overfull, a valid state. A voice
 that ended before the bar did is left as it is. Over a bar repeat the refusal is `LengthInBarRepeat`.
 
+**A pickup grows at its start.** It is the end of a bar, so when it becomes longer its notes stay before the next
+barline and the rests come first (`grow_at_start`): from a pickup of 1/4 to a normal 4/4, three beats of rests and then
+the same notes. All the voices move together, with the dynamics, hairpins and ottava lines; what stands on the barline
+(a clef, a key, a tempo) does not. The marks are moved by `rewrite::move_marks`, shared with the meter change. A bar
+that held too much music moves only as far as the barline.
+
 **Fuller or shorter.** `bar_fullness` answers `More` for a bar longer than its meter or with music past its end,
 `Less` for a shorter one, nothing for a free one.
 
@@ -3655,7 +3664,7 @@ that ended before the bar did is left as it is. Over a bar repeat the refusal is
 pickup. When that pickup was not counted, the bar after it became 0. Now only a counted pickup is 0, and the first
 full bar is 1 either way.
 
-**Tests.** `bar_properties_tests.rs` (7), one case more in `meter_map_cases.rs`; the property test of note input has
+**Tests.** `bar_properties_tests.rs` (9), one case more in `meter_map_cases.rs`; the property test of note input has
 one more step, the 18th.
 
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)

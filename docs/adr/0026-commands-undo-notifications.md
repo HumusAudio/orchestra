@@ -190,7 +190,9 @@ insertion/deletion and the bulk edit of its maps (ADR-0022 §8).
 Inserting bars before bar *i*:
 
 - the new bars are empty and take the meter (and the clef, the key, the tempo) in force just
-  before *i* — at *i* = 0, those of bar 0; a meter change, a mark or a form marking at the start
+  before *i* — at *i* = 0, those of bar 0 (precision of F2.22b3, owner's choice of 2026-12-31: the
+  user's command, `AddBars`, then takes the repeated meter change away from the old first bar;
+  `InsertBars` still leaves it, §12); a meter change, a mark or a form marking at the start
   of bar *i* stays with bar *i*, which moves after the new bars;
 - position-anchored ranges that span the point (hairpins, pass rules, voltas, repeated sections)
   grow to include the new bars, because their ends are `BarId`s;

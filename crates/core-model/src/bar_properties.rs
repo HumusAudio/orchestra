@@ -15,20 +15,27 @@
 //! with rests, a shorter one loses those that no longer fit. Notes are never removed: a bar too short
 //! for them is overfull, a valid state (ADR-0022 §4) that the + shows.
 //!
+//! ## A pickup grows at its start
+//! A pickup is the end of a bar whose beginning is not there. Made longer, it gets that beginning:
+//! its music keeps its place against the next barline, with the marks on it (dynamics, hairpins,
+//! ottava lines), and the missing rests come before it ([`grow_at_start`]; the owner's request of
+//! 2026-12-31).
+//!
 //! # Cost
 //! Reading is O(log m) for the m entries of the meter map; a new length is one rebuild of the map
 //! plus O(voices + events of the bar). [`bar_fullness`] is O(voices).
 
 use orchestra_core_time::{BarIndex, BarKind, Duration, IrregularBar, Meter, Rational};
 
-use crate::command::Command;
+use crate::command::{Command, replace_event_at};
 use crate::document::{Document, DocumentError};
 use crate::edit::{Edit, ObjectRef};
 use crate::editor::{CommandError, Transaction};
 use crate::event::{EventBody, PlacedEvent, RestValue};
 use crate::id::{BarId, EventId, VoiceId};
+use crate::marks::ScorePoint;
 use crate::meter_command::MeterMode;
-use crate::rewrite::is_plain_rest;
+use crate::rewrite::{PointKind, is_plain_rest, move_marks};
 
 /// What a bar is, beyond its music: the content of the *Measure properties…* dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -208,6 +215,7 @@ pub(crate) fn resize_bar(
 ) -> Result<(), CommandError> {
     let index = tx.document().bar_index(bar)?;
     let old = tx.document().meter_map().bar_length(index)?;
+    let pickup = irregular_at(tx.document(), index).is_some_and(|i| i.kind == BarKind::AlignEnd);
     crate::meter_command::set_irregular_bar(tx, bar, irregular, MeterMode::KeepBars).map_err(
         |error| match error {
             // Named for what the user asked, as for a meter change.
@@ -228,10 +236,74 @@ pub(crate) fn resize_bar(
         .filter(|voice| !voice.events_at(index).is_empty())
         .map(crate::document::Voice::id)
         .collect();
+    let shift = if pickup {
+        grow_at_start(tx, &voices, (bar, index), (old, new))?
+    } else {
+        Duration::ZERO
+    };
+    // Where the old bar ends now, for the rests after the music.
+    let old = old.checked_add(shift)?;
     for voice in voices {
         fit_rests(tx, voice, (bar, index), (old, new))?;
     }
     Ok(())
+}
+
+/// Moves the music of a pickup, `old` long, to the end of the bar it has become, `new` long, with
+/// rests before it, and answers by how much; the bar has its new length already. Every voice and
+/// mark moves by the same amount: what the longest voice leaves free, so that a pickup that held too
+/// much music (a whole bar made a pickup, and now normal again) is not pushed past the barline.
+///
+/// What stands on the barline stays there: a clef, a key, a tempo, and the end of a line that came
+/// from the bar before.
+///
+/// # Complexity
+/// O(events of the bar) edits, plus those of [`move_marks`].
+fn grow_at_start(
+    tx: &mut Transaction<'_>,
+    voices: &[VoiceId],
+    (bar, index): (BarId, BarIndex),
+    (old, new): (Duration, Duration),
+) -> Result<Duration, CommandError> {
+    let mut end = old;
+    // The voices to move, with their events: one that is silent, whole-bar rest or plain rests,
+    // becomes a whole-bar rest anyway (`fit_rests`).
+    let mut moving: Vec<(VoiceId, Vec<PlacedEvent>)> = Vec::new();
+    for &voice in voices {
+        let (_, content) = tx
+            .document()
+            .voice(voice)
+            .ok_or(DocumentError::UnknownVoice(voice))?;
+        let events = content.events_at(index);
+        end = end.max(music_end(content, events, old)?);
+        let silent = events.iter().all(|placed| {
+            is_plain_rest(placed.event(), content.home_staff())
+                || matches!(placed.event().body(), EventBody::Rest(rest) if rest.value() == RestValue::WholeBar)
+        });
+        if !silent {
+            moving.push((voice, events.to_vec()));
+        }
+    }
+    if end >= new || moving.is_empty() {
+        return Ok(Duration::ZERO);
+    }
+    let shift = new.checked_sub(end)?;
+    for (voice, events) in moving {
+        // In order, so that grace notes at the same place stay in theirs.
+        for placed in events {
+            let offset = placed.offset().checked_add(shift)?;
+            replace_event_at(tx, voice, bar, offset, placed.event().clone())?;
+        }
+        crate::step_input::fill_rests(tx, voice, bar, Duration::ZERO, shift)?;
+    }
+    move_marks(tx, &|_, point, kind| {
+        let on_barline = point.offset == Duration::ZERO && kind != PointKind::Music;
+        if point.bar != bar || on_barline {
+            return Ok(None);
+        }
+        Ok(Some(ScorePoint::new(bar, point.offset.checked_add(shift)?)))
+    })?;
+    Ok(shift)
 }
 
 /// Makes the rests of `voice` in one bar fit its length, `new` where it was `old`. A voice that ended

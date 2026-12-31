@@ -3829,6 +3829,9 @@ da `InsideBarRepeat` perché la frase mostrata all'utente è un'altra.
 `delete_bars_commands` prepara i `DeleteBars` per la selezione: solo le battute che contengono qualcosa di
 selezionato, un comando per ogni serie di battute vicine, dall'ultima alla prima, così ogni indice resta giusto.
 
+**Una sola indicazione metrica.** Le battute inserite all'inizio prendono il metro della vecchia prima battuta, che lo
+conservava: il 4/4 compariva due volte. `AddBars` toglie il secondo (F2.22b3).
+
 **Test.** `bar_input_tests.rs` (6): le pause su ogni rigo all'inizio, in mezzo e alla fine, le battute prima di
 un'anacrusi, il rifiuto nella ripetizione, il limite di battute, le battute di una selezione, l'eliminazione. Il
 test a proprietà dell'inserimento note ha un passo in più, il 16.
@@ -3896,6 +3899,12 @@ fine viene tagliata. Una battuta di sole pause riceve una pausa di battuta inter
 battuta è allora troppo piena, uno stato valido. Una voce che finiva prima della battuta resta com'è. Sopra una
 ripetizione di battuta il rifiuto è `LengthInBarRepeat`.
 
+**Un levare cresce dall'inizio.** È la fine di una battuta, perciò quando diventa più lungo le sue note restano prima
+della stanghetta successiva e le pause vengono davanti (`grow_at_start`): da un levare di 1/4 a un 4/4 normale, tre
+movimenti di pausa e poi le stesse note. Tutte le voci si spostano insieme, con dinamiche, forcelle e linee d'ottava;
+ciò che sta sulla stanghetta (una chiave, un'armatura, un tempo) no. I segni li sposta `rewrite::move_marks`, in comune
+con il cambio di metro. Una battuta con troppa musica si sposta solo fino alla stanghetta.
+
 **Più piena o più corta.** `bar_fullness` risponde `More` per una battuta più lunga del suo metro o con musica oltre la
 fine, `Less` per una più corta, niente per una libera.
 
@@ -3903,7 +3912,7 @@ fine, `Less` per una più corta, niente per una libera.
 era in levare. Se quel levare non era contato, la battuta dopo diventava 0. Ora solo un levare contato è 0, e la prima
 battuta intera è 1 in ogni caso.
 
-**Test.** `bar_properties_tests.rs` (7), un caso in più in `meter_map_cases.rs`; il test di proprietà dell'inserimento
+**Test.** `bar_properties_tests.rs` (9), un caso in più in `meter_map_cases.rs`; il test di proprietà dell'inserimento
 note ha un passo in più, il diciottesimo.
 
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)

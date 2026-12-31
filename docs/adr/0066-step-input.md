@@ -885,7 +885,7 @@ clicks; screenshots `meter-dialog` and `score-window-meter`; both guides.
 - **AH13 — Bar numbers are drawn** (choice A), at the start of each system.
 - **AH14 — A small + or −** above a bar fuller or shorter than its meter, on the screen only.
 
-Details of the writing, to be confirmed by the owner: the dialog is in the *Format* menu, without a key, and is about
+Details of the writing, confirmed by the owner on 2026-12-31: the dialog is in the *Format* menu, without a key, and is about
 the first selected bar alone. The bar changes in place and what follows moves in time (`KeepBars`). The rests follow the
 new length (`Command::ResizeBar`), notes are never removed. *Pickup* proposes one unit of the meter and must be shorter
 than it; another length typed into a normal bar makes it incomplete or longer. A length change over a bar repeat has
@@ -893,6 +893,14 @@ its own reason (`LengthInBarRepeat`). The numbering restarts from 0 to 9999. The
 numbering restarts there; a system whose first bar is not counted shows none. The numbers are in the italic of the
 score's words. The + stands for a bar longer than its meter or with too much music, the − for a shorter one; a free bar
 has neither. They have the caret's colour, and the screen reader says them of one selected bar.
+
+**A pickup grows at its start** (the owner's request after the hand test, 2026-12-31). A pickup made normal, or only
+longer, keeps its music where it is against the next barline, and the missing rests come before it. Every voice moves by
+the same amount, with its dynamics, hairpins and ottava lines; a clef, a key or a tempo on the barline stays. A bar with
+too much music for it moves only as far as the barline.
+
+**Precision of ADR-0026 §6** (same day). `AddBars` at the start of the score leaves one time signature, on the new
+first bar.
 
 **Precision of ADR-0018 §5.** The first bar is number 0 only if it is a **counted** pickup. With a pickup left out of the
 numbering the next bar was 0 too, and AH12 could not give it 1.

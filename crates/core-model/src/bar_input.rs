@@ -23,7 +23,7 @@ use orchestra_core_time::{BarIndex, Duration};
 
 use crate::command::{Command, insert_bars};
 use crate::document::{Document, DocumentError};
-use crate::edit::ObjectRef;
+use crate::edit::{Edit, MeterEdit, ObjectRef};
 use crate::editor::{CommandError, Transaction};
 use crate::id::VoiceId;
 use crate::selection::{Selected, Selection};
@@ -52,6 +52,15 @@ pub(crate) fn add_bars(
         }
         other => other,
     })?;
+    // The old first bar kept a copy of its meter, which the new first bar says already (ADR-0026 §6,
+    // as made precise in F2.22b3): the time signature would be printed twice.
+    let next = tx.document().bars().id_at(BarIndex::new(count));
+    if at == BarIndex::FIRST
+        && count > 0
+        && let Some(bar) = next
+    {
+        tx.apply(Edit::Meter(MeterEdit::MeterChange { bar, change: None }))?;
+    }
     rest_bars(tx, at, count)
 }
 
