@@ -34,6 +34,9 @@ menu-edit-paste = Einfügen
     .mnemonic = i
 menu-edit-delete = Löschen
     .mnemonic = s
+# F2.22b1 (ADR-0066 AH3): the bars themselves go, on every staff. Glossary: insert_bars.
+menu-edit-delete-bars = Ausgewählte Takte löschen
+    .mnemonic = t
 menu-edit-select-all = Alles auswählen
     .mnemonic = l
 # F2.22f2 (ADR-0066 AB10): the next name of the same sound (C sharp, D flat). Glossary: next_spelling.
@@ -59,6 +62,15 @@ menu-add = Hinzufügen
     .mnemonic = i
 menu-add-instruments = Instrumente…
     .mnemonic = i
+# F2.22b1 (ADR-0066 AH1): empty bars put in. Glossary: insert_bars.
+menu-add-bars = Takte
+    .mnemonic = k
+menu-add-insert-bar = Einen Takt davor einfügen
+    .mnemonic = d
+menu-add-insert-bars = Takte einfügen…
+    .mnemonic = t
+menu-add-append-bar = Einen Takt am Ende hinzufügen
+    .mnemonic = e
 menu-add-tuplets = N-tolen
     .mnemonic = n
 menu-add-plain-values = In normale Noten umwandeln
@@ -231,6 +243,18 @@ score-measures-cleared = { $count ->
         [one] Takt geleert
        *[other] Takte geleert
     }
+# F2.22b1 (ADR-0066 AH2-AH4): bars put in, bars taken away on every staff, and why not.
+score-measures-added = { $count ->
+        [one] Takt hinzugefügt
+       *[other] { $count } Takte hinzugefügt
+    }
+score-measures-deleted = { $count ->
+        [one] Takt gelöscht
+       *[other] { $count } Takte gelöscht
+    }
+score-refused-insert-repeat = In eine Taktwiederholung können keine Takte eingefügt werden
+score-refused-no-measures-left = Eine Partitur braucht mindestens einen Takt
+score-refused-too-many-measures = So viele Takte kann eine Partitur nicht haben
 # F2.22d2a (ADR-0066 V3–V8): $count lines added, tuplets unmade, objects removed by Delete, and two
 # refusals. Glossary: ottava_actions, plain_values, objects_deleted.
 score-ottava-added = { $count ->
@@ -431,6 +455,17 @@ score-respelled-none = Die Noten sind bereits nach der Tonart geschrieben
 dynamic-dialog-title = Dynamikangabe
 dynamic-dialog-message = Geben Sie ein Zeichen ein, zum Beispiel mf oder sfz, oder Wörter, zum Beispiel più f. Die Angabe steht am Anfang der Auswahl und gilt für das ganze Instrument.
 dynamic-dialog-label = Dynamikangabe
+# The dialog of menu-add-insert-bars (F2.22b1, ADR-0066 AH1), with dialog-ok and dialog-cancel: how
+# many bars, where they go, and what shows under a number it cannot use. Glossary: insert_bars.
+bars-dialog-title = Takte einfügen
+bars-dialog-message = Die neuen Takte sind in allen Notensystemen leer.
+bars-dialog-count = Anzahl der Takte
+bars-dialog-place = Wo
+bars-dialog-before = Vor der Auswahl
+bars-dialog-after = Nach der Auswahl
+bars-dialog-start = Am Anfang der Partitur
+bars-dialog-end = Am Ende der Partitur
+bars-dialog-wrong = Geben Sie eine Zahl von 1 bis { $most } ein.
 key-dialog-title = Tonart
 key-dialog-message = Die Tonart gilt vom Anfang des ersten ausgewählten Takts bis zum nächsten Tonartwechsel.
 key-dialog-instruments = Dies ist die klingende Tonart: Transponierende Instrumente zeigen ihre eigene. Instrumente mit eigener Tonart behalten sie.

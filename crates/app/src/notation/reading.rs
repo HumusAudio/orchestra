@@ -181,6 +181,12 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
         }
         CommandError::Document(DocumentError::BarRepeatGroup(_)) => "score-refused-repeat-two",
         CommandError::Document(DocumentError::InsideBarRepeat(_)) => "score-refused-repeat-beside",
+        // Bars put in and taken away (F2.22b1, precisions AH3, AH4).
+        CommandError::Document(DocumentError::InsertInBarRepeat(_)) => {
+            "score-refused-insert-repeat"
+        }
+        CommandError::Document(DocumentError::NoBarsLeft) => "score-refused-no-measures-left",
+        CommandError::Document(DocumentError::TooManyBars) => "score-refused-too-many-measures",
         CommandError::Document(DocumentError::BreakInBarRepeat(_)) => "score-refused-repeat-break",
         CommandError::Document(DocumentError::BarRepeatLength(_)) => "score-refused-repeat-length",
         CommandError::Document(DocumentError::Invalid(Violation::BarRepeatAcrossForm(_))) => {
@@ -266,6 +272,30 @@ pub(crate) fn bars_cleared(count: u32, localizer: &Localizer) -> Option<String> 
         &[("count", u64::from(count))],
         localizer,
     )
+}
+
+/// What the user hears and sees after `count` bars were put in (F2.22b1, ADR-0066 precision AH2).
+pub(crate) fn bars_added(count: u32, localizer: &Localizer) -> Option<String> {
+    news(
+        "score-measures-added",
+        &[("count", u64::from(count))],
+        localizer,
+    )
+}
+
+/// What the user hears and sees after `count` bars were taken away on every staff (F2.22b1,
+/// precision AH3).
+pub(crate) fn bars_deleted(count: u32, localizer: &Localizer) -> Option<String> {
+    news(
+        "score-measures-deleted",
+        &[("count", u64::from(count))],
+        localizer,
+    )
+}
+
+/// What the *Insert measures…* dialog says of a number that is not one from 1 to `most`.
+pub(crate) fn wrong_count(most: u32, localizer: &Localizer) -> Option<String> {
+    news("bars-dialog-wrong", &[("most", u64::from(most))], localizer)
 }
 
 /// What happened to bar-repeat signs, for [`bar_repeats`] (F2.22d3).

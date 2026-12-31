@@ -75,10 +75,10 @@ use orchestra_core_model::{
     HairpinShape, HairpinStyle, InstrumentKind, Move, NewBody, NewEvent, NoteId, NoteValue,
     ObjectRef, OttavaKind, Pitch, PitchShift, Placement, RestValue, Selected, Selection, SlurId,
     StaffId, StemDirection, Step, TrackId, Transaction, Tuplet, VoiceId, add_ottava_commands,
-    dynamic_commands, hairpin_commands, holds_only_rests, interval_above, key_commands,
-    next_spelling_commands, note_above, plain_value_runs, remove_ottava_commands, respell_commands,
-    slur_between, slur_commands, slur_side_command, staff_voice, staff_voice_for_entry,
-    voice_move_units, voice_rank,
+    delete_bars_commands, dynamic_commands, hairpin_commands, holds_only_rests, interval_above,
+    key_commands, next_spelling_commands, note_above, plain_value_runs, remove_ottava_commands,
+    respell_commands, slur_between, slur_commands, slur_side_command, staff_voice,
+    staff_voice_for_entry, voice_move_units, voice_rank,
 };
 use orchestra_core_time::{BarIndex, Duration};
 use orchestra_i18n::Localizer;
@@ -88,6 +88,7 @@ use orchestra_ui::{ActionId, ActionState, DisplayList};
 use super::MainWindow;
 use crate::WindowMessage;
 use crate::actions::ActionIds;
+use crate::bars_dialog::{BarsDialog, BarsMessage, BarsPlace};
 use crate::dynamic_dialog::{DynamicDialog, DynamicMessage};
 use crate::instrument_dialog::{InstrumentDialog, InstrumentMessage, KindName};
 use crate::key_dialog::{KeyDialog, KeyMessage};
@@ -288,6 +289,14 @@ pub(super) enum InputStep {
     /// *Repeat previous measure*, *two measures*, *four measures* (F2.22d3, precision R2; F2.22g,
     /// AG1): repeat signs of one, two or four bars over the selected bars.
     RepeatBars(BarRepeatSpan),
+    /// *Insert one measure before*, Insert (F2.22b1, precision AH1).
+    InsertBar,
+    /// *Insert measures…*, Primary+Insert (F2.22b1): the dialog that asks how many, and where.
+    BarsDialog,
+    /// *Add one measure at the end*, Primary+B (F2.22b1).
+    AppendBar,
+    /// *Delete selected measures*, Primary+Delete (F2.22b1, precision AH3).
+    DeleteBars,
     /// *Instruments…* (F2.22e2, ADR-0068 AA1): the dialog that adds and removes instruments.
     Instruments,
     /// *Respell by key signature* (F2.22d2b, precision V10).
@@ -324,12 +333,39 @@ pub(super) enum ScoreInput {
     Key(KeyMessage),
     /// The *Dynamic…* dialog closed (F2.22f1): `true` for *OK*.
     Dynamic(bool),
+    /// What the *Insert measures…* dialog asks (F2.22b1).
+    Bars(BarsStep),
     /// A choice in the *Instruments…* dialog, or its closing (F2.22e2).
     Instruments(InstrumentMessage),
     /// A double click on the name of the instrument this staff belongs to (F2.22e3b).
     OpenNames(StaffId),
     /// What the dialog of an instrument's names asks (F2.22e3b).
     Names(NamesStep),
+}
+
+/// What the *Insert measures…* dialog asks the window (F2.22b1): its messages without what was typed
+/// or chosen, which the dialog keeps ([`bars_message`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum BarsStep {
+    /// The number or the place changed.
+    Changed,
+    /// *OK*.
+    Confirmed,
+    /// *Cancel*.
+    Cancelled,
+}
+
+/// A message of the *Insert measures…* `dialog` as the queue is drained (F2.22b1), as
+/// [`names_message`].
+fn bars_message(dialog: &mut Option<BarsDialog>, message: &BarsMessage) -> ScoreInput {
+    if let Some(dialog) = dialog {
+        dialog.choose(message);
+    }
+    ScoreInput::Bars(match message {
+        BarsMessage::Count(_) | BarsMessage::Place(_) => BarsStep::Changed,
+        BarsMessage::Confirmed => BarsStep::Confirmed,
+        BarsMessage::Cancelled => BarsStep::Cancelled,
+    })
 }
 
 /// What the dialog of an instrument's names asks the window (F2.22e3b): its messages without
@@ -458,15 +494,17 @@ fn dynamic_message(
 
 /// What a `message` of the score or of its dialogs asks, as the queue is drained; `None` for one that
 /// asks nothing more (a text typed in the *Dynamic…* dialog) or is not the score's. A function of the
-/// two dialogs with fields alone, since the queue is borrowed from the window meanwhile. O(1).
+/// three dialogs with fields alone, since the queue is borrowed from the window meanwhile. O(1).
 pub(super) fn score_message(
     dynamic: &mut Option<DynamicDialog>,
     names: &mut Option<NamesDialog>,
+    bars: &mut Option<BarsDialog>,
     message: WindowMessage,
 ) -> Option<ScoreInput> {
     Some(match message {
         WindowMessage::Key(message) => ScoreInput::Key(message),
         WindowMessage::Dynamic(message) => return dynamic_message(dynamic, message),
+        WindowMessage::Bars(message) => bars_message(bars, &message),
         WindowMessage::Instruments(message) => ScoreInput::Instruments(message),
         WindowMessage::Names(message) => names_message(names, &message),
         WindowMessage::OpenNames(staff) => ScoreInput::OpenNames(staff),
@@ -564,6 +602,27 @@ fn mark_states(
         .chain(music_actions(ids).map(|id| (id, state(music))))
 }
 
+/// The states of the commands on bars (F2.22b1, ADR-0066 precision AH1): one before the selection and
+/// the selected ones deleted need a `named` bar; the dialog and the bar at the end only a score with
+/// `staves` to see them on. O(1).
+fn bar_states(
+    ids: &ActionIds,
+    named: bool,
+    staves: bool,
+) -> impl Iterator<Item = (ActionId, ActionState)> {
+    [
+        (ids.insert_bar, named),
+        (ids.delete_bars, named),
+        (ids.insert_bars, staves),
+        (ids.append_bar, staves),
+    ]
+    .into_iter()
+    .map(|(id, enabled)| {
+        let checked = None;
+        (id, ActionState { enabled, checked })
+    })
+}
+
 /// `shape` as a word with dashes (*cresc.*, *dim.*) instead of a wedge. O(1).
 const fn as_text(shape: HairpinShape) -> HairpinShape {
     HairpinShape {
@@ -613,6 +672,10 @@ fn single_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
             ids.repeat_four_bars,
             InputStep::RepeatBars(BarRepeatSpan::Four),
         ),
+        (ids.insert_bar, InputStep::InsertBar),
+        (ids.insert_bars, InputStep::BarsDialog),
+        (ids.append_bar, InputStep::AppendBar),
+        (ids.delete_bars, InputStep::DeleteBars),
         (ids.instruments, InputStep::Instruments),
         (ids.respell, InputStep::Respell),
         (ids.ottava_alta, InputStep::Ottava(OttavaKind::OttavaAlta)),
@@ -681,6 +744,7 @@ impl MainWindow {
                 ScoreInput::Input(step) => self.input(step, list),
                 ScoreInput::Key(message) => self.key_message(message, list),
                 ScoreInput::Dynamic(confirmed) => self.dynamic_answer(confirmed, list),
+                ScoreInput::Bars(step) => self.bars_step(step, list),
                 ScoreInput::Instruments(message) => self.instrument_message(message, list),
                 ScoreInput::OpenNames(staff) => self.open_names_of(staff, list),
                 ScoreInput::Names(step) => self.names_step(step, list),
@@ -830,6 +894,10 @@ impl MainWindow {
             InputStep::Hairpin(shape) => self.set_hairpin(shape, list),
             InputStep::KeySignature => self.open_key_dialog(list),
             InputStep::RepeatBars(span) => self.repeat_bars(span, list),
+            InputStep::InsertBar => self.add_bars(1, BarsPlace::Before, list),
+            InputStep::BarsDialog => self.open_bars_dialog(list),
+            InputStep::AppendBar => self.add_bars(1, BarsPlace::End, list),
+            InputStep::DeleteBars => self.delete_bars(list),
             InputStep::Instruments => self.open_instrument_dialog(list),
             InputStep::Respell => self.respell(list),
             InputStep::FlipStem => self.flip(list),
@@ -1646,6 +1714,132 @@ impl MainWindow {
             self.show_input();
         }
         ran.is_ok()
+    }
+
+    /// The selection the commands on bars act on: the window's, or, in note input with nothing
+    /// selected (the caret at a gap or at the end), the caret's own bar.
+    fn bars_selection(&self) -> Selection {
+        let staff = self.caret.filter(|_| self.selection.is_empty()).zip(
+            self.flow
+                .as_ref()
+                .map(|flow| flow.project().editor().document()),
+        );
+        staff
+            .and_then(|(caret, document)| {
+                let staff = document.voice(caret.voice)?.1.home_staff();
+                let bar = caret.bar;
+                Some(Selection::Range(BarRange::single(BarCell { staff, bar })))
+            })
+            .unwrap_or_else(|| self.selection.clone())
+    }
+
+    /// Puts `count` empty bars in at `place` (F2.22b1, ADR-0066 precisions AH1, AH2, AH4), as one
+    /// [`Command::AddBars`]: one undo step. The selection stays on what it named, so a second
+    /// Insert puts another bar in the same place. The number of bars is said and shown: those at
+    /// the start or at the end may be out of sight. Nothing before or after without a selection.
+    fn add_bars(&mut self, count: u32, place: BarsPlace, list: &mut DisplayList) {
+        let selection = self.bars_selection();
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let span = selection.bar_span(document);
+        let at = match place {
+            BarsPlace::Before => span.map(|(first, _)| first),
+            BarsPlace::After => span.map(|(_, last)| BarIndex::new(last.get().saturating_add(1))),
+            BarsPlace::Start => Some(BarIndex::FIRST),
+            // Far below 2³² bars (`MAX_BARS`).
+            BarsPlace::End => u32::try_from(document.bars().len()).ok().map(BarIndex::new),
+        };
+        let Some(at) = at else {
+            return;
+        };
+        if self.run_commands(&[Command::AddBars { at, count }], list) {
+            self.say_and_show(|localizer| reading::bars_added(count, localizer));
+        }
+    }
+
+    /// Primary+Delete (F2.22b1, ADR-0066 precision AH3): the bars that hold something selected are
+    /// taken away on every staff ([`delete_bars_commands`]), without asking, in one undo step; how
+    /// many is said and shown. The bar that comes to the place of the first one is selected on the
+    /// same staff (the last bar when the end went), and note input goes on there: the keyboard
+    /// always stands somewhere. Every bar of the score is refused.
+    fn delete_bars(&mut self, list: &mut DisplayList) {
+        let selection = self.bars_selection();
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let commands = delete_bars_commands(document, &selection);
+        // The staff of the selection's cursor, and the first bar that goes.
+        let staff = Caret::start(document, &selection, None)
+            .and_then(|caret| Some(document.voice(caret.voice)?.1.home_staff()));
+        let (Some(staff), Some((first, _))) = (staff, selection.bar_span(document)) else {
+            return;
+        };
+        let count = commands.iter().fold(0_u32, |sum, command| match command {
+            Command::DeleteBars { count, .. } => sum.saturating_add(*count),
+            _ => sum,
+        });
+        // Not `run_commands`: note input is shown again only once its caret has a bar.
+        let ran = self.run_transaction(list, |tx| {
+            for command in &commands {
+                tx.execute(command)?;
+            }
+            Ok(())
+        });
+        if ran.is_err() {
+            return;
+        }
+        let Some(flow) = self.flow.as_ref() else {
+            return;
+        };
+        let bars = flow.project().editor().document().bars();
+        if let Some(bar) = bars.id_at(first).or_else(|| bars.ids().last().copied()) {
+            self.selection.select_bar(BarCell { staff, bar });
+        }
+        self.show_selection_now();
+        self.caret_to_selection();
+        self.sync_edit_actions();
+        self.say_and_show(|localizer| reading::bars_deleted(count, localizer));
+    }
+
+    /// *Insert measures…*, Primary+Insert (F2.22b1, ADR-0066 precision AH1): opens the dialog.
+    fn open_bars_dialog(&mut self, list: &mut DisplayList) {
+        let selection = self.bars_selection();
+        let (Some(flow), Some(localizer)) = (self.flow.as_ref(), self.localizer.as_deref()) else {
+            return;
+        };
+        let document = flow.project().editor().document();
+        let selected = selection.bar_span(document).is_some();
+        let menu = self.actions.as_ref().map(crate::actions::field_menu);
+        self.bars_dialog = BarsDialog::open(&mut self.ui, selected, menu.as_ref(), localizer, list);
+    }
+
+    /// A step of the *Insert measures…* dialog. *OK* with a good number closes it and puts the bars
+    /// in; with another one the dialog stays and says what is wrong.
+    fn bars_step(&mut self, step: BarsStep, list: &mut DisplayList) {
+        let (Some(dialog), Some(localizer)) =
+            (self.bars_dialog.as_mut(), self.localizer.as_deref())
+        else {
+            return;
+        };
+        match step {
+            BarsStep::Changed => dialog.clear_problem(&mut self.ui),
+            BarsStep::Cancelled => self.bars_dialog = None,
+            BarsStep::Confirmed => {
+                let Some((count, place)) = dialog.answer(&mut self.ui, localizer, list) else {
+                    return;
+                };
+                if let Some(dialog) = self.bars_dialog.take() {
+                    dialog.close(&mut self.ui, list);
+                }
+                // The focus came back to the score, whose message would make the reader say its
+                // text again after the news: dropped, as in `names_step`.
+                self.ui.take_messages().for_each(drop);
+                self.add_bars(count, place, list);
+            }
+        }
     }
 
     /// *Repeat previous measure*, *two measures*, *four measures* (F2.22d3 and F2.22g, ADR-0066
@@ -2659,6 +2853,13 @@ impl MainWindow {
         ]
     }
 
+    /// Whether the score has an instrument, hence a staff. O(1).
+    fn has_staves(&self) -> bool {
+        self.flow
+            .as_ref()
+            .is_some_and(|flow| !flow.project().editor().document().tracks().is_empty())
+    }
+
     /// Sets the states of the actions that depend on the document and on note input (choices J2
     /// and J6): N checked while note input is on; the durations, the dot, the letters and the
     /// rest enabled only then; Undo and Redo enabled when the editor has a step to undo or redo.
@@ -2683,7 +2884,7 @@ impl MainWindow {
             hairpin,
             slurs,
         ] = self.selection_kinds();
-        let range = self.selection.range().is_some();
+        let (range, staves) = (self.selection.range().is_some(), self.has_staves());
         let tuplets = [
             ids.tuplet_2,
             ids.tuplet_3,
@@ -2757,6 +2958,7 @@ impl MainWindow {
             .chain(tuplets.iter().map(|&id| (id, state(on || events || range))))
             .chain(mark_states(&ids, events || range, dynamic, hairpin))
             .chain(note_states(&ids, notes, slurs))
+            .chain(bar_states(&ids, on || keyed, staves))
             .chain([
                 // On a range it empties the bars (F2.22d1, U5).
                 (ids.delete, state(events || range || objects)),

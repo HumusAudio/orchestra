@@ -592,6 +592,36 @@ enarmonica*): il Do♯ diventa Re♭, e ogni altra pressione dà il nome seguent
 bemolli, poi di nuovo il primo. Il suono non cambia mai, e le note legate cambiano insieme. Con più note
 selezionate, ognuna passa al suo nome seguente.
 
+=== Aggiungere ed eliminare battute
+
+Le nuove battute arrivano vuote, con una pausa di battuta intera su ogni rigo. I comandi sono in *Aggiungi →
+Battute*:
+
+- *Ins*, o *Inserisci una battuta prima*, mette una battuta prima di quella selezionata. Premilo ancora per
+  metterne un'altra.
+- *Ctrl+B* (⌘B su macOS), o *Aggiungi una battuta alla fine*, allunga la partitura di una battuta, qualunque cosa
+  sia selezionata.
+- *Ctrl+Ins* (⌘Ins su macOS), o *Inserisci battute…*, chiede quante battute vuoi, fino a 999 alla volta, e dove:
+  prima o dopo la selezione, all'inizio o alla fine della partitura.
+
+#screenshot(
+  "/dist/screenshots/bars-dialog.png",
+  [*Aggiungi → Battute → Inserisci battute…*: quante battute, e dove.],
+)
+
+#screenshot(
+  "/dist/screenshots/score-window-bars.png",
+  [Una battuta inserita prima della seconda: è vuota su tutti i righi, e un messaggio lo conferma.],
+)
+
+Per togliere delle battute, selezionale e premi *Ctrl+Canc* o *Ctrl+Backspace* (⌘ su macOS), oppure scegli
+*Modifica → Elimina le battute selezionate*. Spariscono *su tutti i righi*, anche se ne hai selezionato uno
+solo, con tutto quello che contengono. Un messaggio dice quante sono, e *Modifica → Annulla* le riporta. *Canc* da
+solo invece svuota le battute e le lascia al loro posto.
+
+Una partitura ha sempre almeno una battuta, quindi non si possono eliminare tutte. E non si possono inserire
+battute dentro una ripetizione di battuta, cioè fra le battute ripetute e la fine del segno.
+
 === Ripetere le battute precedenti
 
 Quando una battuta è uguale a quella prima, puoi scrivere il segno di ripetizione al posto delle note.

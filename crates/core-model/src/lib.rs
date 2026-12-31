@@ -108,6 +108,9 @@
 // out of range, so use `get` and handle `None`, or iterate. Tests are exempt through clippy.toml.
 #![deny(clippy::indexing_slicing)]
 
+mod bar_input;
+#[cfg(test)]
+mod bar_input_tests;
 mod bar_repeat;
 mod breaks;
 #[cfg(test)]
@@ -199,6 +202,7 @@ mod voice_move;
 #[cfg(test)]
 mod voice_move_tests;
 
+pub use bar_input::delete_bars_commands;
 pub use bar_repeat::{BarRepeat, BarRepeatSpan, PassRule};
 pub use breaks::{BreakKind, SystemBreak};
 pub use change::{ChangeSet, OttavaReach};

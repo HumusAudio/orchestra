@@ -3558,6 +3558,34 @@ arrows cross a sign in one step.
 **Tests.** Five more in `repeat_input_tests.rs`: groups of two and four, one bar standing for its group,
 lengths, breaks, one stop. The property test draws the three spans.
 
+#### Bars put in and deleted (`bar_input`, F2.22b1)
+
+`Command::InsertBars` puts in bars with nothing in them, which is right for whoever imports a file. Someone who
+inserts a bar from the window expects a whole-bar rest on every staff instead. `src/bar_input.rs`
+(ADR-0066 AH1–AH4) adds the composed command, `Command::AddBars`:
+
+```rust
+pub(crate) fn add_bars(tx: &mut Transaction<'_>, at: BarIndex, count: u32) -> Result<(), CommandError> {
+    insert_bars(tx, at, count)?; // the refusal inside a bar repeat gets a name of its own
+    rest_bars(tx, at, count)
+}
+```
+
+`rest_bars` writes the rests in the first voice of every staff. Note input uses it too when it writes past the
+end of the score (`add_bars_until`), so there is one way only of making a new bar. One command means one undo
+step.
+
+**Inside a bar repeat** the insertion is refused with `DocumentError::InsertInBarRepeat`, apart from
+`InsideBarRepeat` because the sentence shown to the user is another one.
+
+**Which bars a selection names.** `Selection::bar_span` gives the first and the last; `key_bar` uses it now.
+`delete_bars_commands` prepares the `DeleteBars` for the selection: only the bars that hold something selected,
+one command for each run of neighbouring bars, from the last to the first, so that every index stays right.
+
+**Tests.** `bar_input_tests.rs` (6): the rests on every staff at the start, in the middle and at the end, bars
+before a pickup, the refusal in the repeat, the limit of bars, the bars of a selection, the deletion. The
+property test of note input has one more step, the 16th.
+
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)
 
 `src/stem.rs` (step F2.22c2b, ADR-0067, ADR-0066 M8–M10, the owner's choices N1–N7 of 2026-12-24)
@@ -11342,6 +11370,38 @@ the heavy one.
 sign, that no system cuts it, that the breaks after an edit are those of a fresh breaking, and a file with a
 break inside; the optimality test counts the new cost; `tests/note_input.rs` (+1) uses real keys. Screenshot
 `score-window-repeat-two`.
+
+#### Bars put in and deleted from the window (`bars_dialog`, `window`, F2.22b1)
+
+Four actions, all in the score's context: `notation.insert-bar` (Insert), `notation.insert-bars`
+(Primary+Insert), `notation.append-bar` (Primary+B) and `notation.delete-bars` (Primary+Delete and
+Primary+Backspace). 113 actions in all. The first three are in the *Add → Measures* submenu, the last in *Edit*.
+
+**`src/bars_dialog.rs`** asks how many bars, and where. It opens on 1, selected. "Before" and "after the
+selection" are there only when something is selected. The places are a list (`ListBox`) and not a row of
+buttons, because four phrases do not fit side by side. The dialog is `checked`: with a number that is not from 1
+to 999 it stays open and says why.
+
+**In `note_input.rs`**, `add_bars` runs one `AddBars` and leaves the selection where it was: a second Insert puts
+another bar in the same place. `delete_bars` deletes on all staves and then selects the bar that took the place
+of the first one, or the last one left:
+
+```rust
+if let Some(bar) = bars.id_at(first).or_else(|| bars.ids().last().copied()) {
+    self.selection.select_bar(BarCell { staff, bar });
+}
+```
+
+So the keyboard always stands somewhere, and note input goes on there. The number of bars is said and shown
+(`say_and_show`): those at the start or at the end may be out of sight. In note input with nothing selected, the
+bar is the blue line's (`bars_selection`).
+
+**Cost.** Benchmarks `insert_bar_step` and `delete_bars_step` (`notation_view`): 6.33 and 3.19 M
+instructions on the normal score, 83.15 and 73.84 M on the heavy one.
+
+**Tests.** `tests/note_input.rs` (+7) with real keys: Insert, Primary+B, the dialog with a wrong number and a
+right one, the deletion, the last bars and every bar, note input after a deletion, the refusal in the repeat.
+Screenshots `bars-dialog` and `score-window-bars`. Six languages, glossary `insert_bars`.
 
 #### Why a command did nothing (`toast`, `window`, F2.22h)
 

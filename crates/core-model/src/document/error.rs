@@ -198,6 +198,9 @@ pub enum DocumentError {
     /// A forced break before this bar and the group of a two- or four-bar repeat sign around it
     /// exclude each other: the sign needs its bars on one system (ADR-0066 AG8).
     BreakInBarRepeat(BarId),
+    /// Bars asked for between the source of this bar repeat and its end (ADR-0066 AH4): they would
+    /// change what the sign repeats, or stand under it.
+    InsertInBarRepeat(BarRepeatId),
     /// A bar repeat asked for in this bar, whose length is not that of the bar it would repeat
     /// (ADR-0066 R6).
     BarRepeatLength(BarId),
@@ -449,6 +452,9 @@ impl fmt::Display for DocumentError {
                 "a repeat sign of {} bars needs whole groups of them, or a bar followed by free ones",
                 span.bars()
             ),
+            Self::InsertInBarRepeat(id) => {
+                write!(f, "bars cannot be inserted inside bar repeat {}", id.get())
+            }
             Self::BreakInBarRepeat(id) => write!(
                 f,
                 "a break before bar {} would cut the group of a bar repeat",

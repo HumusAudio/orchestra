@@ -95,6 +95,11 @@
 //!   the re-layout of those cells, the layout.
 //! - `repeat_two_bars_step` (F2.22g, ADR-0066 AG2–AG7): *Repeat previous two measures* over the third and
 //!   fourth bars on every staff: as above, plus the systems broken again so that no pair is cut.
+//! - `insert_bar_step` (F2.22b1, ADR-0066 AH2): Insert before the range of `select_range`, near the
+//!   start: a bar with a whole-bar rest on every staff, every bar after it one place on, the
+//!   systems broken again, those in sight placed, the message shown, the layout.
+//! - `delete_bars_step` (F2.22b1, AH3): Primary+Delete on the same range: its bars gone on every staff
+//!   with all that was in them, the rest as above.
 //! - `dynamic_step` (F2.22f1, precisions AB2–AB4): *mf* over the range of `select_range`: a sign for
 //!   each instrument in one transaction, their rows engraved again, the layout.
 //! - `hairpin_step` (F2.22f1, precision AB5): `<` over the same range.
@@ -944,6 +949,46 @@ fn repeat_two_bars_step(input: (MainWindow, DisplayList)) -> (MainWindow, Displa
     (window, list)
 }
 
+// `to_selected_range`, tried first on a second window: `action` is known to leave more bars than
+// before when it `grows` the score, and fewer when it does not.
+fn to_bars(
+    size: Size,
+    action: fn(&orchestra_app::ActionIds) -> orchestra_ui::ActionId,
+    grows: bool,
+) -> (MainWindow, DisplayList) {
+    let count = |window: &MainWindow| {
+        let editor = window.project().unwrap().project().editor();
+        editor.document().bars().len()
+    };
+    let (mut window, mut list) = to_selected_range(size);
+    let before = count(&window);
+    let action = action(&window.actions().unwrap());
+    window.run_action(action, &mut list);
+    assert_eq!(count(&window) > before, grows);
+    assert_ne!(count(&window), before);
+    to_selected_range(size)
+}
+
+#[library_benchmark]
+#[bench::normal(to_bars(Size::Normal, |ids| ids.insert_bar, true))]
+#[bench::heavy(to_bars(Size::Heavy, |ids| ids.insert_bar, true))]
+fn insert_bar_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.run_action(black_box(window.actions().unwrap().insert_bar), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_bars(Size::Normal, |ids| ids.delete_bars, false))]
+#[bench::heavy(to_bars(Size::Heavy, |ids| ids.delete_bars, false))]
+fn delete_bars_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.run_action(black_box(window.actions().unwrap().delete_bars), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
 // The *Instruments…* dialog open with a violin chosen on the left and added: Enter puts it in the
 // score, which is engraved again from the start (ADR-0068; its time is for F2.23 to judge).
 fn to_instruments(size: Size) -> (MainWindow, DisplayList) {
@@ -1037,6 +1082,8 @@ library_benchmark_group!(
         respell_step,
         repeat_bar_step,
         repeat_two_bars_step,
+        insert_bar_step,
+        delete_bars_step,
         instruments_step,
         refusal_step
     ]

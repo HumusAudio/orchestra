@@ -34,6 +34,9 @@ menu-edit-paste = Coller
     .mnemonic = e
 menu-edit-delete = Supprimer
     .mnemonic = s
+# F2.22b1 (ADR-0066 AH3): the bars themselves go, on every staff. Glossary: insert_bars.
+menu-edit-delete-bars = Supprimer les mesures sélectionnées
+    .mnemonic = m
 menu-edit-select-all = Tout sélectionner
     .mnemonic = t
 # F2.22f2 (ADR-0066 AB10): the next name of the same sound (C sharp, D flat). Glossary: next_spelling.
@@ -59,6 +62,15 @@ menu-add = Ajouter
     .mnemonic = j
 menu-add-instruments = Instruments…
     .mnemonic = i
+# F2.22b1 (ADR-0066 AH1): empty bars put in. Glossary: insert_bars.
+menu-add-bars = Mesures
+    .mnemonic = m
+menu-add-insert-bar = Insérer une mesure avant
+    .mnemonic = i
+menu-add-insert-bars = Insérer des mesures…
+    .mnemonic = m
+menu-add-append-bar = Ajouter une mesure à la fin
+    .mnemonic = a
 menu-add-tuplets = Divisions irrégulières
     .mnemonic = d
 menu-add-plain-values = Convertir en notes normales
@@ -231,6 +243,18 @@ score-measures-cleared = { $count ->
         [one] Mesure vidée
        *[other] Mesures vidées
     }
+# F2.22b1 (ADR-0066 AH2-AH4): bars put in, bars taken away on every staff, and why not.
+score-measures-added = { $count ->
+        [one] Mesure ajoutée
+       *[other] { $count } mesures ajoutées
+    }
+score-measures-deleted = { $count ->
+        [one] Mesure supprimée
+       *[other] { $count } mesures supprimées
+    }
+score-refused-insert-repeat = Impossible d'insérer des mesures dans une répétition de mesure
+score-refused-no-measures-left = Une partition doit avoir au moins une mesure
+score-refused-too-many-measures = Une partition ne peut pas avoir autant de mesures
 # F2.22d2a (ADR-0066 V3–V8): $count lines added, tuplets unmade, objects removed by Delete, and two
 # refusals. Glossary: ottava_actions, plain_values, objects_deleted.
 score-ottava-added = { $count ->
@@ -431,6 +455,17 @@ score-respelled-none = Les notes sont déjà écrites selon l'armure
 dynamic-dialog-title = Nuance
 dynamic-dialog-message = Saisissez un signe, par exemple mf ou sfz, ou des mots, par exemple più f. La nuance se place au début de la sélection et vaut pour tout l'instrument.
 dynamic-dialog-label = Nuance
+# The dialog of menu-add-insert-bars (F2.22b1, ADR-0066 AH1), with dialog-ok and dialog-cancel: how
+# many bars, where they go, and what shows under a number it cannot use. Glossary: insert_bars.
+bars-dialog-title = Insérer des mesures
+bars-dialog-message = Les nouvelles mesures sont vides sur toutes les portées.
+bars-dialog-count = Nombre de mesures
+bars-dialog-place = Où
+bars-dialog-before = Avant la sélection
+bars-dialog-after = Après la sélection
+bars-dialog-start = Au début de la partition
+bars-dialog-end = À la fin de la partition
+bars-dialog-wrong = Saisissez un nombre de 1 à { $most }.
 key-dialog-title = Armure
 key-dialog-message = La tonalité vaut du début de la première mesure sélectionnée jusqu'au prochain changement d'armure.
 key-dialog-instruments = C'est la tonalité réelle : les instruments transpositeurs affichent la leur. Les instruments qui ont leur propre armure la gardent.

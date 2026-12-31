@@ -295,6 +295,18 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_repeat_two),
     },
     Scene {
+        name: "bars-dialog",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_bars_dialog),
+    },
+    Scene {
+        name: "score-window-bars",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_bars),
+    },
+    Scene {
         name: "score-window-refusal",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1505,6 +1517,38 @@ fn record_score_window_repeat_two(bounds: Rect, list: &mut DisplayList, context:
         ('a', alt),
         ('r', plain),
         ('t', plain),
+    ];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// The *Insert measures…* dialog (F2.22b1, ADR-0066 precision AH1): `score-window`, a click on the second
+/// bar's first chord, then Alt+A, M, M (*Add → Measures → Insert measures…*). The guides' *Adding and
+/// deleting measures* section shows it.
+fn record_bars_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let alt = Modifiers { alt: true, ..plain };
+    let keys = [
+        ('n', plain),
+        ('n', plain),
+        ('a', alt),
+        ('m', plain),
+        ('m', plain),
+    ];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// A bar just put in (F2.22b1, ADR-0066 precisions AH1–AH3): `score-window`, a click on the second bar's
+/// first chord, then Alt+A, M, I (*Add → Measures → Insert one measure before*): the empty bar stands
+/// before it, on every staff, and the message says so. The same section shows it.
+fn record_score_window_bars(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let alt = Modifiers { alt: true, ..plain };
+    let keys = [
+        ('n', plain),
+        ('n', plain),
+        ('a', alt),
+        ('m', plain),
+        ('i', plain),
     ];
     record_typed(bounds, list, context, &keys);
 }

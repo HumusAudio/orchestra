@@ -2308,3 +2308,214 @@ fn j_goes_through_the_spellings() {
     );
     assert_eq!(undo_steps(&window), steps + 3);
 }
+
+// ------------------------------------------------------------------------------------------------
+// Bars put in and taken away (F2.22b1, ADR-0066 precisions AH1–AH4)
+// ------------------------------------------------------------------------------------------------
+
+/// Primary and Shift: a range extended bar by bar.
+const PRIMARY_SHIFT: Modifiers = Modifiers {
+    shift: true,
+    ..PRIMARY
+};
+
+/// How many bars the score has.
+fn bars(window: &MainWindow) -> usize {
+    document(window).bars().len()
+}
+
+/// The words shown at the bottom of the score, if any.
+fn toast(window: &MainWindow) -> Option<String> {
+    window.ui().toast_text().map(str::to_owned)
+}
+
+#[test]
+fn insert_puts_a_bar_before_the_selection() {
+    // AH1, AH2: Insert, one bar of rests on both staves before the selected one, one undo step;
+    // the selection stays on its bar, so a second Insert adds another.
+    let plain = Modifiers::default();
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    select_bar_zero(&mut window, &mut list);
+    let (before, selected) = (document(&window).clone(), window.selection().clone());
+    let steps = undo_steps(&window);
+    key(&mut window, &mut list, NamedKey::Insert, plain);
+    assert_eq!(bars(&window), 9);
+    assert_eq!(undo_steps(&window), steps + 1);
+    assert_eq!(shown(&window, 0), ["0 R"]);
+    assert_eq!(shown_in(&window, 1, 0), ["0 R"]);
+    assert_eq!(shown(&window, 1).len(), 4, "the notes moved on");
+    assert_eq!(reading(&window), "Measure added");
+    assert_eq!(toast(&window).as_deref(), Some("Measure added"));
+    assert_eq!(window.selection(), &selected);
+    add_menu(&mut window, &mut list, &['m', 'i'], ids.insert_bar);
+    assert_eq!(bars(&window), 10);
+    assert_eq!(shown(&window, 2).len(), 4);
+    for _ in 0..2 {
+        chord_key(&mut window, &mut list, 'z', PRIMARY);
+    }
+    assert!(document(&window).same_content(&before));
+}
+
+#[test]
+fn a_bar_is_added_at_the_end_whatever_is_selected() {
+    // AH1: Primary+B, with nothing selected too; Insert and Primary+Delete need a selection.
+    let (mut window, mut list) = window();
+    let ids = window.actions().unwrap();
+    assert!(!enabled(&window, ids.insert_bar));
+    assert!(!enabled(&window, ids.delete_bars));
+    assert!(enabled(&window, ids.insert_bars));
+    chord_key(&mut window, &mut list, 'b', PRIMARY);
+    assert_eq!(bars(&window), 9);
+    assert_eq!(shown(&window, 8), ["0 R"]);
+    assert!(shown(&window, 7).is_empty(), "the others as they were");
+    assert_eq!(toast(&window).as_deref(), Some("Measure added"));
+}
+
+#[test]
+fn the_dialog_puts_bars_where_it_is_told() {
+    // AH1: the number is selected, so typing replaces it; a wrong one keeps the dialog open and
+    // is explained; the arrows choose the place; Escape changes nothing.
+    let plain = Modifiers::default();
+    let (mut window, mut list) = four_notes();
+    select_bar_zero(&mut window, &mut list);
+    let steps = undo_steps(&window);
+    key(&mut window, &mut list, NamedKey::Insert, PRIMARY);
+    assert_eq!(window.ui().dialogs().count(), 1);
+    key(&mut window, &mut list, NamedKey::Escape, plain);
+    assert_eq!((bars(&window), undo_steps(&window)), (8, steps));
+    key(&mut window, &mut list, NamedKey::Insert, PRIMARY);
+    type_text(&mut window, &mut list, "0", NamedKey::Enter);
+    assert_eq!(
+        window.ui().dialogs().count(),
+        1,
+        "0 is not a number of bars"
+    );
+    let update = window.access_update(true).unwrap();
+    assert!(
+        update.tree_update().nodes.iter().any(|(_, node)| {
+            [node.label(), node.value()].contains(&Some("Type a number from 1 to 999."))
+        }),
+        "the reason is there to read"
+    );
+    chord_key(&mut window, &mut list, 'a', PRIMARY);
+    // The field, then the list: after the selection.
+    type_text(&mut window, &mut list, "3", NamedKey::Tab);
+    key(&mut window, &mut list, NamedKey::ArrowDown, plain);
+    key(&mut window, &mut list, NamedKey::Enter, plain);
+    assert_eq!(window.ui().dialogs().count(), 0);
+    assert_eq!((bars(&window), undo_steps(&window)), (11, steps + 1));
+    assert_eq!(shown(&window, 0).len(), 4);
+    for bar in 1..4 {
+        assert_eq!(shown(&window, bar), ["0 R"]);
+    }
+    assert_eq!(shown(&window, 4).len(), 0);
+    assert_eq!(reading(&window), "3 measures added");
+    assert_eq!(toast(&window).as_deref(), Some("3 measures added"));
+}
+
+#[test]
+fn primary_delete_takes_the_selected_bars_away() {
+    // AH3: on every staff though one is selected, one undo step, the number said and shown; the bar
+    // that comes there is selected on the same staff. Backspace too. Delete alone only empties.
+    let (mut window, mut list) = four_notes();
+    select_bar_zero(&mut window, &mut list);
+    let before = document(&window).clone();
+    let (second, third) = (bar(&window, 1), bar(&window, 2));
+    let staff = window.selection().range().unwrap().anchor.staff;
+    let steps = undo_steps(&window);
+    key(&mut window, &mut list, NamedKey::Delete, PRIMARY);
+    assert_eq!((bars(&window), undo_steps(&window)), (7, steps + 1));
+    assert_eq!(reading(&window), "Measure deleted");
+    assert_eq!(toast(&window).as_deref(), Some("Measure deleted"));
+    let here = BarCell { staff, bar: second };
+    assert_eq!(window.selection().range().unwrap().focus, here);
+    // Two bars.
+    key(&mut window, &mut list, NamedKey::ArrowRight, PRIMARY_SHIFT);
+    assert_eq!(window.selection().range().unwrap().focus.bar, third);
+    key(&mut window, &mut list, NamedKey::Backspace, PRIMARY);
+    assert_eq!(bars(&window), 5);
+    assert_eq!(reading(&window), "2 measures deleted");
+    for _ in 0..2 {
+        chord_key(&mut window, &mut list, 'z', PRIMARY);
+    }
+    assert!(document(&window).same_content(&before));
+}
+
+#[test]
+fn the_last_bars_and_every_bar() {
+    // AH3: when the end of the score goes, the last bar left is selected; the only bars of a score
+    // are refused with the reason, and nothing changes.
+    let (mut window, mut list) = window();
+    let ids = window.actions().unwrap();
+    let staff = document(&window).tracks()[0].instrument().staves()[0].id();
+    let cell = |window: &MainWindow, i| BarCell {
+        staff,
+        bar: bar(window, i),
+    };
+    window.score_click(ScoreClick {
+        hit: Some(ScoreHit {
+            object: None,
+            cell: cell(&window, 6),
+        }),
+        toggle: false,
+        extend: false,
+    });
+    key(&mut window, &mut list, NamedKey::ArrowRight, PRIMARY);
+    let last = cell(&window, 7);
+    assert_eq!(window.selection().range().unwrap().focus, last);
+    key(&mut window, &mut list, NamedKey::Delete, PRIMARY);
+    assert_eq!(bars(&window), 7);
+    let left = cell(&window, 6);
+    assert_eq!(window.selection().range().unwrap().focus, left);
+    for _ in 0..6 {
+        key(&mut window, &mut list, NamedKey::ArrowLeft, PRIMARY_SHIFT);
+    }
+    let range = window.selection().range().unwrap();
+    assert_eq!((range.anchor, range.focus), (left, cell(&window, 0)));
+    assert!(enabled(&window, ids.delete_bars));
+    let steps = undo_steps(&window);
+    key(&mut window, &mut list, NamedKey::Delete, PRIMARY);
+    assert_eq!((bars(&window), undo_steps(&window)), (7, steps));
+    assert_eq!(
+        toast(&window).as_deref(),
+        Some("A score needs at least one measure")
+    );
+}
+
+#[test]
+fn note_input_goes_on_after_its_bar_is_deleted() {
+    // AH3: the caret stands in the bar that goes; it moves to the one that comes there, and the next
+    // letter is written in it.
+    let (mut window, mut list) = window();
+    type_key(&mut window, &mut list, 'n');
+    let second = bar(&window, 1);
+    key(&mut window, &mut list, NamedKey::Delete, PRIMARY);
+    assert_eq!(bars(&window), 7);
+    assert_eq!(window.note_input().unwrap().bar, second);
+    type_key(&mut window, &mut list, 'c');
+    assert_eq!(shown(&window, 0)[0], "0 C5 4");
+}
+
+#[test]
+fn bars_are_refused_inside_a_bar_repeat() {
+    // AH4: before a sign, that is after the bar it repeats.
+    let (mut window, mut list) = four_notes();
+    let ids = window.actions().unwrap();
+    select_bar_zero(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::ArrowRight, PRIMARY);
+    window.run_action(ids.repeat_bar, &mut list);
+    window.layout(WINDOW, &mut list);
+    let steps = undo_steps(&window);
+    key(
+        &mut window,
+        &mut list,
+        NamedKey::Insert,
+        Modifiers::default(),
+    );
+    assert_eq!((bars(&window), undo_steps(&window)), (8, steps));
+    assert_eq!(
+        toast(&window).as_deref(),
+        Some("Measures cannot be inserted inside a measure repeat")
+    );
+}

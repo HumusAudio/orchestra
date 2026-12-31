@@ -14,6 +14,9 @@
   (written in F2.22f1), slurs and the spelling of one note (written in F2.22f2).
 - **Precisions** AG1–AG10 (F2.22g, owner's approval of 2026-12-31), at the end: the two- and four-bar
   repeat signs. **Complete R1** and extend R2–R9 to them.
+- **Precisions** AH1–AH14 (F2.22b, owner's approval of 2026-12-31), at the end: bars put in and deleted
+  (AH1–AH4, written in F2.22b1), meters (AH5–AH10, F2.22b2), irregular bars and bar numbers (AH11–AH14,
+  F2.22b3).
 - **Precisions** W1–W8 (F2.22h, owner's approval of 2026-12-26), at the end: refusals on the screen.
   **Amends L7**: the reason is shown as well as said.
 - **Precisions** R1–R10 (F2.22d3, owner's approval of 2026-12-26), at the end: the one-bar repeat (%).
@@ -820,3 +823,50 @@ It plays silence and the validation does not say so (ROADMAP, open points). The 
 the three signs by the property test of step input and by the engraving oracle; `tests/systems.rs` for the
 place of the sign and the breaks; a window test with real key presses; screenshot
 `score-window-repeat-two`; both guides.
+
+## Precisions AH1–AH14 (F2.22b, owner's approval of 2026-12-31)
+
+The bars themselves from the window, in three steps with a pull request each; approved as recommended
+(AH5 = A, AH13 = A).
+
+**F2.22b1 — bars put in and deleted.**
+
+- **AH1 — Commands and keys** are MuseScore's. *Add → Measures* holds *Insert one measure before* (Insert),
+  *Insert measures…* (Primary+Insert: how many, and before or after the selection, at the start or at the
+  end of the score) and *Add one measure at the end* (Primary+B). *Edit → Delete selected measures* is
+  Primary+Delete and Primary+Backspace. Plain Delete still only empties bars (U5).
+- **AH2 — New bars hold whole-bar rests** on every staff. It is a composed command, `Command::AddBars`;
+  `Command::InsertBars` still puts in bars with nothing in them (ADR-0026 §6). The selection stays on what
+  it named.
+- **AH3 — Deleting takes the bars away on all staves**, even if one is selected, without asking and in one
+  undo step; the screen and the screen reader say how many went. The bars are those that hold something
+  selected, not those between them. The bar that comes to their place is selected. Deleting every bar is
+  refused.
+- **AH4 — Inside a bar repeat**, its source included, new bars are refused with their reason (ADR-0026 W6).
+
+Details of the writing: the dialog takes 1 to 999 bars and stays open, saying why, on any other number;
+without a selection it offers only the start and the end. In note input with nothing selected, the bar is
+the caret's. After a deletion the caret goes on in the bar that came there.
+
+**F2.22b2 — meters** (approved, not written yet).
+
+- **AH5 — A dialog** (choice A), *Time signature…* in *Add*, Shift+M: the common meters, and a field where
+  `7/8` or `3+2+2/8` can be typed.
+- **AH6 — Mixed meters** (ADR-0019): the grouping is asked at once in the same dialog (for 7/8: 2+2+3,
+  3+2+2, 2+3+2, 7 kept whole, or typed); *OK* waits for the choice, and a line reminds that it can be
+  changed bar by bar.
+- **AH7 — The music** is rewritten up to the next meter change (`Rewrite`); with *Keep the contents of the
+  bars* off, it is `KeepBars`.
+- **AH8 — A bar that holds only rests** goes back to one whole-bar rest in the rewritten region. A precision
+  of ADR-0026 R6.
+- **AH9 — The drawn time signature**: a double click opens the dialog again; a click and Delete remove it,
+  except the first one.
+- **AH10 — *Group beats…*** changes only how the selected bars are counted, 9/8 as 3+2+2+2 included.
+
+**F2.22b3 — irregular bars and numbers** (approved, not written yet).
+
+- **AH11 — *Measure properties…***: the actual length; normal, pickup, incomplete or longer, free; *don't
+  count*; *restart from number…*.
+- **AH12 — A pickup** chosen on the first bar turns *don't count* on by itself; it can be turned off.
+- **AH13 — Bar numbers are drawn** (choice A), at the start of each system.
+- **AH14 — A small + or −** above a bar fuller or shorter than its meter, on the screen only.

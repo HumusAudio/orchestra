@@ -556,6 +556,35 @@ spelling*): C♯ becomes D♭, and every further press gives the next name, up t
 first again. The sound never changes, and tied notes change together. With several notes selected, each goes to
 its own next name.
 
+=== Adding and deleting measures
+
+New measures come empty, with a whole-measure rest on every staff. The commands are in *Add → Measures*:
+
+- *Insert*, or *Insert one measure before*, puts a measure before the selected one. Press it again to add
+  another.
+- *Ctrl+B* (⌘B on macOS), or *Add one measure at the end*, makes the score one measure longer, whatever is
+  selected.
+- *Ctrl+Insert* (⌘Insert on macOS), or *Insert measures…*, asks how many measures you want, up to 999 at a time,
+  and where: before or after the selection, at the start or at the end of the score.
+
+#screenshot(
+  "/dist/screenshots/bars-dialog.png",
+  [*Add → Measures → Insert measures…*: how many measures, and where.],
+)
+
+#screenshot(
+  "/dist/screenshots/score-window-bars.png",
+  [A measure inserted before the second one: it is empty on every staff, and a message confirms it.],
+)
+
+To take measures away, select them and press *Ctrl+Delete* or *Ctrl+Backspace* (⌘ on macOS), or choose *Edit →
+Delete selected measures*. They go *on every staff*, even if you selected only one, with everything in them. A
+message says how many, and *Edit → Undo* brings them back. *Delete* on its own empties the measures instead and
+leaves them where they are.
+
+A score always has at least one measure, so you cannot delete them all. And you cannot insert measures inside a
+measure repeat, that is, between the measures it repeats and the end of the sign.
+
 === Repeating the previous measures
 
 When a measure is the same as the one before it, you can write the repeat sign instead of the notes.
