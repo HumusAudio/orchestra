@@ -3805,6 +3805,34 @@ la divisione in sistemi.
 **Test.** Altri cinque in `repeat_input_tests.rs`: gruppi di due e di quattro, una battuta che sta per il suo
 gruppo, durate, interruzioni, una fermata sola. Il test a proprietà sorteggia i tre `span`.
 
+#### Battute inserite ed eliminate (`bar_input`, F2.22b1)
+
+`Command::InsertBars` mette battute senza niente dentro, com'è giusto per chi importa un file. Chi inserisce una
+battuta dalla finestra si aspetta invece una pausa di battuta intera su ogni rigo. `src/bar_input.rs`
+(ADR-0066 AH1–AH4) aggiunge il comando composto, `Command::AddBars`:
+
+```rust
+pub(crate) fn add_bars(tx: &mut Transaction<'_>, at: BarIndex, count: u32) -> Result<(), CommandError> {
+    insert_bars(tx, at, count)?; // the refusal inside a bar repeat gets a name of its own
+    rest_bars(tx, at, count)
+}
+```
+
+`rest_bars` scrive le pause nella prima voce di ogni rigo. La usa anche l'inserimento note quando scrive oltre la
+fine della partitura (`add_bars_until`), così c'è un modo solo di fare una battuta nuova. Un unico comando vuol
+dire un unico passo di annullamento.
+
+**Dentro una ripetizione di battuta** l'inserimento è rifiutato con `DocumentError::InsertInBarRepeat`, distinto
+da `InsideBarRepeat` perché la frase mostrata all'utente è un'altra.
+
+**Quali battute nomina una selezione.** `Selection::bar_span` dà la prima e l'ultima; `key_bar` ora la usa.
+`delete_bars_commands` prepara i `DeleteBars` per la selezione: solo le battute che contengono qualcosa di
+selezionato, un comando per ogni serie di battute vicine, dall'ultima alla prima, così ogni indice resta giusto.
+
+**Test.** `bar_input_tests.rs` (6): le pause su ogni rigo all'inizio, in mezzo e alla fine, le battute prima di
+un'anacrusi, il rifiuto nella ripetizione, il limite di battute, le battute di una selezione, l'eliminazione. Il
+test a proprietà dell'inserimento note ha un passo in più, il 16.
+
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)
 
 `src/stem.rs` (passo F2.22c2b, ADR-0067, ADR-0066 M8–M10, le scelte N1–N7 del proprietario del
@@ -12107,6 +12135,45 @@ su quella pesante.
 segno, che nessun sistema lo tagli, che dopo una modifica le interruzioni siano quelle di una divisione nuova,
 e un file con un'interruzione dentro; il test di ottimalità conta il nuovo costo; `tests/note_input.rs` (+1)
 usa tasti veri. Screenshot `score-window-repeat-two`.
+
+#### Battute inserite ed eliminate dalla finestra (`bars_dialog`, `window`, F2.22b1)
+
+Quattro azioni, tutte del contesto della partitura: `notation.insert-bar` (Ins), `notation.insert-bars`
+(Primario+Ins), `notation.append-bar` (Primario+B) e `notation.delete-bars` (Primario+Canc e Primario+Backspace).
+In tutto le azioni sono 113. Le prime tre stanno nel sottomenu *Aggiungi → Battute*, l'ultima in *Modifica*.
+
+**`src/bars_dialog.rs`** chiede quante battute e dove. Si apre su 1, selezionato. «Prima» e «dopo la selezione»
+ci sono solo se c'è una selezione. I posti sono un elenco (`ListBox`) e non una riga di pulsanti, perché quattro
+frasi non ci stanno affiancate. Il dialogo è `checked`: con un numero che non va da 1 a 999 resta aperto e dice
+perché.
+
+**In `note_input.rs`**, `add_bars` esegue un `AddBars` e lascia la selezione dov'era: un secondo Ins aggiunge
+un'altra battuta nello stesso posto. `delete_bars` elimina su tutti i righi e poi seleziona la battuta che ha preso
+il posto della prima, o l'ultima rimasta:
+
+```rust
+if let Some(bar) = bars.id_at(first).or_else(|| bars.ids().last().copied()) {
+    self.selection.select_bar(BarCell { staff, bar });
+}
+```
+
+Così la tastiera è sempre da qualche parte, e l'inserimento note continua lì. Il numero di battute è detto e
+mostrato (`say_and_show`): quelle all'inizio o alla fine possono essere fuori vista. Nell'inserimento note senza
+niente di selezionato vale la battuta della linea blu (`bars_selection`).
+
+**Costo.** Benchmark `insert_bar_step` e `delete_bars_step` (`notation_view`): 6,33 e 7,29 M di istruzioni
+sulla partitura normale, 83,15 e 95,07 M su quella pesante.
+
+**La pagina bianca** (prova a mano del proprietario). Dopo un'eliminazione la vista restava vuota fino
+all'annullamento. L'errore era in `breaking.rs` (`notation-layout`): `follow_bars` scarta i sistemi dal punto in
+cui le battute cambiano, e `apply` li rifaceva solo se una battuta vicina aveva cambiato misura. Fra battute tutte
+uguali non succede. Ora la battuta in quel punto e quella prima contano sempre come cambiate. `tests/systems.rs`
+controlla che ogni battuta stia su un sistema, cosa che prima non faceva, e toglie battute da una partitura
+uniforme.
+
+**Test.** `tests/note_input.rs` (+8, con le battute disegnate dopo ogni eliminazione) con tasti veri: Ins, Primario+B, il dialogo con un numero sbagliato e uno
+giusto, l'eliminazione, le ultime battute e tutte le battute, l'inserimento note dopo un'eliminazione, il rifiuto
+nella ripetizione. Screenshot `bars-dialog` e `score-window-bars`. Sei lingue, glossario `insert_bars`.
 
 #### Perché un comando non ha fatto niente (`toast`, `window`, F2.22h)
 

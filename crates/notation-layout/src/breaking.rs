@@ -525,9 +525,15 @@ impl Breaker {
             }
         }
         moved.extend(update.widths_changed.iter().map(|b| b.get() as usize));
-        // Another bar is now the first one: its system has the first system's width.
-        if spliced && head == 0 {
-            moved.push(0);
+        // Bars came or went: `follow_bars` dropped the systems from there on, so they are broken
+        // again from the bar now at that place (or the last one, when the end went) and the one
+        // before it, whatever the measures say. Among bars all alike a deletion changes none of
+        // them, and the systems would be lost: a blank page (F2.22b1, the owner's hand test). At
+        // the start of the score it is the first system's width that counts too.
+        if spliced {
+            let at = head.min(n.saturating_sub(1));
+            moved.push(at);
+            moved.extend(at.checked_sub(1));
         }
         // A forced break set, changed or removed before bar `f`: as if bars `f − 1` and `f`
         // changed width (module docs, "Forced breaks"). A bar gone with its break was spliced.
@@ -638,8 +644,9 @@ impl Breaker {
                 .max(new_end.saturating_add(1))
                 .min(now.len());
         }
-        // Systems starting after the head are dropped by the caller's update (the lowest moved
-        // bar is at most `head`); the kept ones lie before it and keep their positions.
+        // The systems reaching past the head are dropped here; the caller breaks the bars from there
+        // again (it always counts the bar at `head` among the moved ones); the kept systems lie
+        // before it and keep their positions.
         self.systems.retain(|s| s.first + s.bars <= head);
         if let Some(last) = self.systems.last_mut() {
             // A kept system's last bar may no longer end the document: it stays as it was, its

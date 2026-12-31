@@ -45,6 +45,7 @@ use orchestra_ui::{Decorations, FixedLanguages, LanguageSource};
 use crate::about::{AboutTexts, about_dialog};
 use crate::actions::{self, ActionIds};
 use crate::autosave_dialogs::AutosavePlace;
+use crate::bars_dialog::BarsDialog;
 use crate::dynamic_dialog::DynamicDialog;
 use crate::files::{FileTexts, ProjectTexts};
 use crate::instrument_dialog::InstrumentDialog;
@@ -156,6 +157,8 @@ pub struct MainWindow {
     language_choice: Option<WidgetId>,
     /// The *Key signature…* dialog while it is open (F2.22d2b).
     key_dialog: Option<KeyDialog>,
+    /// The *Insert measures…* dialog while it is open (F2.22b1).
+    bars_dialog: Option<BarsDialog>,
     /// The *Dynamic…* dialog while it is open (F2.22f1).
     dynamic_dialog: Option<DynamicDialog>,
     /// The *Instruments…* dialog while it is open (F2.22e2).
@@ -277,6 +280,7 @@ impl MainWindow {
             about: texts.about.clone(),
             preferences_texts: texts.preferences.clone(),
             key_dialog: None,
+            bars_dialog: None,
             dynamic_dialog: None,
             instrument_dialog: None,
             names_dialog: None,
@@ -816,6 +820,7 @@ impl MainWindow {
                 WindowMessage::Zoom(request) => zooms.push(Some(request)),
                 message @ (WindowMessage::Key(_)
                 | WindowMessage::Dynamic(_)
+                | WindowMessage::Bars(_)
                 | WindowMessage::Instruments(_)
                 | WindowMessage::Names(_)
                 | WindowMessage::OpenNames(_)
@@ -827,6 +832,7 @@ impl MainWindow {
                 | WindowMessage::ScoreBreak) => inputs.extend(note_input::score_message(
                     &mut self.dynamic_dialog,
                     &mut self.names_dialog,
+                    &mut self.bars_dialog,
                     message,
                 )),
                 WindowMessage::ScoreFocused => score_focused = true,

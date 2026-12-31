@@ -34,6 +34,9 @@ menu-edit-paste = Incolla
     .mnemonic = i
 menu-edit-delete = Elimina
     .mnemonic = e
+# F2.22b1 (ADR-0066 AH3): the bars themselves go, on every staff. Glossary: insert_bars.
+menu-edit-delete-bars = Elimina le battute selezionate
+    .mnemonic = b
 menu-edit-select-all = Seleziona tutto
     .mnemonic = t
 # F2.22f2 (ADR-0066 AB10): the next name of the same sound (C sharp, D flat). Glossary: next_spelling.
@@ -59,6 +62,15 @@ menu-add = Aggiungi
     .mnemonic = a
 menu-add-instruments = Strumenti…
     .mnemonic = s
+# F2.22b1 (ADR-0066 AH1): empty bars put in. Glossary: insert_bars.
+menu-add-bars = Battute
+    .mnemonic = b
+menu-add-insert-bar = Inserisci una battuta prima
+    .mnemonic = i
+menu-add-insert-bars = Inserisci battute…
+    .mnemonic = b
+menu-add-append-bar = Aggiungi una battuta alla fine
+    .mnemonic = a
 menu-add-tuplets = Gruppi irregolari
     .mnemonic = g
 menu-add-plain-values = Trasforma in note normali
@@ -231,6 +243,18 @@ score-measures-cleared = { $count ->
         [one] Battuta svuotata
        *[other] Battute svuotate
     }
+# F2.22b1 (ADR-0066 AH2-AH4): bars put in, bars taken away on every staff, and why not.
+score-measures-added = { $count ->
+        [one] Battuta aggiunta
+       *[other] { $count } battute aggiunte
+    }
+score-measures-deleted = { $count ->
+        [one] Battuta eliminata
+       *[other] { $count } battute eliminate
+    }
+score-refused-insert-repeat = Non si possono inserire battute dentro una ripetizione di battuta
+score-refused-no-measures-left = Una partitura deve avere almeno una battuta
+score-refused-too-many-measures = Una partitura non può avere così tante battute
 # F2.22d2a (ADR-0066 V3–V8): $count lines added, tuplets unmade, objects removed by Delete, and two
 # refusals. Glossary: ottava_actions, plain_values, objects_deleted.
 score-ottava-added = { $count ->
@@ -431,6 +455,17 @@ score-respelled-none = Le note sono già scritte secondo l'armatura
 dynamic-dialog-title = Dinamica
 dynamic-dialog-message = Scrivi un segno, per esempio mf o sfz, oppure delle parole, per esempio più f. Va all'inizio della selezione e vale per tutto lo strumento.
 dynamic-dialog-label = Dinamica
+# The dialog of menu-add-insert-bars (F2.22b1, ADR-0066 AH1), with dialog-ok and dialog-cancel: how
+# many bars, where they go, and what shows under a number it cannot use. Glossary: insert_bars.
+bars-dialog-title = Inserisci battute
+bars-dialog-message = Le nuove battute sono vuote su tutti i righi.
+bars-dialog-count = Numero di battute
+bars-dialog-place = Dove
+bars-dialog-before = Prima della selezione
+bars-dialog-after = Dopo la selezione
+bars-dialog-start = All'inizio della partitura
+bars-dialog-end = Alla fine della partitura
+bars-dialog-wrong = Scrivi un numero da 1 a { $most }.
 key-dialog-title = Armatura di chiave
 key-dialog-message = La tonalità vale dall'inizio della prima battuta selezionata fino al cambio di armatura successivo.
 key-dialog-instruments = È la tonalità in suoni reali: gli strumenti traspositori mostrano la loro. Gli strumenti con un'armatura propria la tengono.

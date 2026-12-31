@@ -41,6 +41,9 @@ menu-edit-paste = Paste
     .mnemonic = p
 menu-edit-delete = Delete
     .mnemonic = d
+# F2.22b1 (ADR-0066 AH3): the bars themselves go, on every staff. Glossary: insert_bars.
+menu-edit-delete-bars = Delete selected measures
+    .mnemonic = m
 menu-edit-select-all = Select all
     .mnemonic = a
 # F2.22f2 (ADR-0066 AB10): the next name of the same sound (C sharp, D flat). Glossary: next_spelling.
@@ -66,6 +69,15 @@ menu-add = Add
     .mnemonic = a
 menu-add-instruments = Instruments…
     .mnemonic = i
+# F2.22b1 (ADR-0066 AH1): empty bars put in. Glossary: insert_bars.
+menu-add-bars = Measures
+    .mnemonic = m
+menu-add-insert-bar = Insert one measure before
+    .mnemonic = i
+menu-add-insert-bars = Insert measures…
+    .mnemonic = m
+menu-add-append-bar = Add one measure at the end
+    .mnemonic = a
 menu-add-tuplets = Tuplets
     .mnemonic = t
 menu-add-plain-values = Turn into normal notes
@@ -238,6 +250,18 @@ score-measures-cleared = { $count ->
         [one] Measure cleared
        *[other] Measures cleared
     }
+# F2.22b1 (ADR-0066 AH2-AH4): bars put in, bars taken away on every staff, and why not.
+score-measures-added = { $count ->
+        [one] Measure added
+       *[other] { $count } measures added
+    }
+score-measures-deleted = { $count ->
+        [one] Measure deleted
+       *[other] { $count } measures deleted
+    }
+score-refused-insert-repeat = Measures cannot be inserted inside a measure repeat
+score-refused-no-measures-left = A score needs at least one measure
+score-refused-too-many-measures = A score cannot have so many measures
 # F2.22d2a (ADR-0066 V3–V8): $count lines added, tuplets unmade, objects removed by Delete, and two
 # refusals. Glossary: ottava_actions, plain_values, objects_deleted.
 score-ottava-added = { $count ->
@@ -438,6 +462,17 @@ score-respelled-none = The notes are already spelled by the key signature
 dynamic-dialog-title = Dynamic
 dynamic-dialog-message = Type a sign, such as mf or sfz, or words, such as più f. It goes at the start of the selection and applies to the whole instrument.
 dynamic-dialog-label = Dynamic
+# The dialog of menu-add-insert-bars (F2.22b1, ADR-0066 AH1), with dialog-ok and dialog-cancel: how
+# many bars, where they go, and what shows under a number it cannot use. Glossary: insert_bars.
+bars-dialog-title = Insert measures
+bars-dialog-message = The new measures are empty on every staff.
+bars-dialog-count = Number of measures
+bars-dialog-place = Where
+bars-dialog-before = Before the selection
+bars-dialog-after = After the selection
+bars-dialog-start = At the start of the score
+bars-dialog-end = At the end of the score
+bars-dialog-wrong = Type a number from 1 to { $most }.
 key-dialog-title = Key signature
 key-dialog-message = The key holds from the start of the first selected measure to the next key change.
 key-dialog-instruments = This is the key at concert pitch: transposing instruments show their own. Instruments with a key signature of their own keep it.

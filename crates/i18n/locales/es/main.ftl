@@ -34,6 +34,9 @@ menu-edit-paste = Pegar
     .mnemonic = p
 menu-edit-delete = Eliminar
     .mnemonic = l
+# F2.22b1 (ADR-0066 AH3): the bars themselves go, on every staff. Glossary: insert_bars.
+menu-edit-delete-bars = Eliminar los compases seleccionados
+    .mnemonic = m
 menu-edit-select-all = Seleccionar todo
     .mnemonic = s
 # F2.22f2 (ADR-0066 AB10): the next name of the same sound (C sharp, D flat). Glossary: next_spelling.
@@ -59,6 +62,15 @@ menu-add = Añadir
     .mnemonic = d
 menu-add-instruments = Instrumentos…
     .mnemonic = i
+# F2.22b1 (ADR-0066 AH1): empty bars put in. Glossary: insert_bars.
+menu-add-bars = Compases
+    .mnemonic = c
+menu-add-insert-bar = Insertar un compás antes
+    .mnemonic = i
+menu-add-insert-bars = Insertar compases…
+    .mnemonic = c
+menu-add-append-bar = Añadir un compás al final
+    .mnemonic = a
 menu-add-tuplets = Grupillos
     .mnemonic = g
 menu-add-plain-values = Convertir en notas normales
@@ -231,6 +243,18 @@ score-measures-cleared = { $count ->
         [one] Compás vaciado
        *[other] Compases vaciados
     }
+# F2.22b1 (ADR-0066 AH2-AH4): bars put in, bars taken away on every staff, and why not.
+score-measures-added = { $count ->
+        [one] Compás añadido
+       *[other] { $count } compases añadidos
+    }
+score-measures-deleted = { $count ->
+        [one] Compás eliminado
+       *[other] { $count } compases eliminados
+    }
+score-refused-insert-repeat = No se pueden insertar compases dentro de una repetición de compás
+score-refused-no-measures-left = Una partitura necesita al menos un compás
+score-refused-too-many-measures = Una partitura no puede tener tantos compases
 # F2.22d2a (ADR-0066 V3–V8): $count lines added, tuplets unmade, objects removed by Delete, and two
 # refusals. Glossary: ottava_actions, plain_values, objects_deleted.
 score-ottava-added = { $count ->
@@ -431,6 +455,17 @@ score-respelled-none = Las notas ya están escritas según la armadura
 dynamic-dialog-title = Dinámica
 dynamic-dialog-message = Escriba un signo, por ejemplo mf o sfz, o palabras, por ejemplo più f. Va al principio de la selección y vale para todo el instrumento.
 dynamic-dialog-label = Dinámica
+# The dialog of menu-add-insert-bars (F2.22b1, ADR-0066 AH1), with dialog-ok and dialog-cancel: how
+# many bars, where they go, and what shows under a number it cannot use. Glossary: insert_bars.
+bars-dialog-title = Insertar compases
+bars-dialog-message = Los compases nuevos están vacíos en todos los pentagramas.
+bars-dialog-count = Número de compases
+bars-dialog-place = Dónde
+bars-dialog-before = Antes de la selección
+bars-dialog-after = Después de la selección
+bars-dialog-start = Al principio de la partitura
+bars-dialog-end = Al final de la partitura
+bars-dialog-wrong = Escriba un número del 1 al { $most }.
 key-dialog-title = Armadura
 key-dialog-message = La tonalidad vale desde el principio del primer compás seleccionado hasta el siguiente cambio de armadura.
 key-dialog-instruments = Es la tonalidad real: los instrumentos transpositores muestran la suya. Los instrumentos con armadura propia la conservan.

@@ -1180,6 +1180,15 @@ fn an_entry_inside_a_gap_writes_rests_before_it() {
     assert_eq!(s.show(0), cell(&["0 r2.", "3/4 D4 8", "7/8 r8"]));
 }
 
+/// Bars with their rests (F2.22b1): up to three, anywhere from the start to the end.
+fn random_add_bars(doc: &Document, a: usize, b: usize) -> Option<Command> {
+    let at = u32::try_from(a % doc.bars().len().saturating_add(1)).ok()?;
+    Some(Command::AddBars {
+        at: BarIndex::new(at),
+        count: u32::try_from(b % 4).ok()?,
+    })
+}
+
 /// Bar repeats over the bars of [`random_clear_bars`] (F2.22d3), with each of the three signs
 /// (F2.22g).
 fn random_repeat_bars(doc: &Document, a: usize, b: usize) -> Option<Command> {
@@ -1217,6 +1226,9 @@ fn random_step(doc: &Document, op: u8, a: usize, b: usize) -> Option<Command> {
     }
     if op == 13 {
         return random_repeat_bars(doc, a, b);
+    }
+    if op == 16 {
+        return random_add_bars(doc, a, b);
     }
     if op == 0 || op == 8 {
         // Notes to shift, or to move to another voice (F2.22d1): every note of the voice's first non-empty bar, a few of them.
@@ -1631,7 +1643,7 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..16, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..17, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {

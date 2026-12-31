@@ -128,6 +128,16 @@ pub enum Command {
         /// How many (0 does nothing).
         count: u32,
     },
+    /// Inserts `count` bars before the bar at `at` as [`InsertBars`](Self::InsertBars) does, each
+    /// with a whole-bar rest on every staff: what a user asks for (F2.22b1, ADR-0066 precision
+    /// AH2). Refused between the source and the end of a bar repeat
+    /// ([`DocumentError::InsertInBarRepeat`]).
+    AddBars {
+        /// Where the new bars go.
+        at: BarIndex,
+        /// How many (0 does nothing).
+        count: u32,
+    },
     /// Deletes the `count` bars from `at` on (ADR-0026 §6): their events (as
     /// [`DeleteEvent`](Self::DeleteEvent) does), their dynamics and the form markings on them;
     /// the meter, clef, key and tempo last in force inside them move to the first bar after them,
@@ -551,6 +561,7 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         Command::DeleteEvent(id) => delete_events(tx, &[*id]),
         Command::ChangeEvent { event, change } => change_event(tx, *event, *change),
         Command::InsertBars { at, count } => insert_bars(tx, *at, *count),
+        Command::AddBars { at, count } => crate::bar_input::add_bars(tx, *at, *count),
         Command::DeleteBars { at, count } => delete_bars(tx, *at, *count),
         Command::AddMark(spec) => mark_command::add_mark(tx, spec),
         Command::ChangeMark { mark, to } => mark_command::change_mark(tx, *mark, to),

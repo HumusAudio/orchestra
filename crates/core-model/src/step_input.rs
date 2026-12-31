@@ -480,7 +480,7 @@ fn previous_note(
 
 /// The instrument's first voice whose home staff is `staff` (ADR-0064 KS3). O(staves + voices
 /// of the instrument).
-fn first_voice(doc: &Document, staff: StaffId) -> Option<VoiceId> {
+pub(crate) fn first_voice(doc: &Document, staff: StaffId) -> Option<VoiceId> {
     staff_voice(doc, staff, 0)
 }
 
@@ -1104,22 +1104,7 @@ pub(crate) fn add_bars_until(tx: &mut Transaction<'_>, end: Position) -> Result<
             return Ok(());
         }
         insert_bars(tx, BarIndex::new(count), 1)?;
-        let doc = tx.document();
-        let bar = doc
-            .bars()
-            .id_at(BarIndex::new(count))
-            .ok_or(DocumentError::inconsistent())?;
-        let length = doc.meter_map().bar_length(BarIndex::new(count))?;
-        // The first voice of every staff, in score order (ADR-0064 KS3).
-        let voices: Vec<VoiceId> = doc
-            .tracks()
-            .iter()
-            .flat_map(|track| track.instrument().staves())
-            .filter_map(|staff| first_voice(doc, staff.id()))
-            .collect();
-        for voice in voices {
-            fill_rests(tx, voice, bar, Duration::ZERO, length)?;
-        }
+        crate::bar_input::rest_bars(tx, BarIndex::new(count), 1)?;
     }
     Err(DocumentError::PastLastBar.into())
 }

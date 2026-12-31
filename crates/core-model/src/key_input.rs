@@ -39,7 +39,7 @@ use crate::id::{BarId, IdSet, NoteId};
 use crate::mark_command::MarkSpec;
 use crate::marks::{KeySignature, ScorePoint};
 use crate::pitch::{Interval, Key, Mode, Pitch};
-use crate::selection::{Selected, Selection};
+use crate::selection::Selection;
 
 impl Selection {
     /// The bar at whose start *Key signature…* puts the new key (precision Q2): the first bar of a
@@ -50,29 +50,7 @@ impl Selection {
     /// O(selected objects), plus O(key changes) for each selected drawn object.
     #[must_use]
     pub fn key_bar(&self, doc: &Document) -> Option<BarId> {
-        let first = if let Some(range) = self.range() {
-            range.bars(doc).ok()?.0
-        } else {
-            self.objects()
-                .iter()
-                .filter_map(|object| {
-                    let bar = match *object {
-                        Selected::Event(id) => doc.event(id)?.bar(),
-                        Selected::Note(id) => doc.note(id)?.0.bar(),
-                        Selected::Object(raw) => match doc.object(raw)? {
-                            ObjectRef::KeyChange(id) => doc
-                                .key_changes()
-                                .as_slice()
-                                .iter()
-                                .find(|mark| mark.id() == id)?
-                                .bar(),
-                            _ => return None,
-                        },
-                    };
-                    doc.bars().index_of(bar)
-                })
-                .min()?
-        };
+        let (first, _) = self.bar_span(doc)?;
         doc.bars().id_at(first)
     }
 }

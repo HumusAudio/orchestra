@@ -720,6 +720,32 @@ action_table! {
         repeatable: false,
         edit: None,
     },
+    /// `notation.insert-bar` (F2.22b1, ADR-0066 precision AH1): one empty bar before the selected
+    /// one. First in the *Measures* submenu of the Add menu. Insert, as in MuseScore.
+    insert_bar => in_score_once(notation, "notation.insert-bar", "menu-add-insert-bar",
+        arrow(NONE, NamedKey::Insert)?),
+    /// `notation.insert-bars` (F2.22b1): the dialog that asks how many bars, and where.
+    /// Primary+Insert, as in MuseScore; in a text field that key still copies.
+    insert_bars => in_score_once(notation, "notation.insert-bars", "menu-add-insert-bars",
+        arrow(PRIMARY, NamedKey::Insert)?),
+    /// `notation.append-bar` (F2.22b1): one empty bar at the end of the score. Primary+B, as in
+    /// MuseScore.
+    append_bar => in_score_once(notation, "notation.append-bar", "menu-add-append-bar",
+        ch(PRIMARY, 'b')?),
+    /// `notation.delete-bars` (F2.22b1, precision AH3): the bars of the selection taken away on every
+    /// staff, where Delete only empties them. In the Edit menu, after Delete. Primary+Delete and
+    /// Primary+Backspace, as in MuseScore (on a Mac the key marked "delete" sends Backspace).
+    delete_bars => ActionSpec {
+        identifier: "notation.delete-bars",
+        name: "menu-edit-delete-bars",
+        context: notation,
+        defaults: Defaults::everywhere(&[
+            arrow(PRIMARY, NamedKey::Delete)?,
+            arrow(PRIMARY, NamedKey::Backspace)?,
+        ]),
+        repeatable: false,
+        edit: None,
+    },
     /// `notation.instruments` (F2.22e2, ADR-0068 AA1–AA8): the dialog that adds instruments to the
     /// score and takes them away. First in the Add menu. I, as in MuseScore. Always enabled: a new
     /// score has no instrument, and this is how it gets its first.
@@ -1035,7 +1061,7 @@ impl ActionTexts {
 }
 
 /// The Fluent keys of the menu bar's titles, in order: File, Edit, View, Format, Help (F2.11d2b; Format since F2.22d1).
-pub const TITLES: [&str; 11] = [
+pub const TITLES: [&str; 12] = [
     "menu-file",
     "menu-edit",
     "menu-view",
@@ -1047,6 +1073,7 @@ pub const TITLES: [&str; 11] = [
     "menu-add-dynamics",
     "menu-add-hairpins",
     "menu-add-bar-repeats",
+    "menu-add-bars",
 ];
 
 /// The mnemonic of the message `key`: the single character of its `.mnemonic` attribute
@@ -1103,6 +1130,26 @@ fn bar_repeats_menu(ids: &ActionIds) -> MenuModel {
         .action(ids.repeat_four_bars)
 }
 
+/// The *Measures* submenu (F2.22b1, ADR-0066 precision AH1): one bar before the selection, the dialog,
+/// one bar at the end. O(1).
+fn bars_menu(ids: &ActionIds) -> MenuModel {
+    MenuModel::new()
+        .action(ids.insert_bar)
+        .action(ids.insert_bars)
+        .action(ids.append_bar)
+}
+
+/// The *Format* menu: how the music is laid out (F2.22d1, ADR-0066 precision U9): the breaks, then the
+/// stems of the selected chords, which were in the Edit menu until then (F2.22c2b). O(1).
+fn format_menu(ids: &ActionIds) -> MenuModel {
+    MenuModel::new()
+        .action(ids.system_break)
+        .action(ids.page_break)
+        .separator()
+        .action(ids.flip_stem)
+        .action(ids.auto_stem)
+}
+
 /// The menu bar of Linux and Windows (F2.11d2b, ADR-0048 AM9; see the module documentation),
 /// with the titles' names and mnemonics of `texts`. The actions' own names and letters come from
 /// the registry.
@@ -1124,6 +1171,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.copy)
         .action(ids.paste)
         .action(ids.delete)
+        .action(ids.delete_bars)
         .separator()
         .action(ids.select_all)
         .separator()
@@ -1140,8 +1188,9 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.zoom_out)
         .action(ids.actual_size);
     // What is written on the selection (F2.22d2a, ADR-0066 precision V1), between View and Format
-    // as in MuseScore: the instruments (F2.22e2), a submenu for the tuplets, one for the ottava lines, the key (F2.22d2b),
-    // one for the bar repeats (F2.22d3, F2.22g).
+    // as in MuseScore: the instruments (F2.22e2), a submenu for the bars (F2.22b1), one for the
+    // tuplets, those of the dynamics, the hairpins and the ottava lines, the slur, the key
+    // (F2.22d2b), one for the bar repeats (F2.22d3, F2.22g).
     let tuplets = MenuModel::new()
         .action(ids.tuplet_2)
         .action(ids.tuplet_3)
@@ -1158,14 +1207,6 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.ottava_bassa)
         .action(ids.quindicesima_alta)
         .action(ids.quindicesima_bassa);
-    // How the music is laid out (F2.22d1, ADR-0066 precision U9): the breaks, then the stems of
-    // the selected chords, which were in the Edit menu until then (F2.22c2b).
-    let format = MenuModel::new()
-        .action(ids.system_break)
-        .action(ids.page_break)
-        .separator()
-        .action(ids.flip_stem)
-        .action(ids.auto_stem);
     let help = MenuModel::new()
         .action(ids.help)
         .separator()
@@ -1178,6 +1219,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
     // The names of the Add menu's submenus follow the bar's titles in `TITLES`.
     let mut add = MenuModel::new().action(ids.instruments).separator();
     for (index, items) in [
+        (11, bars_menu(ids)),
         (6, tuplets),
         (8, dynamics_menu(ids)),
         (9, hairpins_menu(ids)),
@@ -1193,7 +1235,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         bar_repeats_menu(ids),
     );
     let mut bar = MenuModel::new();
-    for (index, items) in [file, edit, view, add, format, help]
+    for (index, items) in [file, edit, view, add, format_menu(ids), help]
         .into_iter()
         .enumerate()
     {

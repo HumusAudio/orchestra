@@ -73,7 +73,7 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0063](0063-selection.md) | The selection: objects or a range of bars, by IDs, one per window | Accepted |
 | [0064](0064-keyboard-selection.md) | The selection from the keyboard: fixed keys in the score, actions with modifiers, a focus seen only from the keyboard | Accepted |
 | [0065](0065-reading-the-selection.md) | What the screen reader says about the selection: a live node, one sentence per change | Accepted |
-| [0066](0066-step-input.md) | Step input: a caret, overwriting, rests written out, keys of MuseScore | Accepted (precisions J1–J12, K1–K8, L1–L8, M1–M12, P1–P10, T1–T8, U1–U10, V1–V10, Q1–Q10, R1–R10, W1–W8, AB1–AB10, AG1–AG10; L7 amended by W1; P5's range amended by T4, M10's menu by U9) |
+| [0066](0066-step-input.md) | Step input: a caret, overwriting, rests written out, keys of MuseScore | Accepted (precisions J1–J12, K1–K8, L1–L8, M1–M12, P1–P10, T1–T8, U1–U10, V1–V10, Q1–Q10, R1–R10, W1–W8, AB1–AB10, AG1–AG10, AH1–AH14; L7 amended by W1; P5's range amended by T4, M10's menu by U9) |
 | [0067](0067-engraving-choices-stems.md) | Engraving choices in the document: stem directions, file version 6 | Accepted |
 | [0068](0068-instruments.md) | Instruments: their kind, adding and removing them, file version 7 | Accepted (precisions: F2.22e2; the names on the score, F2.22e3) |
 | [0069](0069-parallel-benchmarks.md) | The benchmark gate in parallel shards, and no second measurement of the same code (refines ADR-0017 §1, §7) | Accepted |

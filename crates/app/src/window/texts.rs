@@ -7,6 +7,7 @@ use orchestra_ui::{ActionId, MenuModel, Platform, SystemTexts, WindowButtonNames
 
 use crate::about::AboutTexts;
 use crate::actions::{self, ActionIds, ActionTexts};
+use crate::bars_dialog::BarsMessage;
 use crate::dynamic_dialog::DynamicMessage;
 use crate::files::{FileTexts, ProjectTexts};
 use crate::instrument_dialog::InstrumentMessage;
@@ -48,6 +49,8 @@ pub enum WindowMessage {
     Key(KeyMessage),
     /// The field or a button of the *Dynamic…* dialog (F2.22f1).
     Dynamic(DynamicMessage),
+    /// The field, a place or a button of the *Insert measures…* dialog (F2.22b1).
+    Bars(BarsMessage),
     /// A control or a button of the *Instruments…* dialog (F2.22e2).
     Instruments(InstrumentMessage),
     /// A field or a button of the dialog that changes an instrument's names (F2.22e3b).

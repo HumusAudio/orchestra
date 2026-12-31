@@ -2967,3 +2967,16 @@ es = "Instrumentos, Instrumentos disponibles, En la partitura, Añadir, Eliminar
 sources = ["musescore-ui"]
 note = """The Instruments dialog (F2.22e2, ADR-0068 AA1): title, the two lists, the buttons, and what was just done. MuseScore's Instruments dialog has the same two lists. The verbs are those of the Add menu and of 'remove'. 'Added: …' is a label followed by the name, so that no agreement with the instrument's gender is needed. Review by native speakers welcome."""
 review = true
+
+[[term]]
+id = "insert_bars"
+category = "notation"
+en-US = "Measures, Insert one measure before, Insert measures, Add one measure at the end, Delete selected measures"
+en-GB = "Bars, Insert one bar before, Insert bars, Add one bar at the end, Delete selected bars"
+it = "Battute, Inserisci una battuta prima, Inserisci battute, Aggiungi una battuta alla fine, Elimina le battute selezionate"
+fr = "Mesures, Insérer une mesure avant, Insérer des mesures, Ajouter une mesure à la fin, Supprimer les mesures sélectionnées"
+de = "Takte, Einen Takt davor einfügen, Takte einfügen, Einen Takt am Ende hinzufügen, Ausgewählte Takte löschen"
+es = "Compases, Insertar un compás antes, Insertar compases, Añadir un compás al final, Eliminar los compases seleccionados"
+sources = ["musescore-ui"]
+note = """The commands that put empty bars in and take bars away (menu-add-bars, menu-add-insert-bar, menu-add-insert-bars, menu-add-append-bar, menu-edit-delete-bars, bars-dialog-*, score-measures-added, score-measures-deleted, score-refused-insert-repeat; F2.22b1, ADR-0066 precisions AH1-AH4). MuseScore Studio's shipped catalogues (branch main, read 2026-12-31) say 'Measures' (en-GB 'Bars'), 'Battute', 'Mesures', 'Takte', 'Compases'; 'Insert measures', 'Inserisci battute', 'Insérer des mesures', 'Takte einfügen', 'Insertar compases'; 'Delete selected measures', 'Elimina battute selezionate', 'Supprimer les mesures sélectionnées', 'Ausgewählte Takte löschen', 'Borrar los compases seleccionados' (we keep 'Eliminar', the verb of our own Delete command); 'Insert at end of score', 'Aggiungi a fine partitura', 'Insérer à la fin de la partition', 'Am Ende der Partitur anfügen', 'Insertar al final de la partitura'. 'Delete' takes the bars away, 'clear' (score-measures-cleared) empties them: the two verbs must stay different in every language. Submenu mnemonics: m, b in en-GB and it, k in de, c in es. Review by native speakers welcome."""
+review = true
