@@ -899,6 +899,10 @@ longer, keeps its music where it is against the next barline, and the missing re
 the same amount, with its dynamics, hairpins and ottava lines; a clef, a key or a tempo on the barline stays. A bar with
 too much music for it moves only as far as the barline.
 
+**A silent pickup has rests of its own length** (the owner's request, same day; a precision of SI3 and AH8): a quarter
+rest in a pickup of a quarter, not a whole-bar rest, also after the bar is emptied or the meter changes. Any other bar
+keeps its whole-bar rest, and so does a pickup whose length no values write.
+
 **Precision of ADR-0026 §6** (same day). `AddBars` at the start of the score leaves one time signature, on the new
 first bar.
 

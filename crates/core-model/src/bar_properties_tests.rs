@@ -162,6 +162,52 @@ fn a_pickup_grows_at_its_start() {
     assert_eq!(bar_fullness(s.doc(), BarIndex::new(0)), None);
 }
 
+/// A silent pickup has rests of its own length, also after its bar is emptied or the meter changes; a
+/// normal bar has its whole-bar rest again. A length no values write keeps the whole-bar rest.
+#[test]
+fn a_silent_pickup_has_its_own_rests() {
+    let mut s = score(meter(&[4], 4), 2);
+    s.overwrite(0, d(0, 1), rest(v(BaseValue::Half)));
+    resize(&mut s, 0, None);
+    for (length, rests) in [
+        (d(1, 4), vec!["0 r4"]),
+        (d(1, 8), vec!["0 r8"]),
+        (d(3, 8), vec!["0 r8", "1/8 r4"]),
+        (d(1, 2), vec!["0 r2"]),
+        (d(1, 3), vec!["0 R"]),
+        (d(1, 4), vec!["0 r4"]),
+    ] {
+        resize(&mut s, 0, irregular(length, BarKind::AlignEnd));
+        assert_eq!(shown(&s, 0), cell(&rests), "{length:?}");
+    }
+    // The same length, no longer a pickup, and back.
+    resize(&mut s, 0, irregular(d(1, 4), BarKind::AlignStart));
+    assert_eq!(shown(&s, 0), cell(&["0 R"]));
+    resize(&mut s, 0, irregular(d(1, 4), BarKind::AlignEnd));
+    assert_eq!(shown(&s, 0), cell(&["0 r4"]));
+    // A note put in and taken out with the whole bar.
+    s.overwrite(0, d(0, 1), chord(v(BaseValue::Eighth), p(Step::C, 5)));
+    let at = crate::BarCell {
+        staff: crate::step_input_tests::staff_of(&s),
+        bar: s.bar(0),
+    };
+    s.run(&Command::ClearBars(crate::BarRange {
+        anchor: at,
+        focus: at,
+    }));
+    assert_eq!(shown(&s, 0), cell(&["0 r4"]));
+    // Another meter for the whole score: the pickup is kept, and so are its rests.
+    let first = s.bar(0);
+    let change = orchestra_core_time::MeterChange::new(meter(&[3], 4));
+    let command = crate::set_meter_command(s.doc(), first, change, false)
+        .unwrap()
+        .unwrap();
+    s.run(&command);
+    assert_eq!(shown(&s, 0), cell(&["0 r4"]));
+    resize(&mut s, 0, None);
+    assert_eq!(shown(&s, 0), cell(&["0 R"]));
+}
+
 /// A longer pickup grows at its start too. One made of a whole bar of notes, too many for it, is as it
 /// was when it is normal again: nothing is pushed past the barline.
 #[test]

@@ -3905,6 +3905,10 @@ movimenti di pausa e poi le stesse note. Tutte le voci si spostano insieme, con 
 ciò che sta sulla stanghetta (una chiave, un'armatura, un tempo) no. I segni li sposta `rewrite::move_marks`, in comune
 con il cambio di metro. Una battuta con troppa musica si sposta solo fino alla stanghetta.
 
+**Un levare senza note** ha pause della sua stessa durata, una pausa di un quarto per un quarto, e non il segno di battuta
+intera: lo decide `step_input::empty_bar_rests` per ogni comando che svuota una battuta, e un cambio di metro lascia
+quelle pause come sono.
+
 **Più piena o più corta.** `bar_fullness` risponde `More` per una battuta più lunga del suo metro o con musica oltre la
 fine, `Less` per una più corta, niente per una libera.
 
@@ -3912,7 +3916,7 @@ fine, `Less` per una più corta, niente per una libera.
 era in levare. Se quel levare non era contato, la battuta dopo diventava 0. Ora solo un levare contato è 0, e la prima
 battuta intera è 1 in ogni caso.
 
-**Test.** `bar_properties_tests.rs` (9), un caso in più in `meter_map_cases.rs`; il test di proprietà dell'inserimento
+**Test.** `bar_properties_tests.rs` (10), un caso in più in `meter_map_cases.rs`; il test di proprietà dell'inserimento
 note ha un passo in più, il diciottesimo.
 
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)

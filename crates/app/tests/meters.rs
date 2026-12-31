@@ -498,7 +498,16 @@ fn the_first_bar_becomes_a_pickup() {
     assert_eq!(doc.meter_map().uncounted_bars(), [BarIndex::FIRST]);
     let second = doc.bar_label(bar(&window, 1)).unwrap().unwrap();
     assert_eq!(second.number, 1);
-    assert_eq!(silent_bars(&window), 3);
+    // The silence of a pickup of a quarter is a quarter rest on every staff.
+    for voice in doc.tracks()[0].instrument().voices() {
+        let events = voice.events_at(BarIndex::FIRST);
+        assert_eq!(events.len(), 1);
+        assert!(matches!(events[0].event().body(),
+            orchestra_core_model::EventBody::Rest(rest)
+                if matches!(rest.value(), RestValue::Value(value)
+                    if value.base() == orchestra_core_model::BaseValue::Quarter)));
+    }
+    assert!(!window.selection().is_empty());
     let marks = |window: &MainWindow| {
         let state = window.notation().unwrap().state().unwrap();
         state.view().systems()[0].fullness.clone()
@@ -522,6 +531,7 @@ fn the_first_bar_becomes_a_pickup() {
     key(&mut window, &mut list, NamedKey::Space, PLAIN);
     key(&mut window, &mut list, NamedKey::Enter, PLAIN);
     assert_eq!(irregular(&window), []);
+    assert_eq!(silent_bars(&window), 3);
     assert_eq!(document(&window).meter_map().uncounted_bars(), []);
     assert_eq!(marks(&window), []);
 }

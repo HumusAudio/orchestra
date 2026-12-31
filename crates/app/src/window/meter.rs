@@ -230,12 +230,20 @@ impl MainWindow {
             BarMessage::Confirmed => {
                 let answer = dialog.answer();
                 self.bar_dialog = None;
+                // Where to stand if the selected rest goes: rests may be written again.
+                let selection = self.bars_selection();
+                let cell = answer.zip(self.flow.as_ref()).and_then(|((bar, _), flow)| {
+                    let document = flow.project().editor().document();
+                    let caret = Caret::start(document, &selection, None)?;
+                    let staff = document.voice(caret.voice)?.1.home_staff();
+                    Some(BarCell { staff, bar })
+                });
                 let commands = answer.zip(self.flow.as_ref()).map(|((bar, new), flow)| {
                     bar_properties_commands(flow.project().editor().document(), bar, new)
                 });
                 match commands {
                     Some(Ok(commands)) if !commands.is_empty() => {
-                        if self.run_meter(&commands, None, list) {
+                        if self.run_meter(&commands, cell, list) {
                             self.say(|localizer| {
                                 reading::plain("score-measure-changed", localizer)
                             });

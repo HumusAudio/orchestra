@@ -21,6 +21,11 @@
 //! ottava lines), and the missing rests come before it ([`grow_at_start`]; the owner's request of
 //! 2026-12-31).
 //!
+//! ## A silent pickup has rests of its own length
+//! A quarter rest in a pickup of a quarter, not the whole-bar sign, which reads as a full bar of
+//! silence (the owner's choice of 2026-12-31; `crate::step_input::empty_bar_rests`). Any other bar
+//! gets its one whole-bar rest back.
+//!
 //! # Cost
 //! Reading is O(log m) for the m entries of the meter map; a new length is one rebuild of the map
 //! plus O(voices + events of the bar). [`bar_fullness`] is O(voices).
@@ -28,10 +33,10 @@
 use orchestra_core_time::{BarIndex, BarKind, Duration, IrregularBar, Meter, Rational};
 
 use crate::command::{Command, replace_event_at};
-use crate::document::{Document, DocumentError};
+use crate::document::{Document, DocumentError, is_whole_bar_rest};
 use crate::edit::{Edit, ObjectRef};
 use crate::editor::{CommandError, Transaction};
-use crate::event::{EventBody, PlacedEvent, RestValue};
+use crate::event::PlacedEvent;
 use crate::id::{BarId, EventId, VoiceId};
 use crate::marks::ScorePoint;
 use crate::meter_command::MeterMode;
@@ -81,6 +86,11 @@ fn irregular_at(doc: &Document, index: BarIndex) -> Option<IrregularBar> {
         .ok()
         .and_then(|i| bars.get(i))
         .map(|(_, irregular)| *irregular)
+}
+
+/// Whether the bar `index` is a pickup, the end of a bar whose beginning is not there. O(log m).
+pub(crate) fn is_pickup(doc: &Document, index: BarIndex) -> bool {
+    irregular_at(doc, index).is_some_and(|i| i.kind == BarKind::AlignEnd)
 }
 
 /// The commands that give `bar` the properties `new`, only for what differs: none when it has them
@@ -215,7 +225,7 @@ pub(crate) fn resize_bar(
 ) -> Result<(), CommandError> {
     let index = tx.document().bar_index(bar)?;
     let old = tx.document().meter_map().bar_length(index)?;
-    let pickup = irregular_at(tx.document(), index).is_some_and(|i| i.kind == BarKind::AlignEnd);
+    let pickup = is_pickup(tx.document(), index);
     crate::meter_command::set_irregular_bar(tx, bar, irregular, MeterMode::KeepBars).map_err(
         |error| match error {
             // Named for what the user asked, as for a meter change.
@@ -226,7 +236,8 @@ pub(crate) fn resize_bar(
         },
     )?;
     let new = tx.document().meter_map().bar_length(index)?;
-    if new == old {
+    // A pickup writes its silence in another way than the other bars: a new kind alone counts too.
+    if new == old && pickup == is_pickup(tx.document(), index) {
         return Ok(());
     }
     let voices: Vec<VoiceId> = tx
@@ -267,7 +278,7 @@ fn grow_at_start(
 ) -> Result<Duration, CommandError> {
     let mut end = old;
     // The voices to move, with their events: one that is silent, whole-bar rest or plain rests,
-    // becomes a whole-bar rest anyway (`fit_rests`).
+    // gets the rests of an empty bar anyway (`fit_rests`).
     let mut moving: Vec<(VoiceId, Vec<PlacedEvent>)> = Vec::new();
     for &voice in voices {
         let (_, content) = tx
@@ -277,8 +288,7 @@ fn grow_at_start(
         let events = content.events_at(index);
         end = end.max(music_end(content, events, old)?);
         let silent = events.iter().all(|placed| {
-            is_plain_rest(placed.event(), content.home_staff())
-                || matches!(placed.event().body(), EventBody::Rest(rest) if rest.value() == RestValue::WholeBar)
+            is_plain_rest(placed.event(), content.home_staff()) || is_whole_bar_rest(placed.event())
         });
         if !silent {
             moving.push((voice, events.to_vec()));
@@ -317,6 +327,7 @@ fn fit_rests(
     (bar, index): (BarId, BarIndex),
     (old, new): (Duration, Duration),
 ) -> Result<(), CommandError> {
+    let pickup = is_pickup(tx.document(), index);
     // What there is: each event with whether it is a plain rest, and where it ends.
     let (events, end) = {
         let (_, content) = tx
@@ -327,9 +338,10 @@ fn fit_rests(
         let mut events: Vec<(EventId, bool, Duration, Duration)> = Vec::with_capacity(placed.len());
         for one in placed {
             let event = one.event();
-            if matches!(event.body(), EventBody::Rest(rest) if rest.value() == RestValue::WholeBar)
-            {
-                // It is as long as the bar, whatever that is.
+            // A whole-bar rest is as long as the bar, whatever that is; in a pickup it becomes rests
+            // of the pickup's length, unless it says something of its own (a fermata).
+            let whole = is_whole_bar_rest(event);
+            if whole && !(pickup && is_plain_rest(event, content.home_staff())) {
                 return Ok(());
             }
             let length = if event.grace().is_some() {
@@ -349,7 +361,7 @@ fn fit_rests(
     if end < old && end <= new {
         return Ok(());
     }
-    // Rests alone become the one whole-bar rest of an empty bar.
+    // Rests alone become those of an empty bar.
     if events.iter().all(|(_, plain, ..)| *plain) {
         for (id, ..) in &events {
             tx.apply(Edit::Remove(ObjectRef::Event(*id)))?;

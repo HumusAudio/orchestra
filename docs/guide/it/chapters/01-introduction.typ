@@ -639,7 +639,8 @@ interno, e scegli *Formato → Proprietà della battuta…*:
 
 Le pause seguono la nuova durata: si aggiungono a una battuta più lunga, e quelle che non ci stanno più spariscono.
 Le tue note restano sempre. Un levare reso più lungo, o di nuovo normale, riceve le pause all'inizio: le note restano al
-loro posto prima della battuta seguente. Se sono troppe per la battuta, sopra compare un piccolo *+*; un piccolo *−* segna una
+loro posto prima della battuta seguente. Un levare senza note ha pause della sua stessa durata: una pausa di un quarto
+per un quarto. Se le note sono troppe per la battuta, sopra compare un piccolo *+*; un piccolo *−* segna una
 battuta più corta della sua indicazione metrica. I due segni sono solo sullo schermo.
 
 #screenshot(

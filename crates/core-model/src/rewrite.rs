@@ -755,10 +755,19 @@ fn silent_bars(
     // First the plain rests alone: how much of each new bar they cover. Most voices of a full
     // score have few or none, and then nothing else is computed.
     let mut covered: Vec<Duration> = Vec::new();
+    // A pickup kept at the start of the region has rests of its own length, which stay as they are
+    // (`crate::step_input::empty_bar_rests`); one written with a whole-bar rest keeps it.
+    let mut written_pickup = grid
+        .irregular
+        .first()
+        .is_some_and(|i| i.is_some_and(|i| i.kind == BarKind::AlignEnd));
     for (_, placed, start, bar_length) in events {
         let event = placed.event();
         if !is_plain_rest(event, home) {
             continue;
+        }
+        if start.is_zero() && is_whole_bar_rest(event) {
+            written_pickup = false;
         }
         if covered.is_empty() {
             covered.resize(grid.len(), Duration::ZERO);
@@ -804,6 +813,9 @@ fn silent_bars(
         } else {
             Silence::No
         });
+    }
+    if written_pickup && let Some(first) = silent.first_mut() {
+        *first = Silence::No;
     }
     if !silent.contains(&Silence::Wanted) {
         return Ok(Silent(Vec::new()));

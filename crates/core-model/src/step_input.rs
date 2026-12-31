@@ -791,8 +791,38 @@ fn aligned_value(relative: Duration, room: Duration) -> Result<NoteValue, Docume
     Err(DocumentError::NotWritable)
 }
 
-/// Writes rests over the gap from `from` to `to` of `voice` in bar `bar` (ADR-0066 SI3): one
-/// whole-bar rest when the gap is the whole bar and the voice has no other event there, otherwise
+/// The rests of a voice with nothing else in bar `index`: one whole-bar rest, or, in a **pickup**,
+/// rests as long as the pickup (the owner's choice of 2026-12-31, ADR-0066): a quarter rest in a
+/// pickup of a quarter, since the whole-bar sign would read as a full bar of silence. A pickup whose
+/// length no values write (a third of a whole note) keeps the whole-bar rest.
+///
+/// # Errors
+/// Those of [`rest_values`], but [`DocumentError::NotWritable`].
+///
+/// # Complexity
+/// O(log m) for the kind of the bar, plus [`rest_values`] in a pickup.
+pub(crate) fn empty_bar_rests(
+    doc: &Document,
+    index: BarIndex,
+) -> Result<Vec<(Duration, RestValue)>, DocumentError> {
+    if crate::bar_properties::is_pickup(doc, index) {
+        let length = doc.meter_map().bar_length(index)?;
+        match rest_values(doc, index, Duration::ZERO, length) {
+            Ok(values) => {
+                return Ok(values
+                    .into_iter()
+                    .map(|(offset, value)| (offset, RestValue::Value(value)))
+                    .collect());
+            }
+            Err(DocumentError::NotWritable) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(vec![(Duration::ZERO, RestValue::WholeBar)])
+}
+
+/// Writes rests over the gap from `from` to `to` of `voice` in bar `bar` (ADR-0066 SI3): those of an
+/// empty bar ([`empty_bar_rests`]) when the gap is the whole bar and the voice has no other event there, otherwise
 /// the rests of [`rest_values`], on the voice's home staff, outside any tuplet. Nothing for an
 /// empty gap.
 ///
@@ -825,8 +855,8 @@ pub(crate) fn fill_rests(
             .events_at(index)
             .iter()
             .all(|placed| placed.event().grace().is_some());
-    let rests: Vec<(Duration, RestValue)> = if whole {
-        vec![(Duration::ZERO, RestValue::WholeBar)]
+    let rests = if whole {
+        empty_bar_rests(doc, index)?
     } else {
         rest_values(doc, index, from, to)?
             .into_iter()

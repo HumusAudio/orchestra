@@ -3657,6 +3657,10 @@ the same notes. All the voices move together, with the dynamics, hairpins and ot
 (a clef, a key, a tempo) does not. The marks are moved by `rewrite::move_marks`, shared with the meter change. A bar
 that held too much music moves only as far as the barline.
 
+**A silent pickup** has rests of its own length, a quarter rest for a quarter, and not the whole-bar sign:
+`step_input::empty_bar_rests` decides it for every command that empties a bar, and a meter change leaves those rests as
+they are.
+
 **Fuller or shorter.** `bar_fullness` answers `More` for a bar longer than its meter or with music past its end,
 `Less` for a shorter one, nothing for a free one.
 
@@ -3664,7 +3668,7 @@ that held too much music moves only as far as the barline.
 pickup. When that pickup was not counted, the bar after it became 0. Now only a counted pickup is 0, and the first
 full bar is 1 either way.
 
-**Tests.** `bar_properties_tests.rs` (9), one case more in `meter_map_cases.rs`; the property test of note input has
+**Tests.** `bar_properties_tests.rs` (10), one case more in `meter_map_cases.rs`; the property test of note input has
 one more step, the 18th.
 
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)
