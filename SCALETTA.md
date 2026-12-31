@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.85, approvata dal proprietario il 2026-12-31.**
+> **Stato di questo documento: v1.86, approvata dal proprietario il 2026-12-31.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1339,7 +1339,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22e3b | **Abbreviazioni e cambio dei nomi dalla finestra**: abbreviazioni dei 30 strumenti nelle 6 lingue, numeri anche nelle abbreviazioni, finestra con *Nome* e *Abbreviazione* (doppio clic sul nome o *Nomi…*), guide (ADR-0068 AC8–AC10, AD1–AD5, AE1–AE8); prima di chiudere F2B | ✅ PR #193 | 1 |
 | F2.22f1 | **Dinamiche e forcelle dalla finestra**: finestra *Dinamica…* (Ctrl+D), sottomenu *Dinamiche* e *Forcelle*, tasti `<` e `>` (ADR-0066 AB1–AB6); M2B ne ha bisogno | ✅ PR #190 | 1 |
 | F2.22f2 | **Legature di portamento e grafia di una nota dalla finestra**: S sulla selezione e nell'inserimento note, X per cambiare lato, J per passare da una grafia all'altra (Do♯ ↔ Re♭; ADR-0066 AB7–AB10, Q10); M2B ne ha bisogno | ✅ PR #191 | 0,5–1 |
-| F2.22g | **Ripetizioni di due e quattro battute**: comando, segni a cavallo delle stanghette, battute tenute sullo stesso sistema (ADR-0066 R1); analisi da fare | ⬜ | 1 |
+| F2.22g | **Ripetizioni di due e quattro battute**: comando, segni a cavallo delle stanghette, battute tenute sullo stesso sistema (ADR-0066 R1); AG1–AG10 | ✅ | 1 |
 | F2.22b | **Inserimento di metri, cambi di metro, battute irregolari e libere, suddivisioni dei movimenti** → comandi; **inserire e togliere battute dalla finestra** | ⬜ | 1–2 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU; anche uno strumento aggiunto o tolto, che reincide tutta la partitura (ADR-0068; anche *OK* nella finestra Strumenti, `instruments_step`) | ⬜ | 1 |
 | F2.24 | **Chiusura fase**: guide, documentazione, PR | ⬜ | 1–2 |
@@ -1936,6 +1936,7 @@ modifica.
 | D25 | Registro degli errori per gli sviluppatori (ADR-0054 AR8) | F6 | aperta |
 | D26 | Font di ripiego per il cinese, il giapponese e il coreano | F6 | aperta |
 | D27 | Revisione del glossario da parte di madrelingua (49 voci marcate `review`) | F6 | aperta |
+| D28 | File con un segno di due o quattro battute che ripete battute sotto un segno %: oggi suona silenzio; rifiutare il file o suonare le battute dietro al segno | da fissare | aperta |
 
 Nota su **D20**: `notation-layout` non dipende da `ui`, quindi in teoria si potrebbe incidere la
 musica su immagini PNG (headless) subito dopo la Fase 1, vedendo prima i risultati musicali.
@@ -2135,3 +2136,4 @@ raccomandato.
 | 2026-12-29 | 1.83 | F2.22e3b fatto (dettagli confermati, prova a mano ok); scelte AD1–AD5 (tabella delle abbreviazioni) e AE1–AE8 (finestra dei nomi) approvate come raccomandate (precisioni dell'ADR-0068); prossimo passo F2.22g | proprietario |
 | 2026-12-30 | 1.84 | F2.22e3a: corrette le regressioni evitabili dei benchmark, accettate dal proprietario le 7 rimaste (PR #192); `zbus` 5.19.2 e `zvariant` 5.15.2 (ADR-0038 S9); in F2.23 la nota sulla ripetizione di battuta sulla partitura pesante; PR #193 per F2.22e3b; prossimo passo F2.22g | proprietario |
 | 2026-12-31 | 1.85 | Benchmark della CI divisi in quattro parti parallele, senza rimisurare lo stesso codice (ADR-0069, scelte AF1–AF8 come raccomandate; PR #195, che contiene la #194); prossimo passo F2.22g | proprietario |
+| 2026-12-31 | 1.86 | F2.22g fatto (prova a mano ok, dettagli confermati); scelte AG1–AG10 approvate come raccomandate (precisioni dell'ADR-0066, R70–R71 dell'ADR-0056; AG2 = A, AG7 = A, AG8 = A); PR #196; nuova decisione aperta D28; prossimo passo F2.22b | proprietario |
