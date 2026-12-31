@@ -60,7 +60,7 @@
 //! [`menu_bar`] is the drawn bar of Linux and Windows (ADR-0048 AM9): File (New, Open…, Save,
 //! Save as…, Quit), Edit (Undo, Redo, Cut, Copy, Paste, Select all, Preferences…), View (Full
 //! screen, then Zoom in, Zoom out and Actual size after a separator), Add (the submenus Tuplets and
-//! Ottava lines; F2.22d2a), Format (System break, Page
+//! Ottava lines; F2.22d2a; Bar repeats, F2.22g), Format (System break, Page
 //! break, then the stem directions after a separator; F2.22d1) and Help (User guide, then About Orchestra after a separator, as GNOME, KDE and Windows
 //! programs place it). Each title and item has a **mnemonic**, the `.mnemonic`
 //! attribute of its message, chosen for each language from the shipped catalogues of a music program and
@@ -691,10 +691,30 @@ action_table! {
         edit: None,
     },
     /// `notation.repeat-bar` (F2.22d3, ADR-0066 precisions R2–R6): a one-bar repeat sign (%) in place
-    /// of the music of every selected bar. In the Add menu. No default key.
+    /// of the music of every selected bar. First in the *Bar repeats* submenu of the Add menu. No default
+    /// key.
     repeat_bar => ActionSpec {
         identifier: "notation.repeat-bar",
         name: "menu-add-repeat-bar",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.repeat-two-bars` (F2.22g, ADR-0066 precisions AG1–AG5): a two-bar repeat sign on every
+    /// two selected bars, or on the selected one and the free one after it. No default key.
+    repeat_two_bars => ActionSpec {
+        identifier: "notation.repeat-two-bars",
+        name: "menu-add-repeat-two-bars",
+        context: notation,
+        defaults: Defaults::everywhere(&[]),
+        repeatable: false,
+        edit: None,
+    },
+    /// `notation.repeat-four-bars` (F2.22g): the same with the four-bar sign. No default key.
+    repeat_four_bars => ActionSpec {
+        identifier: "notation.repeat-four-bars",
+        name: "menu-add-repeat-four-bars",
         context: notation,
         defaults: Defaults::everywhere(&[]),
         repeatable: false,
@@ -1015,7 +1035,7 @@ impl ActionTexts {
 }
 
 /// The Fluent keys of the menu bar's titles, in order: File, Edit, View, Format, Help (F2.11d2b; Format since F2.22d1).
-pub const TITLES: [&str; 10] = [
+pub const TITLES: [&str; 11] = [
     "menu-file",
     "menu-edit",
     "menu-view",
@@ -1026,6 +1046,7 @@ pub const TITLES: [&str; 10] = [
     "menu-add-ottavas",
     "menu-add-dynamics",
     "menu-add-hairpins",
+    "menu-add-bar-repeats",
 ];
 
 /// The mnemonic of the message `key`: the single character of its `.mnemonic` attribute
@@ -1042,6 +1063,44 @@ fn mnemonic_of(localizer: &Localizer, key: &str) -> Result<Option<char>, I18nErr
         (Some(letter), None) => Some(letter),
         _ => None,
     })
+}
+
+/// The *Dynamics* submenu (F2.22f1, ADR-0066 precision AB1): the dialog that takes any text, then the
+/// common signs, soft to loud. O(1).
+fn dynamics_menu(ids: &ActionIds) -> MenuModel {
+    MenuModel::new()
+        .action(ids.dynamic)
+        .separator()
+        .action(ids.dynamic_ppp)
+        .action(ids.dynamic_pp)
+        .action(ids.dynamic_p)
+        .action(ids.dynamic_mp)
+        .action(ids.dynamic_mf)
+        .action(ids.dynamic_f)
+        .action(ids.dynamic_ff)
+        .action(ids.dynamic_fff)
+        .separator()
+        .action(ids.dynamic_sfz)
+        .action(ids.dynamic_fp)
+}
+
+/// The *Hairpins* submenu (F2.22f1, ADR-0066 precision AB5): the wedges, then the words. O(1).
+fn hairpins_menu(ids: &ActionIds) -> MenuModel {
+    MenuModel::new()
+        .action(ids.crescendo)
+        .action(ids.diminuendo)
+        .separator()
+        .action(ids.crescendo_text)
+        .action(ids.diminuendo_text)
+}
+
+/// The *Measure repeats* submenu: the signs that repeat one, two or four bars (F2.22g, ADR-0066
+/// precision AG1). O(1).
+fn bar_repeats_menu(ids: &ActionIds) -> MenuModel {
+    MenuModel::new()
+        .action(ids.repeat_bar)
+        .action(ids.repeat_two_bars)
+        .action(ids.repeat_four_bars)
 }
 
 /// The menu bar of Linux and Windows (F2.11d2b, ADR-0048 AM9; see the module documentation),
@@ -1082,7 +1141,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.actual_size);
     // What is written on the selection (F2.22d2a, ADR-0066 precision V1), between View and Format
     // as in MuseScore: the instruments (F2.22e2), a submenu for the tuplets, one for the ottava lines, the key (F2.22d2b),
-    // the repeat of the previous bar (F2.22d3).
+    // one for the bar repeats (F2.22d3, F2.22g).
     let tuplets = MenuModel::new()
         .action(ids.tuplet_2)
         .action(ids.tuplet_3)
@@ -1099,28 +1158,6 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.ottava_bassa)
         .action(ids.quindicesima_alta)
         .action(ids.quindicesima_bassa);
-    // The dynamics and the hairpins (F2.22f1, ADR-0066 precisions AB1, AB5): the dialog that takes
-    // any text, then the common signs, soft to loud; the wedges, then the words.
-    let dynamics = MenuModel::new()
-        .action(ids.dynamic)
-        .separator()
-        .action(ids.dynamic_ppp)
-        .action(ids.dynamic_pp)
-        .action(ids.dynamic_p)
-        .action(ids.dynamic_mp)
-        .action(ids.dynamic_mf)
-        .action(ids.dynamic_f)
-        .action(ids.dynamic_ff)
-        .action(ids.dynamic_fff)
-        .separator()
-        .action(ids.dynamic_sfz)
-        .action(ids.dynamic_fp);
-    let hairpins = MenuModel::new()
-        .action(ids.crescendo)
-        .action(ids.diminuendo)
-        .separator()
-        .action(ids.crescendo_text)
-        .action(ids.diminuendo_text);
     // How the music is laid out (F2.22d1, ADR-0066 precision U9): the breaks, then the stems of
     // the selected chords, which were in the Edit menu until then (F2.22c2b).
     let format = MenuModel::new()
@@ -1140,14 +1177,21 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
     };
     // The names of the Add menu's submenus follow the bar's titles in `TITLES`.
     let mut add = MenuModel::new().action(ids.instruments).separator();
-    for (index, items) in [(6, tuplets), (8, dynamics), (9, hairpins), (7, ottavas)] {
+    for (index, items) in [
+        (6, tuplets),
+        (8, dynamics_menu(ids)),
+        (9, hairpins_menu(ids)),
+        (7, ottavas),
+    ] {
         let (name, mnemonic) = title(index);
         add = add.submenu(name, mnemonic, items);
     }
-    let add = add
-        .action(ids.slur)
-        .action(ids.key_signature)
-        .action(ids.repeat_bar);
+    let (name, mnemonic) = title(10);
+    let add = add.action(ids.slur).action(ids.key_signature).submenu(
+        name,
+        mnemonic,
+        bar_repeats_menu(ids),
+    );
     let mut bar = MenuModel::new();
     for (index, items) in [file, edit, view, add, format, help]
         .into_iter()

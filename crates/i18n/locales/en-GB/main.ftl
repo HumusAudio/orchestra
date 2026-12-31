@@ -116,8 +116,15 @@ menu-add-slur = Slur
     .mnemonic = s
 menu-add-key-signature = Key signature…
     .mnemonic = k
+# F2.22g (ADR-0066 AG1): the submenu of the three signs that repeat bars. Glossary: bar_repeat.
+menu-add-bar-repeats = Bar repeats
+    .mnemonic = r
 menu-add-repeat-bar = Repeat previous bar
     .mnemonic = r
+menu-add-repeat-two-bars = Repeat previous two bars
+    .mnemonic = t
+menu-add-repeat-four-bars = Repeat previous four bars
+    .mnemonic = f
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Format
@@ -287,7 +294,13 @@ score-bar-repeats-removed = { $count ->
        *[other] { $count } bar repeats removed
     }
 score-refused-bar-repeat = There is a bar repeat here: delete it first
-score-refused-repeat-first = There is no bar before the first one to repeat
+score-refused-repeat-first = There are not enough bars before this one to repeat
+# F2.22g (AG2, AG4, AG8): the bars a two- or four-bar sign needs; a sign of another kind, or out of step
+# with these bars, beside; a system or page break asked for, or found, between the bars of one sign.
+score-refused-repeat-two = This sign takes two bars: select them, or the first of two when the next is empty
+score-refused-repeat-four = This sign takes four bars: select them, or the first of four when the next are empty
+score-refused-repeat-beside = Another bar repeat is in the way
+score-refused-repeat-break = A system or page break cannot stand inside a bar repeat
 score-refused-repeat-length = The repeated bar has another length
 score-refused-repeat-form = A bar repeat cannot cross a repeat, a volta or a jump
 score-refused-repeat-staff = Notes of another stave are drawn here
@@ -1158,8 +1171,22 @@ score-reading-barline =
     }
 score-reading-bar-end = end of { $bar }
 # F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
-score-reading-bar-repeat = bar repeat
-score-reading-bar-repeat-source = repeats { $bar }
+# $bars is 1, 2 or 4, the bars the sign repeats (F2.22g); $bar is then score-reading-bars.
+score-reading-bar-repeat =
+    { $bars ->
+       *[1] bar repeat
+        [2] two-bar repeat
+        [4] four-bar repeat
+    }
+score-reading-bar-repeat-source =
+    { $bars ->
+       *[other] repeats { $bar }
+    }
+score-reading-bars =
+    { $bars ->
+        [2] bars { $from } and { $to }
+       *[other] bars { $from } to { $to }
+    }
 score-reading-clef =
     { $clef ->
        *[treble] treble clef

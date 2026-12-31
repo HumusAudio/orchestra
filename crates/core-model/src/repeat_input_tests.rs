@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Tests of the bar repeats put and taken away from the window (SCALETTA F2.22d3, ADR-0066
-//! precisions R3–R9). The random cases are step 13 of the property test of
-//! `step_input_tests`.
+//! precisions R3–R9), the two- and four-bar signs included (F2.22g, precisions AG2–AG5, AG8, AG9).
+//! The random cases are step 13 of the property test of `step_input_tests`.
 
 use orchestra_core_time::{BarIndex, Duration, MeterChange};
 
@@ -16,7 +16,7 @@ use crate::pitch::Step;
 use crate::selection::{BarCell, BarRange, Selected, Selection};
 use crate::step_input_tests::{Score, cell, chord, meter, p, score, show, staff_of, v};
 use crate::validate::Violation;
-use crate::{MarkSpec, MeterMode};
+use crate::{BreakKind, MarkSpec, MeterMode, bars_inside_repeat_signs};
 
 /// The range of bars `from` to `to` of the first staff.
 fn range(s: &Score, from: u32, to: u32) -> BarRange {
@@ -36,6 +36,29 @@ fn six_bars() -> Score {
     let steps = [Step::C, Step::D, Step::E, Step::F, Step::G, Step::A];
     for (bar, step) in (0..).zip(steps) {
         s.overwrite(bar, Duration::ZERO, chord(v(BaseValue::Whole), p(step, 4)));
+    }
+    s
+}
+
+/// The command that puts one-bar signs on `range`.
+fn one(range: BarRange) -> Command {
+    signs(range, BarRepeatSpan::One)
+}
+
+/// The command that puts signs of `span` on `range`.
+fn signs(range: BarRange, span: BarRepeatSpan) -> Command {
+    Command::RepeatBars { range, span }
+}
+
+/// `bars` bars of 4/4, a whole note C4 in each.
+fn bars_of_notes(bars: u32) -> Score {
+    let mut s = score(meter(&[4], 4), usize::try_from(bars).unwrap());
+    for bar in 0..bars {
+        s.overwrite(
+            bar,
+            Duration::ZERO,
+            chord(v(BaseValue::Whole), p(Step::C, 4)),
+        );
     }
     s
 }
@@ -78,7 +101,7 @@ fn refused(s: &mut Score, command: &Command) -> DocumentError {
 fn signs_replace_the_music() {
     let mut s = six_bars();
     let before = s.doc().clone();
-    let command = Command::RepeatBars(range(&s, 3, 2));
+    let command = one(range(&s, 3, 2));
     s.run(&command);
     assert_eq!(runs(&s), [(2, 2)]);
     assert_eq!(sources(&s), [None, None, Some(1), Some(1), None, None]);
@@ -99,15 +122,15 @@ fn touching_signs_are_one_run() {
     for order in [[2, 3, 4], [4, 3, 2], [2, 4, 3]] {
         let mut s = six_bars();
         for bar in order {
-            s.run(&Command::RepeatBars(range(&s, bar, bar)));
+            s.run(&one(range(&s, bar, bar)));
         }
         assert_eq!(runs(&s), [(2, 3)], "{order:?}");
         assert_eq!(sources(&s)[2..5], [Some(1); 3]);
     }
     // Over a run and past both its ends.
     let mut s = six_bars();
-    s.run(&Command::RepeatBars(range(&s, 3, 3)));
-    s.run(&Command::RepeatBars(range(&s, 1, 5)));
+    s.run(&one(range(&s, 3, 3)));
+    s.run(&one(range(&s, 1, 5)));
     assert_eq!(runs(&s), [(1, 5)]);
 }
 
@@ -116,11 +139,11 @@ fn touching_signs_are_one_run() {
 #[test]
 fn a_sign_goes_with_those_after_it() {
     let mut s = six_bars();
-    s.run(&Command::RepeatBars(range(&s, 1, 4)));
+    s.run(&one(range(&s, 1, 4)));
     let before = s.doc().clone();
-    let one = range(&s, 3, 3);
-    assert_eq!(one.bar_repeats_cleared(s.doc()), 2);
-    s.run(&Command::ClearBars(one));
+    let third = range(&s, 3, 3);
+    assert_eq!(third.bar_repeats_cleared(s.doc()), 2);
+    s.run(&Command::ClearBars(third));
     assert_eq!(runs(&s), [(1, 2)]);
     for (bar, shown) in [(0, "0 C4 1"), (3, "0 R"), (4, "0 R"), (5, "0 A4 1")] {
         assert_eq!(show(s.doc(), s.voice, s.bar(bar)), cell(&[shown]));
@@ -141,10 +164,10 @@ fn a_sign_goes_with_those_after_it() {
 #[test]
 fn what_cannot_be_repeated_is_refused() {
     let mut s = six_bars();
-    let first = Command::RepeatBars(range(&s, 0, 2));
+    let first = one(range(&s, 0, 2));
     assert_eq!(refused(&mut s, &first), DocumentError::NothingToRepeat);
     s.run(&Command::AddMark(MarkSpec::RepeatStart { bar: s.bar(2) }));
-    let across = Command::RepeatBars(range(&s, 2, 2));
+    let across = one(range(&s, 2, 2));
     assert!(matches!(
         refused(&mut s, &across),
         DocumentError::Invalid(Violation::BarRepeatAcrossForm(_))
@@ -156,7 +179,7 @@ fn what_cannot_be_repeated_is_refused() {
         change: Some(MeterChange::new(meter(&[3], 4))),
         mode: MeterMode::Rewrite,
     });
-    let shorter = Command::RepeatBars(range(&s, 2, 3));
+    let shorter = one(range(&s, 2, 3));
     assert_eq!(
         refused(&mut s, &shorter),
         DocumentError::BarRepeatLength(s.bar(3))
@@ -175,7 +198,7 @@ fn what_cannot_be_repeated_is_refused() {
         span: BarRepeatSpan::Two,
     }));
     for bar in [1, 2, 4] {
-        let beside = Command::RepeatBars(range(&s, bar, bar));
+        let beside = one(range(&s, bar, bar));
         assert!(
             matches!(refused(&mut s, &beside), DocumentError::InsideBarRepeat(_)),
             "bar {bar}"
@@ -187,7 +210,7 @@ fn what_cannot_be_repeated_is_refused() {
     assert_eq!(runs(&s), []);
     assert_eq!(show(s.doc(), s.voice, s.bar(2)), cell(&["0 R"]));
 
-    s.run(&Command::RepeatBars(range(&s, 1, 1)));
+    s.run(&one(range(&s, 1, 1)));
     let note = chord(v(BaseValue::Quarter), p(Step::C, 4));
     assert!(matches!(
         s.refused(1, Duration::ZERO, note),
@@ -200,8 +223,8 @@ fn what_cannot_be_repeated_is_refused() {
 #[test]
 fn the_arrows_stop_at_the_signs() {
     let mut s = six_bars();
-    s.run(&Command::RepeatBars(range(&s, 1, 2)));
-    s.run(&Command::RepeatBars(range(&s, 5, 5)));
+    s.run(&one(range(&s, 1, 2)));
+    s.run(&one(range(&s, 5, 5)));
     let note =
         |s: &Score, bar| Selection::Objects(vec![Selected::Event(s.event_at(bar, Duration::ZERO))]);
     let sign = |s: &Score, bar| Selection::Range(range(s, bar, bar));
@@ -232,11 +255,8 @@ fn the_arrows_stop_at_the_signs() {
     }
     assert!(selection.navigate(s.doc(), Move::Last, None));
     assert_eq!(selection, stops[5]);
-    assert_eq!(
-        selection.bar_repeat_cell(s.doc()),
-        Some(range(&s, 5, 5).anchor)
-    );
-    assert_eq!(stops[0].bar_repeat_cell(s.doc()), None);
+    assert_eq!(selection.bar_repeat_sign(s.doc()), Some(range(&s, 5, 5)));
+    assert_eq!(stops[0].bar_repeat_sign(s.doc()), None);
 }
 
 /// Picked notes give their own bars, neighbours together, never the bars between them (R3).
@@ -251,4 +271,177 @@ fn picked_notes_give_their_bars() {
         [range(&s, 1, 2), range(&s, 4, 4)]
     );
     assert_eq!(Selection::None.repeat_ranges(s.doc()), []);
+}
+
+/// Whole groups give one sign each, all repeating the last written bars; groups in step join, in
+/// any order (AG2, AG4).
+#[test]
+fn groups_of_two_and_four_bars() {
+    use BarRepeatSpan::{Four, Two};
+    let mut s = bars_of_notes(12);
+    s.run(&signs(range(&s, 7, 4), Two));
+    assert_eq!(runs(&s), [(4, 4)]);
+    let source = |s: &Score, bar| {
+        let bar = s.doc().repeated_bar(staff_of(s), BarIndex::new(bar));
+        s.doc().bars().index_of(bar.unwrap()).unwrap().get()
+    };
+    assert_eq!([4, 5, 6, 7].map(|b| source(&s, b)), [2, 3, 2, 3]);
+    // The group before joins, and the run now repeats the bars before that one.
+    s.run(&signs(range(&s, 2, 3), Two));
+    assert_eq!(runs(&s), [(2, 6)]);
+    assert_eq!(source(&s, 7), 1);
+    assert_eq!(bars_inside_repeat_signs(s.doc()), [3, 5, 7]);
+    // Asked again: nothing to do, no step.
+    let steps = s.editor.undo_steps();
+    s.run(&signs(range(&s, 4, 5), Two));
+    assert_eq!(s.editor.undo_steps(), steps);
+    // Out of step, or another sign beside: refused.
+    for command in [
+        signs(range(&s, 3, 4), Two),
+        signs(range(&s, 9, 10), Two),
+        one(range(&s, 8, 8)),
+        signs(range(&s, 8, 11), Four),
+    ] {
+        let error = refused(&mut s, &command);
+        let expected = matches!(error, DocumentError::InsideBarRepeat(_));
+        // Bars 9–10 leave the written bar 8 between, and would repeat the empty bar 7 too.
+        assert!(expected, "{command:?}: {error:?}");
+    }
+    // Delete in the middle of a group takes it whole, and those after it (R8).
+    assert_eq!(range(&s, 5, 5).bar_repeats_cleared(s.doc()), 2);
+    s.run(&Command::ClearBars(range(&s, 5, 5)));
+    assert_eq!(runs(&s), [(2, 2)]);
+
+    let mut s = bars_of_notes(12);
+    s.run(&signs(range(&s, 4, 11), Four));
+    assert_eq!(runs(&s), [(4, 8)]);
+    assert_eq!(source(&s, 11), 3);
+    assert_eq!(bars_inside_repeat_signs(s.doc()), [5, 6, 7, 9, 10, 11]);
+}
+
+/// One bar stands for the group starting there when the bars after it are free; notes there, the
+/// end of the score or a range that is not whole groups refuse it (AG2, choice A).
+#[test]
+fn one_bar_stands_for_its_group() {
+    use BarRepeatSpan::{Four, Two};
+    let mut s = bars_of_notes(8);
+    let two = signs(range(&s, 4, 4), Two);
+    assert_eq!(refused(&mut s, &two), DocumentError::BarRepeatGroup(Two));
+    s.run(&Command::ClearBars(range(&s, 5, 5)));
+    let steps = s.editor.undo_steps();
+    s.run(&two);
+    assert_eq!(runs(&s), [(4, 2)]);
+    assert_eq!(s.editor.undo_steps(), steps + 1);
+    s.editor.undo().unwrap().unwrap();
+    // Bars 5–7 free: a group of four from bar 4.
+    s.run(&Command::ClearBars(range(&s, 6, 7)));
+    assert_eq!(
+        range(&s, 4, 4).for_bar_repeats(s.doc(), Four),
+        Ok(range(&s, 4, 7))
+    );
+    s.run(&signs(range(&s, 4, 4), Four));
+    assert_eq!(runs(&s), [(4, 4)]);
+    s.editor.undo().unwrap().unwrap();
+    for (from, to, span) in [(7, 7, Two), (3, 5, Two), (4, 5, Four), (5, 5, Four)] {
+        let command = signs(range(&s, from, to), span);
+        assert_eq!(
+            refused(&mut s, &command),
+            DocumentError::BarRepeatGroup(span),
+            "{from}..={to}"
+        );
+    }
+    // Not enough bars before.
+    let early = signs(range(&s, 1, 2), Two);
+    assert_eq!(refused(&mut s, &early), DocumentError::NothingToRepeat);
+}
+
+/// Each bar must be as long as the one it repeats, not as the others of its group (AG5).
+#[test]
+fn a_group_repeats_bars_of_its_own_lengths() {
+    let mut s = bars_of_notes(6);
+    for (bar, beats) in [(1, 3), (2, 4), (3, 3), (4, 4)] {
+        s.run(&Command::ChangeMeter {
+            bar: s.bar(bar),
+            change: Some(MeterChange::new(meter(&[beats], 4))),
+            mode: MeterMode::KeepBars,
+        });
+    }
+    // 4/4 3/4 | 4/4 3/4: the same lengths two by two.
+    s.run(&signs(range(&s, 2, 3), BarRepeatSpan::Two));
+    assert_eq!(runs(&s), [(2, 2)]);
+    s.editor.undo().unwrap().unwrap();
+    // Bars 4 and 5, both 4/4, against 4/4 3/4: the second one does not fit.
+    let wrong = signs(range(&s, 4, 5), BarRepeatSpan::Two);
+    assert_eq!(
+        refused(&mut s, &wrong),
+        DocumentError::BarRepeatLength(s.bar(5))
+    );
+}
+
+/// A forced break and a group exclude each other, whichever comes first; between two groups, and
+/// before the first, breaks are free (AG8, choice A).
+#[test]
+fn no_break_inside_a_group() {
+    let mut s = bars_of_notes(8);
+    let break_at = |s: &Score, bar| Command::SetBreak {
+        bar: s.bar(bar),
+        kind: Some(BreakKind::System),
+    };
+    s.run(&signs(range(&s, 2, 5), BarRepeatSpan::Two));
+    for bar in [2, 4] {
+        s.run(&break_at(&s, bar));
+    }
+    for bar in [3, 5] {
+        let command = break_at(&s, bar);
+        assert_eq!(
+            refused(&mut s, &command),
+            DocumentError::BreakInBarRepeat(s.bar(bar))
+        );
+    }
+    let mut s = bars_of_notes(8);
+    s.run(&break_at(&s, 3));
+    let over = signs(range(&s, 2, 3), BarRepeatSpan::Two);
+    assert_eq!(
+        refused(&mut s, &over),
+        DocumentError::BreakInBarRepeat(s.bar(3))
+    );
+    // A one-bar sign has no inside.
+    s.run(&one(range(&s, 2, 3)));
+    assert_eq!(bars_inside_repeat_signs(s.doc()), Vec::<u32>::new());
+}
+
+/// The arrows stop once at a group, a click on any of its bars selects it whole (AG9).
+#[test]
+fn a_group_is_one_stop() {
+    let mut s = bars_of_notes(8);
+    s.run(&signs(range(&s, 2, 5), BarRepeatSpan::Two));
+    let note =
+        |s: &Score, bar| Selection::Objects(vec![Selected::Event(s.event_at(bar, Duration::ZERO))]);
+    let sign = |s: &Score, from| Selection::Range(range(s, from, from + 1));
+    let mut selection = note(&s, 1);
+    for (stop, step) in [
+        (sign(&s, 2), Move::Event(Direction::Next)),
+        (sign(&s, 4), Move::Bar(Direction::Next)),
+        (sign(&s, 2), Move::Bar(Direction::Previous)),
+        (sign(&s, 4), Move::Event(Direction::Next)),
+        (note(&s, 6), Move::Event(Direction::Next)),
+        (sign(&s, 4), Move::Event(Direction::Previous)),
+        (sign(&s, 2), Move::Event(Direction::Previous)),
+        (note(&s, 1), Move::Event(Direction::Previous)),
+    ] {
+        assert!(selection.navigate(s.doc(), step, None), "{step:?}");
+        assert_eq!(selection, stop, "{step:?}");
+    }
+    for bar in [4, 5] {
+        selection.select_bar_or_sign(s.doc(), range(&s, bar, bar).anchor);
+        assert_eq!(selection, sign(&s, 4));
+        assert_eq!(selection.bar_repeat_sign(s.doc()), Some(range(&s, 4, 5)));
+    }
+    // Two signs, or a sign and a written bar, are a range like any other.
+    for (from, to) in [(2, 5), (5, 6)] {
+        assert_eq!(
+            Selection::Range(range(&s, from, to)).bar_repeat_sign(s.doc()),
+            None
+        );
+    }
 }

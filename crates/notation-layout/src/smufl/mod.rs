@@ -307,6 +307,8 @@ glyphs! {
     RepeatDots = "repeatDots", '\u{E043}', "The two dots of a repeat barline, as one glyph.";
     RepeatDot = "repeatDot", '\u{E044}', "One repeat dot.";
     Repeat1Bar = "repeat1Bar", '\u{E500}', "One-bar repeat sign (%).";
+    Repeat2Bars = "repeat2Bars", '\u{E501}', "Two-bar repeat sign, on the barline between them.";
+    Repeat4Bars = "repeat4Bars", '\u{E502}', "Four-bar repeat sign, on the middle barline.";
     // Octaves (range "Octaves", U+E510–U+E51F; F2.19c2b). The signs of ottava lines: the full
     // sign at a line's start (8va above, 8vb below, as MuseScore writes them by default: owner's
     // choice P1), and the number alone between parentheses where a line continues on a new row

@@ -592,10 +592,11 @@ enarmonica*): il Do♯ diventa Re♭, e ogni altra pressione dà il nome seguent
 bemolli, poi di nuovo il primo. Il suono non cambia mai, e le note legate cambiano insieme. Con più note
 selezionate, ognuna passa al suo nome seguente.
 
-=== Ripetere la battuta precedente
+=== Ripetere le battute precedenti
 
 Quando una battuta è uguale a quella prima, puoi scrivere il segno di ripetizione al posto delle note.
-Seleziona una nota o delle battute e scegli *Aggiungi → Ripeti la battuta precedente*. Ogni battuta
+Seleziona una nota o delle battute e scegli *Aggiungi → Ripetizioni di battuta → Ripeti la battuta
+precedente*. Ogni battuta
 selezionata riceve il segno, su ogni rigo selezionato, e la musica che c'era sparisce; *Modifica →
 Annulla* la riporta. I segni uno dopo l'altro ripetono tutti l'ultima battuta scritta, e se cambi quella
 cambia anche ciò che suonano.
@@ -603,17 +604,31 @@ cambia anche ciò che suonano.
 #screenshot(
   "/dist/screenshots/score-window-repeat.png",
   [Una ripetizione di battuta nel violino: dopo un clic sul primo accordo della seconda battuta,
-    *Aggiungi → Ripeti la battuta precedente*.],
+    *Aggiungi → Ripetizioni di battuta → Ripeti la battuta precedente*.],
 )
 
-Un clic seleziona un segno, e ← e → ci si fermano. *Canc* lo toglie e lascia una pausa; spariscono anche
+Per due o quattro battute che ritornano, lo stesso menu ha *Ripeti le due battute precedenti* e *Ripeti le
+quattro battute precedenti*. Un segno occupa due o quattro battute e sta sulla stanghetta in mezzo, con il
+suo numero sopra il rigo. Seleziona le battute che occuperà: quattro battute danno due segni di due battute.
+Se le battute dopo sono vuote, basta selezionare la prima. Le battute di un segno restano sempre sullo
+stesso sistema.
+
+#screenshot(
+  "/dist/screenshots/score-window-repeat-two.png",
+  [Una ripetizione di due battute nel violino: selezionate la terza e la quarta battuta, poi *Aggiungi →
+    Ripetizioni di battuta → Ripeti le due battute precedenti*.],
+)
+
+Un clic su una qualsiasi delle sue battute seleziona un segno, e ← e → ci si fermano. *Canc* lo toglie e lascia una pausa; spariscono anche
 i segni subito dopo, perché ripeterebbero la pausa. In una battuta con il segno non si possono scrivere
 note: togli prima il segno.
 
-Una battuta non si può ripetere se ha un'altra durata, e i segni non possono stare nella prima battuta
-né a cavallo di un ritornello, di una volta o di un salto. Un messaggio dice il motivo.
+Una battuta non si può ripetere se ha un'altra durata, e un segno ha bisogno di abbastanza battute prima di
+sé. I segni non possono stare a cavallo di un ritornello, di una volta o di un salto, e un'interruzione di
+sistema o di pagina non può cadere dentro un segno. E un segno non può ripetere battute che
+stanno sotto un segno di un altro tipo. Un messaggio dice il motivo.
 
-Neanche questo comando ha un tasto all'inizio.
+Neanche questi comandi hanno un tasto all'inizio.
 
 === Quando un comando non si può eseguire
 

@@ -58,6 +58,7 @@ mod numeric;
 pub mod ottava;
 pub mod page;
 pub mod primitive;
+pub mod repeat_sign;
 pub mod slur;
 pub mod smufl;
 pub mod text;

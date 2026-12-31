@@ -251,6 +251,7 @@ pub use pitch::{
     Alteration, Interval, Key, MidiNote, Mode, Pitch, PitchError, Quality, Step, TraditionalKey,
 };
 pub use plain_values::plain_value_runs;
+pub use repeat_input::bars_inside_repeat_signs;
 pub use selection::{BarCell, BarRange, Selected, Selection};
 pub use slur::{Slur, SlurPlacement};
 pub use slur_input::{slur_between, slur_commands, slur_side_command};

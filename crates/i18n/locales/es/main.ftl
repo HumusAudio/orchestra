@@ -115,8 +115,15 @@ menu-add-slur = Ligadura de expresión
     .mnemonic = e
 menu-add-key-signature = Armadura…
     .mnemonic = a
+# F2.22g (ADR-0066 AG1): the submenu of the three signs that repeat bars. Glossary: bar_repeat.
+menu-add-bar-repeats = Repeticiones de compás
+    .mnemonic = r
 menu-add-repeat-bar = Repetir el compás anterior
     .mnemonic = r
+menu-add-repeat-two-bars = Repetir los dos compases anteriores
+    .mnemonic = d
+menu-add-repeat-four-bars = Repetir los cuatro compases anteriores
+    .mnemonic = c
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Formato
@@ -286,7 +293,13 @@ score-bar-repeats-removed = { $count ->
        *[other] { $count } repeticiones de compás eliminadas
     }
 score-refused-bar-repeat = Aquí hay una repetición de compás: elimínela primero
-score-refused-repeat-first = No hay ningún compás antes del primero para repetir
+score-refused-repeat-first = No hay suficientes compases antes de este para repetir
+# F2.22g (AG2, AG4, AG8): the bars a two- or four-bar sign needs; a sign of another kind, or out of step
+# with these bars, beside; a system or page break asked for, or found, between the bars of one sign.
+score-refused-repeat-two = Este signo ocupa dos compases: selecciónelos, o seleccione el primero si el siguiente está vacío
+score-refused-repeat-four = Este signo ocupa cuatro compases: selecciónelos, o seleccione el primero si los siguientes están vacíos
+score-refused-repeat-beside = Otra repetición de compás lo impide
+score-refused-repeat-break = Un salto de sistema o de página no puede estar dentro de una repetición de compás
 score-refused-repeat-length = El compás que se repite tiene otra duración
 score-refused-repeat-form = Una repetición de compás no puede cruzar una repetición, una casilla o un salto
 score-refused-repeat-staff = Aquí hay notas dibujadas de otro pentagrama
@@ -1154,8 +1167,23 @@ score-reading-barline =
     }
 score-reading-bar-end = final del { $bar }
 # F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
-score-reading-bar-repeat = repetición de compás
-score-reading-bar-repeat-source = repite el { $bar }
+# $bars is 1, 2 or 4, the bars the sign repeats (F2.22g); $bar is then score-reading-bars.
+score-reading-bar-repeat =
+    { $bars ->
+       *[1] repetición de compás
+        [2] repetición de dos compases
+        [4] repetición de cuatro compases
+    }
+score-reading-bar-repeat-source =
+    { $bars ->
+        [1] repite el { $bar }
+       *[other] repite los { $bar }
+    }
+score-reading-bars =
+    { $bars ->
+        [2] compases { $from } y { $to }
+       *[other] compases { $from } a { $to }
+    }
 score-reading-clef =
     { $clef ->
        *[treble] clave de sol

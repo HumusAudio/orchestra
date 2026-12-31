@@ -455,7 +455,8 @@ impl MainWindow {
                     if click.extend {
                         self.selection.extend_to(hit.cell);
                     } else if !click.toggle {
-                        self.selection.select_bar(hit.cell);
+                        // Every bar of a two- or four-bar repeat sign (F2.22g, AG9).
+                        self.selection.select_bar_or_sign(document, hit.cell);
                     }
                 }
             },

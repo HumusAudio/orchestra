@@ -122,8 +122,15 @@ menu-add-slur = Slur
     .mnemonic = s
 menu-add-key-signature = Key signature…
     .mnemonic = k
+# F2.22g (ADR-0066 AG1): the submenu of the three signs that repeat bars. Glossary: bar_repeat.
+menu-add-bar-repeats = Measure repeats
+    .mnemonic = r
 menu-add-repeat-bar = Repeat previous measure
     .mnemonic = r
+menu-add-repeat-two-bars = Repeat previous two measures
+    .mnemonic = t
+menu-add-repeat-four-bars = Repeat previous four measures
+    .mnemonic = f
 # F2.22d1 (ADR-0066 U9): how the music is laid out. Glossary: menu_format, layout_breaks,
 # stem_actions.
 menu-format = Format
@@ -293,7 +300,13 @@ score-bar-repeats-removed = { $count ->
        *[other] { $count } measure repeats removed
     }
 score-refused-bar-repeat = There is a measure repeat here: delete it first
-score-refused-repeat-first = There is no measure before the first one to repeat
+score-refused-repeat-first = There are not enough measures before this one to repeat
+# F2.22g (AG2, AG4, AG8): the bars a two- or four-bar sign needs; a sign of another kind, or out of step
+# with these bars, beside; a system or page break asked for, or found, between the bars of one sign.
+score-refused-repeat-two = This sign takes two measures: select them, or the first of two when the next is empty
+score-refused-repeat-four = This sign takes four measures: select them, or the first of four when the next are empty
+score-refused-repeat-beside = Another measure repeat is in the way
+score-refused-repeat-break = A system or page break cannot stand inside a measure repeat
 score-refused-repeat-length = The repeated measure has another length
 score-refused-repeat-form = A measure repeat cannot cross a repeat, an ending or a jump
 score-refused-repeat-staff = Notes of another staff are drawn here
@@ -1164,8 +1177,22 @@ score-reading-barline =
     }
 score-reading-bar-end = end of { $bar }
 # F2.22d3: a bar-repeat sign, then the bar it repeats ($bar is score-reading-bar). Glossary: bar_repeat.
-score-reading-bar-repeat = measure repeat
-score-reading-bar-repeat-source = repeats { $bar }
+# $bars is 1, 2 or 4, the bars the sign repeats (F2.22g); $bar is then score-reading-bars.
+score-reading-bar-repeat =
+    { $bars ->
+       *[1] measure repeat
+        [2] two-measure repeat
+        [4] four-measure repeat
+    }
+score-reading-bar-repeat-source =
+    { $bars ->
+       *[other] repeats { $bar }
+    }
+score-reading-bars =
+    { $bars ->
+        [2] measures { $from } and { $to }
+       *[other] measures { $from } to { $to }
+    }
 score-reading-clef =
     { $clef ->
        *[treble] treble clef

@@ -48,9 +48,9 @@
 mod objects;
 
 use orchestra_core_model::{
-    BarId, BaseValue, BreakKind, CommandError, Document, DocumentError, EventRef, GraceKind, Key,
-    Mode, Note, NoteValue, Pitch, RestValue, Selected, Selection, Staff, StaffId, Step, Tie,
-    Violation,
+    BarId, BarRange, BarRepeatSpan, BaseValue, BreakKind, CommandError, Document, DocumentError,
+    EventRef, GraceKind, Key, Mode, Note, NoteValue, Pitch, RestValue, Selected, Selection, Staff,
+    StaffId, Step, Tie, Violation,
 };
 use orchestra_core_time::{BarPosition, Duration};
 use orchestra_i18n::{FluentArgs, Localizer};
@@ -174,6 +174,14 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
             "score-refused-bar-repeat"
         }
         CommandError::Document(DocumentError::NothingToRepeat) => "score-refused-repeat-first",
+        // The two- and four-bar signs (F2.22g, precisions AG2, AG4, AG8): the bars they need, another
+        // sign in the way, a forced break inside one.
+        CommandError::Document(DocumentError::BarRepeatGroup(BarRepeatSpan::Four)) => {
+            "score-refused-repeat-four"
+        }
+        CommandError::Document(DocumentError::BarRepeatGroup(_)) => "score-refused-repeat-two",
+        CommandError::Document(DocumentError::InsideBarRepeat(_)) => "score-refused-repeat-beside",
+        CommandError::Document(DocumentError::BreakInBarRepeat(_)) => "score-refused-repeat-break",
         CommandError::Document(DocumentError::BarRepeatLength(_)) => "score-refused-repeat-length",
         CommandError::Document(DocumentError::Invalid(Violation::BarRepeatAcrossForm(_))) => {
             "score-refused-repeat-form"
@@ -263,7 +271,7 @@ pub(crate) fn bars_cleared(count: u32, localizer: &Localizer) -> Option<String> 
 /// What happened to bar-repeat signs, for [`bar_repeats`] (F2.22d3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BarRepeatNews {
-    /// *Repeat previous measure* put them.
+    /// One of the commands of the *Measure repeats* menu put them.
     Added,
     /// Delete took them away.
     Removed,
@@ -826,6 +834,53 @@ impl Reader<'_> {
         }
     }
 
+    /// A bar-repeat sign, which is all its bars show (F2.22d3, ADR-0066 R9): "measure repeat, repeats
+    /// measure 4, measure 5, Piano, upper staff"; for a two- or four-bar sign (F2.22g, AG10) "two-measure
+    /// repeat, repeats measures 4 and 5, measures 6 and 7, Piano". `sign` goes from its first to its last
+    /// bar.
+    fn bar_repeat(&self, sign: BarRange, out: &mut Vec<String>) -> Option<()> {
+        let staff = sign.anchor.staff;
+        let source = |cell: orchestra_core_model::BarCell| {
+            let index = self.doc.bars().index_of(cell.bar)?;
+            self.doc.repeated_bar(staff, index)
+        };
+        let (first, last) = (source(sign.anchor)?, source(sign.focus)?);
+        let bars = self
+            .doc
+            .bars()
+            .index_of(sign.focus.bar)?
+            .get()
+            .checked_sub(self.doc.bars().index_of(sign.anchor.bar)?.get())?
+            + 1;
+        let mut args = FluentArgs::new();
+        args.set("bars", u64::from(bars));
+        out.push(self.format("score-reading-bar-repeat", &args)?);
+        if bars == 1 {
+            args.set("bar", self.bar(first)?);
+            out.push(self.format("score-reading-bar-repeat-source", &args)?);
+            out.push(self.bar(sign.anchor.bar)?);
+        } else {
+            args.set("bar", self.bars(first, last, bars)?);
+            out.push(self.format("score-reading-bar-repeat-source", &args)?);
+            out.push(self.bars(sign.anchor.bar, sign.focus.bar, bars)?);
+        }
+        out.push(self.staff(staff)?);
+        Some(())
+    }
+
+    /// "measures 4 and 5", "measures 4 to 7": `count` bars in a row, from `first` to `last`.
+    fn bars(&self, first: BarId, last: BarId, count: u32) -> Option<String> {
+        let label = |bar| match self.bar_label(bar)? {
+            BarNumber::Printed(label) => Some(label),
+            BarNumber::Unnumbered => self.format("score-reading-unnumbered", &FluentArgs::new()),
+        };
+        let mut args = FluentArgs::new();
+        args.set("bars", u64::from(count));
+        args.set("from", label(first)?);
+        args.set("to", label(last)?);
+        self.format("score-reading-bars", &args)
+    }
+
     /// The number a bar shows ("8", "8a"), or [`BarNumber::Unnumbered`] for a bar outside the
     /// count (an uncounted bar, ADR-0018 §5); `None` for a bar the document does not have.
     fn bar_label(&self, bar: BarId) -> Option<BarNumber> {
@@ -863,20 +918,14 @@ impl Reader<'_> {
         out: &mut Vec<String>,
     ) -> Option<()> {
         let bars = self.doc.bars();
-        if anchor == focus
-            && let Some(source) = self
+        if anchor.staff == focus.staff
+            && let Some(sign) = self
                 .doc
-                .repeated_bar(anchor.staff, bars.index_of(anchor.bar)?)
+                .bar_repeat_sign(anchor.staff, bars.index_of(anchor.bar)?)
+            // The whole sign, or the one bar the cursor is in; two signs are a range.
+            && (anchor == focus || sign == BarRange { anchor, focus })
         {
-            // A bar-repeat sign, which is all its bar shows (F2.22d3, ADR-0066 R9): "bar repeat,
-            // repeats measure 4, measure 5, Piano, upper staff".
-            out.push(self.format("score-reading-bar-repeat", &FluentArgs::new())?);
-            let mut args = FluentArgs::new();
-            args.set("bar", self.bar(source)?);
-            out.push(self.format("score-reading-bar-repeat-source", &args)?);
-            out.push(self.bar(anchor.bar)?);
-            out.push(self.staff(anchor.staff)?);
-            return Some(());
+            return self.bar_repeat(sign, out);
         }
         let (a, b) = (bars.index_of(anchor.bar)?, bars.index_of(focus.bar)?);
         let (first_bar, last_bar) = if a.get() <= b.get() {

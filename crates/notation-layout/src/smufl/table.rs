@@ -1103,6 +1103,24 @@ pub(super) static METRICS: [GlyphMetrics; Glyph::COUNT] = [
         },
         anchors(&[]),
     ),
+    // repeat2Bars
+    GlyphMetrics::new(
+        3.044,
+        BBox {
+            sw: Point::new(0.0, -1.0),
+            ne: Point::new(3.048, 1.116),
+        },
+        anchors(&[]),
+    ),
+    // repeat4Bars
+    GlyphMetrics::new(
+        4.932,
+        BBox {
+            sw: Point::new(0.0, -1.0),
+            ne: Point::new(4.928, 1.116),
+        },
+        anchors(&[]),
+    ),
     // ottava
     GlyphMetrics::new(
         1.544,

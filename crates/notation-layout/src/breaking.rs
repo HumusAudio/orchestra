@@ -76,6 +76,16 @@
 //! of bars `f − 1` and `f`: the update runs exactly as for a note, from the system holding bar
 //! `f − 1`, and the systems before it stay (EG5).
 //!
+//! ## Bars kept on one system (F2.22g, ADR-0066 precision AG7, choice A)
+//! The two or four bars under one repeat sign belong together: the sign stands on the barline in
+//! their middle. A system that ends inside such a group pays [`SPLIT_COST`], far more than any usual
+//! spacing and less than a bar too wide for its line, so a group is cut only when it does not
+//! fit on a line, or when a file holds a forced break inside it. A cost rather than a ban: the
+//! programme is unchanged and always has a solution. The positions inside groups are read from
+//! the document ([`bars_inside_repeat_signs`]) only when an edit touches a bar repeat or the
+//! bars' order; a position gained or lost counts, like a forced break, as a change of the widths
+//! of the bars on its two sides.
+//!
 //! ## What is measured again after an edit
 //! The [`Update`] of the engraver says which bars changed. The breaking measures again
 //! ([`bar_metrics`]) those bars and the bar before each (its barline and courtesy signs read the
@@ -94,9 +104,11 @@
 //!   systems and to compare the bar order.
 //! - Memory: 16 + 24 bytes per bar (measures and entry).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use orchestra_core_model::{BarId, BreakKind, ChangeSet, Document, ObjectRef};
+use orchestra_core_model::{
+    BarId, BreakKind, ChangeSet, Document, ObjectRef, bars_inside_repeat_signs,
+};
 use orchestra_core_time::BarIndex;
 
 use crate::cell::Options;
@@ -115,6 +127,11 @@ pub const COMPRESS_WEIGHT: f64 = 2.0;
 /// The cost of a single bar too wide for the line (it is engraved squeezed at force 0): high
 /// enough that it is only chosen when nothing else is possible.
 pub const OVERFULL_COST: f64 = 10_000.0;
+
+/// The cost of a system that ends inside the group of a two- or four-bar repeat sign (AG7): above
+/// any usual spacing (a system stretched to thirty times its natural force costs about 850), below
+/// [`OVERFULL_COST`].
+pub const SPLIT_COST: f64 = 5_000.0;
 
 /// The cost of a system whose bars cannot stretch at all (no spring can lengthen, an empty
 /// system of fixed widths): drawn at its natural width, discouraged.
@@ -253,6 +270,9 @@ pub struct Breaker {
     /// kind), sorted by position: read from the document at every update, O(k log n) for k
     /// breaks, a handful.
     forced: Vec<(usize, BreakKind)>,
+    /// The positions of the bars that should not start a system, sorted: those inside the group of
+    /// a two- or four-bar repeat sign (AG7). Empty for most scores.
+    held: Vec<usize>,
 }
 
 impl Breaker {
@@ -269,6 +289,7 @@ impl Breaker {
             systems: Vec::new(),
             marks: BTreeMap::new(),
             forced: Vec::new(),
+            held: Vec::new(),
         };
         breaker.rebuild(doc, engraver);
         breaker
@@ -340,6 +361,7 @@ impl Breaker {
     fn rebuild(&mut self, doc: &Document, engraver: &Engraver) {
         self.marks = marks_of(doc);
         self.forced = forced_of(doc);
+        self.held = held_of(doc);
         self.bars = engraver.bars().to_vec();
         self.metrics = (0..self.bars.len())
             .map(|b| self.measure(doc, engraver, b))
@@ -406,6 +428,37 @@ impl Breaker {
         update
     }
 
+    /// Reads the bars held to the one before them ([`held_of`]) again, and adds to `moved` those
+    /// that began or ceased to be held, each with the bar before it: the cost of ending a system
+    /// between the two changed. `splice` is the run of bars replaced, if any: its start, its end in
+    /// the old order and its end in the new one. O(held bars × log).
+    fn follow_held(
+        &mut self,
+        doc: &Document,
+        splice: Option<(usize, usize, usize)>,
+        moved: &mut Vec<usize>,
+    ) {
+        let now = held_of(doc);
+        // The old positions as they are now: those after the spliced run moved with it; those
+        // inside it are gone, and its bars are already among the moved ones.
+        let was: BTreeSet<usize> = std::mem::take(&mut self.held)
+            .into_iter()
+            .filter_map(|b| match splice {
+                Some((head, old_end, new_end)) if b >= head => {
+                    b.checked_sub(old_end)?.checked_add(new_end)
+                }
+                _ => Some(b),
+            })
+            .collect();
+        // Gained or lost: in exactly one of the two lists.
+        let is: BTreeSet<usize> = now.iter().copied().collect();
+        for &b in was.symmetric_difference(&is) {
+            moved.push(b);
+            moved.extend(b.checked_sub(1));
+        }
+        self.held = now;
+    }
+
     /// Follows one `ChangeSet` (after the engraver has: `update` is its answer). See the module
     /// documentation.
     pub fn apply(
@@ -425,6 +478,7 @@ impl Breaker {
         }
         // 1. The bar order: the common head and tail of the old and new orders; what lies between
         //    was inserted or removed (or both) and is measured afresh.
+        let old_len = self.bars.len();
         let (spliced, head, new_middle_end) = self.follow_bars(engraver);
         let n = self.bars.len();
         // 2. The bars to measure again: the changed bars and the bar before each, the spliced
@@ -485,6 +539,12 @@ impl Breaker {
                     moved.push(before);
                 }
             }
+        }
+        // The groups of the bar-repeat signs, read again when one of them or the bars changed.
+        if spliced || touches_repeats(change) {
+            let old_end = new_middle_end.saturating_add(old_len).saturating_sub(n);
+            let splice = spliced.then_some((head, old_end, new_middle_end));
+            self.follow_held(doc, splice, &mut moved);
         }
         moved.retain(|&b| b < n);
         let (Some(&low), Some(&high)) = (moved.iter().min(), moved.iter().max()) else {
@@ -694,7 +754,13 @@ impl Breaker {
                 } else {
                     self.entries.get(j + 1).map_or(0.0, |e| e.cost)
                 };
-                let total = fit.cost + rest;
+                // A system ending here would cut the group of a repeat sign (AG7).
+                let split = if self.held.binary_search(&(j + 1)).is_ok() {
+                    SPLIT_COST
+                } else {
+                    0.0
+                };
+                let total = fit.cost + rest + split;
                 if best.is_none_or(|b| total < b.cost) {
                     best = Some(Entry {
                         cost: total,
@@ -798,6 +864,25 @@ fn forced_of(doc: &Document) -> Vec<(usize, BreakKind)> {
         .collect();
     out.sort_unstable();
     out
+}
+
+/// The positions of the bars inside the groups of repeat signs, sorted ([`Breaker::held`]).
+/// O(bar repeats).
+fn held_of(doc: &Document) -> Vec<usize> {
+    bars_inside_repeat_signs(doc)
+        .into_iter()
+        .map(|at| at as usize)
+        .collect()
+}
+
+/// Whether `change` adds, removes or changes a bar repeat. O(objects of the change).
+fn touches_repeats(change: &ChangeSet) -> bool {
+    change
+        .inserted()
+        .iter()
+        .chain(change.removed())
+        .chain(change.replaced())
+        .any(|object| matches!(object, ObjectRef::BarRepeat(_)))
 }
 
 /// The bar of every clef change, key change and key override of `doc`. O(marks).

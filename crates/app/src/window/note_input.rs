@@ -70,14 +70,15 @@
 use std::num::NonZeroU64;
 
 use orchestra_core_model::{
-    BarCell, BarRange, BaseValue, BreakKind, Caret, ChangeSet, Command, CommandError, Document,
-    DocumentError, DynamicMark, EventBody, EventChange, EventId, HairpinShape, HairpinStyle,
-    InstrumentKind, Move, NewBody, NewEvent, NoteId, NoteValue, ObjectRef, OttavaKind, Pitch,
-    PitchShift, Placement, RestValue, Selected, Selection, SlurId, StaffId, StemDirection, Step,
-    TrackId, Transaction, Tuplet, VoiceId, add_ottava_commands, dynamic_commands, hairpin_commands,
-    holds_only_rests, interval_above, key_commands, next_spelling_commands, note_above,
-    plain_value_runs, remove_ottava_commands, respell_commands, slur_between, slur_commands,
-    slur_side_command, staff_voice, staff_voice_for_entry, voice_move_units, voice_rank,
+    BarCell, BarRange, BarRepeatSpan, BaseValue, BreakKind, Caret, ChangeSet, Command,
+    CommandError, Document, DocumentError, DynamicMark, EventBody, EventChange, EventId,
+    HairpinShape, HairpinStyle, InstrumentKind, Move, NewBody, NewEvent, NoteId, NoteValue,
+    ObjectRef, OttavaKind, Pitch, PitchShift, Placement, RestValue, Selected, Selection, SlurId,
+    StaffId, StemDirection, Step, TrackId, Transaction, Tuplet, VoiceId, add_ottava_commands,
+    dynamic_commands, hairpin_commands, holds_only_rests, interval_above, key_commands,
+    next_spelling_commands, note_above, plain_value_runs, remove_ottava_commands, respell_commands,
+    slur_between, slur_commands, slur_side_command, staff_voice, staff_voice_for_entry,
+    voice_move_units, voice_rank,
 };
 use orchestra_core_time::{BarIndex, Duration};
 use orchestra_i18n::Localizer;
@@ -284,9 +285,9 @@ pub(super) enum InputStep {
     Hairpin(HairpinShape),
     /// *Key signature…* (F2.22d2b, precision V9): the dialog that sets the key.
     KeySignature,
-    /// *Repeat previous measure* (F2.22d3, precision R2): a one-bar repeat sign in every selected
-    /// bar.
-    RepeatBar,
+    /// *Repeat previous measure*, *two measures*, *four measures* (F2.22d3, precision R2; F2.22g,
+    /// AG1): repeat signs of one, two or four bars over the selected bars.
+    RepeatBars(BarRepeatSpan),
     /// *Instruments…* (F2.22e2, ADR-0068 AA1): the dialog that adds and removes instruments.
     Instruments,
     /// *Respell by key signature* (F2.22d2b, precision V10).
@@ -507,14 +508,16 @@ const fn hairpin_actions(ids: &ActionIds) -> [ActionId; 4] {
 }
 
 /// The actions that act on any selected music, notes, rests or bars: the ottava lines (F2.22d2a, V3),
-/// the bar repeat (F2.22d3), the breaks after it (F2.22d1, U8). O(1).
-const fn music_actions(ids: &ActionIds) -> [ActionId; 7] {
+/// the bar repeats (F2.22d3, F2.22g), the breaks after it (F2.22d1, U8). O(1).
+const fn music_actions(ids: &ActionIds) -> [ActionId; 9] {
     [
         ids.ottava_alta,
         ids.ottava_bassa,
         ids.quindicesima_alta,
         ids.quindicesima_bassa,
         ids.repeat_bar,
+        ids.repeat_two_bars,
+        ids.repeat_four_bars,
         ids.system_break,
         ids.page_break,
     ]
@@ -601,7 +604,15 @@ fn single_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
             InputStep::Hairpin(as_text(HairpinShape::DIMINUENDO)),
         ),
         (ids.key_signature, InputStep::KeySignature),
-        (ids.repeat_bar, InputStep::RepeatBar),
+        (ids.repeat_bar, InputStep::RepeatBars(BarRepeatSpan::One)),
+        (
+            ids.repeat_two_bars,
+            InputStep::RepeatBars(BarRepeatSpan::Two),
+        ),
+        (
+            ids.repeat_four_bars,
+            InputStep::RepeatBars(BarRepeatSpan::Four),
+        ),
         (ids.instruments, InputStep::Instruments),
         (ids.respell, InputStep::Respell),
         (ids.ottava_alta, InputStep::Ottava(OttavaKind::OttavaAlta)),
@@ -818,7 +829,7 @@ impl MainWindow {
             }
             InputStep::Hairpin(shape) => self.set_hairpin(shape, list),
             InputStep::KeySignature => self.open_key_dialog(list),
-            InputStep::RepeatBar => self.repeat_bars(list),
+            InputStep::RepeatBars(span) => self.repeat_bars(span, list),
             InputStep::Instruments => self.open_instrument_dialog(list),
             InputStep::Respell => self.respell(list),
             InputStep::FlipStem => self.flip(list),
@@ -1637,38 +1648,51 @@ impl MainWindow {
         ran.is_ok()
     }
 
-    /// *Repeat previous measure* (F2.22d3, ADR-0066 precisions R2–R6): a one-bar repeat sign in
-    /// every selected bar, in place of its music, or in the bars of the selected notes
+    /// *Repeat previous measure*, *two measures*, *four measures* (F2.22d3 and F2.22g, ADR-0066
+    /// precisions R2–R6, AG1–AG5): repeat signs of `span` bars over the selected bars, in place of
+    /// their music ([`BarRange::for_bar_repeats`] says which bars), or in the bars of the selected notes
     /// ([`Selection::repeat_ranges`]), in one undo step. The notes that were selected are gone, so
     /// the bars that got a sign become the selection (the last run of them, when picked notes were
     /// in bars apart); the screen reader says how many signs there are now. A refusal is said and
     /// changes nothing.
-    fn repeat_bars(&mut self, list: &mut DisplayList) {
+    fn repeat_bars(&mut self, span: BarRepeatSpan, list: &mut DisplayList) {
         let Some(flow) = self.flow.as_ref() else {
             return;
         };
         let document = flow.project().editor().document();
-        let ranges = self.selection.repeat_ranges(document);
+        // The bars each sign takes; a range that cannot give signs goes on as it is, for the command
+        // to refuse with its reason.
+        let ranges: Vec<BarRange> = self
+            .selection
+            .repeat_ranges(document)
+            .into_iter()
+            .map(|range| range.for_bar_repeats(document, span).unwrap_or(range))
+            .collect();
         let Some(&last) = ranges.last() else {
             return;
         };
-        let commands: Vec<Command> = ranges.into_iter().map(Command::RepeatBars).collect();
+        // The bars under the signs, over every range and staff.
+        let cells = ranges.iter().fold(0_u32, |sum, range| {
+            sum.saturating_add(range.cells(document))
+        });
+        let commands: Vec<Command> = ranges
+            .into_iter()
+            .map(|range| Command::RepeatBars { range, span })
+            .collect();
         if !self.run_commands(&commands, list) {
             return;
         }
         self.selection = Selection::Range(last);
         self.show_selection_now();
         self.sync_edit_actions();
-        // One sign is read like any object, with the bar it repeats; several are counted.
+        // One sign is read like any object, with the bars it repeats; several are counted.
         let Some(flow) = self.flow.as_ref() else {
             return;
         };
         let document = flow.project().editor().document();
-        if last.anchor != last.focus || commands.len() > 1 {
-            let count = commands.iter().fold(0_u32, |sum, command| match command {
-                Command::RepeatBars(range) => sum.saturating_add(range.cells(document)),
-                _ => sum,
-            });
+        if commands.len() > 1 || self.selection.bar_repeat_sign(document) != Some(last) {
+            // `span` is 1, 2 or 4, never 0.
+            let count = cells / span.bars();
             self.say(|localizer| reading::bar_repeats(BarRepeatNews::Added, count, localizer));
         }
     }

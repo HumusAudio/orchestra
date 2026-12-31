@@ -57,14 +57,15 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use orchestra_core_model::{
-    Alteration, Arpeggio, Articulation, ArticulationSet, BarCell, BarId, BarRange, BaseValue,
-    BreakKind, Clef, ClefSign, Command, Document, DocumentBuilder, DynamicLevel, DynamicMark,
-    DynamicPlacement, Editor, EventChange, EventId, Fermata, Grace, GraceAttach, GraceKind,
-    HairpinKind, HairpinShape, HairpinStyle, Initial, InstrumentKind, Interval, Key, KeyOverride,
-    KeySignature, MarkSpec, MeterMode, Metronome, Mode, NewBody, NewEvent, NewInstrument, NoteId,
-    NoteValue, ObjectRef, Ornament, OtherDynamic, OttavaKind, Pitch, Placement, RestValue,
-    ScorePoint, SlurPlacement, Spacing, SpacingFactor, StaffId, Step, TempoMark, Tie,
-    TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletId, TupletNumber, VoiceId,
+    Alteration, Arpeggio, Articulation, ArticulationSet, BarCell, BarId, BarRange, BarRepeatSpan,
+    BaseValue, BreakKind, Clef, ClefSign, Command, Document, DocumentBuilder, DynamicLevel,
+    DynamicMark, DynamicPlacement, Editor, EventChange, EventId, Fermata, Grace, GraceAttach,
+    GraceKind, HairpinKind, HairpinShape, HairpinStyle, Initial, InstrumentKind, Interval, Key,
+    KeyOverride, KeySignature, MarkSpec, MeterMode, Metronome, Mode, NewBody, NewEvent,
+    NewInstrument, NoteId, NoteValue, ObjectRef, Ornament, OtherDynamic, OttavaKind, Pitch,
+    Placement, RestValue, ScorePoint, SlurPlacement, Spacing, SpacingFactor, StaffId, Step,
+    TempoMark, Tie, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletId, TupletNumber,
+    VoiceId,
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
@@ -888,7 +889,7 @@ fn ottava_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Command
     })
 }
 
-/// Bar-repeat signs over one to three bars of a staff, or a range of bars emptied, the signs in it
+/// Bar-repeat signs over one to four bars of a staff (of one, two or four bars each: F2.22g), or a range of bars emptied, the signs in it
 /// and after it included (op 31, F2.22d3).
 fn repeat_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Command> {
     let staves: Vec<_> = doc
@@ -904,7 +905,7 @@ fn repeat_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Command
     let staff = *staves.get(b % staves.len().max(1))?;
     let bars = doc.bars().ids();
     let here = bars.iter().position(|x| *x == bar)?;
-    let end = *bars.get((here + a / 4 % 3).min(bars.len() - 1))?;
+    let end = *bars.get((here + a / 4 % 4).min(bars.len() - 1))?;
     let range = BarRange {
         anchor: BarCell { staff, bar },
         focus: BarCell { staff, bar: end },
@@ -912,7 +913,14 @@ fn repeat_step(doc: &Document, a: usize, b: usize, bar: BarId) -> Option<Command
     Some(if a.is_multiple_of(4) {
         Command::ClearBars(range)
     } else {
-        Command::RepeatBars(range)
+        Command::RepeatBars {
+            range,
+            span: match b % 3 {
+                0 => BarRepeatSpan::One,
+                1 => BarRepeatSpan::Two,
+                _ => BarRepeatSpan::Four,
+            },
+        }
     })
 }
 
