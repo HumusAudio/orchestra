@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.88, approvata dal proprietario il 2026-12-31.**
+> **Stato di questo documento: v1.89, approvata dal proprietario il 2026-12-31.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1342,7 +1342,8 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22g | **Ripetizioni di due e quattro battute**: comando, segni a cavallo delle stanghette, battute tenute sullo stesso sistema (ADR-0066 R1); AG1–AG10 | ✅ | 1 |
 | F2.22b1 | **Inserire e togliere battute dalla finestra**: Ins, Ctrl+B, *Inserisci battute…* (Ctrl+Ins), *Elimina le battute selezionate* (Ctrl+Canc), pause di battuta intera su ogni rigo (ADR-0066 AH1–AH4) | ✅ PR #197 | 1 |
 | F2.22b2 | **Metri dalla finestra**: finestra *Indicazione metrica…* (Maiusc+M), metri misti con il raggruppamento chiesto subito, cambi di metro, doppio clic sul tempo disegnato, *Raggruppa i movimenti…* (ADR-0066 AH5–AH10) | ✅ PR #198 | 1 |
-| F2.22b3 | **Battute irregolari e numeri di battuta**: finestra *Proprietà della battuta…* (levare, incomplete o più lunghe, libere, non contate, numerazione), numeri disegnati all'inizio di ogni sistema, + e − sopra le battute (ADR-0066 AH11–AH14) | ⬜ | 1–2 |
+| F2.22b3 | **Battute irregolari e numeri di battuta**: finestra *Proprietà della battuta…* (levare, incomplete o più lunghe, libere, non contate, numerazione), numeri disegnati all'inizio di ogni sistema, + e − sopra le battute (ADR-0066 AH11–AH14) | ✅ PR #199 | 1–2 |
+| F2.22b5 | **Rifiniture del levare**: riportando la prima battuta a *Normale*, *Escludi dal conteggio delle battute* si spegne da solo; da normale a levare le pause iniziali si tolgono quando le note stanno alla fine, così andata e ritorno coincidono. Prima di F2.22b4 | ⬜ | 0,5 |
 | F2.22b4 | **Tempo ordinario e tagliato** (C e C tagliato): oggi non sono nel modello; cambio di formato del file con migrazione. Prima una breve analisi con le scelte del proprietario | ⬜ | 1 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU; anche uno strumento aggiunto o tolto, che reincide tutta la partitura (ADR-0068; anche *OK* nella finestra Strumenti, `instruments_step`) | ⬜ | 1 |
 | F2.24 | **Chiusura fase**: guide, documentazione, PR | ⬜ | 1–2 |
@@ -2145,3 +2146,4 @@ raccomandato.
 | 2026-12-31 | 1.86 | F2.22g fatto (prova a mano ok, dettagli confermati); scelte AG1–AG10 approvate come raccomandate (precisioni dell'ADR-0066, R70–R71 dell'ADR-0056; AG2 = A, AG7 = A, AG8 = A); PR #196; nuova decisione aperta D28; prossimo passo F2.22b | proprietario |
 | 2026-12-31 | 1.87 | F2.22b diviso in F2.22b1 (battute inserite e tolte), F2.22b2 (metri e suddivisioni) e F2.22b3 (battute irregolari e numeri di battuta), una PR ciascuno; scelte AH1–AH14 approvate come raccomandate (precisioni dell'ADR-0066; AH5 = A, AH13 = A); F2.22b1 fatto (prova a mano ok dopo la correzione della pagina bianca, dettagli confermati; PR #197); prossimo passo F2.22b2 | proprietario |
 | 2026-12-31 | 1.88 | F2.22b2 fatto (PR #198; prova a mano ok, dettagli confermati); nuovo F2.22b4 (tempo ordinario e tagliato, con cambio di formato del file), dopo F2.22b3; in F2.23 la misura di un cambio di metro dalla finestra; prossimo passo F2.22b3 | proprietario |
+| 2026-12-31 | 1.89 | F2.22b3 fatto (PR #199; prova a mano ok, dettagli confermati), con tre richieste del proprietario: un levare allungato cresce dall'inizio, una sola indicazione metrica quando si inseriscono battute all'inizio, pause lunghe quanto il levare quando non ha note; nuovo F2.22b5 (rifiniture del levare), prima di F2.22b4; prossimo passo F2.22b5 | proprietario |
