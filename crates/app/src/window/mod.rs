@@ -50,6 +50,7 @@ use crate::dynamic_dialog::DynamicDialog;
 use crate::files::{FileTexts, ProjectTexts};
 use crate::instrument_dialog::InstrumentDialog;
 use crate::key_dialog::KeyDialog;
+use crate::meter_dialog::MeterDialog;
 use crate::names_dialog::NamesDialog;
 use crate::notation::{ACTUAL_SIZE, NotationView, ScoreClick, ZoomRequest};
 use crate::preferences::{
@@ -68,6 +69,7 @@ use orchestra_io::recovery::{Found, Session};
 mod app;
 mod flow;
 mod frame;
+mod meter;
 mod note_input;
 mod prefs;
 mod texts;
@@ -159,6 +161,8 @@ pub struct MainWindow {
     key_dialog: Option<KeyDialog>,
     /// The *Insert measures…* dialog while it is open (F2.22b1).
     bars_dialog: Option<BarsDialog>,
+    /// The *Time signature…* or the *Group beats…* dialog while it is open (F2.22b2).
+    meter_dialog: Option<MeterDialog>,
     /// The *Dynamic…* dialog while it is open (F2.22f1).
     dynamic_dialog: Option<DynamicDialog>,
     /// The *Instruments…* dialog while it is open (F2.22e2).
@@ -281,6 +285,7 @@ impl MainWindow {
             preferences_texts: texts.preferences.clone(),
             key_dialog: None,
             bars_dialog: None,
+            meter_dialog: None,
             dynamic_dialog: None,
             instrument_dialog: None,
             names_dialog: None,
@@ -821,6 +826,8 @@ impl MainWindow {
                 message @ (WindowMessage::Key(_)
                 | WindowMessage::Dynamic(_)
                 | WindowMessage::Bars(_)
+                | WindowMessage::Meter(_)
+                | WindowMessage::OpenObject(_)
                 | WindowMessage::Instruments(_)
                 | WindowMessage::Names(_)
                 | WindowMessage::OpenNames(_)
@@ -959,6 +966,7 @@ fn cursor_bar(document: &Document, selection: &Selection) -> Option<usize> {
         match selection.objects().last()? {
             Selected::Event(event) => document.event(*event)?.bar(),
             Selected::Note(note) => document.note(*note)?.0.bar(),
+            Selected::Meter(bar) => *bar,
             Selected::Object(_) => return None,
         }
     };

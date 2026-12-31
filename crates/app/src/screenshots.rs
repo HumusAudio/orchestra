@@ -301,6 +301,18 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_bars_dialog),
     },
     Scene {
+        name: "meter-dialog",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_meter_dialog),
+    },
+    Scene {
+        name: "score-window-meter",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_meter),
+    },
+    Scene {
         name: "score-window-bars",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1553,6 +1565,36 @@ fn record_score_window_bars(bounds: Rect, list: &mut DisplayList, context: &Scen
     record_typed(bounds, list, context, &keys);
 }
 
+/// The keys that open *Time signature…* on the second bar and write `text` in its field: N twice, so
+/// that the click's selection sets the actions, Shift+M, Primary+A and the text.
+fn meter_keys(text: &str) -> Vec<(char, Modifiers)> {
+    let plain = Modifiers::default();
+    let shift = Modifiers {
+        shift: true,
+        ..plain
+    };
+    let primary = Modifiers {
+        primary: true,
+        ..plain
+    };
+    let mut keys = vec![('n', plain), ('n', plain), ('m', shift), ('a', primary)];
+    keys.extend(text.chars().map(|c| (c, plain)));
+    keys
+}
+
+/// The *Time signature…* dialog (F2.22b2, ADR-0066 precisions AH5, AH6) with 7/8 typed: the ways of
+/// grouping its beats, and *OK* off until one is chosen. The guides' *Time signatures* section shows
+/// it.
+fn record_meter_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    record_typed(bounds, list, context, &meter_keys("7/8"));
+}
+
+/// The music written again in 3/4 from the second bar on (F2.22b2, precision AH7). The same section
+/// shows it.
+fn record_score_window_meter(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    record_typed(bounds, list, context, &meter_keys("3/4\n"));
+}
+
 /// Why a command did nothing (F2.22h, ADR-0066 precisions W1–W3): the bar repeat of
 /// `score-window-repeat`, then N and C, a note written under the sign: refused, and the reason shows
 /// at the bottom of the score. The guides' *When a command cannot be carried out* section shows it.
@@ -1721,6 +1763,10 @@ fn record_typed(
                 },
                 list,
             );
+        }
+        // The text of a plain key follows it, as the system sends it: only a text field takes it.
+        if !c.is_control() && !"→↓".contains(c) && modifiers == Modifiers::default() {
+            window.input(&InputEvent::Text(c.to_string()), list);
         }
         window.layout(bounds, list);
     }

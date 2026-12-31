@@ -540,3 +540,31 @@ fn a_checked_answer_leaves_the_dialog_open() {
     assert_eq!(bench.messages(), [Msg::Answer("cancel")]);
     assert_eq!(bench.ui.dialogs().count(), 0);
 }
+
+/// The default button off (F2.22b2): neither the pointer nor Enter answers, Escape still cancels, and
+/// on again it answers as before; a widget that is no dialog's panel is refused.
+#[test]
+fn the_default_button_can_be_off() {
+    let mut bench = Bench::new(ButtonOrder::AffirmativeLast);
+    let open = |bench: &mut Bench| {
+        let spec = DialogSpec::new(DialogKind::Question, "Meter", "Type a meter")
+            .button("OK", ButtonRole::Affirmative, Msg::Answer("ok"))
+            .button("Cancel", ButtonRole::Cancel, Msg::Answer("cancel"));
+        bench.ui.open_form(spec, &mut bench.list).unwrap().0
+    };
+    let panel = open(&mut bench);
+    let ok = bench.buttons(panel)[1].0;
+    bench.ui.set_default_enabled(panel, false).unwrap();
+    assert!(bench.ui.set_default_enabled(ok, false).is_err());
+    bench.click(middle(bench.ui.rect(ok).unwrap()));
+    bench.named(NamedKey::Enter);
+    assert_eq!(bench.messages(), []);
+    assert_eq!(bench.ui.dialogs().count(), 1);
+    bench.ui.set_default_enabled(panel, true).unwrap();
+    bench.named(NamedKey::Enter);
+    assert_eq!(bench.messages(), [Msg::Answer("ok")]);
+    let panel = open(&mut bench);
+    bench.ui.set_default_enabled(panel, false).unwrap();
+    bench.named(NamedKey::Escape);
+    assert_eq!(bench.messages(), [Msg::Answer("cancel")]);
+}

@@ -157,6 +157,9 @@ mod marks;
 mod meter_command;
 #[cfg(test)]
 mod meter_command_tests;
+mod meter_input;
+#[cfg(test)]
+mod meter_input_tests;
 mod navigate;
 mod ottava;
 mod ottava_input;
@@ -246,6 +249,10 @@ pub use marking::{
 };
 pub use marks::{Clef, ClefSign, KeyOverride, KeySignature, Mark, MarkList, ScorePoint};
 pub use meter_command::MeterMode;
+pub use meter_input::{
+    beats_of, group_beats_commands, grouping_choices, grouping_text, is_mixed, meter_text,
+    parse_bar_grouping, parse_grouping, parse_meter, remove_meter_command, set_meter_command,
+};
 pub use navigate::{Direction, Move};
 pub use ottava::{Ottava, OttavaKind};
 pub use ottava_input::{add_ottava_commands, remove_ottava_commands};

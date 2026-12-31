@@ -165,7 +165,7 @@ fn raw_objects(selection: &Selection) -> impl Iterator<Item = NonZeroU64> {
         .iter()
         .filter_map(|object| match object {
             Selected::Object(raw) => Some(*raw),
-            Selected::Note(_) | Selected::Event(_) => None,
+            Selected::Note(_) | Selected::Event(_) | Selected::Meter(_) => None,
         })
 }
 

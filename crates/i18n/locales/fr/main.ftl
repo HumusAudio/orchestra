@@ -127,6 +127,11 @@ menu-add-slur = Liaison d'expression
     .mnemonic = e
 menu-add-key-signature = Armure…
     .mnemonic = a
+# F2.22b2 (ADR-0066 AH5-AH10): the meter, and how its beats are grouped. Glossary: group_beats.
+menu-add-time-signature = Indication de mesure…
+    .mnemonic = t
+menu-add-group-beats = Regrouper les temps…
+    .mnemonic = g
 # F2.22g (ADR-0066 AG1): the submenu of the three signs that repeat bars. Glossary: bar_repeat.
 menu-add-bar-repeats = Répétitions de mesure
     .mnemonic = r
@@ -252,6 +257,18 @@ score-measures-deleted = { $count ->
         [one] Mesure supprimée
        *[other] { $count } mesures supprimées
     }
+# F2.22b2 (ADR-0066 AH5-AH10): a time signature read on the score ($meter is 7/8, $grouping 2+2+3),
+# the beats of $count bars grouped, and why not. Glossary: group_beats.
+score-reading-meter = indication de mesure { $meter }
+score-reading-grouping = temps { $grouping }
+score-beats-grouped = { $count ->
+        [one] Temps regroupés dans une mesure
+       *[other] Temps regroupés dans { $count } mesures
+    }
+score-refused-meter-repeat = L'indication de mesure ne peut pas changer sur une répétition de mesure
+score-refused-meter-pickup = La levée est plus longue que cette indication de mesure
+score-refused-first-meter = La première indication de mesure ne peut pas être supprimée : double-cliquez dessus pour la modifier
+score-refused-beats = Les temps ne peuvent être regroupés que dans des mesures ayant la même indication de mesure
 score-refused-insert-repeat = Impossible d'insérer des mesures dans une répétition de mesure
 score-refused-no-measures-left = Une partition doit avoir au moins une mesure
 score-refused-too-many-measures = Une partition ne peut pas avoir autant de mesures
@@ -466,6 +483,25 @@ bars-dialog-after = Après la sélection
 bars-dialog-start = Au début de la partition
 bars-dialog-end = À la fin de la partition
 bars-dialog-wrong = Saisissez un nombre de 1 à { $most }.
+# The dialogs of menu-add-time-signature and menu-add-group-beats (F2.22b2, ADR-0066 AH5-AH10), with
+# dialog-ok and dialog-cancel. $number is the whole numerator (7), $meter what was typed (7/8).
+# Glossary: group_beats.
+meter-dialog-title = Indication de mesure
+meter-dialog-message = Elle s'applique du début de la première mesure sélectionnée jusqu'à la prochaine indication de mesure, et la musique comprise entre les deux est réécrite dans les nouvelles mesures.
+meter-dialog-common = Indications de mesure courantes
+meter-dialog-meter = Indication de mesure
+meter-dialog-beats = Groupement des temps
+meter-dialog-keep = Conserver le contenu des mesures
+meter-dialog-usual = Temps habituels
+meter-dialog-choose = Choisissez un groupement
+meter-dialog-whole = { $number }, sans groupes
+meter-dialog-wrong = Saisissez une indication de mesure, par exemple 7/8 ou 3+2+2/8.
+meter-dialog-missing = Choisissez le groupement des temps.
+meter-dialog-later = Le groupement pourra être modifié plus tard, mesure par mesure, avec Regrouper les temps…
+meter-dialog-total = Saisissez des groupes dont la somme est { $meter }, par exemple 2+2+3 pour 7/8.
+beats-dialog-title = Regrouper les temps
+beats-dialog-message = Cela change la façon de compter les temps des mesures sélectionnées et leurs ligatures, pas l'indication de mesure.
+beats-dialog-section = Comme l'indication de mesure
 key-dialog-title = Armure
 key-dialog-message = La tonalité vaut du début de la première mesure sélectionnée jusqu'au prochain changement d'armure.
 key-dialog-instruments = C'est la tonalité réelle : les instruments transpositeurs affichent la leur. Les instruments qui ont leur propre armure la gardent.

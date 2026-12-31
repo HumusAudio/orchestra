@@ -84,7 +84,7 @@ impl Selection {
                     Some((event, _)) => event.event().id(),
                     None => continue,
                 },
-                Selected::Object(_) => continue,
+                Selected::Object(_) | Selected::Meter(_) => continue,
             };
             let Some(found) = doc.event(id) else { continue };
             let start = ScorePoint::new(found.bar(), found.offset());

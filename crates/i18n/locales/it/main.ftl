@@ -127,6 +127,11 @@ menu-add-slur = Legatura di portamento
     .mnemonic = p
 menu-add-key-signature = Armatura di chiave…
     .mnemonic = a
+# F2.22b2 (ADR-0066 AH5-AH10): the meter, and how its beats are grouped. Glossary: group_beats.
+menu-add-time-signature = Indicazione metrica…
+    .mnemonic = i
+menu-add-group-beats = Raggruppa i movimenti…
+    .mnemonic = m
 # F2.22g (ADR-0066 AG1): the submenu of the three signs that repeat bars. Glossary: bar_repeat.
 menu-add-bar-repeats = Ripetizioni di battuta
     .mnemonic = r
@@ -252,6 +257,18 @@ score-measures-deleted = { $count ->
         [one] Battuta eliminata
        *[other] { $count } battute eliminate
     }
+# F2.22b2 (ADR-0066 AH5-AH10): a time signature read on the score ($meter is 7/8, $grouping 2+2+3),
+# the beats of $count bars grouped, and why not. Glossary: group_beats.
+score-reading-meter = indicazione metrica { $meter }
+score-reading-grouping = movimenti { $grouping }
+score-beats-grouped = { $count ->
+        [one] Movimenti raggruppati in una battuta
+       *[other] Movimenti raggruppati in { $count } battute
+    }
+score-refused-meter-repeat = L'indicazione metrica non può cambiare sopra una ripetizione di battuta
+score-refused-meter-pickup = La battuta in levare è più lunga di questa indicazione metrica
+score-refused-first-meter = La prima indicazione metrica non si può eliminare: fai doppio clic per cambiarla
+score-refused-beats = I movimenti si possono raggruppare solo in battute con la stessa indicazione metrica
 score-refused-insert-repeat = Non si possono inserire battute dentro una ripetizione di battuta
 score-refused-no-measures-left = Una partitura deve avere almeno una battuta
 score-refused-too-many-measures = Una partitura non può avere così tante battute
@@ -466,6 +483,25 @@ bars-dialog-after = Dopo la selezione
 bars-dialog-start = All'inizio della partitura
 bars-dialog-end = Alla fine della partitura
 bars-dialog-wrong = Scrivi un numero da 1 a { $most }.
+# The dialogs of menu-add-time-signature and menu-add-group-beats (F2.22b2, ADR-0066 AH5-AH10), with
+# dialog-ok and dialog-cancel. $number is the whole numerator (7), $meter what was typed (7/8).
+# Glossary: group_beats.
+meter-dialog-title = Indicazione metrica
+meter-dialog-message = Vale dall'inizio della prima battuta selezionata fino all'indicazione metrica successiva, e la musica compresa viene riscritta nelle nuove battute.
+meter-dialog-common = Indicazioni metriche comuni
+meter-dialog-meter = Indicazione metrica
+meter-dialog-beats = Raggruppamento dei movimenti
+meter-dialog-keep = Mantieni il contenuto delle battute
+meter-dialog-usual = Movimenti consueti
+meter-dialog-choose = Scegli un raggruppamento
+meter-dialog-whole = { $number }, senza gruppi
+meter-dialog-wrong = Scrivi un'indicazione metrica, per esempio 7/8 o 3+2+2/8.
+meter-dialog-missing = Scegli come sono raggruppati i movimenti.
+meter-dialog-later = Il raggruppamento si può cambiare in seguito, battuta per battuta, con Raggruppa i movimenti…
+meter-dialog-total = Scrivi gruppi la cui somma sia { $meter }, per esempio 2+2+3 per 7/8.
+beats-dialog-title = Raggruppa i movimenti
+beats-dialog-message = Cambia il modo di contare i movimenti delle battute selezionate e le loro travature, non l'indicazione metrica.
+beats-dialog-section = Come l'indicazione metrica
 key-dialog-title = Armatura di chiave
 key-dialog-message = La tonalità vale dall'inizio della prima battuta selezionata fino al cambio di armatura successivo.
 key-dialog-instruments = È la tonalità in suoni reali: gli strumenti traspositori mostrano la loro. Gli strumenti con un'armatura propria la tengono.

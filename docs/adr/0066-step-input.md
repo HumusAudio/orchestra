@@ -15,7 +15,7 @@
 - **Precisions** AG1–AG10 (F2.22g, owner's approval of 2026-12-31), at the end: the two- and four-bar
   repeat signs. **Complete R1** and extend R2–R9 to them.
 - **Precisions** AH1–AH14 (F2.22b, owner's approval of 2026-12-31), at the end: bars put in and deleted
-  (AH1–AH4, written in F2.22b1), meters (AH5–AH10, F2.22b2), irregular bars and bar numbers (AH11–AH14,
+  (AH1–AH4, written in F2.22b1), meters (AH5–AH10, written in F2.22b2), irregular bars and bar numbers (AH11–AH14,
   F2.22b3).
 - **Precisions** W1–W8 (F2.22h, owner's approval of 2026-12-26), at the end: refusals on the screen.
   **Amends L7**: the reason is shown as well as said.
@@ -848,7 +848,7 @@ Details of the writing: the dialog takes 1 to 999 bars and stays open, saying wh
 without a selection it offers only the start and the end. In note input with nothing selected, the bar is
 the caret's. After a deletion the caret goes on in the bar that came there.
 
-**F2.22b2 — meters** (approved, not written yet).
+**F2.22b2 — meters.**
 
 - **AH5 — A dialog** (choice A), *Time signature…* in *Add*, Shift+M: the common meters, and a field where
   `7/8` or `3+2+2/8` can be typed.
@@ -856,12 +856,26 @@ the caret's. After a deletion the caret goes on in the bar that came there.
   3+2+2, 2+3+2, 7 kept whole, or typed); *OK* waits for the choice, and a line reminds that it can be
   changed bar by bar.
 - **AH7 — The music** is rewritten up to the next meter change (`Rewrite`); with *Keep the contents of the
-  bars* off, it is `KeepBars`.
+  bars* on, it is `KeepBars`. The box is off by default. (Corrected in F2.22b2: this line said "off" for
+  `KeepBars`, the opposite of what was approved.)
 - **AH8 — A bar that holds only rests** goes back to one whole-bar rest in the rewritten region. A precision
   of ADR-0026 R6.
 - **AH9 — The drawn time signature**: a double click opens the dialog again; a click and Delete remove it,
   except the first one.
 - **AH10 — *Group beats…*** changes only how the selected bars are counted, 9/8 as 3+2+2+2 included.
+
+Details of the writing: a new meter in the dialog empties the grouping. The same meter with another grouping
+moves no barline. A rest with a fermata, in a tuplet or on another staff is kept as written (AH8). At the end of
+the score, a last bar longer than the music left is filled with rests in the voices that reached the end. After
+the change the selection stays; if its bars went, the bar of the change is selected. Several time signatures
+deleted together go from the last to the first; asking for the first one says why it stays. A meter change over a
+bar repeat has its own reason (`MeterInBarRepeat`). *Group beats…* is refused, with its reason, on bars of
+different meters. A following time signature that now says the same stays on the page. *C* and cut time are not in
+the model yet: a step of their own.
+
+**Cost and tests** of F2.22b2. Benchmark `meter_step` (`notation_view`): 72.55 M instructions (normal), 285.07 M
+(heavy); model tests and one more step in the property test of step input; `tests/meters.rs` with real keys and
+clicks; screenshots `meter-dialog` and `score-window-meter`; both guides.
 
 **F2.22b3 — irregular bars and numbers** (approved, not written yet).
 

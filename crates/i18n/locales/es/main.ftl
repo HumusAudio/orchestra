@@ -127,6 +127,11 @@ menu-add-slur = Ligadura de expresión
     .mnemonic = e
 menu-add-key-signature = Armadura…
     .mnemonic = a
+# F2.22b2 (ADR-0066 AH5-AH10): the meter, and how its beats are grouped. Glossary: group_beats.
+menu-add-time-signature = Indicación de compás…
+    .mnemonic = n
+menu-add-group-beats = Agrupar los tiempos…
+    .mnemonic = t
 # F2.22g (ADR-0066 AG1): the submenu of the three signs that repeat bars. Glossary: bar_repeat.
 menu-add-bar-repeats = Repeticiones de compás
     .mnemonic = r
@@ -252,6 +257,18 @@ score-measures-deleted = { $count ->
         [one] Compás eliminado
        *[other] { $count } compases eliminados
     }
+# F2.22b2 (ADR-0066 AH5-AH10): a time signature read on the score ($meter is 7/8, $grouping 2+2+3),
+# the beats of $count bars grouped, and why not. Glossary: group_beats.
+score-reading-meter = indicación de compás { $meter }
+score-reading-grouping = tiempos { $grouping }
+score-beats-grouped = { $count ->
+        [one] Tiempos agrupados en un compás
+       *[other] Tiempos agrupados en { $count } compases
+    }
+score-refused-meter-repeat = La indicación de compás no puede cambiar sobre una repetición de compás
+score-refused-meter-pickup = La anacrusa es más larga que esta indicación de compás
+score-refused-first-meter = La primera indicación de compás no se puede eliminar: haga doble clic en ella para cambiarla
+score-refused-beats = Los tiempos solo se pueden agrupar en compases con la misma indicación de compás
 score-refused-insert-repeat = No se pueden insertar compases dentro de una repetición de compás
 score-refused-no-measures-left = Una partitura necesita al menos un compás
 score-refused-too-many-measures = Una partitura no puede tener tantos compases
@@ -466,6 +483,25 @@ bars-dialog-after = Después de la selección
 bars-dialog-start = Al principio de la partitura
 bars-dialog-end = Al final de la partitura
 bars-dialog-wrong = Escriba un número del 1 al { $most }.
+# The dialogs of menu-add-time-signature and menu-add-group-beats (F2.22b2, ADR-0066 AH5-AH10), with
+# dialog-ok and dialog-cancel. $number is the whole numerator (7), $meter what was typed (7/8).
+# Glossary: group_beats.
+meter-dialog-title = Indicación de compás
+meter-dialog-message = Vale desde el comienzo del primer compás seleccionado hasta la siguiente indicación de compás, y la música que hay entre ambas se reescribe en los compases nuevos.
+meter-dialog-common = Indicaciones de compás habituales
+meter-dialog-meter = Indicación de compás
+meter-dialog-beats = Agrupación de los tiempos
+meter-dialog-keep = Mantener el contenido de los compases
+meter-dialog-usual = Tiempos habituales
+meter-dialog-choose = Elija una agrupación
+meter-dialog-whole = { $number }, sin grupos
+meter-dialog-wrong = Escriba una indicación de compás, por ejemplo 7/8 o 3+2+2/8.
+meter-dialog-missing = Elija cómo se agrupan los tiempos.
+meter-dialog-later = La agrupación se puede cambiar más tarde, compás por compás, con Agrupar los tiempos…
+meter-dialog-total = Escriba grupos que sumen { $meter }, por ejemplo 2+2+3 para 7/8.
+beats-dialog-title = Agrupar los tiempos
+beats-dialog-message = Cambia cómo se cuentan los tiempos de los compases seleccionados y sus barrados, no la indicación de compás.
+beats-dialog-section = Como la indicación de compás
 key-dialog-title = Armadura
 key-dialog-message = La tonalidad vale desde el principio del primer compás seleccionado hasta el siguiente cambio de armadura.
 key-dialog-instruments = Es la tonalidad real: los instrumentos transpositores muestran la suya. Los instrumentos con armadura propia la conservan.

@@ -2980,3 +2980,16 @@ es = "Compases, Insertar un compás antes, Insertar compases, Añadir un compás
 sources = ["musescore-ui"]
 note = """The commands that put empty bars in and take bars away (menu-add-bars, menu-add-insert-bar, menu-add-insert-bars, menu-add-append-bar, menu-edit-delete-bars, bars-dialog-*, score-measures-added, score-measures-deleted, score-refused-insert-repeat; F2.22b1, ADR-0066 precisions AH1-AH4). MuseScore Studio's shipped catalogues (branch main, read 2026-12-31) say 'Measures' (en-GB 'Bars'), 'Battute', 'Mesures', 'Takte', 'Compases'; 'Insert measures', 'Inserisci battute', 'Insérer des mesures', 'Takte einfügen', 'Insertar compases'; 'Delete selected measures', 'Elimina battute selezionate', 'Supprimer les mesures sélectionnées', 'Ausgewählte Takte löschen', 'Borrar los compases seleccionados' (we keep 'Eliminar', the verb of our own Delete command); 'Insert at end of score', 'Aggiungi a fine partitura', 'Insérer à la fin de la partition', 'Am Ende der Partitur anfügen', 'Insertar al final de la partitura'. 'Delete' takes the bars away, 'clear' (score-measures-cleared) empties them: the two verbs must stay different in every language. Submenu mnemonics: m, b in en-GB and it, k in de, c in es. Review by native speakers welcome."""
 review = true
+
+[[term]]
+id = "group_beats"
+category = "notation"
+en-US = "Group beats, beat grouping, Keep the contents of the measures"
+en-GB = "Group beats, beat grouping, Keep the contents of the bars"
+it = "Raggruppa i movimenti, raggruppamento dei movimenti, Mantieni il contenuto delle battute"
+fr = "Regrouper les temps, groupement des temps, Conserver le contenu des mesures"
+de = "Schläge gruppieren, Gruppierung der Schläge, Inhalt der Takte beibehalten"
+es = "Agrupar los tiempos, agrupación de los tiempos, Mantener el contenido de los compases"
+sources = ["musescore-ui", "dorico-fr"]
+note = """How the beats of a bar are grouped (2+2+3 in 7/8), apart from the time signature that is written (ADR-0019; menu-add-group-beats, meter-dialog-*, beats-dialog-*, score-beats-grouped, score-reading-grouping; F2.22b2, ADR-0066 precisions AH5-AH10). Dorico's manuals name it 'custom beat groupings for meters', fr 'groupements de temps adaptés à des métriques', de 'Benutzerdefinierte Zählzeitgruppierungen für Metren' (tables of contents of the Dorico Elements 2 manuals, read 2026-12-31). The word for a beat is that of the term 'beat' (movimento, temps, Schlag, tiempo), which the screen reader already says, hence de 'Schläge' and not 'Zählzeiten'. No Italian or Spanish manual with the phrase was found: it and es follow the same form, and 'raggruppamento' and 'agrupación' are the words MuseScore uses for beams. The time signature itself is the term 'time_signature'. Mnemonics in the Add menu: g and p in English, i and m in it, t and g in fr, a and s in de, n and t in es. Review by native speakers welcome."""
+review = true

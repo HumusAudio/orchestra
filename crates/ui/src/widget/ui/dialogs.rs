@@ -286,6 +286,32 @@ impl<M: Clone + std::fmt::Debug + 'static> Ui<M> {
         Ok((id(panel)?, id(content)?))
     }
 
+    /// Enables or disables the default button of the dialog whose panel is `panel`, and Enter with
+    /// it (F2.22b2): for an answer that is not complete yet, where the dialog itself shows what is
+    /// missing. *Cancel* and Escape always work. O(buttons).
+    ///
+    /// # Errors
+    /// [`UiError::UnknownWidget`] if `panel` is not a dialog's panel.
+    pub fn set_default_enabled(&mut self, panel: WidgetId, enabled: bool) -> Result<(), UiError> {
+        self.widget_mut::<DialogPanel<M>>(panel)
+            .ok_or(UiError::UnknownWidget(panel))?
+            .set_enter_enabled(enabled);
+        for id in self.children(panel) {
+            let changed = self.widget_mut::<Button<M>>(id).is_some_and(|button| {
+                let changes =
+                    button.look() == ButtonKind::Primary && button.is_enabled() != enabled;
+                if changes {
+                    button.set_enabled(enabled);
+                }
+                changes
+            });
+            if changed {
+                self.request_record(id);
+            }
+        }
+        Ok(())
+    }
+
     /// Opens a large dialog (the Preferences, ADR-0050 DG8–DG9, F2.12a4a) and answers the IDs
     /// of its panel (for [`Ui::close_dialog`]) and of its **content area**, an empty column that
     /// fills the room between the title and the *Close* button: the application adds its widgets

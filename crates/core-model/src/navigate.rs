@@ -390,7 +390,7 @@ impl Selection {
                 }
                 Selected::Event(id) => chord_notes(id, f)?,
                 // A slur, a dynamic, another drawn object: no notes of its own.
-                Selected::Object(_) => {}
+                Selected::Object(_) | Selected::Meter(_) => {}
             }
         }
         self.visit_range_events(doc, &mut |event| {
@@ -433,7 +433,7 @@ impl Selection {
             let event = match *object {
                 Selected::Event(id) => doc.event(id),
                 Selected::Note(id) => doc.note(id).map(|(event, _)| event),
-                Selected::Object(_) => None,
+                Selected::Object(_) | Selected::Meter(_) => None,
             };
             event.is_some_and(|found| found.event().tuplet().is_some())
         });
@@ -730,7 +730,7 @@ fn cursor(doc: &Document, selection: &Selection) -> Option<Cursor> {
             let (found, _) = doc.note(*note)?;
             (found.event().id(), Some(*note))
         }
-        Selected::Object(_) => return None,
+        Selected::Object(_) | Selected::Meter(_) => return None,
     };
     let found = doc.event(event)?;
     let (_, voice) = doc.voice(found.voice())?;

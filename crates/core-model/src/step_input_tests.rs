@@ -1510,6 +1510,33 @@ fn ottava_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), Com
     )
 }
 
+/// Step 17 of the property test (F2.22b2): a random meter at a random bar, rewritten or with the
+/// bars kept (AH7), by `a` a time signature taken away (AH9) or a bar grouped (AH10). `None` when
+/// there is nothing to do.
+fn meter_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), CommandError>> {
+    let doc = editor.document();
+    let bar = *doc.bars().ids().get(b % doc.bars().len().max(1))?;
+    let meter = crate::parse_meter(["3/4", "7/8", "2/2", "4/4", "3+2/8", "6/8"][a % 6])?;
+    let commands: Vec<Command> = match a % 4 {
+        0 => crate::remove_meter_command(doc, bar).into_iter().collect(),
+        1 => {
+            let index = doc.bars().index_of(bar)?;
+            let meter = doc.meter_map().meter_at(index).ok()?;
+            let grouping = crate::grouping_choices(&meter).first().copied();
+            vec![Command::SetBarGrouping { bar, grouping }]
+        }
+        _ => {
+            let change = MeterChange::new(meter);
+            crate::set_meter_command(doc, bar, change, b.is_multiple_of(3))
+                .ok()?
+                .into_iter()
+                .collect()
+        }
+    };
+    let command = commands.first()?;
+    Some(editor.execute(command).map(|_| ()))
+}
+
 /// Step 12 of the property test (F2.22d2b): a key from the start of a random bar to the next change
 /// (precisions Q2–Q3), or, by `a`, the notes of one or two random cells respelled by their keys (Q6),
 /// in one transaction as the window does it. Respelling is never refused. `None` when there is
@@ -1643,23 +1670,25 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..17, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..18, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {
         let mut editor = Editor::new(rich());
         let original = editor.document().clone();
         for (step_op, step, op, a, b, action) in steps {
-            if step && matches!(step_op, 5 | 11 | 12 | 14 | 15) {
+            if step && matches!(step_op, 5 | 11 | 12 | 14 | 15 | 17) {
                 // An entry into voice 2–4 of a random staff, as the window does it (F2.22c2a), or
                 // an ottava line added or removed (F2.22d2a), or a key or a respelling (F2.22d2b),
-                // or a dynamic or a hairpin (F2.22f1), or a slur, its side or a spelling (F2.22f2).
+                // or a dynamic or a hairpin (F2.22f1), or a slur, its side or a spelling (F2.22f2),
+                // or a meter or a grouping (F2.22b2).
                 let before = editor.document().clone();
                 let ran = match step_op {
                     5 => voice_entry(&mut editor, a, b),
                     11 => ottava_step(&mut editor, a, b),
                     14 => dynamic_step(&mut editor, a, b),
                     15 => slur_step(&mut editor, a, b),
+                    17 => meter_step(&mut editor, a, b),
                     _ => key_step(&mut editor, a, b),
                 };
                 match ran {

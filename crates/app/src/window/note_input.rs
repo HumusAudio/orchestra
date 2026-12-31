@@ -31,6 +31,8 @@
 //! | X | the selected chords' stems flipped from the drawn direction (F2.22c2b, M10) | the same: the chord just entered |
 //! | *Turn into normal notes* (no key) | the selection's tuplets become plain values (F2.22d2a, V8) | the same |
 //! | *Key signature…* (no key) | the dialog that sets the key from the first selected bar (F2.22d2b, V9) | the same |
+//! | Shift+M | the *Time signature…* dialog, on the first selected bar (F2.22b2, AH5–AH8); a double click on a time signature too | the same, on the caret's bar |
+//! | *Group beats…* (no key) | the dialog that groups the beats of the selected bars (F2.22b2, AH10) | the same |
 //! | *Repeat previous measure* (no key) | a one-bar repeat sign (%) in place of the music of every selected bar (F2.22d3, R2–R6) | the same |
 //! | I | the *Instruments…* dialog (F2.22e2, ADR-0068 AA1–AA8) | the same |
 //! | *Respell by key signature* (no key) | the selected notes foreign to their key spelled by it (F2.22d2b, V10) | the same |
@@ -76,9 +78,9 @@ use orchestra_core_model::{
     ObjectRef, OttavaKind, Pitch, PitchShift, Placement, RestValue, Selected, Selection, SlurId,
     StaffId, StemDirection, Step, TrackId, Transaction, Tuplet, VoiceId, add_ottava_commands,
     delete_bars_commands, dynamic_commands, hairpin_commands, holds_only_rests, interval_above,
-    key_commands, next_spelling_commands, note_above, plain_value_runs, remove_ottava_commands,
-    respell_commands, slur_between, slur_commands, slur_side_command, staff_voice,
-    staff_voice_for_entry, voice_move_units, voice_rank,
+    key_commands, next_spelling_commands, note_above, plain_value_runs, remove_meter_command,
+    remove_ottava_commands, respell_commands, slur_between, slur_commands, slur_side_command,
+    staff_voice, staff_voice_for_entry, voice_move_units, voice_rank,
 };
 use orchestra_core_time::{BarIndex, Duration};
 use orchestra_i18n::Localizer;
@@ -92,6 +94,7 @@ use crate::bars_dialog::{BarsDialog, BarsMessage, BarsPlace};
 use crate::dynamic_dialog::{DynamicDialog, DynamicMessage};
 use crate::instrument_dialog::{InstrumentDialog, InstrumentMessage, KindName};
 use crate::key_dialog::{KeyDialog, KeyMessage};
+use crate::meter_dialog::MeterMessage;
 use crate::names_dialog::{NamesDialog, NamesMessage, NamesTarget};
 use crate::notation::reading::{self, BarRepeatNews, InputNews, MarkNews, SlurNews};
 use crate::notation::{NotationView, ScoreClick};
@@ -297,6 +300,10 @@ pub(super) enum InputStep {
     AppendBar,
     /// *Delete selected measures*, Primary+Delete (F2.22b1, precision AH3).
     DeleteBars,
+    /// *Time signature…*, Shift+M (F2.22b2, precision AH5): the dialog that sets the meter.
+    TimeSignature,
+    /// *Group beats…* (F2.22b2, precision AH10): the dialog that groups the selected bars' beats.
+    GroupBeats,
     /// *Instruments…* (F2.22e2, ADR-0068 AA1): the dialog that adds and removes instruments.
     Instruments,
     /// *Respell by key signature* (F2.22d2b, precision V10).
@@ -319,7 +326,7 @@ const fn tuplet_normal(actual: u8) -> Option<u8> {
 
 /// What the score asked in one batch of messages, kept **in the order it came**: a fast typist's
 /// "C, →, D" must enter C, move, then enter D, whatever batch the keys arrive in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum ScoreInput {
     /// A click on the score or on nothing.
     Click(ScoreClick),
@@ -335,6 +342,10 @@ pub(super) enum ScoreInput {
     Dynamic(bool),
     /// What the *Insert measures…* dialog asks (F2.22b1).
     Bars(BarsStep),
+    /// A choice in the *Time signature…* or the *Group beats…* dialog, or its closing (F2.22b2).
+    Meter(MeterMessage),
+    /// A double click on the object that carries this ID (F2.22b2).
+    OpenObject(NonZeroU64),
     /// A choice in the *Instruments…* dialog, or its closing (F2.22e2).
     Instruments(InstrumentMessage),
     /// A double click on the name of the instrument this staff belongs to (F2.22e3b).
@@ -505,6 +516,8 @@ pub(super) fn score_message(
         WindowMessage::Key(message) => ScoreInput::Key(message),
         WindowMessage::Dynamic(message) => return dynamic_message(dynamic, message),
         WindowMessage::Bars(message) => bars_message(bars, &message),
+        WindowMessage::Meter(message) => ScoreInput::Meter(message),
+        WindowMessage::OpenObject(raw) => ScoreInput::OpenObject(raw),
         WindowMessage::Instruments(message) => ScoreInput::Instruments(message),
         WindowMessage::Names(message) => names_message(names, &message),
         WindowMessage::OpenNames(staff) => ScoreInput::OpenNames(staff),
@@ -603,7 +616,7 @@ fn mark_states(
 }
 
 /// The states of the commands on bars (F2.22b1, ADR-0066 precision AH1): one before the selection and
-/// the selected ones deleted need a `named` bar; the dialog and the bar at the end only a score with
+/// the selected ones deleted, the meter and the beats (F2.22b2) need a `named` bar; the dialog and the bar at the end only a score with
 /// `staves` to see them on. O(1).
 fn bar_states(
     ids: &ActionIds,
@@ -613,6 +626,8 @@ fn bar_states(
     [
         (ids.insert_bar, named),
         (ids.delete_bars, named),
+        (ids.time_signature, named),
+        (ids.group_beats, named),
         (ids.insert_bars, staves),
         (ids.append_bar, staves),
     ]
@@ -676,6 +691,8 @@ fn single_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
         (ids.insert_bars, InputStep::BarsDialog),
         (ids.append_bar, InputStep::AppendBar),
         (ids.delete_bars, InputStep::DeleteBars),
+        (ids.time_signature, InputStep::TimeSignature),
+        (ids.group_beats, InputStep::GroupBeats),
         (ids.instruments, InputStep::Instruments),
         (ids.respell, InputStep::Respell),
         (ids.ottava_alta, InputStep::Ottava(OttavaKind::OttavaAlta)),
@@ -745,6 +762,8 @@ impl MainWindow {
                 ScoreInput::Key(message) => self.key_message(message, list),
                 ScoreInput::Dynamic(confirmed) => self.dynamic_answer(confirmed, list),
                 ScoreInput::Bars(step) => self.bars_step(step, list),
+                ScoreInput::Meter(message) => self.meter_message(&message, list),
+                ScoreInput::OpenObject(raw) => self.open_object(raw, list),
                 ScoreInput::Instruments(message) => self.instrument_message(message, list),
                 ScoreInput::OpenNames(staff) => self.open_names_of(staff, list),
                 ScoreInput::Names(step) => self.names_step(step, list),
@@ -893,6 +912,8 @@ impl MainWindow {
             }
             InputStep::Hairpin(shape) => self.set_hairpin(shape, list),
             InputStep::KeySignature => self.open_key_dialog(list),
+            InputStep::TimeSignature => self.open_meter_dialog(list),
+            InputStep::GroupBeats => self.open_beats_dialog(list),
             InputStep::RepeatBars(span) => self.repeat_bars(span, list),
             InputStep::InsertBar => self.add_bars(1, BarsPlace::Before, list),
             InputStep::BarsDialog => self.open_bars_dialog(list),
@@ -1257,7 +1278,7 @@ impl MainWindow {
                         .and_then(|e| e.event().chord())
                         .and_then(|chord| chord.notes().next())
                         .map(orchestra_core_model::Note::id),
-                    Selected::Note(_) | Selected::Object(_) => None,
+                    Selected::Note(_) | Selected::Object(_) | Selected::Meter(_) => None,
                 };
                 (object, note)
             })
@@ -1703,7 +1724,7 @@ impl MainWindow {
 
     /// Runs `commands` in one transaction (one undo step) and shows note input again; answers
     /// whether they ran (a refusal is said aloud and changes nothing).
-    fn run_commands(&mut self, commands: &[Command], list: &mut DisplayList) -> bool {
+    pub(super) fn run_commands(&mut self, commands: &[Command], list: &mut DisplayList) -> bool {
         let ran = self.run_transaction(list, |tx| {
             for command in commands {
                 tx.execute(command)?;
@@ -1718,7 +1739,7 @@ impl MainWindow {
 
     /// The selection the commands on bars act on: the window's, or, in note input with nothing
     /// selected (the caret at a gap or at the end), the caret's own bar.
-    fn bars_selection(&self) -> Selection {
+    pub(super) fn bars_selection(&self) -> Selection {
         let staff = self.caret.filter(|_| self.selection.is_empty()).zip(
             self.flow
                 .as_ref()
@@ -2074,7 +2095,7 @@ impl MainWindow {
 
     /// Says a sentence of its own after an edit, replacing the reading of the selection, which
     /// names the same objects as before. Nothing without a view or a language.
-    fn say(&mut self, text: impl FnOnce(&Localizer) -> Option<String>) {
+    pub(super) fn say(&mut self, text: impl FnOnce(&Localizer) -> Option<String>) {
         if let (Some(notation), Some(localizer)) =
             (self.notation.as_mut(), self.localizer.as_deref())
         {
@@ -2250,7 +2271,7 @@ impl MainWindow {
                     Some((event, _)) => event.event().id(),
                     None => continue,
                 },
-                Selected::Object(_) => continue,
+                Selected::Object(_) | Selected::Meter(_) => continue,
             };
             if document.event(id).is_some() && !events.contains(&id) {
                 events.push(id);
@@ -2361,8 +2382,26 @@ impl MainWindow {
                         removed = removed.saturating_add(1);
                     }
                 }
+                // Planned below, all together.
+                Selected::Meter(_) => {}
             }
         }
+        // The time signatures (F2.22b2, AH9), the last one first: each then goes on with the meter
+        // that is there in the end, and no bar is written twice in two meters.
+        let mut meters: Vec<(Option<BarIndex>, Command)> = self
+            .selection
+            .objects()
+            .iter()
+            .filter_map(|object| match *object {
+                Selected::Meter(bar) => Some((
+                    document.bars().index_of(bar),
+                    remove_meter_command(document, bar)?,
+                )),
+                _ => None,
+            })
+            .collect();
+        meters.sort_unstable_by_key(|(index, _)| std::cmp::Reverse(*index));
+        removed = removed.saturating_add(meters.len());
         let mut last_rest: Option<Placement> = None;
         // The tuplets of rests to clear, each once, with where their selected rest stood.
         let mut cleared: Vec<orchestra_core_model::TupletId> = Vec::new();
@@ -2408,7 +2447,10 @@ impl MainWindow {
             }));
             last_rest = Some(at);
         }
+        // After the notes, which are named by their IDs wherever the new bars put them.
+        commands.extend(meters.into_iter().map(|(_, command)| command));
         self.run_delete(&commands, last_rest, removed, list);
+        self.refuse_first_meter();
     }
 
     /// Runs the `commands` that [`Self::delete`] planned, in one transaction, then selects what
@@ -2537,7 +2579,7 @@ impl MainWindow {
     ///
     /// # Errors
     /// The editor's refusal.
-    fn run_transaction(
+    pub(super) fn run_transaction(
         &mut self,
         list: &mut DisplayList,
         body: impl FnOnce(&mut Transaction<'_>) -> Result<(), CommandError>,
@@ -2560,7 +2602,7 @@ impl MainWindow {
     /// Tells the user why an edit was refused ([`reading::refusal`]): the screen reader says it
     /// (F2.22c1, ADR-0066 precision L7) and the same words show at the bottom of the score for a
     /// while (F2.22h, W1). No sound, no dialog.
-    fn say_refusal(&mut self, error: &CommandError) {
+    pub(super) fn say_refusal(&mut self, error: &CommandError) {
         self.say_and_show(|localizer| reading::refusal(error, localizer));
     }
 
@@ -2570,7 +2612,7 @@ impl MainWindow {
     /// selection or the caret moves (W4).
     ///
     /// [`Ui::show_toast`]: orchestra_ui::Ui::show_toast
-    fn say_and_show(&mut self, text: impl FnOnce(&Localizer) -> Option<String>) {
+    pub(super) fn say_and_show(&mut self, text: impl FnOnce(&Localizer) -> Option<String>) {
         if let (Some(notation), Some(localizer)) =
             (self.notation.as_mut(), self.localizer.as_deref())
         {
@@ -2741,7 +2783,7 @@ impl MainWindow {
 
     /// Moves the caret to the selection's cursor while note input is on (choice J5): after a
     /// click or a move of the selection. An empty selection keeps the caret where it was.
-    fn caret_to_selection(&mut self) {
+    pub(super) fn caret_to_selection(&mut self) {
         if self.caret.is_none() || self.selection.is_empty() {
             return;
         }
@@ -2758,7 +2800,7 @@ impl MainWindow {
     }
 
     /// Shows the selection as it is now (after note input changed it): drawn, and read.
-    fn show_selection_now(&mut self) {
+    pub(super) fn show_selection_now(&mut self) {
         if let (Some(flow), Some(notation)) = (self.flow.as_ref(), self.notation.as_mut()) {
             let changed = notation.show_selection(
                 &mut self.ui,
@@ -2837,9 +2879,11 @@ impl MainWindow {
             return [false; 8];
         };
         let document = flow.project().editor().document();
-        let removes = |object: &Selected| {
-            matches!(*object, Selected::Object(raw)
-                if document.object(raw).is_some_and(removable))
+        let removes = |object: &Selected| match *object {
+            Selected::Object(raw) => document.object(raw).is_some_and(removable),
+            // The first one too: Delete then says why it stays (AH9).
+            Selected::Meter(_) => true,
+            Selected::Note(_) | Selected::Event(_) => false,
         };
         [
             !self.selected_events(document).is_empty(),

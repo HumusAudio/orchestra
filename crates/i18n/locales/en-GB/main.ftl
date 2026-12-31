@@ -128,6 +128,11 @@ menu-add-slur = Slur
     .mnemonic = s
 menu-add-key-signature = Key signature…
     .mnemonic = k
+# F2.22b2 (ADR-0066 AH5-AH10): the meter, and how its beats are grouped. Glossary: group_beats.
+menu-add-time-signature = Time signature…
+    .mnemonic = g
+menu-add-group-beats = Group beats…
+    .mnemonic = p
 # F2.22g (ADR-0066 AG1): the submenu of the three signs that repeat bars. Glossary: bar_repeat.
 menu-add-bar-repeats = Bar repeats
     .mnemonic = r
@@ -253,6 +258,18 @@ score-measures-deleted = { $count ->
         [one] Bar deleted
        *[other] { $count } bars deleted
     }
+# F2.22b2 (ADR-0066 AH5-AH10): a time signature read on the score ($meter is 7/8, $grouping 2+2+3),
+# the beats of $count bars grouped, and why not. Glossary: group_beats.
+score-reading-meter = time signature { $meter }
+score-reading-grouping = beats { $grouping }
+score-beats-grouped = { $count ->
+        [one] Beats grouped in one bar
+       *[other] Beats grouped in { $count } bars
+    }
+score-refused-meter-repeat = The time signature cannot change over a bar repeat
+score-refused-meter-pickup = The pickup bar is longer than this time signature
+score-refused-first-meter = The first time signature cannot be deleted: double-click it to change it
+score-refused-beats = The beats can be grouped only in bars with the same time signature
 score-refused-insert-repeat = Bars cannot be inserted inside a bar repeat
 score-refused-no-measures-left = A score needs at least one bar
 score-refused-too-many-measures = A score cannot have so many bars
@@ -467,6 +484,25 @@ bars-dialog-after = After the selection
 bars-dialog-start = At the start of the score
 bars-dialog-end = At the end of the score
 bars-dialog-wrong = Type a number from 1 to { $most }.
+# The dialogs of menu-add-time-signature and menu-add-group-beats (F2.22b2, ADR-0066 AH5-AH10), with
+# dialog-ok and dialog-cancel. $number is the whole numerator (7), $meter what was typed (7/8).
+# Glossary: group_beats.
+meter-dialog-title = Time signature
+meter-dialog-message = It holds from the start of the first selected bar to the next time signature, and the music in between is written again in the new bars.
+meter-dialog-common = Common time signatures
+meter-dialog-meter = Time signature
+meter-dialog-beats = Beat grouping
+meter-dialog-keep = Keep the contents of the bars
+meter-dialog-usual = Usual beats
+meter-dialog-choose = Choose a grouping
+meter-dialog-whole = { $number }, not grouped
+meter-dialog-wrong = Type a time signature, such as 7/8 or 3+2+2/8.
+meter-dialog-missing = Choose how the beats are grouped.
+meter-dialog-later = The grouping can be changed later, bar by bar, with Group beats…
+meter-dialog-total = Type groups that add up to { $meter }, such as 2+2+3 for 7/8.
+beats-dialog-title = Group beats
+beats-dialog-message = This changes how the beats of the selected bars are counted and beamed, not the time signature.
+beats-dialog-section = As in the time signature
 key-dialog-title = Key signature
 key-dialog-message = The key holds from the start of the first selected bar to the next key change.
 key-dialog-instruments = This is the key at concert pitch: transposing instruments show their own. Instruments with a key signature of their own keep it.

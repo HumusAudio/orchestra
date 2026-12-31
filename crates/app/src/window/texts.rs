@@ -12,6 +12,7 @@ use crate::dynamic_dialog::DynamicMessage;
 use crate::files::{FileTexts, ProjectTexts};
 use crate::instrument_dialog::InstrumentMessage;
 use crate::key_dialog::KeyMessage;
+use crate::meter_dialog::MeterMessage;
 use crate::names_dialog::NamesMessage;
 use crate::notation::{ScoreClick, ZoomRequest};
 use crate::preferences::{KeyboardMessage, PreferencesMessage, PreferencesTexts, ThemeMessage};
@@ -51,6 +52,11 @@ pub enum WindowMessage {
     Dynamic(DynamicMessage),
     /// The field, a place or a button of the *Insert measures…* dialog (F2.22b1).
     Bars(BarsMessage),
+    /// A control or a button of the *Time signature…* dialog, or of *Group beats…* (F2.22b2).
+    Meter(MeterMessage),
+    /// A double click on an object of the score, by the ID its items carry (F2.22b2, ADR-0066
+    /// AH9): a time signature opens its dialog, anything else nothing.
+    OpenObject(std::num::NonZeroU64),
     /// A control or a button of the *Instruments…* dialog (F2.22e2).
     Instruments(InstrumentMessage),
     /// A field or a button of the dialog that changes an instrument's names (F2.22e3b).

@@ -345,6 +345,9 @@ pub(crate) struct DialogPanel<M> {
     /// Enter closes the panel after sending its message; `false` for a checked answer
     /// ([`DialogSpec::checked`]).
     enter_closes: bool,
+    /// Whether Enter sends the default button's message now: `false` while that button is disabled
+    /// ([`Ui::set_default_enabled`](crate::Ui::set_default_enabled)).
+    enter_enabled: bool,
 }
 
 impl<M> DialogPanel<M> {
@@ -364,7 +367,13 @@ impl<M> DialogPanel<M> {
             escape,
             size: PanelSize::Fit,
             enter_closes: true,
+            enter_enabled: true,
         }
+    }
+
+    /// Lets Enter send the default button's message, or stops it (F2.22b2).
+    pub(crate) const fn set_enter_enabled(&mut self, enabled: bool) {
+        self.enter_enabled = enabled;
     }
 
     /// The same panel, which Enter closes or (`false`) leaves open: [`DialogSpec::checked`].
@@ -525,6 +534,8 @@ impl<M: Clone + std::fmt::Debug + 'static> Widget<M> for DialogPanel<M> {
             return Handled::No;
         };
         let message = match named {
+            // Taken and dropped: the disabled button would do nothing either.
+            NamedKey::Enter if !self.enter_enabled => return Handled::Yes,
             NamedKey::Enter => self.enter.clone(),
             NamedKey::Escape => self.escape.clone(),
             _ => return Handled::No,

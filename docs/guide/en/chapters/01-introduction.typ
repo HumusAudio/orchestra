@@ -549,6 +549,41 @@ notes were respelled.
 
 These two commands have no key at first either.
 
+=== Time signatures
+
+To change the time signature, select a note or a measure and press *Shift+M*, or choose *Add → Time
+signature…*. Choose one of the common ones on the left, or type any other: `7/8`, `15/16`, or a sum such as
+`3+2+2/8`. Press *Enter*, or *OK*. It holds from the start of the first selected measure to the next time
+signature.
+
+The music in between keeps its order and its lengths, and the barlines move: from 4/4 to 3/4 the fourth beat of
+each measure goes into the next one. Notes that cross a new barline are split and tied. Measures with nothing but
+rests stay empty, with one whole-measure rest each. To change the time signature and leave every note in its
+measure, turn on *Keep the contents of the measures*: some may then hold too much or too little, and you decide
+what to do with them.
+
+#screenshot(
+  "/dist/screenshots/score-window-meter.png",
+  [From 4/4 to 3/4 at the second measure: the notes go on into the new measures.],
+)
+
+*5/8, 7/8, 11/8 and the like* can be counted in more than one way, so Orchestra asks: 7/8 may be 2+2+3, 3+2+2
+or 2+3+2, or seven without groups. Choose a row or type the groups; until then *OK* stays off and a line says
+what is missing.
+
+#screenshot(
+  "/dist/screenshots/meter-dialog.png",
+  [The Time signature dialog with 7/8: the beats are still to be grouped.],
+)
+
+You can change the grouping of some measures only: select them and choose *Add → Group beats…*. It works in
+every time signature, for example 9/8 counted 3+2+2+2. The beams follow the new beats; the time signature on the
+score does not change. The first row goes back to the beats of the time signature.
+
+A *double click* on a time signature opens the dialog again. To take one away, click it and press *Delete*: the
+time signature before it goes on. The first one of the score cannot be deleted, only changed. And the time
+signature cannot change over a measure repeat: take the sign away first.
+
 === C sharp or D flat
 
 The same sound has several names. To choose another one, select a note and press *J* (*Edit → Change enharmonic

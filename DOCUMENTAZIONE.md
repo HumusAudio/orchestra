@@ -2272,7 +2272,7 @@ Come funziona, in ordine (`rewrite::rewrite`):
    catena di note legate dentro il suo gruppo irregolare (`split_values`, Z5), con la prima parte che
    tiene ID e segni; le sue legature ripartono dall'ultima parte, e così le legature di portamento che
    finivano su di lui; gli abbellimenti "dopo" restano in fondo alla loro battuta; le pause di battuta
-   intera diventano pause scritte.
+   intera diventano pause scritte, tranne in una battuta riempita da sole pause (F2.22b2, ADR-0066 AH8).
 5. **Le marcature e le marcature di forma** (R7, R9): tolte, poi reinserite al loro posto nuovo (due
    fasi, così una marcatura non arriva mai dove un'altra non se n'è ancora andata).
 6. **La mappa dei metri** della regione in una modifica in blocco (`MeterEdit::Span`, Z1), poi si
@@ -3832,6 +3832,52 @@ selezionato, un comando per ogni serie di battute vicine, dall'ultima alla prima
 **Test.** `bar_input_tests.rs` (6): le pause su ogni rigo all'inizio, in mezzo e alla fine, le battute prima di
 un'anacrusi, il rifiuto nella ripetizione, il limite di battute, le battute di una selezione, l'eliminazione. Il
 test a proprietà dell'inserimento note ha un passo in più, il 16.
+
+#### Metri e movimenti dalla finestra (`meter_input`, `rewrite`, F2.22b2)
+
+I comandi sui metri c'erano da F1.11c. `src/meter_input.rs` (ADR-0066 AH5–AH10) è ciò che serve alla finestra
+intorno a loro: testi letti e scritti, scelte da offrire, comandi preparati per una selezione.
+
+```rust
+let change = MeterChange { meter: parse_meter("7/8")?, grouping: parse_grouping("2+2+3", &meter)? };
+let command = set_meter_command(doc, bar, change, false)?; // None: it is there already
+```
+
+**Testi.** `parse_meter` legge `7/8` e `3+2+2/8`, anche con spazi; `meter_text` lo riscrive. `parse_grouping`
+risponde a due domande insieme: l'`Option` esterna dice se il testo è valido, quella interna è il valore del
+modello, dove `None` è il modo consueto di contare. `is_mixed` dice per quali metri non c'è un modo consueto (5/8,
+7/8, 11/8…), e `grouping_choices` elenca i modi da offrire.
+
+**Comandi.** `set_meter_command` sceglie `Rewrite`, o `KeepBars` quando il contenuto delle battute deve restare. Lo
+stesso metro con un altro raggruppamento è sempre `KeepBars`: nessuna stanghetta si sposta.
+`remove_meter_command` non risponde niente per la prima battuta. `beats_of` dà il metro comune alle battute
+selezionate e il raggruppamento proprio della prima; `group_beats_commands` cambia solo le battute che ne hanno
+bisogno.
+
+**Una battuta vuota resta vuota** (AH8, precisazione di ADR-0026 R6). Prima una riscrittura trasformava ogni pausa
+di battuta intera in pause da un quarto e da due quarti, e una partitura vuota da 4/4 a 3/4 se ne riempiva. Ora
+`silent_bars` guarda gli eventi di una voce prima che si spostino:
+
+```rust
+enum Silence { No, Wanted, Written } // for each new bar, what one voice leaves in it
+```
+
+Una battuta nuova riempita da semplici pause riceve una sola pausa di battuta intera. La vecchia pausa tiene il suo
+ID nella prima di queste battute. Una pausa con corona, in un gruppo irregolare o su un altro rigo dice qualcosa di
+suo e resta com'è scritta. Si misurano solo le pause: misurare anche ogni nota rendeva l'intera riscrittura più cara
+del 20 %, e la CI l'ha rifiutata. La musica di una battuta troppo piena che sta sopra delle pause viene scritta lo
+stesso (`Silent::keep`), quindi non si perde niente e la sovrapposizione è rifiutata come prima. Quando l'ultima battuta della partitura risulta più lunga della musica che le resta,
+`short_voices` trova le voci che arrivavano alla fine, e delle pause riempiono ciò che manca.
+
+**Un'indicazione metrica si può selezionare.** `Selected::Meter(BarId)`: un'indicazione metrica non ha un ID, e il
+numero della sua battuta indica già la stanghetta. `BarId::meter_target` accende il bit più alto di quel numero,
+l'impaginazione lo scrive nelle cifre disegnate e `Document::selectable` lo rilegge.
+
+**Un rifiuto tutto suo.** Un cambio di metro sopra una ripetizione di battuta ora è
+`DocumentError::MeterInBarRepeat`: la frase di `InsideBarRepeat` parlava di segni vicini.
+
+**Test.** `meter_input_tests.rs`: i testi all'andata e al ritorno, le scelte, i comandi, le battute vuote, la coda
+della partitura. Il test di proprietà dell'inserimento note ha un 17° passo.
 
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)
 
@@ -12140,7 +12186,7 @@ usa tasti veri. Screenshot `score-window-repeat-two`.
 
 Quattro azioni, tutte del contesto della partitura: `notation.insert-bar` (Ins), `notation.insert-bars`
 (Primario+Ins), `notation.append-bar` (Primario+B) e `notation.delete-bars` (Primario+Canc e Primario+Backspace).
-In tutto le azioni sono 113. Le prime tre stanno nel sottomenu *Aggiungi → Battute*, l'ultima in *Modifica*.
+In tutto le azioni erano allora 113. Le prime tre stanno nel sottomenu *Aggiungi → Battute*, l'ultima in *Modifica*.
 
 **`src/bars_dialog.rs`** chiede quante battute e dove. Si apre su 1, selezionato. «Prima» e «dopo la selezione»
 ci sono solo se c'è una selezione. I posti sono un elenco (`ListBox`) e non una riga di pulsanti, perché quattro
@@ -12174,6 +12220,42 @@ uniforme.
 **Test.** `tests/note_input.rs` (+8, con le battute disegnate dopo ogni eliminazione) con tasti veri: Ins, Primario+B, il dialogo con un numero sbagliato e uno
 giusto, l'eliminazione, le ultime battute e tutte le battute, l'inserimento note dopo un'eliminazione, il rifiuto
 nella ripetizione. Screenshot `bars-dialog` e `score-window-bars`. Sei lingue, glossario `insert_bars`.
+
+#### L'indicazione metrica e i movimenti (`meter_dialog`, `window::meter`, F2.22b2)
+
+Due azioni nel menu *Aggiungi*: `notation.time-signature` (Maiusc+M) e `notation.group-beats` (senza tasto). In
+tutto le azioni sono 115.
+
+**`src/meter_dialog.rs`** contiene le due finestre. *Indicazione metrica…* ha a sinistra i metri comuni; a destra un
+campo per il metro, un campo e un elenco per il raggruppamento, e *Mantieni il contenuto delle battute*. *Raggruppa i
+movimenti…* ha solo il raggruppamento. I campi contengono la risposta e gli elenchi ci scrivono dentro, quindi ciò
+che succederà si legge sempre come testo. Un testo che nessuna riga dice riceve una riga sua, portata in vista.
+
+**Per un metro misto bisogna chiedere** (AH6). Per 7/8 la prima riga dice *Scegli un raggruppamento* e *OK* è spento,
+con una riga che dice che cosa manca. `ui` non sapeva farlo, e ora c'è un modo:
+
+```rust
+self.ui.set_default_enabled(panel, answer.is_some())?; // the button and Enter together
+```
+
+Esc e *Annulla* funzionano sempre.
+
+**`src/window/meter.rs`** apre le finestre ed esegue i comandi. Dopo una riscrittura le battute selezionate possono non
+esserci più: allora si seleziona la battuta del cambio, e l'inserimento note prosegue lì. Il nuovo metro viene letto; il
+numero di battute raggruppate viene anche mostrato, perché senza note brevi sulla pagina non cambia niente.
+
+**Sulla pagina** (AH9). Un clic seleziona un'indicazione metrica e il lettore di schermo dice "indicazione metrica 3/4,
+battuta 5". Un doppio clic manda `WindowMessage::OpenObject` dopo il clic: la vista non sa che cosa sia l'oggetto, la
+finestra sì. Canc toglie quelle selezionate dall'ultima alla prima, così nessuna battuta viene scritta due volte. La
+prima resta, e il motivo viene detto e mostrato.
+
+**Costo.** Benchmark `meter_step` (`notation_view`): 72,55 M di istruzioni sulla partitura normale, 285,07 M su quella
+pesante. È un comando raro che cambia tutto fino all'indicazione metrica successiva (ADR-0026 R11). A circa 1,5
+istruzioni per nanosecondo la partitura normale richiede circa 48 ms, appena entro i 50 ms dall'input al fotogramma.
+
+**Test.** `tests/meters.rs` (6) con tasti e clic veri: un metro scritto, il raggruppamento chiesto, un'indicazione
+metrica cliccata, con doppio clic ed eliminata, il contenuto mantenuto, i movimenti battuta per battuta, la riga in
+vista. `ui` +1 per il pulsante. Schermate `meter-dialog` e `score-window-meter`. Sei lingue, glossario `group_beats`.
 
 #### Perché un comando non ha fatto niente (`toast`, `window`, F2.22h)
 
