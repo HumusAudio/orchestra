@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! `cargo xtask bench`: the instruction-count benchmarks (ADR-0016) and the regression gate
-//! against an older commit (ADR-0017).
+//! against an older commit (ADR-0017), whole or one shard at a time (ADR-0069).
 //!
 //! # Two modes
 //! - `cargo xtask bench` runs every Gungraun benchmark of the workspace and prints the counts,
@@ -11,6 +11,13 @@
 //!   last merged), then measures the working tree against it and **fails** if an instruction
 //!   count grew by more than [`INSTRUCTION_LIMIT`]. This is what CI runs on every branch except
 //!   `main` (ADR-0017).
+//!
+//! # One shard
+//! Both modes accept `--shard <n>/<count>`: only the cases of that shard are measured, on both
+//! sides when comparing. CI starts one job per shard, because everything together takes more than
+//! an hour (ADR-0069); `shards.rs` has the division. With `--marker-key` as well, nothing is
+//! measured: the key that identifies the code of both sides is printed, and CI skips a shard that
+//! already passed with the same key.
 //!
 //! # Why measure both sides in the same run?
 //! Instruction counts are deterministic for a given binary, but they change with the compiler,
@@ -62,6 +69,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use crate::shards::{self, Shard};
 use crate::{TaskError, TaskResult, capture, root, run, run_in};
 
 /// The regression limit passed to Gungraun (`GUNGRAUN_CALLGRIND_LIMITS`): the number of
@@ -82,23 +90,58 @@ const ACCEPT_TRAILER_VALUE: &str = "accepted";
 /// Name of the Gungraun baseline holding the base commit's numbers.
 const BASELINE: &str = "base";
 
-/// Entry point of `cargo xtask bench [--compare <rev>]`; `args` are the arguments after `bench`.
+/// Entry point of `cargo xtask bench [--compare <rev>] [--shard <n>/<count>] [--marker-key]`;
+/// `args` are the arguments after `bench`, in any order.
 ///
 /// # Errors
-/// An unknown option, or any failure of the benchmark run or of the comparison (see
+/// An unknown or incomplete option, or any failure of the benchmark run or of the comparison (see
 /// [`compare`]).
 pub(crate) fn bench(args: &[String]) -> TaskResult {
-    match args {
-        [] => run_benchmarks(&root(), &[]),
-        [flag, rev] if flag == "--compare" => compare(rev),
-        _ => Err(TaskError(
-            "usage: cargo xtask bench [--compare <rev>]".to_owned(),
-        )),
+    let usage = || {
+        TaskError(
+            "usage: cargo xtask bench [--compare <rev>] [--shard <n>/<count>] [--marker-key]\n\
+             (--marker-key needs the other two)"
+                .to_owned(),
+        )
+    };
+    let mut rev = None;
+    let mut shard = None;
+    let mut key_only = false;
+    let mut args = args.iter();
+    while let Some(option) = args.next() {
+        match option.as_str() {
+            "--compare" => rev = Some(args.next().ok_or_else(usage)?),
+            "--shard" => shard = Some(Shard::parse(args.next().ok_or_else(usage)?)?),
+            "--marker-key" => key_only = true,
+            _ => return Err(usage()),
+        }
+    }
+    match (key_only, rev, shard) {
+        (false, None, _) => run_benchmarks(&root(), &[], shard),
+        (false, Some(rev), _) => compare(rev, shard),
+        (true, Some(rev), Some(shard)) => {
+            // The key and nothing else on standard output: the workflow reads it from there.
+            let base = merge_base(rev)?;
+            println!(
+                "{}",
+                shards::marker_key(shard, &base, regression_accepted()?)?
+            );
+            Ok(())
+        }
+        (true, _, _) => Err(usage()),
     }
 }
 
-/// Runs every benchmark target of the workspace rooted at `dir`, with the extra environment
-/// variables `extra` (on top of the inherited environment).
+/// The merge base of `HEAD` and `rev`: the commit a branch is compared with.
+///
+/// # Errors
+/// Fails if `rev` is unknown or the two have no common history (e.g. in a shallow clone).
+fn merge_base(rev: &str) -> Result<String, TaskError> {
+    capture("git", &["merge-base", "HEAD", rev])
+}
+
+/// Runs the benchmark targets of the workspace rooted at `dir`, all of them or those of `shard`,
+/// with the extra environment variables `extra` (on top of the inherited environment).
 ///
 /// # Linux
 /// `cargo bench --workspace --bench '*'` builds the benchmark targets in release mode and runs
@@ -117,12 +160,12 @@ pub(crate) fn bench(args: &[String]) -> TaskResult {
 ///
 /// # Windows and macOS
 /// Valgrind does not run there, so the benchmarks are only **compiled** (`--no-run`): they cannot
-/// rot unnoticed on a platform where they cannot be measured.
+/// rot unnoticed on a platform where they cannot be measured. A shard makes no difference there.
 ///
 /// # Errors
 /// Fails if the build fails or a benchmark fails (including a missing or mismatched runner, and
 /// a regression beyond the limit when `extra` sets one).
-fn run_benchmarks(dir: &Path, extra: &[(&str, OsString)]) -> TaskResult {
+fn run_benchmarks(dir: &Path, extra: &[(&str, OsString)], shard: Option<Shard>) -> TaskResult {
     if !cfg!(target_os = "linux") {
         println!(
             "\nbench: Valgrind is Linux-only, so on this platform the benchmarks are only \
@@ -144,15 +187,105 @@ fn run_benchmarks(dir: &Path, extra: &[(&str, OsString)]) -> TaskResult {
     if env::var_os("TMPDIR").is_some() {
         envs.push(("GUNGRAUN_ENVS", OsStr::new("TMPDIR")));
     }
-    run_in(
-        dir,
-        "cargo",
-        ["bench", "--workspace", "--locked", "--bench", "*"],
-        &envs,
-    )
+    match shard {
+        None => run_in(
+            dir,
+            "cargo",
+            ["bench", "--workspace", "--locked", "--bench", "*"],
+            &envs,
+        ),
+        Some(shard) => run_shard(dir, &envs, shard),
+    }
 }
 
-/// `cargo xtask bench --compare <rev>`: the regression gate of ADR-0017.
+/// Runs the cases of `shard` in the workspace rooted at `dir`, with the environment `envs`.
+///
+/// Whole targets go to one `cargo bench`. A target divided among shards is run once per case,
+/// because Gungraun takes a single name pattern per run; what that repeats is only cargo's check
+/// that the target is up to date (about 0.2 s). The cases come from the target itself (`--list`),
+/// so the base commit is asked for **its** cases, which may not be those of the working tree.
+///
+/// Every command runs even if an earlier one failed, so one job shows all the regressions of its
+/// shard.
+///
+/// # Errors
+/// Fails if the targets or cases cannot be listed, or if any command failed.
+fn run_shard(dir: &Path, envs: &[(&str, &OsStr)], shard: Shard) -> TaskResult {
+    /// The arguments shared by every run. Always `--workspace`: cargo then resolves the same
+    /// features whatever the target, so nothing is compiled twice.
+    const BENCH: [&str; 3] = ["bench", "--workspace", "--locked"];
+    let targets = shards::targets(dir)?;
+    let mut failures = Vec::new();
+
+    let mut whole: Vec<&str> = BENCH.to_vec();
+    for target in targets.iter().filter(|target| shard.has_target(target)) {
+        whole.extend(["--bench", target]);
+    }
+    // Without a `--bench`, cargo would run everything: skip the command instead.
+    if whole.len() > BENCH.len()
+        && let Err(e) = run_in(dir, "cargo", whole, envs)
+    {
+        failures.push(e.0);
+    }
+
+    for target in targets.iter().filter(|target| shards::is_divided(target)) {
+        for case in cases(dir, envs, target)? {
+            // `<file>::<group>::<function>::<id>`, without the id for a function that has none.
+            let Some(function) = case.split("::").nth(2) else {
+                return Err(TaskError(format!("unexpected benchmark name `{case}`")));
+            };
+            if !shard.has_function(target, function) {
+                continue;
+            }
+            // The full name has no wildcard (Rust identifiers and `::`), so it matches one case.
+            let args = BENCH.into_iter().chain(["--bench", target, "--", &case]);
+            if let Err(e) = run_in(dir, "cargo", args, envs) {
+                failures.push(e.0);
+            }
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(TaskError(failures.join("\n")))
+    }
+}
+
+/// The names of all the cases of the benchmark target `target` of the workspace rooted at `dir`,
+/// as Gungraun's `--list` prints them (`<name>: benchmark`, one per line). Builds the target if
+/// needed; measures nothing.
+///
+/// # Errors
+/// Fails if cargo fails or no case is found: a change of the list's format must not look like a
+/// shard with nothing to do.
+fn cases(dir: &Path, envs: &[(&str, &OsStr)], target: &str) -> Result<Vec<String>, TaskError> {
+    println!("\n▶ listing the cases of {target}");
+    let output = Command::new("cargo")
+        .args(["bench", "--workspace", "--locked", "--bench", target])
+        .args(["--", "--list"])
+        .envs(envs.iter().copied())
+        .current_dir(dir)
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|e| TaskError(format!("cannot run `cargo bench`: {e}")))?;
+    let names: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.strip_suffix(": benchmark"))
+        .map(str::to_owned)
+        .collect();
+    if output.status.success() && !names.is_empty() {
+        Ok(names)
+    } else {
+        Err(TaskError(format!(
+            "cannot list the cases of {target} ({}, {} found)",
+            output.status,
+            names.len()
+        )))
+    }
+}
+
+/// `cargo xtask bench --compare <rev>`: the regression gate of ADR-0017, for every benchmark or
+/// for those of `shard` (ADR-0069).
 ///
 /// Steps:
 /// 1. find the merge base of `HEAD` and `rev`;
@@ -170,13 +303,13 @@ fn run_benchmarks(dir: &Path, extra: &[(&str, OsString)]) -> TaskResult {
 /// Fails if a git command fails (unknown `rev`, shallow clone without the base commit), if the
 /// base commit cannot be benchmarked (unless `HEAD` accepts a regression), or if an instruction
 /// count grows beyond the limit.
-fn compare(rev: &str) -> TaskResult {
+fn compare(rev: &str, shard: Option<Shard>) -> TaskResult {
     if !cfg!(target_os = "linux") {
         // Nothing can be measured: fall back to compiling, as plain `bench` does.
-        return run_benchmarks(&root(), &[]);
+        return run_benchmarks(&root(), &[], shard);
     }
     let root = root();
-    let base = capture("git", &["merge-base", "HEAD", rev])?;
+    let base = merge_base(rev)?;
     let short = base.get(..12).unwrap_or(&base);
     println!("\n▶ comparing the working tree with {short} (merge base of HEAD and {rev})");
 
@@ -214,6 +347,7 @@ fn compare(rev: &str) -> TaskResult {
             ("GUNGRAUN_HOME", home.clone().into_os_string()),
             ("GUNGRAUN_SAVE_BASELINE", OsString::from(BASELINE)),
         ],
+        shard,
     );
     if let Err(e) = base_run {
         if !accepted {
@@ -243,7 +377,7 @@ fn compare(rev: &str) -> TaskResult {
             OsString::from(INSTRUCTION_LIMIT),
         ));
     }
-    run_benchmarks(&root, &envs).map_err(|e| {
+    run_benchmarks(&root, &envs, shard).map_err(|e| {
         if accepted {
             e
         } else {

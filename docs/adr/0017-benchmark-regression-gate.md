@@ -3,6 +3,8 @@
 - **Status:** Accepted (owner's decision, 2026-10-31; SCALETTA F1.03b)
 - **Date:** 2026-10-31
 - **Completes:** ADR-0016 §3 (regression comparison against `main` and its thresholds)
+- **Refined by:** ADR-0069 (2026-12-30): the comparison is divided among parallel jobs (§1), which
+  the required check of §7 sums up; code already compared is not measured again.
 
 ## Context
 
