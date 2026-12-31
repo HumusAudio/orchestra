@@ -3864,7 +3864,9 @@ enum Silence { No, Wanted, Written } // for each new bar, what one voice leaves 
 
 Una battuta nuova riempita da semplici pause riceve una sola pausa di battuta intera. La vecchia pausa tiene il suo
 ID nella prima di queste battute. Una pausa con corona, in un gruppo irregolare o su un altro rigo dice qualcosa di
-suo e resta com'è scritta. Quando l'ultima battuta della partitura risulta più lunga della musica che le resta,
+suo e resta com'è scritta. Si misurano solo le pause: misurare anche ogni nota rendeva l'intera riscrittura più cara
+del 20 %, e la CI l'ha rifiutata. La musica di una battuta troppo piena che sta sopra delle pause viene scritta lo
+stesso (`Silent::keep`), quindi non si perde niente e la sovrapposizione è rifiutata come prima. Quando l'ultima battuta della partitura risulta più lunga della musica che le resta,
 `short_voices` trova le voci che arrivavano alla fine, e delle pause riempiono ciò che manca.
 
 **Un'indicazione metrica si può selezionare.** `Selected::Meter(BarId)`: un'indicazione metrica non ha un ID, e il
@@ -12247,9 +12249,9 @@ battuta 5". Un doppio clic manda `WindowMessage::OpenObject` dopo il clic: la vi
 finestra sì. Canc toglie quelle selezionate dall'ultima alla prima, così nessuna battuta viene scritta due volte. La
 prima resta, e il motivo viene detto e mostrato.
 
-**Costo.** Benchmark `meter_step` (`notation_view`): 78,11 M di istruzioni sulla partitura normale, 299,92 M su quella
+**Costo.** Benchmark `meter_step` (`notation_view`): 72,55 M di istruzioni sulla partitura normale, 285,07 M su quella
 pesante. È un comando raro che cambia tutto fino all'indicazione metrica successiva (ADR-0026 R11). A circa 1,5
-istruzioni per nanosecondo la partitura normale richiede circa 52 ms, poco più dei 50 ms dall'input al fotogramma.
+istruzioni per nanosecondo la partitura normale richiede circa 48 ms, appena entro i 50 ms dall'input al fotogramma.
 
 **Test.** `tests/meters.rs` (6) con tasti e clic veri: un metro scritto, il raggruppamento chiesto, un'indicazione
 metrica cliccata, con doppio clic ed eliminata, il contenuto mantenuto, i movimenti battuta per battuta, la riga in
