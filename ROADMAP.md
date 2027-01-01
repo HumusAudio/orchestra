@@ -3,9 +3,35 @@
 Read this first at the start of every session (CLAUDE.md §0). It records **where we are**, **what
 comes next** and **which decisions are still open**. Decisions themselves live in `docs/adr/`.
 
-## Current status — Phase 2A done: milestone M2A reached, the interface foundations
+## Current status — Phase 2B written: notation (milestone M2B being checked)
 
-**Summary (2026-11-30, F2.15).** Phase 2A, the interface foundations, is written (F2.01–F2.14,
+**Summary (2027-01-01, F2.24).** Phase 2B, the notation, is written (F2.16–F2.24, ADR-0056–ADR-0069).
+Orchestra shows a score on its pages and lets the user write it with the keyboard and the menus:
+
+- **Engraving** (`notation-layout`, ADR-0056–ADR-0060): cells, columns with springs and rods, systems and
+  pages, all incremental; several voices and staves, beams, tuplets, ties, slurs, grace notes, dynamics,
+  hairpins, ottava lines, words, instrument names and brackets; only the systems in sight are placed.
+- **Reading and selecting** (ADR-0061–ADR-0065): zoom, scrolling, light or dark paper, selection with the
+  mouse and the keyboard, every note and sign said to a screen reader.
+- **Writing** (ADR-0066–ADR-0068): instruments and their names, notes, chords, ties, four voices a staff,
+  tuplets, stems, dynamics, hairpins, slurs, ottava lines, keys, meters and groupings, pickups, bar
+  repeats, bars added and deleted, respelling, forced breaks; undo and redo of everything; a message when
+  a command cannot run.
+- **Speed** (ADR-0007, "Measurements"): the 100-bar reference score is within every budget, and scrolls at
+  165 frames a second without a GPU on a machine weaker than the reference laptop. On the 1000-bar one
+  some rare commands take up to half a second (accepted by the owner).
+- **Guides**: six chapters in two languages, the second of which writes a first piece key by key.
+
+**Milestone M2B:** on Linux the owner wrote, undid, saved and opened again the piece of the guide
+(2027-01-01, all correct). Still to check: scrolling the reference score, and the same on Windows.
+
+**Next: Phase 2C** (SCALETTA), the signs that are drawn and played but cannot be written yet: cut, copy
+and paste in the score; articulations, ornaments and fermatas; clef changes; tempo marks; repeats, voltas
+and jumps; grace notes; title and composer. Then Phase 3, the audio engine and the DAW view.
+
+### Phase 2A summary
+
+**Written on 2026-11-30 (F2.15).** Phase 2A, the interface foundations, is written (F2.01–F2.14,
 ADR-0036–ADR-0054) and closed by F2.15; the owner checked milestone **M2A** by hand on Linux and
 on Windows on 2026-11-30. Orchestra opens
 a real window drawn by our own interface layer (`orchestra-ui` on `winit`, `softbuffer`,
@@ -26,6 +52,10 @@ default whatever the interface's mode since F2.21c1 (2026-12-16, ADR-0062), with
 (`fix/splitter-focus-ring`, see the log; SCALETTA F2.15b). F2.15c, the text field's
 accessibility test that failed at random, is fixed too (`fix/f2-15c-field-word-start-end`: the
 test's oracle was wrong, not the widget).
+
+### Phase 2B, step by step
+
+Not always in order: each step was added next to the one it continued.
 
 **Phase 2B started (2026-12-03): F2.16 done** (`feature/f2-16-engraving-adr`). The
 engraving architecture is analysed (`spikes/engraving/ANALYSIS.md`), prototyped and measured
@@ -172,7 +202,9 @@ by the owner (F2.19 done); PR #153. **Next:** F2.20.
 
 **F2.22e1 written (2026-12-27, `feature/f2-22e`):** instruments in the model. The owner split F2.22e into **e1** (this step), **e2** (the window) and **e3** (names drawn on the score), approved Z1–Z11 as recommended and added five instruments to the list (**ADR-0068 Accepted**, IN1–IN8; precisions of ADR-0026 §19, ADR-0029 "version 7", ADR-0058 GR7). Written in `core-model`: `instrument.rs` (`InstrumentKind`, 30 kinds in score order; `InstrumentFamily`, `NewInstrument`, `score_position`; `Command::AddInstrument`, `Command::RemoveInstrument`), `Object::Track` in the edit layer (a whole track in one edit, voices indexed again), `Track::empty` shared with the builder, `ChangeSet::tracks_changed`, errors `TrackInUse`, `TrackPositionOutOfRange`, `TrackBarsMismatch`. `io`: **format version 7** (`kind` in a track, migration `v6 → v7`, golden `v7/`). **Fixed on the way:** playback noticed new instruments only by their number, so one removed and one added in the same step would have been missed. Tests: `instrument_tests` (13), one more step in the property tests of the model, of playback and of the engraving oracle (down to no instruments), `project_cases` +1. Benchmarks (normal / heavy, instructions): `add_instrument` 0.47 M / 1.66 M, `remove_instrument` 0.34 M / 3.57 M. The reference scores' fingerprints changed by the version byte alone (checked). `User-visible: no`. SCALETTA v1.77. **Merged** (PR #188, `ca763c4`); the owner confirmed the details (the last instrument may be removed; the clefs of guitar, tenor, bass clarinet and euphonium; tracks of unknown kind passed over; a new kind needs a new file version). **Open:** the time to engrave everything again after adding or removing (F2.23); reordering by hand (to plan). **Next:** F2.22e2.
 
-**F2.24a written (2027-01-01, `feature/f2-24a`):** the guides for the end of Phase 2B. AL1–AL5 of the analysis approved as recommended: F2.24 is split into **a** (the guides) and **b** (milestone M2B, roadmap and SCALETTA), and a short block **F2C** (the signs that can be drawn but not written) comes before Phase 3. Written: the first chapter split into four (introduction, reading and selecting, writing music, projects and files), a new chapter *Your first piece* whose keys are typed and checked by `crates/app/src/screenshots/first_piece.rs`, outdated passages corrected, the edition "Phase 2B". **Found while writing, for F2C:** no command writes articulations, grace notes, clef changes, tempo marks, repeats or the title, and cut, copy and paste do nothing in the score. `User-visible: yes`. **To do:** merge; then F2.24b.
+**F2.24b written (2027-01-01, `feature/f2-24b`):** closing Phase 2B. AM1–AM5 of the analysis approved as recommended: Phase 2C with seven steps (SCALETTA v1.94), estimates computed again, D24 moved to F6, D28 closed (such a file is refused, in F2C.05), this file's summary written and its settled open items removed. `User-visible: no`. **To do:** the rest of the check of M2B (see the summary); merge; then F2C.01.
+
+**F2.24a done (2027-01-01, `feature/f2-24a`, PR #205, merged, `main` green on the three platforms):** the guides for the end of Phase 2B. AL1–AL5 of the analysis approved as recommended: F2.24 is split into **a** (the guides) and **b** (milestone M2B, roadmap and SCALETTA), and a short block **F2C** (the signs that can be drawn but not written) comes before Phase 3. Written: the first chapter split into four (introduction, reading and selecting, writing music, projects and files), a new chapter *Your first piece* whose keys are typed and checked by `crates/app/src/screenshots/first_piece.rs`, outdated passages corrected, the edition "Phase 2B". **Found while writing, for F2C:** no command writes articulations, grace notes, clef changes, tempo marks, repeats or the title, and cut, copy and paste do nothing in the score. `User-visible: yes`.
 
 **F2.23b done (2027-01-01, `feature/f2-23b`, PR #204, SCALETTA v1.93; next: F2.24):** grace notes find the note they take their time from with an index (`playback`, `perform/voice_notes.rs`) instead of searching all the notes of the instrument (D5). AK1–AK5 of the analysis approved as recommended. Instructions of the whole performance, 1 000 bars of one instrument: with 4 000 acciaccaturas 969 → 67 M, with 4 000 appoggiaturas (new case) 204 → 53 M; the other cases within 0.1 %, except the update after a note among graces, +3 % (0.52 M). What is played does not change: in test builds every answer is compared with the old searches, on random scores. `User-visible: no`. F2.23 is complete.
 
@@ -242,7 +274,9 @@ accidentals and dots of a column together, ties and marks on the stem side; all 
 no engine or file change. The half-bar beams of 4/4 now merge per voice (a bug found by the
 tests). Benchmarks below `main` after the owner's option B (cells −11 %, full engraving −7 %): two older costs found by the profile. `serde_json` 1.0.154's two new advisories (RUSTSEC-2026-0649, -0650), which made `cargo deny` fail on every branch, are fixed by 1.0.157 in PR #154 (`fix/serde-json-advisory`, the owner ran the update and the fetch, the sandbox cannot write the cargo cache), merged before this step.
 
-**Phase 1 summary (2026-11-08, F1.17).** Phases 0 and 1 are done. The workspace has the musical engine,
+### Phase 1 summary
+
+**Written on 2026-11-08 (F1.17).** Phases 0 and 1 are done. The workspace has the musical engine,
 with no interface yet:
 - `orchestra-core-time`: exact rationals (ADR-0015), positions and durations, the meter map with
   beat grouping and the tempo map with gradual changes and an exact time grid (ADR-0018–0021);
@@ -2011,29 +2045,18 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
 
 ## Open decisions and open items
 
-- **The intermittent recovery tests (macOS CI and local, 2026-12-01): explained and fixed** by the
-  sixth codebase review (ADR-0054 AT1): a fast worker's answer was taken in the batch that sent
-  the job.
+The items settled during Phase 2 were removed on 2027-01-01 (F2.24b): the log and the ADRs tell how.
+
 - **The window's layout is not saved (found by the fourth codebase review, 2026-12-01):** the
   splitter's documentation promised its share would be saved with the settings in F2.12; it is
   not, and `Splitter::set_fraction` has no caller. To decide with the real views of F2.21 what
   the window's layout keeps (which panes, their sizes) and where it is saved.
-
-- **Text field accessibility, a word start at the end (found 2026-12-01): fixed in F2.15c** (see
-  the log): the property test's oracle listed a word start inside the last grapheme as the text's
-  end; the widget rightly leaves it out.
 
 - **Clickable links (F2.12a3b, 2026-11-24): open, for a later step.** The About dialog writes the
   source repository's address as plain text (owner's choice 2). A clickable link needs a link
   widget and a way to open the system's browser on the three platforms (a dependency such as
   `open`, to evaluate for size, licence and portal support on Linux). Also the commit hash in the
   version, with packaging (F6).
-- **The dialog veil's cost (F2.12a3a, 2026-11-23): decided by the owner.** The translucent veil
-  over the window cost about 47 M instructions to open a dialog (1000 × 1000), over the frame's 33 M;
-  after screenshots the owner chose a 3 px accent frame and no veil (ADR-0050 DG2 amended): about
-  13 M, independent of the window's size. Limit: the window behind is not dimmed.
-- **Pointer shapes (F2.09d, 2026-11-13): done in F2.09e** (the resize shape over the splitter's
-  divider), checked by hand by the owner on Linux; Windows and macOS are only built by the CI.
 - **Text field limits (ADR-0047, 2026-11-13):** one line only; left to right; words of complex
   scripts without dictionaries; no Linux primary selection (postponed by the owner); on GNOME the
   clipboard goes through XWayland (no data-control in Mutter: if users meet problems, the
@@ -2044,16 +2067,7 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
   on screen (assistive technologies do get it whole): a tooltip is the usual answer and no such
   widget exists yet; the controls already answer `is_elided()`. Limits: left to right only; no
   cut in the middle (file paths); a text field's placeholder is clipped, not shortened.
-- **Splitter names (F2.09d):** the demo's splitter has no accessible name (no catalogue text was
-  added for a throw-away view); real views name theirs with `labelled`.
 
-- **Customisable keyboard shortcuts (owner's request, 2026-11-12, with F2.09c2):** "every keyboard
-  shortcut must be customisable by the user". Reading approved by the owner the same day: every
-  *command* shortcut is remappable through a command registry with per-platform default bindings,
-  user overrides in the settings file, conflict detection and import/export; widget navigation keys
-  (Tab, arrows, Space, Enter, Escape) follow the platform and accessibility conventions and stay
-  fixed; the fine-adjustment modifier of ADR-0046 V3 may become a preference. Planned in SCALETTA
-  v0.65: the registry's ADR in F2.11, the shortcut editor in F2.12c.
 - **Repeats after a jump, in documents with several movements (seen in F1.16b, owner asked to
   record it on 2026-11-07):** after a jump with `RepeatsAfterJump::Skip` (the default), the
   unrolling skips **every** later repeat to the end of the document, even after the coda
@@ -2064,23 +2078,10 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
   for the repeats to be **played again after a jump** (`RepeatsAfterJump::Play`, ADR-0025 F4); the
   full preset uses it. Revisit with a new ADR when multi-movement documents arrive (no change
   now).
-- **Meter rewrite after a free bar (F1.11c): fixed** by PR #24 (R12, merged 2026-11-06, see above);
-  the property test's seed is in `crates/core-model/proptest-regressions/command_tests.txt`.
-- **System theme on Windows and macOS (ADR-0038 S3): done in F2.04b** (fed source, one path
-  through `EventLoopProxy`). Still to confirm on a GNOME machine that its light style is reported
-  as 0 (ADR-0038 S4).
-- **The system title bar with a forced mode (seen in F2.04b, postponed by the owner):** on Windows
-  (and on Wayland with `winit`'s decorations) the title bar follows the system, so with *Light* or
-  *Dark* chosen by hand it may not match the window. Fixing it needs `Window::set_theme`, which on
-  Windows and macOS stops `ThemeChanged` while it is set (`set_theme(None)` restores it). Today the
-  mode is always *System*, so it is invisible. To do in F2.12 (the Preferences change the mode) or
-  F2.11b (our own title bar).
-- **Full-frame budget (F2.03, ADR-0039 D10):** the software full frame of the reference scene costs
-  84.6 M instructions against 33 M (30 fps by the rule of F1.16c). 86 % is the 2000 symbols drawn
-  as anti-aliased paths, the stand-in for glyphs: measure again in F2.07 with the glyph cache
-  (ADR-0012's spike: 243 ms without, 28.8 ms with), and in real time in F2.23.
-- **The window on Windows and macOS (ADR-0040 W9):** compiled and tested by CI, never looked at
-  by anyone until decision D18 (machines for manual tests); accepted by the owner until M2A.
+- **GNOME, never tried on a real machine** (D24, before the public alpha): the title bar we draw, the portals,
+  and that its light style is reported as 0 (ADR-0038 S4).
+- **The window on macOS (ADR-0040 W9):** compiled and tested by CI, never looked at by anyone until the
+  owner has a Mac (D23). Windows is checked by hand at every milestone.
 - **Whole frames with shadows (F2.04a):** a whole 960 × 600 frame of the demonstration costs about
   16 ms, mostly the panel's shadow: fine for resizing; to watch when real popups and panels arrive.
 - **Pixel tolerance across platforms (ADR-0039 D10):** the drawing tests use exact probes on
@@ -2108,11 +2109,6 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
   equal-denominator fast path of the sum saves little because the final gcd dominates; the gcd
   could short-cut when one operand is 1 (integer values, the overflow path at ~455 instructions
   per operation); the 128-bit gcd costs ~5× the 64-bit one. Any change is judged by the gate.
-- No `rem` was needed on `Rational` (`checked_ratio` + `floor` in the meter map).
-- **Interface requirement (owner, 2026-10-31, ADR-0019):** when a mixed meter (5/8, 7/8, 11/8…)
-  is entered, ask at once which grouping to use, listing the options (5/8: 2+3, 3+2, keep 5;
-  7/8: 2+2+3, 3+2+2, 2+3+2, keep 7; …), and remind that it can be changed bar by bar later. Written
-  into SCALETTA step F2.22b.
 - **Non-traditional key signatures** (Bartók, klezmer and Balkan modes, maqam and makam): deferred
   by the owner on 2026-11-01, **to be remembered**; a second variant of `Key` with its own spelling
   rule, at the MusicXML import or at the first concrete need (ADR-0023 §5, SCALETTA §5).
@@ -2128,8 +2124,6 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
 - **Possible model optimisations, not urgent (F1.06 numbers):** a whole-score iteration with
   absolute positions costs ≈ 17 ms on the heavy score (one rational addition per event); a snapshot
   ≈ 1.4 ms (one reference count per non-empty voice-bar). See ADR-0022, Consequences.
-- **Concrete project file format**: ADR-0029 Accepted; implementation in F1.15b, golden files and
-  migrations in F1.15c.
 - **From F1.10b, to keep in mind:** the number of a bar in the lettered styles walks the volta
   groups before it (≈ 275 instructions each), and finding the section of a jump or a pass rule
   walks the repeat barlines: fine for real scores, and a derived index of the sections (rebuilt
@@ -2147,8 +2141,6 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
   cross-staff arpeggio line is an engraving question for F2B, or a spanner if it must be one
   object); performance offsets are stored unclamped, so the playback rules of F1.13 must clamp the
   results (start ≥ 0, a minimum length, the velocity scale).
-- **`cargo xtask bench --compare` bug (found 2026-11-02): fixed by the fourth codebase review**
-  (D3): each base commit is built in its own `target/bench-base-target/<hash>/`.
 - **For F1.11/F1.15 (from F1.08):** whether the model rejects meter map entries and tempo changes
   beyond the last bar (today nothing checks it: the meter map covers infinitely many bars), and a
   cap on the number of tracks when a file is loaded (staves and voices already have one).
@@ -2163,7 +2155,6 @@ for a runner (a macOS job that ran and failed still blocks); after a merge, the 
 - **Glossary entries with `review = true`** (grand staff, clef fr, key signature de, slur fr/es,
   hairpin, part es, grace note, volta, region, send, plug-in, velocity, mute, menu Edit fr): to
   be confirmed by native-speaking musicians.
-- **GPU rendering not measured yet** (the development sandbox has no GPU): first item of Phase 2.
 - **Spike findings to keep in mind for Phase 4:** LSP Plugins' CLAP and VST3 crashed when loaded
   through truce-rack; VST3 output was silent through truce-rack (cause not investigated); plugin
   round trip p99 1–2 ms with pipes and normal priority must be brought down with RT signalling.
