@@ -627,7 +627,8 @@ interno, e scegli *Formato → Proprietà della battuta…*:
 
 - *In levare*: i pochi movimenti prima della prima battuta intera. Orchestra propone un movimento; se ti serve,
   scrivi un'altra durata, per esempio `3/8`. Sulla prima battuta della partitura attiva anche *Escludi dal conteggio
-  delle battute*, così la prima battuta intera è la numero 1; puoi disattivarlo.
+  delle battute*, così la prima battuta intera è la numero 1; puoi disattivarlo. Se poi scegli un altro tipo,
+  si disattiva da solo.
 - *Incompleta o più lunga*: per esempio la battuta corta prima di un ritornello. Per ottenerla puoi anche solo
   scrivere un'altra durata.
 - *Libera, senza misura*: una cadenza.
@@ -639,8 +640,9 @@ interno, e scegli *Formato → Proprietà della battuta…*:
 
 Le pause seguono la nuova durata: si aggiungono a una battuta più lunga, e quelle che non ci stanno più spariscono.
 Le tue note restano sempre. Un levare reso più lungo, o di nuovo normale, riceve le pause all'inizio: le note restano al
-loro posto prima della battuta seguente. Un levare senza note ha pause della sua stessa durata: una pausa di un quarto
-per un quarto. Se le note sono troppe per la battuta, sopra compare un piccolo *+*; un piccolo *−* segna una
+loro posto prima della battuta seguente. Al contrario, una battuta che diventa un levare perde prima le pause con cui
+cominciano tutte le parti, poi quelle alla fine: le note restano di nuovo accanto alla battuta seguente. Un levare senza
+note ha pause della sua stessa durata: una pausa di un quarto per un quarto. Se le note sono troppe per la battuta, sopra compare un piccolo *+*; un piccolo *−* segna una
 battuta più corta della sua indicazione metrica. I due segni sono solo sullo schermo.
 
 #screenshot(

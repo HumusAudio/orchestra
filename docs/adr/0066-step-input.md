@@ -16,7 +16,8 @@
   repeat signs. **Complete R1** and extend R2–R9 to them.
 - **Precisions** AH1–AH14 (F2.22b, owner's approval of 2026-12-31), at the end: bars put in and deleted
   (AH1–AH4, written in F2.22b1), meters (AH5–AH10, written in F2.22b2), irregular bars and bar numbers (AH11–AH14,
-  written in F2.22b3; a precision of ADR-0018 §5: an uncounted pickup leaves number 1 to the next bar).
+  written in F2.22b3; a precision of ADR-0018 §5: an uncounted pickup leaves number 1 to the next bar); the way back
+  of a pickup (F2.22b5, owner's approval of 2027-01-01).
 - **Precisions** W1–W8 (F2.22h, owner's approval of 2026-12-26), at the end: refusals on the screen.
   **Amends L7**: the reason is shown as well as said.
 - **Precisions** R1–R10 (F2.22d3, owner's approval of 2026-12-26), at the end: the one-bar repeat (%).
@@ -898,6 +899,17 @@ has neither. They have the caret's colour, and the screen reader says them of on
 longer, keeps its music where it is against the next barline, and the missing rests come before it. Every voice moves by
 the same amount, with its dynamics, hairpins and ottava lines; a clef, a key or a tempo on the barline stays. A bar with
 too much music for it moves only as far as the barline.
+
+**A bar made a pickup loses its beginning** (F2.22b5, owner's approval of 2027-01-01), so that there and back is the same.
+The silence at the start goes first, then the rests at the end. All the parts move by the same amount, the silence
+common to those with notes; a part that plays from the start keeps everything in place. Dynamics, hairpins and ottava
+lines move with the notes, and what stood on the silence goes to the start of the pickup; what is on the barline stays.
+The same holds for a pickup made shorter. Detail of the writing, to be confirmed by the owner: when a mark would not find
+a place (two dynamics at one point, a line without length, a clef, key or tempo falling on the opening barline) nothing
+moves and the + shows, rather than a mark being lost.
+
+**AH12, when the dialog is opened again** (same day). *Don't count* goes off with another kind also for a bar that was an
+uncounted pickup already, unless the user touches the check box.
 
 **A silent pickup has rests of its own length** (the owner's request, same day; a precision of SI3 and AH8): a quarter
 rest in a pickup of a quarter, not a whole-bar rest, also after the bar is emptied or the meter changes. Any other bar

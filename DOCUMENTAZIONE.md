@@ -3905,6 +3905,15 @@ movimenti di pausa e poi le stesse note. Tutte le voci si spostano insieme, con 
 ciò che sta sulla stanghetta (una chiave, un'armatura, un tempo) no. I segni li sposta `rewrite::move_marks`, in comune
 con il cambio di metro. Una battuta con troppa musica si sposta solo fino alla stanghetta.
 
+**Una battuta che diventa levare perde l'inizio** (F2.22b5, `shrink_at_start`). È il percorso inverso: in un 4/4 con tre
+movimenti di pausa e un Do, un levare di 1/4 contiene solo il Do. Prima se ne va il silenzio iniziale comune a tutte le
+voci che hanno note, poi, se non basta, le pause in fondo. Così un levare reso normale e poi di nuovo levare torna com'era,
+anche se finisce con delle pause. Le voci si spostano tutte della stessa quantità: se una suona dal primo movimento,
+nessuna si muove. Una dinamica, o l'inizio di una forcella o di una linea d'ottava, che stava sul silenzio tolto va
+all'inizio del levare. `marks_fit` controlla prima che ogni segno trovi posto: se due dinamiche finirebbero nello stesso
+punto, se una linea resterebbe senza lunghezza o se una chiave, un'armatura o un tempo cadrebbe sulla stanghetta
+iniziale, non si sposta niente. Nessun segno si perde, e il + dice che la battuta è troppo piena.
+
 **Un levare senza note** ha pause della sua stessa durata, una pausa di un quarto per un quarto, e non il segno di battuta
 intera: lo decide `step_input::empty_bar_rests` per ogni comando che svuota una battuta, e un cambio di metro lascia
 quelle pause come sono.
@@ -3916,7 +3925,7 @@ fine, `Less` per una più corta, niente per una libera.
 era in levare. Se quel levare non era contato, la battuta dopo diventava 0. Ora solo un levare contato è 0, e la prima
 battuta intera è 1 in ogni caso.
 
-**Test.** `bar_properties_tests.rs` (10), un caso in più in `meter_map_cases.rs`; il test di proprietà dell'inserimento
+**Test.** `bar_properties_tests.rs` (15), un caso in più in `meter_map_cases.rs`; il test di proprietà dell'inserimento
 note ha un passo in più, il diciottesimo.
 
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)
@@ -12325,13 +12334,14 @@ vista. `ui` +1 per il pulsante. Schermate `meter-dialog` e `score-window-meter`.
 **`src/bar_dialog.rs`** riguarda la prima battuta selezionata. Il tipo e la durata si seguono: *Normale* scrive la durata
 del metro, un'altra durata scritta in una battuta normale la rende *Incompleta o più lunga*, e *In levare* propone
 un'unità del metro. Sulla prima battuta attiva anche *Escludi dal conteggio delle battute* (AH12); se l'utente non ha
-toccato la casella, un altro tipo la spegne di nuovo. Una riga dice che cosa non va, e intanto *OK* è spento.
+toccato la casella, un altro tipo la spegne di nuovo, anche quando la battuta era già un levare non contato all'apertura
+della finestra (F2.22b5). Una riga dice che cosa non va, e intanto *OK* è spento.
 
 **Il + e il −** (AH14) li disegna il widget del sistema e non l'incisore, quindi esistono solo sullo schermo. Hanno il
 colore del cursore, `ink-selected`, perché non sono musica. Lo screen reader dice la stessa cosa di una singola battuta
 selezionata: «più corta della sua indicazione metrica».
 
-**Test.** `tests/meters.rs` (+4) con tasti veri: un levare e ritorno, la casella, durate e numeri giusti e sbagliati, i
+**Test.** `tests/meters.rs` (+5) con tasti veri: un levare e ritorno, la casella, durate e numeri giusti e sbagliati, i
 numeri dopo l'inserimento di una battuta. Screenshot `bar-dialog` e `score-window-pickup`. Sei lingue, glossario
 `bar_properties` e `pickup`.
 

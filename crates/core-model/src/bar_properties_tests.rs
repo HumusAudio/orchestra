@@ -225,6 +225,149 @@ fn a_pickup_grows_no_further_than_the_barline() {
     assert_eq!(shown(&s, 1), full);
 }
 
+/// A dynamic of the whole instrument, as a command.
+fn dynamic(s: &Score, offset: Duration, text: &str) -> Command {
+    Command::AddMark(crate::MarkSpec::Dynamic {
+        instrument: s.doc().voice(s.voice).unwrap().0.id(),
+        at: crate::ScorePoint::new(s.bar(0), offset),
+        placement: crate::DynamicPlacement::instrument(crate::step_input_tests::staff_of(s)),
+        mark: crate::DynamicMark::from_text(text).unwrap(),
+    })
+}
+
+/// A pickup made normal and a pickup again is as it was, rests at its end included, with its
+/// dynamic; so is a shorter pickup made longer (F2.22b5).
+#[test]
+fn a_pickup_there_and_back() {
+    for (length, other) in [
+        (d(3, 4), None),
+        (d(1, 2), irregular(d(3, 4), BarKind::AlignEnd)),
+    ] {
+        let mut s = score(meter(&[4], 4), 2);
+        resize(&mut s, 0, irregular(length, BarKind::AlignEnd));
+        s.overwrite(0, d(0, 1), chord(v(BaseValue::Eighth), p(Step::C, 5)));
+        s.overwrite(0, d(1, 8), chord(v(BaseValue::Eighth), p(Step::D, 5)));
+        let command = dynamic(&s, d(1, 8), "p");
+        s.run(&command);
+        let before = shown(&s, 0);
+        let at = |s: &Score| s.doc().voice(s.voice).unwrap().0.dynamics()[0].at().offset;
+        resize(&mut s, 0, other);
+        assert!(shown(&s, 0)[0].starts_with("0 r"));
+        assert!(at(&s) > d(1, 8));
+        resize(&mut s, 0, irregular(length, BarKind::AlignEnd));
+        assert_eq!(shown(&s, 0), before);
+        assert_eq!(at(&s), d(1, 8));
+        assert_eq!(
+            bar_fullness(s.doc(), BarIndex::new(0)),
+            Some(BarFullness::Less)
+        );
+    }
+}
+
+/// A tuplet keeps its events together when the bar loses its beginning, and gets it back.
+#[test]
+fn a_tuplet_moves_whole() {
+    let mut s = score(meter(&[4], 4), 2);
+    s.run(&Command::OverwriteTuplet {
+        at: crate::Placement::new(s.voice, s.bar(0), d(3, 4)),
+        tuplet: crate::Tuplet::new(3, 2, v(BaseValue::Eighth)).unwrap(),
+        keep: None,
+    });
+    s.overwrite(0, d(5, 6), chord(v(BaseValue::Eighth), p(Step::C, 5)));
+    let normal = shown(&s, 0);
+    resize(&mut s, 0, irregular(d(1, 4), BarKind::AlignEnd));
+    assert!(shown(&s, 0).len() < normal.len());
+    assert_eq!(
+        bar_fullness(s.doc(), BarIndex::new(0)),
+        Some(BarFullness::Less)
+    );
+    resize(&mut s, 0, None);
+    assert_eq!(shown(&s, 0), normal);
+}
+
+/// The silence at the start goes first, then that at the end; a rest across the cut is written again;
+/// too little silence leaves the bar too full. An incomplete bar still loses only the rests at its end.
+#[test]
+fn a_pickup_loses_its_start_first() {
+    let quarter = || chord(v(BaseValue::Quarter), p(Step::C, 5));
+    let to = |at: Duration, length, kind| {
+        let mut s = score(meter(&[4], 4), 2);
+        s.overwrite(0, at, quarter());
+        resize(&mut s, 0, irregular(length, kind));
+        shown(&s, 0)
+    };
+    let end = BarKind::AlignEnd;
+    assert_eq!(to(d(3, 4), d(1, 4), end), cell(&["0 C5 4"]));
+    assert_eq!(to(d(1, 4), d(1, 4), end), cell(&["0 C5 4"]));
+    assert_eq!(to(d(1, 4), d(3, 4), end), cell(&["0 C5 4", "1/4 r2"]));
+    assert_eq!(to(d(3, 4), d(3, 8), end), cell(&["0 r8", "1/8 C5 4"]));
+    assert_eq!(to(d(0, 1), d(1, 4), end), cell(&["0 C5 4"]));
+    assert_eq!(
+        to(d(1, 4), d(2, 4), BarKind::AlignStart),
+        cell(&["0 r4", "1/4 C5 4"])
+    );
+    let mut s = score(meter(&[4], 4), 2);
+    s.overwrite(0, d(1, 2), quarter());
+    s.overwrite(0, d(3, 4), quarter());
+    resize(&mut s, 0, irregular(d(1, 4), end));
+    assert_eq!(shown(&s, 0), cell(&["0 C5 4", "1/4 C5 4"]));
+    assert_eq!(
+        bar_fullness(s.doc(), BarIndex::new(0)),
+        Some(BarFullness::More)
+    );
+}
+
+/// The parts never slip against each other: they move by the silence they have in common, and not at
+/// all when one plays from the start.
+#[test]
+fn the_parts_move_together() {
+    for (at, main, other) in [
+        (d(1, 2), vec!["0 r4", "1/4 C5 4"], vec!["0 C5 4", "1/4 r4"]),
+        (d(0, 1), vec!["0 r2.", "3/4 C5 4"], vec!["0 C5 4", "1/4 r4"]),
+    ] {
+        let mut s = score(meter(&[4], 4), 2);
+        s.overwrite(0, d(3, 4), chord(v(BaseValue::Quarter), p(Step::C, 5)));
+        s.run(&Command::Overwrite(crate::NewEvent {
+            at: crate::Placement::new(s.other, s.bar(0), at),
+            body: chord(v(BaseValue::Quarter), p(Step::C, 5)),
+        }));
+        resize(&mut s, 0, irregular(d(1, 2), BarKind::AlignEnd));
+        assert_eq!(shown(&s, 0), cell(&main), "{at:?}");
+        assert_eq!(show(s.doc(), s.other, s.bar(0)), cell(&other), "{at:?}");
+    }
+}
+
+/// A dynamic on the silence goes to the pickup's start; when two would meet there, or a clef would
+/// fall on the first barline of the score, nothing moves and no mark is lost.
+#[test]
+fn marks_on_the_silence() {
+    let with = |marks: &[(Duration, &str)], clef: bool| {
+        let mut s = score(meter(&[4], 4), 2);
+        s.overwrite(0, d(3, 4), chord(v(BaseValue::Quarter), p(Step::C, 5)));
+        for (at, text) in marks {
+            let command = dynamic(&s, *at, text);
+            s.run(&command);
+        }
+        if clef {
+            let staff = crate::step_input_tests::staff_of(&s);
+            s.run(&Command::AddMark(crate::MarkSpec::Clef {
+                staff,
+                at: crate::ScorePoint::new(s.bar(0), d(1, 2)),
+                clef: crate::Clef::BASS,
+            }));
+        }
+        resize(&mut s, 0, irregular(d(1, 4), BarKind::AlignEnd));
+        let owner = s.doc().voice(s.voice).unwrap().0;
+        let places: Vec<Duration> = owner.dynamics().iter().map(|d| d.at().offset).collect();
+        (places, shown(&s, 0).len())
+    };
+    assert_eq!(with(&[(d(1, 4), "p")], false), (vec![d(0, 1)], 1));
+    let (places, events) = with(&[(d(1, 4), "p"), (d(3, 4), "f")], false);
+    assert_eq!(places, [d(1, 4), d(3, 4)]);
+    assert!(events > 1);
+    assert!(with(&[], true).1 > 1);
+}
+
 /// Notes are never removed: the bar is overfull, and says so; regular again, it is as it was.
 #[test]
 fn notes_stay_in_a_short_bar() {

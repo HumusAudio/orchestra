@@ -3657,6 +3657,15 @@ the same notes. All the voices move together, with the dynamics, hairpins and ot
 (a clef, a key, a tempo) does not. The marks are moved by `rewrite::move_marks`, shared with the meter change. A bar
 that held too much music moves only as far as the barline.
 
+**A bar made a pickup loses its beginning** (F2.22b5, `shrink_at_start`). It is the way back: in a 4/4 with three beats
+of rests and a C, a pickup of 1/4 holds the C alone. First goes the silence at the start common to all the voices with
+notes, then, if that is not enough, the rests at the end. So a pickup made normal and then a pickup again is as it was,
+even if it ends with rests. The voices all move by the same amount: if one plays from the first beat, none moves. A
+dynamic, or the start of a hairpin or of an ottava line, that stood on the silence taken away goes to the start of the
+pickup. `marks_fit` checks first that every mark finds a place: if two dynamics would end up at one point, if a line
+would have no length left, or if a clef, a key or a tempo would fall on the opening barline, nothing moves. No mark is
+lost, and the + says that the bar is too full.
+
 **A silent pickup** has rests of its own length, a quarter rest for a quarter, and not the whole-bar sign:
 `step_input::empty_bar_rests` decides it for every command that empties a bar, and a meter change leaves those rests as
 they are.
@@ -3668,7 +3677,7 @@ they are.
 pickup. When that pickup was not counted, the bar after it became 0. Now only a counted pickup is 0, and the first
 full bar is 1 either way.
 
-**Tests.** `bar_properties_tests.rs` (10), one case more in `meter_map_cases.rs`; the property test of note input has
+**Tests.** `bar_properties_tests.rs` (15), one case more in `meter_map_cases.rs`; the property test of note input has
 one more step, the 18th.
 
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)
@@ -11558,13 +11567,14 @@ button. Screenshots `meter-dialog` and `score-window-meter`. Six languages, glos
 **`src/bar_dialog.rs`** is about the first selected bar. The kind and the length follow each other: *Normal* writes the
 meter's length, another length typed into a normal bar makes it *Incomplete or longer*, and *Pickup measure* proposes
 one unit of the meter. On the first bar it also turns on *Exclude from the measure count* (AH12); if the user has not
-touched the box, another kind turns it off again. A line says what is wrong, and *OK* is off meanwhile.
+touched the box, another kind turns it off again, also when the bar was an uncounted pickup already when the dialog
+opened (F2.22b5). A line says what is wrong, and *OK* is off meanwhile.
 
 **The + and −** (AH14) are drawn by the system's widget and not by the engraver, so they are on the screen only. They
 have the caret's colour, `ink-selected`, because they are not music. The screen reader says the same of one selected
 bar: "shorter than its time signature".
 
-**Tests.** `tests/meters.rs` (+4) with real keys: a pickup and back, the check box, lengths and numbers right and wrong,
+**Tests.** `tests/meters.rs` (+5) with real keys: a pickup and back, the check box, lengths and numbers right and wrong,
 the numbers after a bar is put in. Screenshots `bar-dialog` and `score-window-pickup`. Six languages, glossary
 `bar_properties` and `pickup`.
 
