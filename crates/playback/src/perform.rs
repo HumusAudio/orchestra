@@ -46,7 +46,8 @@
 //!
 //! # Complexity
 //! O(path × events of a bar) items per voice, O(1) average per tie followed (an index by notehead),
-//! O(n log n) to sort the n notes of an instrument.
+//! O(n log n) to sort the n notes of an instrument, O(log n) per grace note to find the notes it takes
+//! its time from (module `voice_notes`).
 
 use orchestra_invariant::SomeOr;
 use std::error::Error;
@@ -65,6 +66,9 @@ use crate::tuning::Tuning;
 use crate::unroll::{UnrollError, Unrolled};
 
 mod update;
+mod voice_notes;
+
+use voice_notes::VoiceNotes;
 
 // ------------------------------------------------------------------------------------------------
 // Constants of ADR-0027
@@ -849,7 +853,12 @@ fn played_note(
 /// The items are walked in playing order. A run of `Before` graces right before a main event is
 /// split into its acciaccaturas (before the beat) and its appoggiaturas (on the beat); the `After`
 /// graces right after a main event belong to it. The previous note of the voice is the last chain
-/// ending at or before the main event's start.
+/// ending at or before the main event's start, found with an index of the voice's notes
+/// ([`VoiceNotes`]) made only when the voice has graces.
+///
+/// # Complexity
+/// O(items) without graces; otherwise O(items + n + (m + g) log m) for the g graces, the m notes of
+/// the voice and the n of the instrument.
 ///
 /// # Errors
 /// The arithmetic and pitch errors.
@@ -865,6 +874,11 @@ fn place_graces(
     // What every grace note pushed below shares: its voice, instrument and pass offsets.
     let context = (v, instrument, voice, passes);
     let unit = GRACE_LENGTH;
+    // Most voices have no grace at all: they do not pay for the index.
+    if list.iter().all(|item| item.event.grace().is_none()) {
+        return Ok(());
+    }
+    let mut index = VoiceNotes::new(notes, v);
     let mut i = 0;
     while i < list.len() {
         let Some(item) = list.get(i) else { break };
@@ -877,7 +891,7 @@ fn place_graces(
         if grace.attach == GraceAttach::After {
             // A run of `After` graces: they end where the note they follow ends.
             let n = count(j.saturating_sub(i))?;
-            let (at, limit) = previous_end(notes, v, item.start)?;
+            let (at, limit) = index.previous_end(notes, item.start)?;
             let total = at_most_half_of(unit.checked_mul(n)?, limit)?;
             let each = total.checked_div(n)?;
             // ADR-0027 N6: acciaccaturas of the next note at the same point come after these
@@ -898,7 +912,7 @@ fn place_graces(
             let from = at
                 .checked_sub(unit.checked_mul(count(following)?)?)?
                 .checked_sub(total)?;
-            shorten_previous(notes, v, item.start, from);
+            index.shorten_previous(notes, item.start, from);
             spread(list, i..j, from, each, timelines, context, graces)?;
             i = j;
             continue;
@@ -911,13 +925,13 @@ fn place_graces(
         // Acciaccaturas before the beat, taking time from the previous note (ADR-0027 N5).
         if !accs.is_empty() {
             let n = count(accs.len())?;
-            let (prev_end, limit) = previous_end(notes, v, beat)?;
+            let (prev_end, limit) = index.previous_end(notes, beat)?;
             // Only a previous note ending right on the beat gives up time.
             let limit = limit.filter(|_| prev_end == beat);
             let total = at_most_half_of(unit.checked_mul(n)?, limit)?;
             let each = total.checked_div(n)?;
             let from = beat.checked_sub(total)?;
-            shorten_previous(notes, v, beat, from);
+            index.shorten_previous(notes, beat, from);
             spread(list, accs, from, each, timelines, context, graces)?;
         }
         // Appoggiaturas on the beat, taking time from the main note.
@@ -937,15 +951,7 @@ fn place_graces(
             spread(list, apps, beat, each, timelines, context, graces)?;
             // The main note (every chain starting at that item) starts after them.
             let new_start = beat.checked_add(total)?;
-            for (chain, note) in notes.iter_mut() {
-                if chain
-                    .links
-                    .first()
-                    .is_some_and(|&(cv, ci, _)| cv == v && ci == j)
-                {
-                    note.note.start = new_start;
-                }
-            }
+            index.delay_main(notes, j, new_start);
         }
         i = j;
     }
@@ -1014,60 +1020,6 @@ fn spread(
         start = start.checked_add(each)?;
     }
     Ok(())
-}
-
-/// The end of the previous note of voice `v` before `at` (the latest end at or before `at` among
-/// its chains **that start before `at`**), with its length, or `(at, None)` when there is none.
-/// O(notes).
-///
-/// # Why "that start before `at`"
-/// The notes here are not bounded yet (ADR-0027 §8 bounds them after the graces are placed), so a
-/// note with a large negative length offset can end before it starts. Such a note, starting after
-/// `at` but ending before it, is not "the previous note"; taking it made an acciaccatura take time
-/// from a note two bars later, so the incremental update (which assumes a grace reads at most the
-/// bar before) disagreed with a full computation (fix of 2026-11-23, a case found on macOS CI).
-fn previous_end(
-    notes: &[(Chain, Slot)],
-    v: usize,
-    at: Position,
-) -> Result<(Position, Option<Duration>), PerformError> {
-    let mut best: Option<&PlayedNote> = None;
-    for (chain, slot) in notes {
-        let note = &slot.note;
-        // Another voice's note, one ending after `at`, or one starting at or after `at`: none is
-        // the note before `at`. The last test matters for a note whose length is still negative
-        // here (a large negative length offset, bounded only later, ADR-0027 §8): its end can
-        // fall before `at` while it starts after it, and taking it would make a grace depend on a
-        // note bars later (found by the update property test, see `previous_end`'s docs).
-        if chain.links.first().is_none_or(|&(cv, _, _)| cv != v)
-            || note.end > at
-            || note.start >= at
-        {
-            continue;
-        }
-        if best.is_none_or(|b| note.end > b.end) {
-            best = Some(note);
-        }
-    }
-    Ok(match best {
-        Some(note) => (note.end, Some(note.end.checked_duration_since(note.start)?)),
-        None => (at, None),
-    })
-}
-
-/// Ends at `from` every note of voice `v` that ends after `from` and at or before `at` (the
-/// previous notes a grace takes its time from). O(notes).
-fn shorten_previous(notes: &mut [(Chain, Slot)], v: usize, at: Position, from: Position) {
-    for (chain, slot) in notes.iter_mut() {
-        let note = &mut slot.note;
-        if chain.links.first().is_some_and(|&(cv, _, _)| cv == v)
-            && note.end > from
-            && note.end <= at
-            && note.start < from
-        {
-            note.end = from;
-        }
-    }
 }
 
 /// The inline offsets of a notehead with the pass-specific offsets of the pass being played added

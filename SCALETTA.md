@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.92, approvata dal proprietario il 2027-01-01.**
+> **Stato di questo documento: v1.93, approvata dal proprietario il 2027-01-01.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1346,7 +1346,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22b5 | **Rifiniture del levare**: riportando la prima battuta a *Normale*, *Escludi dal conteggio delle battute* si spegne da solo; da normale a levare le pause iniziali si tolgono quando le note stanno alla fine, così andata e ritorno coincidono. Prima di F2.22b4 | ✅ PR #200 | 0,5 |
 | F2.22b4 | **Tempo ordinario e tagliato** (C e C tagliato): oggi non sono nel modello; cambio di formato del file con migrazione. Prima una breve analisi con le scelte del proprietario | ✅ PR #202 | 1 |
 | F2.23a | **Benchmark di fase, le misure**: `cargo xtask timings` (tempi veri, anche in una finestra), benchmark con molti abbellimenti e note lunghe; risultati nell'ADR-0007. Partitura normale entro tutti i budget; scorrimento 165 e zoom 136 fotogrammi/s senza GPU | ✅ PR #203 | 1 |
-| F2.23b | **Abbellimenti nell'esecuzione** (D5): via la ricerca della nota precedente fra tutte quelle dello strumento; il risultato suonato resta identico, il guadagno si legge nel benchmark `graces`. Prima una breve analisi | ⬜ | 0,5 |
+| F2.23b | **Abbellimenti nell'esecuzione** (D5): via la ricerca della nota precedente fra tutte quelle dello strumento; il risultato suonato resta identico, il guadagno si legge nel benchmark `graces`. Prima una breve analisi | ✅ PR #204 | 0,5 |
 | F2.24 | **Chiusura fase**: guide, documentazione, PR | ⬜ | 1–2 |
 
 - **F2.15c** Trovato il 2026-12-01 eseguendo `cargo xtask check` per F2.15b: il test
@@ -1469,6 +1469,11 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
   **note lunghe** (D6) restano così: l'aggiornamento costa quanto un ricalcolo (≈ 4 ms su 1 000 battute
   di note sovrapposte), ma non per `Summary::new`. La GPU non va rimisurata. L'inchiostro delle
   dinamiche (F2.19d1) non è stato misurato da solo.
+- **F2.23b** **Fatto il 2027-01-01 (PR #204; AK1–AK5 come raccomandate).** Un indice delle note di ogni
+  voce con abbellimenti (`perform/voice_notes.rs`) al posto di tre ricerche fra tutte le note: 969 → 67
+  milioni di istruzioni con 4 000 acciaccature, 204 → 53 con 4 000 appoggiature, il resto invariato
+  (+3 % per una nota modificata fra gli abbellimenti). Le vecchie ricerche restano nei test come
+  riferimento. Il punto D5 della revisione è chiuso e F2.23 è completa.
 - **Finestra della spaziatura** (quando si farà) Da F2.23a: cambiare la spaziatura della partitura
   pesante costa ≈ 160 ms; con un cursore da trascinare si noterebbero. Da riprendere allora, per
   esempio ricostruendo prima le colonne in vista.
@@ -2167,3 +2172,4 @@ raccomandato.
 | 2027-01-01 | 1.90 | F2.22b5 fatto (PR #200; prova a mano ok, dettagli confermati): si toglie prima il silenzio iniziale comune alle parti, poi le pause in fondo; se un segno non trova posto non si sposta niente; i righi senza note ritrovano la pausa di battuta intera. `zbus` 5.19.3 per un avviso di sicurezza (PR #201, ADR-0038 S10); prossimo passo F2.22b4 | proprietario |
 | 2027-01-01 | 1.91 | F2.22b4 fatto (PR #202; prova a mano ok, dettagli confermati): C e C tagliato, scelte AI1–AI8 come raccomandate, file di progetto versione 9; il C tagliato per 4/2 in "Oltre"; prossimo passo F2.23 | proprietario |
 | 2027-01-01 | 1.92 | F2.23 diviso in F2.23a e F2.23b; F2.23a fatto (PR #203; AJ1–AJ8 come raccomandate, misura in finestra del proprietario): partitura normale entro tutti i budget; sulla pesante gli sforamenti restano così, e anche le note lunghe (D6); la spaziatura si riprende con la sua finestra; F2.23b corregge solo gli abbellimenti (D5); prossimo passo F2.23b | proprietario |
+| 2027-01-01 | 1.93 | F2.23b fatto (PR #204; AK1–AK5 come raccomandate): gli abbellimenti trovano la nota da cui prendono il tempo con un indice, il suono non cambia; punto D5 chiuso, F2.23 completa; prossimo passo F2.24 (chiusura della fase) | proprietario |

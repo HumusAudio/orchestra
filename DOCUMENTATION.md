@@ -2787,6 +2787,28 @@ random notes, rests, ties, articulations, grace notes, arpeggios and offsets (so
 pitches as written, and without the extras one note per written note per play, where it is
 written). Ten injected bugs were caught, nine of them by the cases, each on its own rule.
 
+#### The notes a grace takes its time from (`perform/voice_notes.rs`, F2.23b)
+
+An acciaccatura shortens the note before it, an appoggiatura delays the note after it. Each grace used to look for that note
+among all those of the instrument; now the voice has an index, made only if it has graces:
+
+```rust
+pub(super) struct VoiceNotes {
+    by_end: BTreeSet<(Position, Reverse<usize>)>,
+    by_item: Vec<(usize, usize)>,
+}
+```
+
+`by_end` answers "which note ends last, at or before this point?" and `by_item` "which notes start from this item?". A
+cursor moving forward with the graces would be simpler but wrong: a note moved by hand (a performance offset) can come before
+or after its neighbours, so the notes are not in the order they are written. The place in the list is reversed
+(`Reverse`) for the noteheads of a chord, which end together but may start apart: walking backwards, the first of the list is
+met first, as the old search did.
+
+**Nothing played changes.** The old searches are kept in the tests, and in a test build every question is asked to both: a
+different answer fails. A property test asks them on random scores with two voices, chords, ties, a repeat, the three kinds
+of grace and offsets up to six beats either way. Five errors put in on purpose were all caught.
+
 #### Loudness: dynamics, hairpins, accents
 
 Since F1.13c (ADR-0027 §4 and §14, precisions H1–H13 and the amendment H14–H17 approved by the
@@ -12124,11 +12146,12 @@ looks for the note before it among all the notes of its instrument, and each upd
 The cases `graces` and `long_notes` measure them on 1 000 bars of one instrument: an acciaccatura before each of 4 000
 quarters, and four voices of notes tied over 32 bars. `plain_part` is the same score without either, to compare with.
 
-The first is real: the whole performance takes 23.5 M instructions without graces and 969 M with them, because the cost
-grows with graces times notes: 51 % is in `previous_end`, 44 % in the function that calls it, into which the compiler seems
-to have put `shorten_previous`. The second is not what the review suspected: an update among the long notes costs as much
-as computing everything (15.0 M, about 4 ms), but the walk over the bars does not even show in the profile. Notes that
-overlap all along the score carry the window to recompute from one to the next.
+The first was real: the whole performance took 23.5 M instructions without graces and 969 M with them, because the cost
+grew with graces times notes. F2.23b brought it to 67 M with an index (section "The notes a grace takes its time from"), and
+the case `appoggiaturas`, added then, went from 204 M to 53 M. The second is not what the review suspected: an update among
+the long notes costs as much as computing everything (15.0 M, about 4 ms), but the walk over the bars does not even show in
+the profile. Notes that overlap all along the score carry the window to recompute from one to the next. The owner chose to
+leave it.
 
 #### The phase benchmarks
 
