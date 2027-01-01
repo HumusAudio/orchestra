@@ -2988,6 +2988,29 @@ legature, articolazioni, abbellimenti, arpeggi e scostamenti casuali (note ordin
 come scritte, e senza le aggiunte una nota per ogni nota scritta e per ogni esecuzione, dove è
 scritta). Dieci bug iniettati sono stati presi, nove dai casi, ciascuno sulla sua regola.
 
+#### Le note da cui un abbellimento prende il tempo (`perform/voice_notes.rs`, F2.23b)
+
+Un'acciaccatura accorcia la nota che la precede, un'appoggiatura ritarda quella che la segue. Prima ogni abbellimento cercava
+quella nota fra tutte quelle dello strumento; ora la voce ha un indice, costruito solo se ha abbellimenti:
+
+```rust
+pub(super) struct VoiceNotes {
+    by_end: BTreeSet<(Position, Reverse<usize>)>,
+    by_item: Vec<(usize, usize)>,
+}
+```
+
+`by_end` risponde a "quale nota finisce per ultima, entro questo punto?" e `by_item` a "quali note partono da questo
+elemento?". Un cursore che avanza con gli abbellimenti sarebbe più semplice ma sbagliato: una nota spostata a mano (uno
+scostamento di esecuzione) può finire prima o dopo le vicine, quindi le note non sono nell'ordine in cui sono scritte. Il
+posto nella lista è rovesciato (`Reverse`) per le teste di un accordo, che finiscono insieme ma possono iniziare in momenti
+diversi: andando all'indietro si incontra per prima la prima della lista, come faceva la vecchia ricerca.
+
+**Nulla di ciò che suona cambia.** Le vecchie ricerche restano nei test, e nelle compilazioni di test ogni domanda è posta a
+entrambe: una risposta diversa fa fallire il test. Un test di proprietà le interroga su partiture casuali con due voci,
+accordi, legature, un ritornello, i tre tipi di abbellimento e scostamenti fino a sei movimenti nei due sensi. Cinque errori
+inseriti apposta sono stati tutti scoperti.
+
 #### Il volume: dinamiche, forcelle, accenti
 
 Da F1.13c (ADR-0027 §4 e §14, precisazioni H1–H13 ed emendamento H14–H17 approvati dal
@@ -12908,11 +12931,12 @@ coperte dalle note lunghe. I casi `graces` e `long_notes` le misurano su 1 000 b
 un'acciaccatura prima di ognuna di 4 000 semiminime, e quattro voci di note legate per 32 battute. `plain_part` è la stessa
 partitura senza né le une né le altre, per confronto.
 
-Il primo è reale: l'esecuzione completa richiede 23,5 M di istruzioni senza abbellimenti e 969 M con, perché il costo cresce
-con gli abbellimenti moltiplicati per le note: il 51 % è in `previous_end`, il 44 % nella funzione che la chiama, dove il
-compilatore sembra aver incluso `shorten_previous`. Il secondo non è ciò che la revisione sospettava: un aggiornamento fra le
-note lunghe costa quanto ricalcolare tutto (15,0 M, circa 4 ms), ma il percorso sulle battute nel profilo non si vede
-nemmeno. Le note che si sovrappongono lungo tutta la partitura portano la finestra da ricalcolare dall'una all'altra.
+Il primo era reale: l'esecuzione completa richiedeva 23,5 M di istruzioni senza abbellimenti e 969 M con, perché il costo
+cresceva con gli abbellimenti moltiplicati per le note. F2.23b l'ha portata a 67 M con un indice (sezione "Le note da cui un
+abbellimento prende il tempo"), e il caso `appoggiaturas`, aggiunto allora, è passato da 204 M a 53 M. Il secondo non è ciò
+che la revisione sospettava: un aggiornamento fra le note lunghe costa quanto ricalcolare tutto (15,0 M, circa 4 ms), ma il
+percorso sulle battute nel profilo non si vede nemmeno. Le note che si sovrappongono lungo tutta la partitura portano la
+finestra da ricalcolare dall'una all'altra. Il proprietario ha scelto di lasciarlo così.
 
 #### I benchmark di fase
 

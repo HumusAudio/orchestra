@@ -11,20 +11,20 @@
 //! - `update_dynamic`: the update after one dynamic is added to the first piano, which rebuilds the
 //!   piano's timelines and reads the velocities of its notes again (ADR-0027 H11).
 //!
-//! # Graces and long notes (SCALETTA F2.23a, points D5 and D6 of the review of 2026-11-08)
-//! Two scans of this crate are linear where an index would do: every grace note looks for the note
-//! before it among **all** the notes of its instrument (`previous_end`, `shorten_previous`), and
-//! every update walks the bars that long notes cover (`Summary::new`). The reference scores have
-//! almost no graces and no long notes, so nothing measured them. The cases `graces` and `long_notes`
-//! of `full` and `update_note` do, on a score of 1 000 bars of one instrument: an acciaccatura before
-//! each of its 4 000 quarters, or four voices of notes tied over 32 bars. `plain_part` is the same
-//! score of quarters without graces, to compare with.
+//! # Graces and long notes (SCALETTA F2.23a and F2.23b, points D5 and D6 of the review of 2026-11-08)
+//! The reference scores have almost no graces and no long notes, so nothing measured two scans of this
+//! crate that are linear where an index would do. The cases `graces`, `appoggiaturas` and
+//! `long_notes` do, on a score of 1 000 bars of one instrument: an acciaccatura or an appoggiatura
+//! before each of its 4 000 quarters, or four voices of notes tied over 32 bars. `plain_part` is the
+//! same score of quarters without graces, to compare with.
 //!
-//! First run (2027-01-01): `full` 23.5 M instructions plain and 969 M with the graces, 51 % of them in
-//! `previous_end` and 44 % in the function that calls it, into which the compiler seems to have put
-//! `shorten_previous` (it has no line of its own in the profile). With the long notes the update costs as much as `full` (15.0 M): not for the scan
-//! of `Summary::new`, which does not show in the profile, but because notes that overlap all along the
-//! score carry the window to recompute from one to the next over most of it.
+//! - **Graces** (D5): each looked for its neighbour among **all** the notes of its instrument. `full`
+//!   took 969 M instructions with the acciaccaturas and 204 M with the appoggiaturas, against 23.5 M
+//!   plain. Since F2.23b an index (`perform::voice_notes`) finds it: 67 M and 53 M.
+//! - **Long notes** (D6): an update costs as much as `full` (15.0 M), not for the walk over the bars
+//!   they cover (`Summary::new`), which does not show in the profile, but because notes that overlap
+//!   all along the score carry the window to recompute from one to the next over most of it. Left as
+//!   it is (owner, 2027-01-01).
 //!
 //! # The score
 //! The heavy plain score of `orchestra-test-scores` (ADR-0031; 1 000 bars, 30 staves, 41
@@ -129,6 +129,8 @@ enum Part {
     Plain,
     // Quarters, each with an acciaccatura before it.
     Graces,
+    // Quarters, each with an appoggiatura before it.
+    Appoggiaturas,
     // Four voices of whole notes tied over 32 bars, each voice 8 bars after the one before.
     LongNotes,
 }
@@ -175,9 +177,14 @@ fn one_part(part: Part) -> Document {
     for &bar in &bars {
         for beat in 0..4 {
             let at = Placement::new(voice, bar, quarter(beat));
-            if part == Part::Graces {
+            let kind = match part {
+                Part::Graces => Some(GraceKind::Acciaccatura),
+                Part::Appoggiaturas => Some(GraceKind::Appoggiatura),
+                Part::Plain | Part::LongNotes => None,
+            };
+            if let Some(kind) = kind {
                 let grace = Grace {
-                    kind: GraceKind::Acciaccatura,
+                    kind,
                     attach: GraceAttach::Before,
                 };
                 let value = NoteValue::plain(BaseValue::Eighth);
@@ -247,6 +254,7 @@ fn setup_dynamic() -> (Document, Unrolled, Performance, ChangeSet) {
 #[bench::heavy(setup_full())]
 #[bench::plain_part(setup_part(Part::Plain))]
 #[bench::graces(setup_part(Part::Graces))]
+#[bench::appoggiaturas(setup_part(Part::Appoggiaturas))]
 #[bench::long_notes(setup_part(Part::LongNotes))]
 fn full(input: (Document, Unrolled)) -> (Document, Unrolled, Performance) {
     let (doc, path) = input;
