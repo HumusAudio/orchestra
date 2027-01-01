@@ -84,7 +84,17 @@ the layout and the recording, *total* adds the drawing of what changed in a wind
 key: 57.6 M in 14.7 ms). The earlier estimates used 1 (F1.16c) and 1.5 (the notes of Phase 2B): they were about three to
 four times too high.
 
-**Not measured here:** frames on a real screen, start-up and memory, which need a window (`--window`).
+**In a real window** (`--window`, one run by the owner on the same machine, normal score, window of 1920 × 1016):
+
+| Measure | Result | Budget |
+|---|---|---|
+| Scrolling for 5 s | 165 frames/s; median 6.0 ms, 99 in 100 within 7.9, worst 10.1 | ≥ 30 software, 60 GPU |
+| Zooming for 5 s | 136 frames/s; median 7.4 ms, 99 in 100 within 9.3, worst 10.0 | ≥ 30 software, 60 GPU |
+| Start, from the program's first line to the first frame | 27 ms | 3000 |
+| Memory with an empty project | 32 MB | 250 |
+
+The start is a warm one: the program had just been run, so its files were already in memory. Even the worst frame is
+within the 16.7 ms of 60 frames a second, so the GPU need not be measured again (AJ7).
 
 ## Alternatives rejected
 
