@@ -13527,6 +13527,11 @@ un'immagine e aggiunge la didascalia. Le due guide si limitano a importarlo:
 )
 
 #include "chapters/01-introduction.typ"
+#include "chapters/02-first-piece.typ"
+#include "chapters/03-reading-and-selecting.typ"
+#include "chapters/04-writing-music.typ"
+#include "chapters/05-projects-and-files.typ"
+#include "chapters/06-preferences.typ"
 ```
 
 `docs/guide/it/` e `docs/guide/en/` contengono gli stessi file con gli stessi capitoli. Gli
@@ -13539,6 +13544,28 @@ pixel, così una finestra di dialogo non è disegnata più grande di una finestr
 le sue immagini; un'immagine che non esiste ferma Typst, quindi il job delle guide nella CI le
 controlla. Le parole di Typst ("Figura",
 "Indice") seguono l'impostazione `lang`, quindi il template non contiene testo in nessuna lingua.
+
+**I capitoli** (F2.24a). Prima tutto, tranne le Preferenze, stava in un solo capitolo di 10 000 parole. Ora il capitolo 1 è il
+programma con la sua finestra, il 3 leggere e selezionare, il 4 scrivere, il 5 progetti e file, il 6 le Preferenze. I testi
+invecchiati (un'anteprima "senza vista della partitura") sono stati corretti, e la guida dice che cosa non si può ancora
+scrivere.
+
+**Il primo brano** (capitolo 2) accompagna il lettore per quattro battute di pianoforte, tasto per tasto. Istruzioni così
+diventano sbagliate in silenzio quando il programma cambia, perciò i tasti sono premuti davvero da
+`crates/app/src/screenshots/first_piece.rs`:
+
+```rust
+const MELODY: &[(char, Modifiers)] = &[
+    ('n', PLAIN),
+    ('g', PLAIN),
+    // …
+];
+```
+
+Una lista per ogni tappa (la melodia, la seconda voce, la mano sinistra, l'espressione), digitata nella finestra principale a
+partire da un progetto vuoto: le stesse liste producono le tre immagini del capitolo e sono controllate da due test, che
+leggono nel documento la musica scritta e annullano e ripristinano tutto. Dove il capitolo dice "fai clic", le scene usano i
+tasti che selezionano la stessa cosa. Il capitolo e le liste si cambiano insieme.
 
 `cargo xtask guides` disegna gli screenshot, poi compila entrambi i PDF in `dist/` con `--ignore-system-fonts`, così vengono
 usati solo i font di `assets/fonts/` e il risultato è identico su ogni macchina. I PDF non si

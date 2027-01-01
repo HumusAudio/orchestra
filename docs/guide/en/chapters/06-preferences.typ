@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Chapter 2 — Preferences (English). Italian counterpart: docs/guide/it/chapters/02-preferences.typ
+// Chapter 6 — Preferences (en-US). Italian counterpart: docs/guide/it/chapters/06-preferences.typ
 
 #import "/docs/guide/template.typ": note, screenshot, tip
 
@@ -91,7 +91,7 @@ small symbols are thinner than letters.
 
 After them, *Score selection* and *Score selection background* are the colours of what is selected
 on the page: the blue of selected notes and the pale tint under a selected range of bars (see
-*Selecting* in the Introduction). They come from the same half as the paper, so they always suit
+the chapter _Reading and selecting_). They come from the same half as the paper, so they always suit
 the page they are drawn on. A selected note must stand out on the paper as text does (four and a
 half to one), and the ink on the tint as much as on the paper itself.
 
@@ -161,7 +161,7 @@ system uses none of the six languages, Orchestra speaks American English.
 
 While a project has unsaved changes, Orchestra keeps a copy of it in a folder of its own, so you
 can recover your work if the program closes unexpectedly (see *If Orchestra closes unexpectedly*
-in the first chapter). The copy never replaces your file: your file changes only when you save.
+in the chapter _Projects and files_). The copy never replaces your file: your file changes only when you save.
 
 - *Save automatically* turns the copies on or off. It is on when you start using Orchestra.
 - The slider under *Save a copy every 2 minutes* chooses how often, from every minute to every 60
@@ -219,7 +219,7 @@ Under it is the list of every command with its keyboard shortcuts, in the order 
 can change them as you like: the menus show the new shortcuts at once, and Orchestra remembers
 them the next time it starts. After the menus' commands come those of the score, such as *Go to
 next measure*: they are in no menu and work while the score has the keys (see *Selecting with the
-keyboard* in the Introduction).
+keyboard* in the chapter _Reading and selecting_).
 
 #screenshot(
   "/dist/screenshots/preferences-keyboard.png",

@@ -38,6 +38,8 @@ use crate::MainWindow;
 use crate::notation::{ScoreClick, ScoreHit};
 use crate::preferences::ShortcutEditor;
 
+mod first_piece;
+
 /// Device pixels per logical pixel in every screenshot (ADR-0041 S3).
 ///
 /// # Why 2
@@ -170,6 +172,10 @@ const PREFERENCES_WIDTH: f32 = 960.0;
 
 /// See [`PREFERENCES_WIDTH`].
 const PREFERENCES_HEIGHT: f32 = 600.0;
+
+/// The height of the first piece's scenes, logical pixels (F2.24a): its single system, without the
+/// blank page under it. The width is [`PREFERENCES_WIDTH`], which shows the whole page.
+const FIRST_PIECE_HEIGHT: f32 = 250.0;
 
 /// Every screenshot of the guides, in the order they are written. Since F2.15 (the closing of
 /// Phase 2A) the guides show every one of them, through `screenshot(…)` in their Typst sources
@@ -359,6 +365,24 @@ pub const SCENES: &[Scene] = &[
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
         record: Record::Plain(record_instruments_dialog),
+    },
+    Scene {
+        name: "first-piece-melody",
+        width: PREFERENCES_WIDTH,
+        height: FIRST_PIECE_HEIGHT,
+        record: Record::Plain(first_piece::record_melody),
+    },
+    Scene {
+        name: "first-piece-two-hands",
+        width: PREFERENCES_WIDTH,
+        height: FIRST_PIECE_HEIGHT,
+        record: Record::Plain(first_piece::record_two_hands),
+    },
+    Scene {
+        name: "first-piece-finished",
+        width: PREFERENCES_WIDTH,
+        height: FIRST_PIECE_HEIGHT,
+        record: Record::Plain(first_piece::record_finished),
     },
     Scene {
         name: "names-dialog",
@@ -1813,6 +1837,19 @@ fn record_typed(
     if let Some(column) = window.notation().map(crate::NotationView::column) {
         let _ = window.ui_mut().set_focus(Some(column), list);
     }
+    type_keys(&mut window, bounds, list, keys);
+    finish_typed(&mut window, bounds, list);
+}
+
+/// Presses and releases `keys` in turn in `window`, each a character with its modifiers (see
+/// [`record_typed`] for the characters that stand for named keys; also ↑, ↖ for Home and U+001B for
+/// Escape), with a layout after each as the event loop does.
+fn type_keys(
+    window: &mut MainWindow,
+    bounds: Rect,
+    list: &mut DisplayList,
+    keys: &[(char, Modifiers)],
+) {
     for &(c, modifiers) in keys {
         for state in [ButtonState::Pressed, ButtonState::Released] {
             window.input(
@@ -1823,6 +1860,9 @@ fn record_typed(
                         '←' => Key::Named(NamedKey::ArrowLeft),
                         '\u{7f}' => Key::Named(NamedKey::Delete),
                         '↓' => Key::Named(NamedKey::ArrowDown),
+                        '↑' => Key::Named(NamedKey::ArrowUp),
+                        '↖' => Key::Named(NamedKey::Home),
+                        '\u{1b}' => Key::Named(NamedKey::Escape),
                         _ => Key::Character(c.to_string()),
                     },
                     physical: orchestra_ui::PhysicalKey::Other,
@@ -1834,11 +1874,15 @@ fn record_typed(
             );
         }
         // The text of a plain key follows it, as the system sends it: only a text field takes it.
-        if !c.is_control() && !"→←↓".contains(c) && modifiers == Modifiers::default() {
+        if !c.is_control() && !"→←↓↑↖".contains(c) && modifiers == Modifiers::default() {
             window.input(&InputEvent::Text(c.to_string()), list);
         }
         window.layout(bounds, list);
     }
+}
+
+/// What every typed scene ends with: no modifier held, no focus ring, every system placed.
+fn finish_typed(window: &mut MainWindow, bounds: Rect, list: &mut DisplayList) {
     // The modifiers of the last key are let go, as a user would: a held Alt would keep the menus'
     // letters underlined in the picture (ADR-0048 AM10).
     window.input(

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Chapter 2 — Preferences (Italian). English counterpart: docs/guide/en/chapters/02-preferences.typ
+// Chapter 6 — Preferenze (Italian). English counterpart: docs/guide/en/chapters/06-preferences.typ
 
 #import "/docs/guide/template.typ": note, screenshot, tip
 
@@ -92,7 +92,7 @@ le linee del rigo e i simboli piccoli sono più sottili delle lettere.
 
 Dopo di loro, *Selezione nella partitura* e *Sfondo delle selezioni nella partitura* sono i colori
 di ciò che è selezionato sulla pagina: il blu delle note selezionate e la tinta tenue sotto un
-intervallo di battute selezionato (vedi *Selezionare* nell'Introduzione). Vengono dalla stessa metà
+intervallo di battute selezionato (vedi il capitolo _Leggere e selezionare_). Vengono dalla stessa metà
 della carta, quindi si adattano sempre alla pagina su cui si disegnano. Una nota selezionata deve
 risaltare sulla carta quanto il testo (quattro e mezzo a uno), e l'inchiostro sulla tinta quanto
 sulla carta stessa.
@@ -163,7 +163,7 @@ _measure_). Se il sistema non usa nessuna delle sei lingue, Orchestra parla ingl
 
 Finché un progetto ha modifiche non salvate, Orchestra ne tiene una copia in una cartella tutta sua,
 così puoi recuperare il lavoro se il programma si chiude inaspettatamente (vedi *Se Orchestra si
-chiude inaspettatamente* nel primo capitolo). La copia non sostituisce mai il tuo file: il tuo file
+chiude inaspettatamente* nel capitolo _Progetti e file_). La copia non sostituisce mai il tuo file: il tuo file
 cambia solo quando salvi.
 
 - *Salva automaticamente* accende o spegne le copie. È acceso quando cominci a usare Orchestra.
@@ -186,7 +186,7 @@ cambia solo quando salvi.
 Se il sistema non dà a Orchestra una cartella per le copie, o Orchestra non riesce a usarla (manca
 il permesso, il disco è pieno o in sola lettura), la sezione dice *Il salvataggio automatico non è
 disponibile* e perché, e le sue impostazioni sono grigie. Orchestra te lo dice anche all'avvio
-(vedi il primo capitolo).
+(vedi il capitolo _Progetti e file_).
 
 == Riproduzione
 
@@ -222,7 +222,7 @@ Sotto c'è l'elenco di tutti i comandi con le loro scorciatoie da tastiera, nell
 Puoi cambiarle come preferisci: i menu mostrano subito le scorciatoie nuove, e Orchestra se le
 ricorda al prossimo avvio. Dopo i comandi dei menu vengono quelli della partitura, come *Vai alla
 battuta seguente*: non stanno in nessun menu e funzionano quando i tasti vanno alla partitura (vedi
-*Selezionare con la tastiera* nell'Introduzione).
+*Selezionare con la tastiera* nel capitolo _Leggere e selezionare_).
 
 #screenshot(
   "/dist/screenshots/preferences-keyboard.png",
