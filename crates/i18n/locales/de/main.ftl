@@ -263,6 +263,9 @@ score-measures-deleted = { $count ->
 # F2.22b2 (ADR-0066 AH5-AH10): a time signature read on the score ($meter is 7/8, $grouping 2+2+3),
 # the beats of $count bars grouped, and why not. Glossary: group_beats.
 score-reading-meter = Taktart { $meter }
+# F2.22b4 (ADR-0066 AI6): a time signature drawn as C or the cut C. $name is meter-common-time or
+# meter-cut-time, $meter the numbers (4/4).
+score-reading-meter-sign = Taktart { $name }, { $meter }
 score-reading-grouping = Schläge { $grouping }
 score-measure-changed = Takteigenschaften geändert
 score-beats-grouped = { $count ->
@@ -494,13 +497,18 @@ bars-dialog-wrong = Geben Sie eine Zahl von 1 bis { $most } ein.
 meter-dialog-title = Taktart
 meter-dialog-message = Sie gilt vom Anfang des ersten ausgewählten Takts bis zur nächsten Taktart, und die Musik dazwischen wird in die neuen Takte umgeschrieben.
 meter-dialog-common = Gebräuchliche Taktarten
+# F2.22b4 (ADR-0066 AI3): the rows of C and the cut C, $name being one of the two names. Glossary:
+# common_time.
+meter-dialog-sign = { $meter }, { $name }
+meter-common-time = Alla Semibrevis
+meter-cut-time = Alla Breve
 meter-dialog-meter = Taktart
 meter-dialog-beats = Gruppierung der Schläge
 meter-dialog-keep = Inhalt der Takte beibehalten
 meter-dialog-usual = Übliche Schläge
 meter-dialog-choose = Gruppierung wählen
 meter-dialog-whole = { $number }, nicht gruppiert
-meter-dialog-wrong = Geben Sie eine Taktart ein, zum Beispiel 7/8 oder 3+2+2/8.
+meter-dialog-wrong = Geben Sie eine Taktart ein, zum Beispiel 7/8, 3+2+2/8, C oder C|.
 meter-dialog-missing = Wählen Sie, wie die Schläge gruppiert sind.
 meter-dialog-later = Die Gruppierung kann später Takt für Takt mit „Schläge gruppieren…“ geändert werden.
 meter-dialog-total = Geben Sie Gruppen ein, die zusammen { $meter } ergeben, zum Beispiel 2+2+3 für 7/8.

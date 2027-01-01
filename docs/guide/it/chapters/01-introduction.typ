@@ -603,6 +603,15 @@ alcune potranno contenere troppo o troppo poco, e deciderai tu che cosa farne.
   [Da 4/4 a 3/4 alla seconda battuta: le note proseguono nelle nuove battute.],
 )
 
+Nell'elenco ci sono anche *C e C tagliato*, accanto a 4/4 e 2/2; nel campo scrivi `C` oppure `C|`. C vuol dire
+4/4 e il C tagliato 2/2. Passando da 4/4 a C cambia solo il segno: la musica resta com'è. Orchestra non
+trasforma mai da solo 4/4 in C.
+
+#screenshot(
+  "/dist/screenshots/score-window-cut-time.png",
+  [Tempo tagliato dalla seconda battuta.],
+)
+
 *5/8, 7/8, 11/8 e simili* si possono contare in più modi, perciò Orchestra lo chiede: 7/8 può essere 2+2+3, 3+2+2
 o 2+3+2, oppure sette senza gruppi. Scegli una riga o scrivi i gruppi; fino ad allora *OK* resta spento e una riga
 dice che cosa manca.

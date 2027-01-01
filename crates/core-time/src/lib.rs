@@ -136,7 +136,7 @@ pub use clock::{ClockError, FrameRate, SampleRate, Seconds};
 pub use meter::{BeatGrouping, MAX_GROUPING_GROUPS, MAX_METER_GROUPS, Meter, MeterError};
 pub use meter_map::{
     BarCounting, BarIndex, BarKind, BarPosition, BarSpan, BeatCounting, BeatPosition, IrregularBar,
-    MeterChange, MeterMap, MeterMapError,
+    MeterChange, MeterMap, MeterMapError, MeterSymbol,
 };
 pub use position::{Duration, Position};
 pub use rational::{ParseRationalError, Rational, RationalError};

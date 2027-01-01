@@ -33,7 +33,9 @@ use orchestra_core_model::{
     Key, MarkSpec, MeterMode, Metronome, Mode, Pitch, ScorePoint, Step, TempoMark,
     bars_inside_repeat_signs,
 };
-use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
+use orchestra_core_time::{
+    BarIndex, Duration, Meter, MeterChange, MeterMap, MeterSymbol, Rational, Tempo,
+};
 use orchestra_notation_layout::breaking::{BreakSetting, Breaker, SPLIT_COST};
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
@@ -716,30 +718,102 @@ fn placed_systems_follow_edits_like_fresh_placements() {
         let update = engraver.apply(editor.document(), &change);
         let out = view.apply(editor.document(), &engraver, &mut words, &change, &update);
         assert!(out.placed <= 6, "{step}: {out:?}");
-        // Every placed system equals a fresh placement of the same system.
-        for (placed, system) in view.systems().iter().zip(view.breaker().systems()) {
-            assert_eq!(placed.system, *system, "{step}");
-            let mut again = row(
-                editor.document(),
-                &engraver,
-                system.first..system.first + system.bars,
-                system.force,
-                system.ends_at_break,
-            );
-            // The page view adds the instruments' names and their indentation (F2.22e3a).
-            view.names().of_system(system.first).draw(&mut again);
-            // And the bar number (F2.22b3).
-            let bar = placed.bars[0];
-            if let Some(label) = numbers::of_system(editor.document(), system.first, bar) {
-                numbers::draw(label, &mut again, &mut words);
-            }
-            assert_eq!(
-                placed.row,
-                Some(again),
-                "{step}: system at {}",
-                system.first
-            );
+        assert_placed_like_fresh(editor.document(), &engraver, &view, &mut words, step);
+    }
+}
+
+/// Every system `view` keeps placed equals a fresh placement of the same system: no stale drawing was
+/// reused. O(items of the score).
+fn assert_placed_like_fresh(
+    doc: &Document,
+    engraver: &Engraver,
+    view: &PageView,
+    words: &mut Words,
+    step: &str,
+) {
+    for (placed, system) in view.systems().iter().zip(view.breaker().systems()) {
+        assert_eq!(placed.system, *system, "{step}");
+        let mut again = row(
+            doc,
+            engraver,
+            system.first..system.first + system.bars,
+            system.force,
+            system.ends_at_break,
+        );
+        // The page view adds the instruments' names and their indentation (F2.22e3a).
+        view.names().of_system(system.first).draw(&mut again);
+        // And the bar number (F2.22b3).
+        let bar = placed.bars[0];
+        if let Some(label) = numbers::of_system(doc, system.first, bar) {
+            numbers::draw(label, &mut again, words);
         }
+        assert_eq!(
+            placed.row,
+            Some(again),
+            "{step}: system at {}",
+            system.first
+        );
+    }
+}
+
+/// Changing only the sign of a time signature (F2.22b4: 4/4 to C and back, 2/2 to the cut C) moves no
+/// beat, so no cell is engraved again; the sign is drawn anew all the same, where it stands and where
+/// the system before announces it. C and the cut C are equally wide: not even the breaking sees them
+/// change places.
+#[test]
+fn another_sign_alone_is_drawn_again() {
+    let mut editor = Editor::new(plain(Size::Normal, Instruments::Plain));
+    let bar = editor.document().bars().ids()[20];
+    // The bar starts a system, so the one before it announces the time signature.
+    editor
+        .execute(&Command::SetBreak {
+            bar,
+            kind: Some(BreakKind::System),
+        })
+        .expect("the break is set");
+    let mut engraver = Engraver::new(editor.document(), Options::default());
+    let faces = faces();
+    let mut words = Words::new(&faces);
+    let mut view = PageView::new(
+        editor.document(),
+        &engraver,
+        &mut words,
+        PageGeometry::default(),
+        PrefixGaps::default(),
+    );
+    let (common, cut) = (MeterSymbol::Common, MeterSymbol::Cut);
+    for (groups, symbol, glyph) in [
+        (4, MeterSymbol::Numbers, "timeSig4"),
+        (4, common, "timeSigCommon"),
+        (4, MeterSymbol::Numbers, "timeSig4"),
+        (4, common, "timeSigCommon"),
+        (2, cut, "timeSigCutCommon"),
+        (2, MeterSymbol::Numbers, "timeSig2"),
+        (2, cut, "timeSigCutCommon"),
+        (4, common, "timeSigCommon"),
+    ] {
+        let meter = Meter::new(&[groups], u16::from(groups)).expect("meter");
+        let command = Command::ChangeMeter {
+            bar,
+            change: Some(MeterChange::new(meter).drawn(symbol)),
+            mode: MeterMode::KeepBars,
+        };
+        let change = editor.execute(&command).expect("accepted");
+        let update = engraver.apply(editor.document(), &change);
+        view.apply(editor.document(), &engraver, &mut words, &change, &update);
+        assert_placed_like_fresh(editor.document(), &engraver, &view, &mut words, glyph);
+        let at = view
+            .systems()
+            .iter()
+            .position(|placed| placed.system.first == 20)
+            .expect("the system of the bar");
+        let shown = |system: usize, last: bool| {
+            let row = view.systems()[system].row.as_ref().expect("placed");
+            let bar = if last { row.bars.len() - 1 } else { 0 };
+            glyphs(row, bar, 0)
+        };
+        assert!(shown(at, false).contains(&glyph), "at the bar: {glyph}");
+        assert!(shown(at - 1, true).contains(&glyph), "announced: {glyph}");
     }
 }
 

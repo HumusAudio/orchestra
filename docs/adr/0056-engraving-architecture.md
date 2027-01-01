@@ -874,3 +874,12 @@ A two- or four-bar repeat sign (ADR-0066 AG1–AG10) belongs to several cells an
 - **R71 — S4 draws the sign** (AG6). The cell of S1 has no item and says which bar of which sign it is
   (`Cell::repeat`); the row, which knows the barlines, draws the sign and its number without a target. A
   cell therefore never depends on its neighbours, and the early cutoff keeps its reach.
+
+## Precision of the implementation (F2.22b4, owner's approval of 2027-01-01)
+
+- **R72 — C and the cut C** (ADR-0018 §7). One glyph of the music font (`timeSigCommon`, `timeSigCutCommon`)
+  centred on the middle line, in place of the numbers, at the start of the bar and in the announcement at the
+  end of the system before. A change of the sign alone moves no beat and engraves no cell again: the
+  time signature belongs to the row (S4), and the systems that show it are placed again because the meter
+  may have changed from that bar on. The oracle and a test of their own check it, also between C and the cut C,
+  which are equally wide.

@@ -16,6 +16,10 @@
 //! same, and a text that no row says gets a row of its own at the end. So there is one answer,
 //! always visible as text, and nothing to keep in step by hand but the row shown.
 //!
+//! # C and the cut C (F2.22b4, AI3, AI4)
+//! They are typed `C` and `C|` and have a row each, "4/4, common time" and "2/2, cut time". From 4/4 to C
+//! nothing but the sign changes, so the grouping stays in its field.
+//!
 //! # A mixed meter must be asked about (AH6, ADR-0019)
 //! For 5/8, 7/8, 11/8… no counting is usual. The first row then says *Choose a grouping* and the
 //! field is empty: *OK* and Enter are off until a grouping is there, the whole bar (`7`) included.
@@ -25,10 +29,10 @@
 //! A key typed: O(rows) texts (a dozen) and a layout of the dialog, only when the rows change.
 
 use orchestra_core_model::{
-    BarId, grouping_choices, grouping_text, is_mixed, meter_text, parse_bar_grouping,
-    parse_grouping, parse_meter,
+    BarId, grouping_choices, grouping_text, is_mixed, meter_sign_text, meter_text,
+    parse_bar_grouping, parse_grouping, parse_meter,
 };
-use orchestra_core_time::{BeatGrouping, Meter, MeterChange};
+use orchestra_core_time::{BeatGrouping, Meter, MeterChange, MeterSymbol};
 use orchestra_i18n::{FluentArgs, Localizer};
 use orchestra_ui::{
     ButtonRole, ColorToken, DialogKind, DialogSpec, DisplayList, Flex, Label, LayoutProps, Length,
@@ -39,10 +43,11 @@ use crate::preferences::{set_label, with_menu};
 use crate::window::WindowMessage;
 
 /// The meters offered in the list: the usual simple ones, the compound ones, then the mixed ones.
-/// Any other can be typed. The notation is the same in every language.
-const COMMON: [&str; 14] = [
-    "2/4", "3/4", "4/4", "5/4", "6/4", "2/2", "3/2", "3/8", "6/8", "9/8", "12/8", "5/8", "7/8",
-    "11/8",
+/// Any other can be typed. The notation is the same in every language; C and the cut C stand beside the
+/// meter they are (F2.22b4, AI3).
+const COMMON: [&str; 16] = [
+    "2/4", "3/4", "4/4", "C", "5/4", "6/4", "2/2", "C|", "3/2", "3/8", "6/8", "9/8", "12/8", "5/8",
+    "7/8", "11/8",
 ];
 
 /// What the controls and the buttons of the two dialogs say.
@@ -107,6 +112,10 @@ struct Texts {
     usual: String,
     /// The first row for a mixed meter: nothing chosen yet.
     choose: String,
+    /// The row of C: the meter it is, and its name.
+    common_time: String,
+    /// The row of the cut C.
+    cut_time: String,
     /// Under a text that is no meter.
     wrong_meter: String,
     /// Under a mixed meter without a grouping.
@@ -123,11 +132,40 @@ impl Texts {
         Some(Self {
             usual: text(usual)?,
             choose: text("meter-dialog-choose")?,
+            common_time: sign_row(MeterSymbol::Common, localizer)?,
+            cut_time: sign_row(MeterSymbol::Cut, localizer)?,
             wrong_meter: text("meter-dialog-wrong")?,
             missing: text("meter-dialog-missing")?,
             later: text("meter-dialog-later")?,
         })
     }
+}
+
+/// What the list says of the time signature drawn with `symbol`: "4/4, common time". The field holds
+/// the sign itself (`C`), which alone would say little in a list, and nothing to a screen reader.
+/// `None` for numbers or a missing message.
+fn sign_row(symbol: MeterSymbol, localizer: &Localizer) -> Option<String> {
+    let text = match symbol {
+        MeterSymbol::Numbers => return None,
+        MeterSymbol::Common => "C",
+        MeterSymbol::Cut => "C|",
+    };
+    let (meter, _) = parse_meter(text)?;
+    let mut args = FluentArgs::new();
+    args.set("meter", meter_text(&meter));
+    args.set("name", symbol_name(symbol, localizer)?);
+    let row = localizer.format("meter-dialog-sign", Some(&args)).ok()?;
+    Some(row.replace(['\u{2068}', '\u{2069}'], ""))
+}
+
+/// The name of the sign of a time signature, "common time"; `None` for numbers, which have none.
+pub(crate) fn symbol_name(symbol: MeterSymbol, localizer: &Localizer) -> Option<String> {
+    let key = match symbol {
+        MeterSymbol::Numbers => return None,
+        MeterSymbol::Common => "meter-common-time",
+        MeterSymbol::Cut => "meter-cut-time",
+    };
+    localizer.format(key, None).ok()
 }
 
 /// One of the two dialogs while it is open.
@@ -139,9 +177,14 @@ pub(crate) struct MeterDialog {
     meter: String,
     /// The text of the grouping's field now.
     beats: String,
+    /// The meter the grouping is for: the last text of the field that was one. While the user empties the
+    /// field and types there is none, and a return to the same meter, or from 4/4 to C, keeps the
+    /// grouping (AI4).
+    counted: Meter,
     /// The check box.
     keep: bool,
-    /// The texts of the rows of the common meters, the typed one at the end if it is another.
+    /// What each row of the common meters writes into the field, the typed one at the end if it is
+    /// another.
     meters: Vec<String>,
     /// The text each row of the groupings writes into the field; the first is empty.
     ways: Vec<String>,
@@ -254,7 +297,7 @@ impl MeterDialog {
         let right = ui
             .add(row, Flex::column(Space::S, Space::None), fill)
             .ok()?;
-        let meter = meter_text(&present.meter);
+        let meter = meter_sign_text(&present.meter, present.symbol);
         let meter_field = field(ui, right, label, (&meter, meter_typed), menu)?;
         let beats = present
             .grouping
@@ -277,6 +320,7 @@ impl MeterDialog {
             subject: Subject::Meter(bar),
             meter,
             beats,
+            counted: present.meter,
             keep: false,
             meters: Vec::new(),
             ways: Vec::new(),
@@ -322,6 +366,7 @@ impl MeterDialog {
             subject: Subject::Beats(meter),
             meter: meter_text(&meter),
             beats,
+            counted: meter,
             keep: false,
             meters: Vec::new(),
             ways: Vec::new(),
@@ -401,9 +446,15 @@ impl MeterDialog {
             return;
         }
         self.show_meters(ui);
-        if now.is_some() && !self.beats.is_empty() {
-            self.beats.clear();
-            write(ui, self.beats_field, "");
+        // 4/4 and C are the same meter: its grouping stays (AI4).
+        if let Some((meter, _)) = now
+            && meter != self.counted
+        {
+            self.counted = meter;
+            if !self.beats.is_empty() {
+                self.beats.clear();
+                write(ui, self.beats_field, "");
+            }
         }
         self.show_ways(ui, localizer);
     }
@@ -411,19 +462,29 @@ impl MeterDialog {
     /// The rows of the common meters, the meter typed selected; a text that is no meter leaves
     /// them as they were.
     fn show_meters(&mut self, ui: &mut Ui<WindowMessage>) {
-        let (Some((list, _)), Some(meter)) = (self.meter_widgets, parse_meter(&self.meter)) else {
+        let (Some((list, _)), Some((meter, symbol))) =
+            (self.meter_widgets, parse_meter(&self.meter))
+        else {
             return;
         };
         let rows = COMMON.iter().map(|text| (*text).to_owned()).collect();
-        let (rows, at) = with_typed(rows, meter_text(&meter));
-        self.meters.clone_from(&rows);
+        let (signs, at) = with_typed(rows, meter_sign_text(&meter, symbol));
+        let rows = signs
+            .iter()
+            .map(|sign| match parse_meter(sign) {
+                Some((_, MeterSymbol::Common)) => self.texts.common_time.clone(),
+                Some((_, MeterSymbol::Cut)) => self.texts.cut_time.clone(),
+                _ => sign.clone(),
+            })
+            .collect();
+        self.meters = signs;
         set_rows(ui, list, rows, at);
     }
 
     /// The rows of the ways of counting the meter typed, the grouping typed selected; none for a
     /// text that is no meter.
     fn show_ways(&mut self, ui: &mut Ui<WindowMessage>, localizer: &Localizer) {
-        let Some(meter) = parse_meter(&self.meter) else {
+        let Some((meter, _)) = parse_meter(&self.meter) else {
             self.ways = Vec::new();
             set_rows(ui, self.way_list, Vec::new(), 0);
             return;
@@ -472,10 +533,15 @@ impl MeterDialog {
     fn show_state(&self, ui: &mut Ui<WindowMessage>, localizer: &Localizer) {
         let line = match (parse_meter(&self.meter), self.subject) {
             (None, _) => self.texts.wrong_meter.clone(),
-            (Some(meter), subject) => {
+            (Some((meter, _)), subject) => {
                 let asks = is_mixed(&meter) && matches!(subject, Subject::Meter(_));
                 if parse_grouping(&self.beats, &meter).is_none() {
-                    named("meter-dialog-total", "meter", &self.meter, localizer)
+                    named(
+                        "meter-dialog-total",
+                        "meter",
+                        &meter_text(&meter),
+                        localizer,
+                    )
                 } else if asks && self.beats.trim().is_empty() {
                     self.texts.missing.clone()
                 } else if asks {
@@ -494,14 +560,18 @@ impl MeterDialog {
     pub(crate) fn answer(&self) -> Option<MeterAnswer> {
         match self.subject {
             Subject::Meter(bar) => {
-                let meter = parse_meter(&self.meter)?;
+                let (meter, symbol) = parse_meter(&self.meter)?;
                 if is_mixed(&meter) && self.beats.trim().is_empty() {
                     return None;
                 }
                 let grouping = parse_grouping(&self.beats, &meter)?;
                 Some(MeterAnswer::Meter {
                     bar,
-                    change: MeterChange { meter, grouping },
+                    change: MeterChange {
+                        meter,
+                        grouping,
+                        symbol,
+                    },
                     keep: self.keep,
                 })
             }
@@ -570,8 +640,8 @@ mod tests {
     #[test]
     fn the_common_meters_are_meters() {
         for (i, text) in COMMON.iter().enumerate() {
-            let meter = parse_meter(text).unwrap();
-            assert_eq!(meter_text(&meter), *text);
+            let (meter, symbol) = parse_meter(text).unwrap();
+            assert_eq!(meter_sign_text(&meter, symbol), *text);
             assert!(!COMMON[..i].contains(text), "{text} twice");
         }
     }

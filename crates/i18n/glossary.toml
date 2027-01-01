@@ -2995,6 +2995,19 @@ note = """How the beats of a bar are grouped (2+2+3 in 7/8), apart from the time
 review = true
 
 [[term]]
+id = "common_time"
+category = "notation"
+en-US = "common time, cut time"
+en-GB = "common time, cut time"
+it = "tempo ordinario, tempo tagliato"
+fr = "C, C barré"
+de = "Alla Semibrevis, Alla Breve"
+es = "compasillo, compasillo binario"
+sources = ["musescore-ui"]
+note = """The time signatures drawn as C (4/4) and as C with a stroke (2/2): meter-common-time, meter-cut-time, meter-dialog-sign, score-reading-meter-sign (F2.22b4, ADR-0066 precisions AI3, AI6). The numbers always stand beside the name, so the name need not say them. MuseScore Studio's shipped catalogues (branch main, read 2027-01-01) have for 'Common time' and 'Cut time': en-GB 'Common time (4/4)', 'Cut time (2/2)'; it 'Tempo comune', 'Alla breve'; fr '4/4 C', '2/2 alla breve'; de 'Alla Semibrevis (4/4)', 'Alla Breve (2/2)'; es 'Compasillo', 'Compasillo binario'. de and es follow them. it: 'Tempo comune' is a calque of the English; 'tempo ordinario' and 'tempo tagliato' are the owner's words for this step (SCALETTA F2.22b4). fr: the signs are named by what they look like, 'C' and 'C barré'. LilyPond's glossary gives es 'compasillo' too. Review by native speakers welcome."""
+review = true
+
+[[term]]
 id = "bar_properties"
 category = "notation"
 en-US = "Measure properties, Actual length, Exclude from the measure count, Restart the numbering from"

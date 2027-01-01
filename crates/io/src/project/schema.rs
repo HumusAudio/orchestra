@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The schema of the current version of the project file, version 8 (ADR-0029; owner's choices
+//! The schema of the current version of the project file, version 9 (ADR-0029; owner's choices
 //! I1–I6 of 2026-11-06; version 2: F2.19c2a, ADR-0029 precision of 2026-12-06; version 3:
 //! F2.20a2b1, ADR-0058; version 4: F2.20a3b, ADR-0059; version 5: F2.20b1, ADR-0060; version 6:
-//! F2.22c2b, ADR-0067; version 7: F2.22e1, ADR-0068).
+//! F2.22c2b, ADR-0067; version 7: F2.22e1, ADR-0068; version 9: F2.22b4, ADR-0018 §7).
 //!
 //! # What this is
 //! Plain structs with serde derives that mirror the JSON text one to one. They are **not** the
@@ -32,7 +32,9 @@
 //! [`FileV4`] and the new `LayoutV4` and [`BreakV4`] carry a 4; version 5 added two entries to the
 //! layout section, so `LayoutV5` and the new [`SpacingV5`] and [`BarSpacingV5`] carry a 5; version
 //! 6 added one more entry to it, so [`LayoutV6`] and the new [`StemV6`] carry a 6; versions 7
-//! and 8 each added one entry to a track, which is now [`TrackV8`]. A record is renamed only when its fields change;
+//! and 8 each added one entry to a track, which is now [`TrackV8`]; version 9
+//! added one entry to a meter, so [`MeterMapV9`], [`MeterV9`], [`MeterChangeV9`] and the new
+//! [`MeterSymbolV9`] carry a 9. A record is renamed only when its fields change;
 //! the old shape then lives on only in the migration that converts it (ADR-0029 S11).
 //!
 //! # What each version added
@@ -67,6 +69,10 @@
 //!   instrument's name (`abbreviation`, omitted when there is none), printed before every system but
 //!   the first. A version-7 file reads as a version-8 file without short names, and the migration
 //!   `v7 → v8` only raises the version number.
+//! - **Version 9** (F2.22b4, ADR-0018 §7): a time signature may say the **sign** it is drawn with
+//!   (`symbol`: `"common"` for C, only with 4/4, or `"cut"` for the cut C, only with 2/2), omitted
+//!   for numbers. A version-8 file reads as a version-9 file all in numbers, and the migration
+//!   `v8 → v9` only raises the version number.
 
 use serde::{Deserialize, Serialize};
 
@@ -207,7 +213,7 @@ pub(crate) struct NextId(pub(crate) Option<u64>);
 #[serde(deny_unknown_fields)]
 pub(crate) struct DocumentV3 {
     /// The meter map.
-    pub(crate) meter: MeterMapV1,
+    pub(crate) meter: MeterMapV9,
     /// The bars' IDs, in score order.
     pub(crate) bars: Vec<u64>,
     /// The tempo mark at the very start.
@@ -245,12 +251,12 @@ pub(crate) struct DocumentV3 {
 /// The meter map (ADR-0018, ADR-0019), with bars by ID (ADR-0029 I6).
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct MeterMapV1 {
+pub(crate) struct MeterMapV9 {
     /// The meter at the very start (the map always has one, even without bars).
-    pub(crate) initial: MeterV1,
+    pub(crate) initial: MeterV9,
     /// The meter changes after the first bar, in score order.
     #[serde(default, skip_serializing_if = "is_empty")]
-    pub(crate) changes: Vec<MeterChangeV1>,
+    pub(crate) changes: Vec<MeterChangeV9>,
     /// The irregular and free bars.
     #[serde(default, skip_serializing_if = "is_empty")]
     pub(crate) irregular: Vec<IrregularV1>,
@@ -268,18 +274,31 @@ pub(crate) struct MeterMapV1 {
 /// A written meter and its beat grouping, if not the default rule.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct MeterV1 {
+pub(crate) struct MeterV9 {
     /// The meter.
     pub(crate) meter: MeterText,
     /// The grouping, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) grouping: Option<GroupingText>,
+    /// The sign it is drawn with instead of its numbers, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) symbol: Option<MeterSymbolV9>,
+}
+
+/// The signs that stand for a meter (version 9, F2.22b4). Numbers are the absence of one.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MeterSymbolV9 {
+    /// C, for 4/4.
+    Common,
+    /// C with a stroke, for 2/2.
+    Cut,
 }
 
 /// A meter change at a bar.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct MeterChangeV1 {
+pub(crate) struct MeterChangeV9 {
     /// The bar.
     pub(crate) bar: u64,
     /// The meter.
@@ -287,6 +306,9 @@ pub(crate) struct MeterChangeV1 {
     /// The grouping, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) grouping: Option<GroupingText>,
+    /// The sign it is drawn with instead of its numbers, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) symbol: Option<MeterSymbolV9>,
 }
 
 /// An irregular or free bar.

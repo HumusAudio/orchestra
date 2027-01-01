@@ -54,6 +54,11 @@
 //! exactly those of version 7 (`0x523a_0160_c789_9cdf`, `0xef98_e7fe_8754_889b`,
 //! `0x9f15_f7dc_5e62_cbf6`, `0x5c96_1de4_c7bb_2156`), checked that day; the lengths did not change.
 //!
+//! Updated on 2027-01-01 (F2.22b4) for the file's **version 9** (ADR-0018 §7), not for the preset,
+//! whose time signatures are all in numbers: with the byte set back to `8` the four hashes are
+//! exactly those of version 8 (`0x400b_a93d_e9b7_517e`, `0x9234_7c09_2ec9_3470`,
+//! `0xf340_586b_c241_0501`, `0x96fc_a5c6_9e76_5ffd`), checked that day; the lengths did not change.
+//!
 //! # Cost
 //! Linear in the size of the documents: the heavy ones take most of the time (about 7 seconds in
 //! a debug build on the development machine, generation and saving together).
@@ -75,13 +80,13 @@ fn the_normal_plain_score_is_unchanged() {
         Size::Normal,
         Instruments::Plain,
         836_643,
-        0x400b_a93d_e9b7_517e,
+        0xf08b_06b4_99d9_9ecd,
     );
     assert_fingerprint(
         Size::Normal,
         Instruments::WithEditing,
         836_998,
-        0x9234_7c09_2ec9_3470,
+        0x8d60_4a77_3880_6ee1,
     );
 }
 
@@ -92,13 +97,13 @@ fn the_heavy_plain_score_is_unchanged() {
         Size::Heavy,
         Instruments::Plain,
         25_361_550,
-        0xf340_586b_c241_0501,
+        0x8eda_90d5_7fff_ef10,
     );
     assert_fingerprint(
         Size::Heavy,
         Instruments::WithEditing,
         25_361_910,
-        0x96fc_a5c6_9e76_5ffd,
+        0xe450_550d_66f4_a4c8,
     );
 }
 

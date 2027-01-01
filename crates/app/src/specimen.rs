@@ -73,7 +73,9 @@ use orchestra_core_model::{
     Placement, RestValue, ScorePoint, SlurPlacement, StaffId, Step, TempoMark, Tie, TrackId,
     TraditionalKey, TremoloStrokes, Tuplet, TupletBracket, TupletDisplay, TupletNumber, VoiceId,
 };
-use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
+use orchestra_core_time::{
+    BarIndex, Duration, Meter, MeterChange, MeterMap, MeterSymbol, Rational, Tempo,
+};
 use orchestra_invariant::ok_or_bug;
 use orchestra_notation_layout::cell::Options;
 use orchestra_notation_layout::engraver::Engraver;
@@ -185,7 +187,7 @@ fn theoretical_row(items: &mut Vec<Item>, top: f32, width: f32) {
     items.extend(row.into_iter().map(|i| i.moved(0.0, top)));
 }
 
-/// Row 7: time signatures.
+/// Row 7: time signatures, the last two C and the cut C.
 fn meters_row(items: &mut Vec<Item>, top: f32, width: f32) {
     let Some(treble) = clef_of(ClefSign::G, 2, 0) else {
         return;
@@ -204,9 +206,13 @@ fn meters_row(items: &mut Vec<Item>, top: f32, width: f32) {
         (&[3, 2, 2], 8),
         (&[2, 2, 3], 16),
     ];
-    for (groups, denominator) in meters {
+    let numbers = meters.map(|(groups, unit)| (groups, unit, MeterSymbol::Numbers));
+    let signs: [(&[u8], u16, MeterSymbol); 2] =
+        [(&[4], 4, MeterSymbol::Common), (&[2], 2, MeterSymbol::Cut)];
+    for (groups, denominator, symbol) in numbers.into_iter().chain(signs) {
         if let Some(meter) = ok_or_bug(Meter::new(groups, denominator)) {
-            x += time_signature(&mut row, x, &meter, None) + GAP;
+            let change = MeterChange::new(meter).drawn(symbol);
+            x += time_signature(&mut row, x, &change, None) + GAP;
             x += barline(&mut row, x, Barline::Single, &[0.0], None) + GAP;
         }
     }

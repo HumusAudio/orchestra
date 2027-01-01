@@ -264,6 +264,9 @@ score-measures-deleted = { $count ->
 # F2.22b2 (ADR-0066 AH5-AH10): a time signature read on the score ($meter is 7/8, $grouping 2+2+3),
 # the beats of $count bars grouped, and why not. Glossary: group_beats.
 score-reading-meter = time signature { $meter }
+# F2.22b4 (ADR-0066 AI6): a time signature drawn as C or the cut C. $name is meter-common-time or
+# meter-cut-time, $meter the numbers (4/4).
+score-reading-meter-sign = time signature { $name }, { $meter }
 score-reading-grouping = beats { $grouping }
 score-measure-changed = Bar properties changed
 score-beats-grouped = { $count ->
@@ -495,13 +498,18 @@ bars-dialog-wrong = Type a number from 1 to { $most }.
 meter-dialog-title = Time signature
 meter-dialog-message = It holds from the start of the first selected bar to the next time signature, and the music in between is written again in the new bars.
 meter-dialog-common = Common time signatures
+# F2.22b4 (ADR-0066 AI3): the rows of C and the cut C, $name being one of the two names. Glossary:
+# common_time.
+meter-dialog-sign = { $meter }, { $name }
+meter-common-time = common time
+meter-cut-time = cut time
 meter-dialog-meter = Time signature
 meter-dialog-beats = Beat grouping
 meter-dialog-keep = Keep the contents of the bars
 meter-dialog-usual = Usual beats
 meter-dialog-choose = Choose a grouping
 meter-dialog-whole = { $number }, not grouped
-meter-dialog-wrong = Type a time signature, such as 7/8 or 3+2+2/8.
+meter-dialog-wrong = Type a time signature, such as 7/8, 3+2+2/8, C or C|.
 meter-dialog-missing = Choose how the beats are grouped.
 meter-dialog-later = The grouping can be changed later, bar by bar, with Group beats…
 meter-dialog-total = Type groups that add up to { $meter }, such as 2+2+3 for 7/8.

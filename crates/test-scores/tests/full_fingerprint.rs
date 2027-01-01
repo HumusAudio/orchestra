@@ -58,6 +58,11 @@
 //! byte set back to `7` the two hashes are exactly the previous ones (`0xf330_5715_94ed_df94` and
 //! `0x198e_9744_a215_e47b`), checked that day.
 //!
+//! Updated on 2027-01-01 (F2.22b4) for the project file's **version 9** (ADR-0018 §7), not for the
+//! preset, whose time signatures are all in numbers: the lengths are the same, and with the version
+//! byte set back to `8` the two hashes are exactly the previous ones (`0x8d04_f0cd_6b0b_b411` and
+//! `0x7654_9ad9_2a99_0b34`), checked that day.
+//!
 //! # Cost
 //! Dominated by the heavy score: generation and saving take a few seconds in a debug build.
 
@@ -72,7 +77,7 @@ fn the_normal_full_score_is_unchanged() {
         "full(Normal)",
         &full(Size::Normal),
         510_187,
-        0x8d04_f0cd_6b0b_b411,
+        0x7fc9_a104_974e_c8ea,
     );
 }
 
@@ -83,6 +88,6 @@ fn the_heavy_full_score_is_unchanged() {
         "full(Heavy)",
         &full(Size::Heavy),
         11_999_200,
-        0x7654_9ad9_2a99_0b34,
+        0x3cae_8ba4_48bf_8415,
     );
 }

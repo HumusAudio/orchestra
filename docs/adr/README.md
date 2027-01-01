@@ -25,7 +25,7 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0015](0015-rational-type.md) | The rational type: own `i64` fraction, exact `i128` intermediates, typed overflow | Accepted |
 | [0016](0016-test-and-benchmark-tools.md) | Test and benchmark tools: Gungraun, proptest, own allocation counter | Accepted |
 | [0017](0017-benchmark-regression-gate.md) | Benchmark regression gate: same-job comparison with the merge base, +5% instructions | Accepted |
-| [0018](0018-meter-map-and-time-domain-types.md) | Meter map and time domain types: `Position`/`Duration`, meters, irregular and free bars | Accepted |
+| [0018](0018-meter-map-and-time-domain-types.md) | Meter map and time domain types: `Position`/`Duration`, meters, irregular and free bars | Accepted (precisions: an uncounted pickup, F2.22b3; the sign of a time signature, F2.22b4) |
 | [0019](0019-beat-grouping.md) | Beat grouping: how a bar is counted, separate from how its meter is written | Accepted |
 | [0020](0020-tempo-map.md) | Tempo map: gradual changes linear in time, exact boundaries, exact sample rounding | Accepted |
 | [0021](0021-tempo-map-time-grid.md) | Tempo map: boundary times on a fixed grid, rounded positions inside gradual changes | Accepted |
@@ -36,7 +36,7 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0026](0026-commands-undo-notifications.md) | Commands, one undo history, fine-grained change notifications | Accepted (precisions §12, F2.12a5b; §13, F2.19c2a; §14, F2.20a2b1; §15, F2.20a3b; §16, F2.22c2a; §17, F2.22c2b; §18, F2.22c2c1; §19, F2.22e1) |
 | [0027](0027-playback-rules-v0.md) | Playback rules v0: from the written intent to the played notes | Accepted (precision §16, 2026-11-23; §17, F2.12a4b2) |
 | [0028](0028-daw-move-tolerance-threshold.md) | Moving a note from the DAW side: tolerance threshold, performance-only edits, pass offsets | Accepted |
-| [0029](0029-project-file-format-v1.md) | Project file format v1: plain JSON, a schema of its own, strict loading | Accepted (precisions: version 2, F2.19c2a; version 3, F2.20a2b1; version 4, F2.20a3b; version 5, F2.20b1; version 6, F2.22c2b; version 7, F2.22e1; version 8, F2.22e3a) |
+| [0029](0029-project-file-format-v1.md) | Project file format v1: plain JSON, a schema of its own, strict loading | Accepted (precisions: version 2, F2.19c2a; version 3, F2.20a2b1; version 4, F2.20a3b; version 5, F2.20b1; version 6, F2.22c2b; version 7, F2.22e1; version 8, F2.22e3a; version 9, F2.22b4) |
 | [0030](0030-macos-ci-not-blocking-merges.md) | macOS CI no longer blocks merges; it still decides when work is done | Accepted |
 | [0031](0031-test-scores-crate.md) | A test-only crate for the reference scores | Accepted |
 | [0032](0032-midi-file-export-v0.md) | MIDI file export v0: Standard MIDI File 1.0, written by us | Accepted (E9 amended by ADR-0033) |
@@ -63,7 +63,7 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0053](0053-runtime-language.md) | The interface's language while the program runs: views rebuilt from the model, the system's languages read | Accepted |
 | [0054](0054-project-worker-autosave-recovery.md) | Projects read and written on a worker thread, automatic saving, recovery after a crash | Accepted (precisions F2.14a, F2.14b1, F2.14b2; AT1 of the sixth codebase review) |
 | [0055](0055-expect-instead-of-allow.md) | Silencing a lint: `#[expect]`, never `#[allow]` | Accepted |
-| [0056](0056-engraving-architecture.md) | Engraving architecture: four cached stages, cells with early cutoff, lazy systems | Accepted (precision F2.17a; engraving rules v0, F2.18a; beams, F2.18c1; cutoff reach and beat layout per bar, F2.18b2b; chord marks, F2.19a1; tuplets, F2.19a2; grace notes, F2.19a3; ties, F2.19b1; slurs, F2.19b2; dynamics and hairpins, F2.19c1; ottava lines, F2.19c2b; the score's words, F2.19d1; voices on a staff, F2.20a1; staff coordinates in a row, F2.20a2a1; vertical spacing of a row, F2.20a2a2; instrument groups drawn, F2.20a2b2; the ink of a cell's columns, F2.20a3c; the index of drawn objects, F2.20a4; lazy systems, F2.21b; stem directions chosen, F2.22c2b; bars held on one system, F2.22g) |
+| [0056](0056-engraving-architecture.md) | Engraving architecture: four cached stages, cells with early cutoff, lazy systems | Accepted (precision F2.17a; engraving rules v0, F2.18a; beams, F2.18c1; cutoff reach and beat layout per bar, F2.18b2b; chord marks, F2.19a1; tuplets, F2.19a2; grace notes, F2.19a3; ties, F2.19b1; slurs, F2.19b2; dynamics and hairpins, F2.19c1; ottava lines, F2.19c2b; the score's words, F2.19d1; voices on a staff, F2.20a1; staff coordinates in a row, F2.20a2a1; vertical spacing of a row, F2.20a2a2; instrument groups drawn, F2.20a2b2; the ink of a cell's columns, F2.20a3c; the index of drawn objects, F2.20a4; lazy systems, F2.21b; stem directions chosen, F2.22c2b; bars held on one system, F2.22g; C and the cut C, F2.22b4) |
 | [0057](0057-score-text-face.md) | Score text: a bundled italic face, shaped by the engraver, one item per glyph (supersedes part of ADR-0044 TX3) | Accepted (precision: the upright face, F2.22e3a) |
 | [0058](0058-instrument-groups.md) | Instrument groups: brackets and sub-brackets over consecutive tracks, file version 3 | Accepted (GR7 implemented in F2.22e1) |
 | [0059](0059-engraving-choices-breaks.md) | Engraving choices in the document: forced system and page breaks, file version 4 | Accepted |
@@ -73,7 +73,7 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0063](0063-selection.md) | The selection: objects or a range of bars, by IDs, one per window | Accepted |
 | [0064](0064-keyboard-selection.md) | The selection from the keyboard: fixed keys in the score, actions with modifiers, a focus seen only from the keyboard | Accepted |
 | [0065](0065-reading-the-selection.md) | What the screen reader says about the selection: a live node, one sentence per change | Accepted |
-| [0066](0066-step-input.md) | Step input: a caret, overwriting, rests written out, keys of MuseScore | Accepted (precisions J1–J12, K1–K8, L1–L8, M1–M12, P1–P10, T1–T8, U1–U10, V1–V10, Q1–Q10, R1–R10, W1–W8, AB1–AB10, AG1–AG10, AH1–AH14; L7 amended by W1; P5's range amended by T4, M10's menu by U9) |
+| [0066](0066-step-input.md) | Step input: a caret, overwriting, rests written out, keys of MuseScore | Accepted (precisions J1–J12, K1–K8, L1–L8, M1–M12, P1–P10, T1–T8, U1–U10, V1–V10, Q1–Q10, R1–R10, W1–W8, AB1–AB10, AG1–AG10, AH1–AH14, AI1–AI8; L7 amended by W1; P5's range amended by T4, M10's menu by U9) |
 | [0067](0067-engraving-choices-stems.md) | Engraving choices in the document: stem directions, file version 6 | Accepted |
 | [0068](0068-instruments.md) | Instruments: their kind, adding and removing them, file version 7 | Accepted (precisions: F2.22e2; the names on the score, F2.22e3) |
 | [0069](0069-parallel-benchmarks.md) | The benchmark gate in parallel shards, and no second measurement of the same code (refines ADR-0017 §1, §7) | Accepted |

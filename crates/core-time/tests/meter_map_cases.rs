@@ -92,6 +92,42 @@ fn meter_and_grouping_errors() {
     );
 }
 
+/// C stands for 4/4 alone and the cut C for 2/2 alone, each written as one number (F2.22b4); a map
+/// refuses any other use and keeps what it had. The sign changes neither lengths nor beats.
+#[test]
+fn a_symbol_fits_its_meter() {
+    use orchestra_core_time::MeterSymbol::{Common, Cut, Numbers};
+    let (four, two) = (meter(&[4], 4), meter(&[2], 2));
+    for (meter, common, cut) in [
+        (four, true, false),
+        (two, false, true),
+        (meter(&[2, 2], 4), false, false),
+        (meter(&[4], 2), false, false),
+        (meter(&[8], 8), false, false),
+    ] {
+        assert!(Numbers.fits(&meter));
+        assert_eq!((Common.fits(&meter), Cut.fits(&meter)), (common, cut));
+    }
+    let plain = MeterMap::new(MeterChange::new(four)).unwrap();
+    let mut map = MeterMap::new(MeterChange::new(four).drawn(Common)).unwrap();
+    assert_ne!(map, plain);
+    assert_eq!(map.bar_length(bar(3)), plain.bar_length(bar(3)));
+    assert_eq!(map.beat_counting(bar(3)), plain.beat_counting(bar(3)));
+    let before = map.clone();
+    for (at, change) in [(0, MeterChange::new(two)), (2, MeterChange::new(four))] {
+        let wrong = if at == 0 { Common } else { Cut };
+        assert_eq!(
+            map.set_meter_change(bar(at), change.drawn(wrong)),
+            Err(MeterMapError::SymbolOfAnotherMeter { bar: bar(at) })
+        );
+        assert_eq!(map, before);
+    }
+    assert!(
+        map.set_meter_change(bar(2), MeterChange::new(two).drawn(Cut))
+            .is_ok()
+    );
+}
+
 /// Accessors, lengths and the `Debug` form.
 #[test]
 fn meter_accessors() {

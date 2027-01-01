@@ -21,7 +21,8 @@ use orchestra_core_model::{
     Pitch, Placement, ScorePoint, Step, TempoMark, TempoMarkChange,
 };
 use orchestra_core_time::{
-    BarIndex, BarKind, IrregularBar, Meter, MeterChange, Position, Rational, Tempo,
+    BarIndex, BarKind, IrregularBar, Meter, MeterChange, MeterMap, MeterSymbol, Position, Rational,
+    Tempo,
 };
 use orchestra_io::midi::{MidiError, MidiOptions, MidiWarning};
 use orchestra_playback::{Performance, Unrolled};
@@ -223,6 +224,27 @@ fn time_signatures_follow_the_bar_lengths() {
     );
     assert_eq!(decoded.markers, [(10_080, "4/3".to_owned())]);
     assert_eq!(out.warnings, [MidiWarning::MeterNotWritable { played: 3 }]);
+}
+
+/// C and the cut C (F2.22b4) are the sign of a time signature on paper, not another meter: what is
+/// played, and the file byte by byte, are those of 4/4 and 2/2.
+#[test]
+fn a_sign_changes_nothing_in_the_file() {
+    let bytes = |signs: [MeterSymbol; 2]| {
+        let first = MeterChange::new(Meter::new(&[4], 4).unwrap()).drawn(signs[0]);
+        let second = MeterChange::new(Meter::new(&[2], 2).unwrap()).drawn(signs[1]);
+        let mut meters = MeterMap::new(first).unwrap();
+        meters.set_meter_change(BarIndex::new(1), second).unwrap();
+        let mut s = Score::new(2, meters, 120, &["Oboe"]);
+        let v = s.voice();
+        s.chord(v, 0, d(0, 1), BaseValue::Quarter, &[p4(Step::C)]);
+        s.chord(v, 1, d(0, 1), BaseValue::Quarter, &[p4(Step::D)]);
+        s.export().1.bytes
+    };
+    assert_eq!(
+        bytes([MeterSymbol::Common, MeterSymbol::Cut]),
+        bytes([MeterSymbol::Numbers; 2])
+    );
 }
 
 /// E9: a quarter-tone sharp note bends its channel; the next plain note brings it back.

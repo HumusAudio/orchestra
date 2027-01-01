@@ -18,6 +18,7 @@
   (AH1–AH4, written in F2.22b1), meters (AH5–AH10, written in F2.22b2), irregular bars and bar numbers (AH11–AH14,
   written in F2.22b3; a precision of ADR-0018 §5: an uncounted pickup leaves number 1 to the next bar); the way back
   of a pickup (F2.22b5, owner's approval of 2027-01-01).
+- **Precisions** AI1–AI8 (F2.22b4, owner's approval of 2027-01-01), at the end: common time and cut time.
 - **Precisions** W1–W8 (F2.22h, owner's approval of 2026-12-26), at the end: refusals on the screen.
   **Amends L7**: the reason is shown as well as said.
 - **Precisions** R1–R10 (F2.22d3, owner's approval of 2026-12-26), at the end: the one-bar repeat (%).
@@ -871,8 +872,8 @@ the score, a last bar longer than the music left is filled with rests in the voi
 the change the selection stays; if its bars went, the bar of the change is selected. Several time signatures
 deleted together go from the last to the first; asking for the first one says why it stays. A meter change over a
 bar repeat has its own reason (`MeterInBarRepeat`). *Group beats…* is refused, with its reason, on bars of
-different meters. A following time signature that now says the same stays on the page. *C* and cut time are not in
-the model yet: a step of their own.
+different meters. A following time signature that now says the same stays on the page. *C* and cut time came
+in a step of their own (F2.22b4, AI1–AI8).
 
 **Cost and tests** of F2.22b2. Benchmark `meter_step` (`notation_view`): 72.55 M instructions (normal), 285.07 M
 (heavy); model tests and one more step in the property test of step input; `tests/meters.rs` with real keys and
@@ -924,3 +925,28 @@ numbering the next bar was 0 too, and AH12 could not give it 1.
 **Cost and tests** of F2.22b3. No benchmark of its own: the numbers are in those of the page view, a new length costs as
 `meter_step`. Model tests and one more step in the property test of step input; the engraving oracle compares numbers
 and marks; `tests/meters.rs` with real keys; screenshots `bar-dialog` and `score-window-pickup`; both guides.
+
+## Precisions AI1–AI8 (F2.22b4, owner's approval of 2027-01-01)
+
+Common time (C) and cut time (the C with a stroke), all as recommended.
+
+- **AI1 — The sign lives in the meter change**, beside the grouping (ADR-0018 §7).
+- **AI2 — Only C = 4/4 and cut C = 2/2.** The model refuses any other pair. The cut C for 4/2 is left for later.
+- **AI3 — Two more rows in the *Time signature…* dialog**, next to 4/4 and 2/2. In the field one types `C` or
+  `C|`; `c`, `c|` and `¢` are accepted too.
+- **AI4 — From 4/4 to C only the sign changes**: notes, rests and both kinds of grouping stay. From C to the
+  cut C is a change of meter like 4/4 to 2/2.
+- **AI5 — Nothing is converted by itself**: 4/4 stays in numbers, in new projects and in existing files.
+- **AI6 — The screen reader says the name and the numbers**: "time signature common time, 4/4".
+- **AI7 — Messages that cite the meter for its length** keep the numbers.
+- **AI8 — File format version 9** (ADR-0029, precision "version 9").
+
+Details of the writing: the rows say "4/4, common time" and "2/2, cut time", and choosing one writes `C` or `C|`
+in the field. In the dialog the grouping stays in its field from 4/4 to C and is emptied by another meter, as
+before. The sign can change also where a bar repeat starts or passes, where another meter is refused: the
+repeated music is the same.
+
+**Cost and tests** of F2.22b4. No benchmark of its own: a sign costs at most what `meter_step` measures. Tests of
+the map, of the texts, of the sign alone over a bar repeat; two golden files; the oracle and a test of the page;
+the MIDI file byte by byte the same; `tests/meters.rs` with real keys; screenshot `score-window-cut-time`; both
+guides.

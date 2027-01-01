@@ -38,9 +38,11 @@
 //! - **`v7 → v8`** (F2.22e3a, ADR-0068 AC1): version 8 adds to a track the short form of its
 //!   instrument's name, omitted when there is none. A version-7 tree is already a valid
 //!   version-8 tree ([`v7_to_v8`]).
+//! - **`v8 → v9`** (F2.22b4, ADR-0018 §7): version 9 adds to a time signature the sign it is drawn
+//!   with, omitted for numbers. A version-8 tree is already a valid version-9 tree ([`v8_to_v9`]).
 //!
-//! The golden files of versions 1 to 7 (`tests/golden/v1/` to `tests/golden/v7/`) are read
-//! through the chain in the tests, those of version 8 (`tests/golden/v8/`) directly. The machinery itself is also tested with a test-only
+//! The golden files of versions 1 to 8 (`tests/golden/v1/` to `tests/golden/v8/`) are read
+//! through the chain in the tests, those of version 9 (`tests/golden/v9/`) directly. The machinery itself is also tested with a test-only
 //! chain below (ADR-0029 S11).
 //!
 //! # Cost
@@ -56,8 +58,8 @@ pub use crate::migration::MigrationError;
 
 /// The chain: `MIGRATIONS[k]` migrates version `k + 1` to `k + 2`. Its length is always
 /// `FORMAT_VERSION - 1` (checked by a unit test).
-pub(crate) const MIGRATIONS: [Migration; 7] = [
-    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8,
+pub(crate) const MIGRATIONS: [Migration; 8] = [
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9,
 ];
 
 /// `v1 → v2` (F2.19c2a): nothing to change. Version 2 only added the optional `ottavas` list of a
@@ -154,6 +156,17 @@ fn v6_to_v7(tree: Value) -> Result<Value, MigrationError> {
 /// # Errors
 /// [`MigrationError::NotAnObject`] if the tree is not an object.
 fn v7_to_v8(tree: Value) -> Result<Value, MigrationError> {
+    v1_to_v2(tree)
+}
+
+/// `v8 → v9` (F2.22b4, ADR-0018 §7, owner's choice AI8): nothing to change. Version 9 only added one
+/// optional entry to a meter (`symbol`, the sign its time signature is drawn with), which a
+/// version-8 file never has: its time signatures stay in numbers, as they were drawn (AI5: 4/4 is
+/// never turned into C). O(1).
+///
+/// # Errors
+/// [`MigrationError::NotAnObject`] if the tree is not an object.
+fn v8_to_v9(tree: Value) -> Result<Value, MigrationError> {
     v1_to_v2(tree)
 }
 

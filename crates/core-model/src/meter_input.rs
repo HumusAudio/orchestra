@@ -7,6 +7,11 @@
 //! `7/8`, or `3+2+2/8` for a meter written with its groups ([`parse_meter`], [`meter_text`]). The
 //! text is language-neutral: digits, `+` and `/` are what is printed on the page.
 //!
+//! # C and the cut C (F2.22b4, AI3)
+//! `C` (or `c`) is 4/4 drawn with its sign, `C|` (or `c|`, `¢`) is 2/2 drawn with its own; `4/4` and
+//! `2/2` are always the numbers ([`parse_meter`], [`meter_sign_text`]). [`meter_text`] writes the
+//! numbers alone, for what speaks of lengths (AI7).
+//!
 //! # A grouping as text (AH6, AH10)
 //! `2+2+3` counts units of the meter's own denominator; `3+3/8` names another unit, for a
 //! hemiola (ADR-0019 §2). Nothing, or a single number that is the whole bar (`7` for 7/8), means
@@ -21,7 +26,7 @@
 //! [`set_meter_command`] (AH7), [`remove_meter_command`] (AH9), [`group_beats_commands`] (AH10).
 
 use orchestra_core_time::{
-    BarIndex, BarKind, BeatGrouping, Duration, Meter, MeterChange, Rational,
+    BarIndex, BarKind, BeatGrouping, Duration, Meter, MeterChange, MeterSymbol, Rational,
 };
 
 use crate::command::Command;
@@ -56,13 +61,27 @@ fn numbers(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// The meter written as `text` (AH5): `7/8`, `3+2+2/8`; spaces are allowed around the numbers.
+/// How C is typed and shown in the field.
+const COMMON_TIME: &str = "C";
+
+/// How the cut C is typed and shown: the letter and the stroke, both on every keyboard.
+const CUT_TIME: &str = "C|";
+
+/// The meter written as `text` and how it is drawn (AH5, AI3): `7/8`, `3+2+2/8`, with spaces allowed
+/// around the numbers; `C` and `C|` for the two signs, in either case, and `¢` for the second.
 /// `None` when it is not one: no `/`, a zero, more than eight groups, a numerator above 99 or a
 /// denominator above 128. A denominator that is no note value (4/3) is a meter too (ADR-0018 §2).
 ///
 /// O(length).
 #[must_use]
-pub fn parse_meter(text: &str) -> Option<Meter> {
+pub fn parse_meter(text: &str) -> Option<(Meter, MeterSymbol)> {
+    let sign = text.trim();
+    if sign.eq_ignore_ascii_case(COMMON_TIME) {
+        return Some((Meter::new(&[4], 4).ok()?, MeterSymbol::Common));
+    }
+    if sign.eq_ignore_ascii_case(CUT_TIME) || sign == "¢" {
+        return Some((Meter::new(&[2], 2).ok()?, MeterSymbol::Cut));
+    }
     let (groups, unit) = text.split_once('/')?;
     let groups = numbers(groups)?;
     let unit = unit.trim();
@@ -74,6 +93,7 @@ pub fn parse_meter(text: &str) -> Option<Meter> {
     Meter::new(&groups, unit)
         .ok()
         .filter(|meter| meter.numerator() <= MOST_BEATS)
+        .map(|meter| (meter, MeterSymbol::Numbers))
 }
 
 /// The groups of `groups` joined by `+`. O(groups).
@@ -88,7 +108,17 @@ fn joined(groups: &[u8]) -> String {
     text
 }
 
-/// `meter` as [`parse_meter`] reads it: `7/8`, `3+2+2/8`. O(groups).
+/// A time signature as [`parse_meter`] reads it: `C`, `C|`, or the numbers of `meter`. O(groups).
+#[must_use]
+pub fn meter_sign_text(meter: &Meter, symbol: MeterSymbol) -> String {
+    match symbol {
+        MeterSymbol::Numbers => meter_text(meter),
+        MeterSymbol::Common => COMMON_TIME.to_owned(),
+        MeterSymbol::Cut => CUT_TIME.to_owned(),
+    }
+}
+
+/// `meter` in numbers: `7/8`, `3+2+2/8`. O(groups).
 #[must_use]
 pub fn meter_text(meter: &Meter) -> String {
     format!("{}/{}", joined(meter.groups()), meter.denominator())

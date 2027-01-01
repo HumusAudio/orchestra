@@ -1516,7 +1516,8 @@ fn ottava_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), Com
 fn meter_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), CommandError>> {
     let doc = editor.document();
     let bar = *doc.bars().ids().get(b % doc.bars().len().max(1))?;
-    let meter = crate::parse_meter(["3/4", "7/8", "2/2", "4/4", "3+2/8", "6/8"][a % 6])?;
+    let (meter, symbol) =
+        crate::parse_meter(["3/4", "7/8", "2/2", "4/4", "3+2/8", "6/8", "C", "C|"][a % 8])?;
     let commands: Vec<Command> = match a % 4 {
         0 => crate::remove_meter_command(doc, bar).into_iter().collect(),
         1 => {
@@ -1526,7 +1527,7 @@ fn meter_step(editor: &mut Editor, a: usize, b: usize) -> Option<Result<(), Comm
             vec![Command::SetBarGrouping { bar, grouping }]
         }
         _ => {
-            let change = MeterChange::new(meter);
+            let change = MeterChange::new(meter).drawn(symbol);
             crate::set_meter_command(doc, bar, change, b.is_multiple_of(3))
                 .ok()?
                 .into_iter()

@@ -3,15 +3,18 @@
 //! Tests of the meters and beat groupings of the window (SCALETTA F2.22b2, ADR-0066 precisions
 //! AH5–AH10): the texts, the ways of counting offered, the commands, and the rests of a rewrite.
 
-use orchestra_core_time::{BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, MeterChange};
+use orchestra_core_time::{
+    BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, MeterChange, MeterSymbol,
+};
 
 use crate::command::Command;
 use crate::event::BaseValue;
 use crate::marks::Clef;
 use crate::meter_command::MeterMode;
 use crate::meter_input::{
-    beats_of, group_beats_commands, grouping_choices, grouping_text, is_mixed, meter_text,
-    parse_bar_grouping, parse_grouping, parse_meter, remove_meter_command, set_meter_command,
+    beats_of, group_beats_commands, grouping_choices, grouping_text, is_mixed, meter_sign_text,
+    meter_text, parse_bar_grouping, parse_grouping, parse_meter, remove_meter_command,
+    set_meter_command,
 };
 use crate::pitch::{Interval, Step};
 use crate::selection::{BarCell, BarRange, Selected, Selection};
@@ -41,7 +44,8 @@ fn time_signature(s: &Score, bar: u32) -> Selection {
 
 /// Sets the meter `text` at bar `bar` as the dialog does.
 fn set(s: &mut Score, bar: u32, text: &str, keep: bool) {
-    let change = MeterChange::new(parse_meter(text).unwrap());
+    let (meter, symbol) = parse_meter(text).unwrap();
+    let change = MeterChange::new(meter).drawn(symbol);
     let command = set_meter_command(s.doc(), s.bar(bar), change, keep)
         .unwrap()
         .unwrap();
@@ -78,11 +82,74 @@ fn meters_are_read_from_text() {
         ("300/4", None),
         ("1+1+1+1+1+1+1+1+1/8", None),
     ] {
-        assert_eq!(parse_meter(text), expected, "{text:?}");
+        let numbers = |meter| (meter, MeterSymbol::Numbers);
+        assert_eq!(parse_meter(text), expected.map(numbers), "{text:?}");
         if let Some(meter) = expected {
-            assert_eq!(parse_meter(&meter_text(&meter)), Some(meter));
+            assert_eq!(parse_meter(&meter_text(&meter)), Some(numbers(meter)));
         }
     }
+}
+
+/// C and the cut C typed (F2.22b4, AI3), and written back as the field shows them; the numbers stay
+/// numbers.
+#[test]
+fn signs_are_read_from_text() {
+    let (four, two) = (meter(&[4], 4), meter(&[2], 2));
+    for (text, expected) in [
+        ("C", Some((four, MeterSymbol::Common, "C"))),
+        (" c ", Some((four, MeterSymbol::Common, "C"))),
+        ("C|", Some((two, MeterSymbol::Cut, "C|"))),
+        ("c|", Some((two, MeterSymbol::Cut, "C|"))),
+        ("¢", Some((two, MeterSymbol::Cut, "C|"))),
+        ("4/4", Some((four, MeterSymbol::Numbers, "4/4"))),
+        ("2/2", Some((two, MeterSymbol::Numbers, "2/2"))),
+        ("CC", None),
+        ("|", None),
+        ("C/4", None),
+    ] {
+        let read = parse_meter(text);
+        assert_eq!(read, expected.map(|(m, s, _)| (m, s)), "{text:?}");
+        if let (Some((meter, symbol)), Some((.., back))) = (read, expected) {
+            assert_eq!(meter_sign_text(&meter, symbol), back);
+        }
+    }
+}
+
+/// From 4/4 to C and back only the sign changes (AI4): the music, a bar's own grouping and the
+/// section's stay, also inside a bar repeat, where another meter is refused. To the cut C is another
+/// meter.
+#[test]
+fn only_the_sign_changes() {
+    let mut s = score(meter(&[4], 4), 4);
+    s.overwrite(0, d(0, 1), chord(dotted(BaseValue::Quarter), p(Step::C, 5)));
+    let grouping = BeatGrouping::new(&[2, 2], 4).unwrap();
+    s.run(&Command::SetBarGrouping {
+        bar: s.bar(1),
+        grouping: Some(grouping),
+    });
+    let at = BarCell {
+        staff: staff_of(&s),
+        bar: s.bar(1),
+    };
+    s.run(&Command::RepeatBars {
+        range: BarRange {
+            anchor: at,
+            focus: at,
+        },
+        span: crate::BarRepeatSpan::One,
+    });
+    let music = shown(&s);
+    for (text, symbol) in [("C", MeterSymbol::Common), ("4/4", MeterSymbol::Numbers)] {
+        set(&mut s, 0, text, false);
+        let map = s.doc().meter_map();
+        let change = map.meter_change_at(BarIndex::FIRST).unwrap();
+        assert_eq!((change.meter, change.symbol), (meter(&[4], 4), symbol));
+        assert_eq!(map.bar_groupings(), [(BarIndex::new(1), grouping)]);
+        assert_eq!(shown(&s), music);
+    }
+    set(&mut s, 3, "C|", false);
+    let change = s.doc().meter_map().meter_change_at(BarIndex::new(3));
+    assert_eq!(change.unwrap().meter, meter(&[2], 2));
 }
 
 /// A grouping typed for its meter: its total must be the bar's; blank and the whole number are the

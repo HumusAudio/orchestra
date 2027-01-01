@@ -263,6 +263,9 @@ score-measures-deleted = { $count ->
 # F2.22b2 (ADR-0066 AH5-AH10): a time signature read on the score ($meter is 7/8, $grouping 2+2+3),
 # the beats of $count bars grouped, and why not. Glossary: group_beats.
 score-reading-meter = indicación de compás { $meter }
+# F2.22b4 (ADR-0066 AI6): a time signature drawn as C or the cut C. $name is meter-common-time or
+# meter-cut-time, $meter the numbers (4/4).
+score-reading-meter-sign = indicación de compás { $name }, { $meter }
 score-reading-grouping = tiempos { $grouping }
 score-measure-changed = Propiedades del compás cambiadas
 score-beats-grouped = { $count ->
@@ -494,13 +497,18 @@ bars-dialog-wrong = Escriba un número del 1 al { $most }.
 meter-dialog-title = Indicación de compás
 meter-dialog-message = Vale desde el comienzo del primer compás seleccionado hasta la siguiente indicación de compás, y la música que hay entre ambas se reescribe en los compases nuevos.
 meter-dialog-common = Indicaciones de compás habituales
+# F2.22b4 (ADR-0066 AI3): the rows of C and the cut C, $name being one of the two names. Glossary:
+# common_time.
+meter-dialog-sign = { $meter }, { $name }
+meter-common-time = compasillo
+meter-cut-time = compasillo binario
 meter-dialog-meter = Indicación de compás
 meter-dialog-beats = Agrupación de los tiempos
 meter-dialog-keep = Mantener el contenido de los compases
 meter-dialog-usual = Tiempos habituales
 meter-dialog-choose = Elija una agrupación
 meter-dialog-whole = { $number }, sin grupos
-meter-dialog-wrong = Escriba una indicación de compás, por ejemplo 7/8 o 3+2+2/8.
+meter-dialog-wrong = Escriba una indicación de compás, por ejemplo 7/8, 3+2+2/8, C o C|.
 meter-dialog-missing = Elija cómo se agrupan los tiempos.
 meter-dialog-later = La agrupación se puede cambiar más tarde, compás por compás, con Agrupar los tiempos…
 meter-dialog-total = Escriba grupos que sumen { $meter }, por ejemplo 2+2+3 para 7/8.

@@ -9,7 +9,8 @@
 //! spacing it added, plus "everything" as version 5 knew it; for version 6, one document of the
 //! stem directions it added, plus "everything" as version 6 knew it; for version 7, one document
 //! of the kinds of instrument it added, plus "everything" as version 7 knew it; for version 8, one
-//! document of the short names it added, plus the "everything" document of today. Each golden file
+//! document of the short names it added, plus "everything" as version 8 knew it; for version 9, one
+//! document of the signs of common and cut time, plus the "everything" document of today. Each golden file
 //! `tests/golden/vN/<name>.orchestra` was written once from the document built here and is **never regenerated**: the test loads it and compares the result
 //! with the document built by this code, IDs included. If the model, the builder or the writer
 //! ever change what these documents are or how version 1 is read, the golden test fails: that is
@@ -39,7 +40,7 @@ use orchestra_core_model::{
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
-    Rational, Tempo,
+    MeterSymbol, Rational, Tempo,
 };
 
 use super::everything::{build, everything};
@@ -84,6 +85,12 @@ fn everything_v6() -> Document {
 /// instruments that version 8 added.
 fn everything_v7() -> Document {
     build(7)
+}
+
+/// The document of the version-8 golden file "everything": today's with its first time signature in
+/// numbers, before version 9 added the signs.
+fn everything_v8() -> Document {
+    build(8)
 }
 
 /// A golden file's name and the function that builds its document.
@@ -139,10 +146,15 @@ pub(crate) const GOLDEN_V7: [Golden; 2] = [
 /// The golden documents of version 8 (F2.22e3a, ADR-0068 AC1), by file name, in the order the
 /// files were written: the short names version 8 added, and "everything" with two of them.
 pub(crate) const GOLDEN_V8: [Golden; 2] =
-    [("short_names", short_names), ("everything", everything)];
+    [("short_names", short_names), ("everything", everything_v8)];
+
+/// The golden documents of version 9 (F2.22b4, ADR-0018 §7), by file name, in the order the files
+/// were written: the two signs of time signatures version 9 added, and "everything" with one.
+pub(crate) const GOLDEN_V9: [Golden; 2] =
+    [("meter_symbols", meter_symbols), ("everything", everything)];
 
 /// The golden documents of every version, by version: what the golden test walks.
-pub(crate) const GOLDEN: [(u32, &[Golden]); 8] = [
+pub(crate) const GOLDEN: [(u32, &[Golden]); 9] = [
     (1, &GOLDEN_V1),
     (2, &GOLDEN_V2),
     (3, &GOLDEN_V3),
@@ -151,6 +163,7 @@ pub(crate) const GOLDEN: [(u32, &[Golden]); 8] = [
     (6, &GOLDEN_V6),
     (7, &GOLDEN_V7),
     (8, &GOLDEN_V8),
+    (9, &GOLDEN_V9),
 ];
 
 /// The duration `n/den` of a whole note.
@@ -1160,6 +1173,27 @@ fn short_names() -> Document {
         s.b.set_instrument_abbreviation(track, short).unwrap();
     }
     s.b.build().unwrap()
+}
+
+/// The signs of time signatures (version 9, ADR-0018 §7): five empty bars, one time signature each: C,
+/// the cut C, 4/4 and 2/2 in numbers, and C again with its beats grouped, so that the file shows both
+/// signs, their absence, and a sign beside a grouping.
+fn meter_symbols() -> Document {
+    let meter = |n: u8, den| MeterChange::new(Meter::new(&[n], den).unwrap());
+    let grouped = MeterChange {
+        grouping: Some(BeatGrouping::new(&[2, 2], 4).unwrap()),
+        ..meter(4, 4)
+    };
+    let mut m = MeterMap::new(meter(4, 4).drawn(MeterSymbol::Common)).unwrap();
+    for (bar, change) in [
+        (1, meter(2, 2).drawn(MeterSymbol::Cut)),
+        (2, meter(4, 4)),
+        (3, meter(2, 2)),
+        (4, grouped.drawn(MeterSymbol::Common)),
+    ] {
+        m.set_meter_change(BarIndex::new(bar), change).unwrap();
+    }
+    base_with(m, 5).b.build().unwrap()
 }
 
 /// The kinds of instrument (version 7, ADR-0068): an empty bar of 4/4 with one instrument of every

@@ -263,6 +263,9 @@ score-measures-deleted = { $count ->
 # F2.22b2 (ADR-0066 AH5-AH10): a time signature read on the score ($meter is 7/8, $grouping 2+2+3),
 # the beats of $count bars grouped, and why not. Glossary: group_beats.
 score-reading-meter = indicazione metrica { $meter }
+# F2.22b4 (ADR-0066 AI6): a time signature drawn as C or the cut C. $name is meter-common-time or
+# meter-cut-time, $meter the numbers (4/4).
+score-reading-meter-sign = indicazione metrica { $name }, { $meter }
 score-reading-grouping = movimenti { $grouping }
 score-measure-changed = Proprietà della battuta cambiate
 score-beats-grouped = { $count ->
@@ -494,13 +497,18 @@ bars-dialog-wrong = Scrivi un numero da 1 a { $most }.
 meter-dialog-title = Indicazione metrica
 meter-dialog-message = Vale dall'inizio della prima battuta selezionata fino all'indicazione metrica successiva, e la musica compresa viene riscritta nelle nuove battute.
 meter-dialog-common = Indicazioni metriche comuni
+# F2.22b4 (ADR-0066 AI3): the rows of C and the cut C, $name being one of the two names. Glossary:
+# common_time.
+meter-dialog-sign = { $meter }, { $name }
+meter-common-time = tempo ordinario
+meter-cut-time = tempo tagliato
 meter-dialog-meter = Indicazione metrica
 meter-dialog-beats = Raggruppamento dei movimenti
 meter-dialog-keep = Mantieni il contenuto delle battute
 meter-dialog-usual = Movimenti consueti
 meter-dialog-choose = Scegli un raggruppamento
 meter-dialog-whole = { $number }, senza gruppi
-meter-dialog-wrong = Scrivi un'indicazione metrica, per esempio 7/8 o 3+2+2/8.
+meter-dialog-wrong = Scrivi un'indicazione metrica, per esempio 7/8, 3+2+2/8, C o C|.
 meter-dialog-missing = Scegli come sono raggruppati i movimenti.
 meter-dialog-later = Il raggruppamento si può cambiare in seguito, battuta per battuta, con Raggruppa i movimenti…
 meter-dialog-total = Scrivi gruppi la cui somma sia { $meter }, per esempio 2+2+3 per 7/8.

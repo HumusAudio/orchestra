@@ -15,10 +15,11 @@
 use accesskit::Role;
 use orchestra_app::{MainWindow, SceneContext};
 use orchestra_core_model::{
-    BarFullness, BarId, Command, Document, RestValue, Selected, meter_text,
+    BarFullness, BarId, Command, Document, RestValue, Selected, meter_sign_text,
 };
 use orchestra_core_time::{BarIndex, BarKind};
-use orchestra_notation_layout::item::Item;
+use orchestra_notation_layout::item::{Item, Shape};
+use orchestra_notation_layout::smufl::Glyph;
 use orchestra_test_scores::empty_piano;
 use orchestra_ui::{
     ButtonState, DisplayList, InputEvent, Key, Modifiers, NamedKey, Platform, Point, PointerButton,
@@ -131,7 +132,7 @@ fn meters(window: &MainWindow) -> Vec<(u32, String, Vec<u8>)> {
             let groups = change.grouping.map(|g| g.groups().to_vec());
             (
                 bar.get(),
-                meter_text(&change.meter),
+                meter_sign_text(&change.meter, change.symbol),
                 groups.unwrap_or_default(),
             )
         })
@@ -292,6 +293,60 @@ fn a_meter_is_typed() {
     assert_eq!(silent_bars(&window), 6);
 }
 
+/// F2.22b4: C typed (AI3) is drawn in place of 4/4, a grouping kept (AI4), in one undo step; the
+/// reader says its name and its numbers (AI6). The dialog opens on the sign; the list names it, and
+/// the row under 2/2 writes the cut C.
+#[test]
+fn common_and_cut_time() {
+    let (mut window, mut list) = window(4);
+    let drawn = |window: &MainWindow| -> Vec<Glyph> {
+        let target = bar(window, 0).meter_target();
+        let state = window.notation().unwrap().state().unwrap();
+        let row = state.view().systems()[0].row.as_ref().unwrap();
+        row.bars[0].staves[0]
+            .iter()
+            .filter(|item| item.target() == Some(target))
+            .filter_map(|item| match item.shape() {
+                Shape::Glyph(glyph) => Some(glyph),
+                _ => None,
+            })
+            .collect()
+    };
+    chord_key(&mut window, &mut list, 'm', SHIFT);
+    key(&mut window, &mut list, NamedKey::Tab, PLAIN);
+    retype(&mut window, &mut list, "2+2");
+    key(&mut window, &mut list, NamedKey::Enter, PLAIN);
+    assert_eq!(drawn(&window), [Glyph::TimeSig4, Glyph::TimeSig4]);
+    let steps = undo_steps(&window);
+    chord_key(&mut window, &mut list, 'm', SHIFT);
+    retype(&mut window, &mut list, "c");
+    key(&mut window, &mut list, NamedKey::Enter, PLAIN);
+    assert_eq!(undo_steps(&window), steps + 1);
+    assert_eq!(meters(&window), [(0, "C".to_owned(), vec![2, 2])]);
+    assert_eq!(drawn(&window), [Glyph::TimeSigCommon]);
+    assert_eq!(
+        reading(&window),
+        "time signature common time, 4/4, beats 2+2"
+    );
+    // Open again on C: four rows further down is the cut C, after 5/4, 6/4 and 2/2.
+    chord_key(&mut window, &mut list, 'm', SHIFT);
+    // A list tells the screen reader its selected row.
+    let row = "4/4, common time".to_owned();
+    assert!(nodes(&mut window, Role::ListBox).contains(&row));
+    key(&mut window, &mut list, NamedKey::Tab, SHIFT);
+    for _ in 0..4 {
+        key(&mut window, &mut list, NamedKey::ArrowDown, PLAIN);
+    }
+    let row = "2/2, cut time".to_owned();
+    assert!(nodes(&mut window, Role::ListBox).contains(&row));
+    key(&mut window, &mut list, NamedKey::Enter, PLAIN);
+    assert_eq!(meters(&window), [(0, "C|".to_owned(), vec![])]);
+    assert_eq!(drawn(&window), [Glyph::TimeSigCutCommon]);
+    assert_eq!(reading(&window), "time signature cut time, 2/2");
+    chord_key(&mut window, &mut list, 'z', PRIMARY);
+    assert_eq!(drawn(&window), [Glyph::TimeSigCommon]);
+}
+
 /// AH6: a mixed meter keeps *OK* and Enter off until its beats are grouped, by the list or by
 /// typing; then a line says that it can be changed later. A text that is no meter, and groups that
 /// do not add up, keep it off too and say why.
@@ -301,7 +356,7 @@ fn a_mixed_meter_asks_for_its_grouping() {
     chord_key(&mut window, &mut list, 'm', SHIFT);
     retype(&mut window, &mut list, "7/");
     assert!(!ok_enabled(&mut window));
-    let line = "Type a time signature, such as 7/8 or 3+2+2/8.";
+    let line = "Type a time signature, such as 7/8, 3+2+2/8, C or C|.";
     assert!(nodes(&mut window, Role::Status).contains(&line.to_owned()));
     retype(&mut window, &mut list, "7/8");
     assert!(!ok_enabled(&mut window));

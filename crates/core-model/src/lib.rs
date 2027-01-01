@@ -257,8 +257,9 @@ pub use marking::{
 pub use marks::{Clef, ClefSign, KeyOverride, KeySignature, Mark, MarkList, ScorePoint};
 pub use meter_command::MeterMode;
 pub use meter_input::{
-    beats_of, group_beats_commands, grouping_choices, grouping_text, is_mixed, meter_text,
-    parse_bar_grouping, parse_grouping, parse_meter, remove_meter_command, set_meter_command,
+    beats_of, group_beats_commands, grouping_choices, grouping_text, is_mixed, meter_sign_text,
+    meter_text, parse_bar_grouping, parse_grouping, parse_meter, remove_meter_command,
+    set_meter_command,
 };
 pub use navigate::{Direction, Move};
 pub use ottava::{Ottava, OttavaKind};
