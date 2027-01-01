@@ -12900,6 +12900,20 @@ perché nessun brano strumentale la usa. Il
 proprietario ha scelto questa densità il 2026-11-07: circa la metà di quella del preset "plain",
 perché è quella di una partitura vera; il preset "plain" continua a misurare il caso denso.
 
+#### Molti abbellimenti e note lunghe (`playback`, `benches/perform.rs`, F2.23a)
+
+La revisione del 2026-11-08 ha trovato in `playback` due scansioni lineari che nessuna partitura esercitava (punti D5 e D6):
+ogni abbellimento cerca la nota precedente fra tutte le note del suo strumento, e ogni aggiornamento percorre le battute
+coperte dalle note lunghe. I casi `graces` e `long_notes` le misurano su 1 000 battute di un solo strumento:
+un'acciaccatura prima di ognuna di 4 000 semiminime, e quattro voci di note legate per 32 battute. `plain_part` è la stessa
+partitura senza né le une né le altre, per confronto.
+
+Il primo è reale: l'esecuzione completa richiede 23,5 M di istruzioni senza abbellimenti e 969 M con, perché il costo cresce
+con gli abbellimenti moltiplicati per le note: il 51 % è in `previous_end`, il 44 % nella funzione che la chiama, dove il
+compilatore sembra aver incluso `shorten_previous`. Il secondo non è ciò che la revisione sospettava: un aggiornamento fra le
+note lunghe costa quanto ricalcolare tutto (15,0 M, circa 4 ms), ma il percorso sulle battute nel profilo non si vede
+nemmeno. Le note che si sovrappongono lungo tutta la partitura portano la finestra da ricalcolare dall'una all'altra.
+
 #### I benchmark di fase
 
 `benches/phase.rs` (SCALETTA F1.16c) misura **percorsi completi che l'utente aspetta**, dall'inizio
@@ -13088,6 +13102,7 @@ cargo xtask screenshots  # render the guides' screenshots into dist/screenshots/
 cargo xtask bench        # instruction-count benchmarks (Linux; compile-only elsewhere)
 cargo xtask bench --compare main  # same, plus the regression gate against main (ADR-0017)
 cargo xtask bench --shard 1/4     # only one part of the benchmarks (ADR-0069)
+cargo xtask timings      # the budgets in milliseconds on this machine (F2.23a), never in CI
 ```
 
 `check` esegue, in quest'ordine: `cargo fmt --check`, i controlli di parità di documenti e guide,
@@ -13110,6 +13125,33 @@ contenuto esatto dei blocchi di codice. Per le guide richiedono anche gli stessi
 `screenshots` esegue lo strumento per sviluppatori `orchestra-screenshots` (la sezione "Gli
 screenshot" sopra); `guides` esegue prima `screenshots`, perché le guide includono le immagini da
 `dist/screenshots/`.
+
+### I tempi in millisecondi (`crates/app/examples/timings.rs`, F2.23a)
+
+La CI conta le istruzioni, che non cambiano da un'esecuzione all'altra; i budget dell'ADR-0007 sono in secondi. Questo
+strumento dice i secondi, sul computer dove gira:
+
+```sh
+cargo xtask timings                  # the normal score: 100 bars, 10 staves
+cargo xtask timings --heavy          # the heavy one: 1000 bars, 30 staves
+cargo xtask timings meter            # only the cases whose name contains "meter"
+cargo xtask timings --window         # scrolling and zooming in a real window, start-up, memory
+```
+
+**Che cosa misura.** Ogni caso prepara una finestra a un tasto di distanza dal passo, la disegna una volta (così i glifi
+sono già in memoria, come nell'uso) e cronometra due cose: il *lavoro* (comando, incisione, disposizione, registrazione) e
+il *disegno* di ciò che è cambiato, in un'immagine in memoria. La tabella dà le mediane e il caso peggiore, e il giudizio
+guarda il peggiore. Ciò che supera il budget è segnato `OVER`; non è un errore, perché che cosa farne è una decisione.
+
+**Gli stessi passi dei benchmark.** Le finestre preparate stanno in `crates/app/benches/steps/mod.rs`, usato dal benchmark
+`notation_view` e da questo strumento: un conteggio e un tempo con lo stesso nome riguardano la stessa cosa. È un example e
+non un programma perché gli servono le partiture di riferimento, che solo i test possono usare (ADR-0031).
+
+**In una finestra.** Un'immagine in memoria non dice nulla del percorso fino allo schermo. `--window` apre la finestra vera,
+che scorre e ingrandisce da sola la partitura normale per cinque secondi ciascuno e si chiude. Lo strumento avvolge la
+finestra principale in un'app sua (`Driven`), che chiede di essere svegliata subito dopo ogni fotogramma e ignora il
+puntatore dell'utente; un risveglio che trova ancora danni da disegnare non conta un fotogramma. Dice anche quanto ha
+impiegato il primo fotogramma e quanta memoria occupa un progetto vuoto (letta da `/proc`, quindi solo su Linux).
 
 ### Benchmark e test di proprietà
 

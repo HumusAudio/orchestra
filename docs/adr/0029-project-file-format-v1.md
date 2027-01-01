@@ -42,8 +42,8 @@ laptop, ADR-0007), diffability, size, ease of migration, cross-platform paths.
 
 The real normal score (100 bars, 10 staves, 7 444 noteheads) and heavy score (1 000 bars, 30
 staves, 221 169 noteheads) of `core-model`'s tests, read through the public API into a file schema
-and encoded. Native times on the development machine (the reference laptop is expected 2–3×
-slower):
+and encoded. Native times on the development machine (the reference laptop was expected
+2–3× slower; **corrected on 2027-01-01**, F2.23a: that machine is an Intel N150, weaker than the reference laptop):
 
 | | normal: size / read | heavy: size / read |
 |---|---|---|

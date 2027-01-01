@@ -12,6 +12,7 @@
 //! | `check` | Everything CI checks: fmt, clippy, tests (nextest), cargo-deny, documentation parity, guide parity, test-only crates kept out of normal dependencies. Translation parity runs inside the tests. |
 //! | `guides` | Renders the screenshots, then builds `dist/GUIDA.pdf` (it) and `dist/GUIDE.pdf` (en-US) with Typst. |
 //! | `screenshots` | Renders the guides' screenshots headless into `dist/screenshots/` with `orchestra-screenshots` (ADR-0041). |
+//! | `timings` | The budgets of ADR-0007 in milliseconds, on this machine: the release build of the example `timings` of `orchestra-app` (SCALETTA F2.23a). Never in CI. |
 //! | `bench` | Instruction-count benchmarks with Gungraun under Valgrind on Linux; compile-only elsewhere (ADR-0016). With `--compare <rev>`, also the regression gate against the merge base with `<rev>` (ADR-0017). |
 //!
 //! Every command prints what it runs, stops at the first failure and exits with a non-zero code,
@@ -55,6 +56,12 @@ commands:
   guides       render the screenshots, then build dist/GUIDA.pdf and
                dist/GUIDE.pdf with Typst
   screenshots  render the guides' screenshots into dist/screenshots/
+  timings [--heavy] [<case>]
+               the budgets in milliseconds on this machine, in a release build:
+               what is over is marked OVER; close the other programs first
+  timings --window
+               the same for scrolling and zooming in a real window, which opens,
+               moves by itself for a few seconds and closes
   bench        instruction-count benchmarks (Gungraun + Valgrind, Linux);
                on Windows and macOS the benchmarks are only compiled
   bench --compare <rev>
@@ -72,6 +79,7 @@ fn main() -> ExitCode {
         Some("check") => check(),
         Some("guides") => guides(),
         Some("screenshots") => screenshots(),
+        Some("timings") => timings(&env::args().skip(2).collect::<Vec<_>>()),
         // Everything after `bench` is that task's own options (`--compare`, `--shard`…).
         Some("bench") => bench::bench(&env::args().skip(2).collect::<Vec<_>>()),
         Some("help" | "--help" | "-h") => {
@@ -325,6 +333,32 @@ fn screenshots() -> TaskResult {
     )?;
     println!("\nscreenshots written to {}", out.display());
     Ok(())
+}
+
+/// Measures the budgets of ADR-0007 in milliseconds on this machine (SCALETTA F2.23a, AJ2): runs the
+/// example `timings` of `orchestra-app`, optimised as the program we distribute (ADR-0035), with
+/// `options` passed on as they are.
+///
+/// Not part of `check` and never run by CI: a time in seconds says nothing on a shared runner
+/// (ADR-0016). A case over its budget is printed, not an error: what to do about it is a decision.
+///
+/// # Errors
+/// Fails if the example does not build, or does not know the options.
+fn timings(options: &[String]) -> TaskResult {
+    let fixed = [
+        "run",
+        "--locked",
+        "--release",
+        "--package",
+        "orchestra-app",
+        "--example",
+        "timings",
+        "--",
+    ];
+    run(
+        "cargo",
+        fixed.into_iter().chain(options.iter().map(String::as_str)),
+    )
 }
 
 /// Deletes the `.png` files directly inside `dir` (not in subdirectories). A missing `dir` is not
