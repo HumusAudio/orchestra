@@ -279,7 +279,8 @@ sandbox di Claude Code è in sola lettura.
   uscita, con zbus 6.9.0 o successivo.
 - Quando la correzione c'è nelle versioni che possiamo usare, si aggiorna invece di ignorare:
   RUSTSEC-2026-0740 e -0741 (un messaggio che chiude la connessione a D-Bus, esaurisce la memoria o
-  provoca un panic) sono risolti con `zbus` 5.19.2 e `zvariant` 5.15.2 (ADR-0038 S9). `zbus` è fissato
+  provoca un panic) sono risolti con `zbus` 5.19.2 e `zvariant` 5.15.2 (ADR-0038 S9), e
+  RUSTSEC-2026-0752 (un blocco che impedisce a un servizio D-Bus di rispondere) con `zbus` 5.19.3 (S10). `zbus` è fissato
   alla versione esatta in `Cargo.toml`, quindi un aggiornamento così è sempre una modifica voluta.
 
 ### Fine riga e file ignorati
