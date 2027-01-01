@@ -12722,6 +12722,11 @@ that frames an image and adds a caption. The two guides only import it:
 )
 
 #include "chapters/01-introduction.typ"
+#include "chapters/02-first-piece.typ"
+#include "chapters/03-reading-and-selecting.typ"
+#include "chapters/04-writing-music.typ"
+#include "chapters/05-projects-and-files.typ"
+#include "chapters/06-preferences.typ"
 ```
 
 `docs/guide/it/` and `docs/guide/en/` contain the same files with the same chapters. Screenshots
@@ -12732,6 +12737,26 @@ drawn larger than a window). The `screenshot-placeholder` of the first editions 
 F2.15, when every chapter got its pictures; a picture that does not exist stops Typst, so the CI's
 guides job checks them. Typst's own words ("Figure", "Contents") follow the `lang`
 setting, so the template contains no text in any language.
+
+**The chapters** (F2.24a). Until then everything but the Preferences was in one chapter of 10 000 words. Now chapter 1 is the
+program and its window, 3 reading and selecting, 4 writing, 5 projects and files, 6 the Preferences. The texts that had
+grown old (a preview "without a view of the score") were corrected, and the guide says what cannot be written yet.
+
+**The first piece** (chapter 2) leads the reader through four bars for piano, key by key. Such instructions go wrong in
+silence when the program changes, so the keys are typed for real by `crates/app/src/screenshots/first_piece.rs`:
+
+```rust
+const MELODY: &[(char, Modifiers)] = &[
+    ('n', PLAIN),
+    ('g', PLAIN),
+    // …
+];
+```
+
+One list for each stage (the melody, the second voice, the left hand, the expression), typed into the main window from an
+empty project: the same lists make the chapter's three pictures and are checked by two tests, which read the music written
+in the document and undo and redo it all. Where the chapter says "click", the scenes use the keys that select the same
+thing. Change the chapter and the lists together.
 
 `cargo xtask guides` renders the screenshots, then compiles both PDFs into `dist/` with `--ignore-system-fonts`, so only the
 fonts in `assets/fonts/` are used and the output is identical on every machine. The PDFs are never

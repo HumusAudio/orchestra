@@ -8,9 +8,13 @@
 #show: guide.with(
   title: "Orchestra",
   subtitle: "Guida per l'utente",
-  edition: "Edizione di anteprima · Fase 2A · generata da cargo xtask guides",
+  edition: "Edizione di anteprima · Fase 2B · generata da cargo xtask guides",
   lang: "it",
 )
 
 #include "chapters/01-introduction.typ"
-#include "chapters/02-preferences.typ"
+#include "chapters/02-first-piece.typ"
+#include "chapters/03-reading-and-selecting.typ"
+#include "chapters/04-writing-music.typ"
+#include "chapters/05-projects-and-files.typ"
+#include "chapters/06-preferences.typ"
