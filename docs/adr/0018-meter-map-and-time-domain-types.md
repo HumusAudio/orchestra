@@ -8,6 +8,8 @@
   longer than its meter)
 - **Precision** (F2.22b3, ADR-0066 AH12): in §5 the first bar is number 0 only if the pickup is
   **counted**; a pickup marked uncounted has no number, and the next bar is number 1.
+- **Precision** (F2.22b4, owner's approval of 2027-01-01): §7, the sign of a time signature (C and the
+  cut C).
 - **Date:** 2026-10-31
 - **Completes:** ADR-0005 §2 (the meter map) and ADR-0015 §3 (the domain newtypes)
 
@@ -190,6 +192,20 @@ overflowed (`RationalError` inside), a position before the start of the score, a
 with a length that is not positive, an `AlignEnd` bar longer than its meter, a source list
 without a meter at bar 0. English `Display` for developers, like `RationalError`; the interface
 maps variants to Fluent keys.
+
+### 7. The sign of a time signature (F2.22b4, owner's choices AI1, AI2, AI5 of 2027-01-01)
+
+A meter change says how its time signature is **drawn**: `MeterSymbol::Numbers` (the default), `Common` (C)
+or `Cut` (the C with a stroke). The sign stands beside the grouping in `MeterChange`, not in `Meter`: C **is**
+4/4 and the cut C **is** 2/2, so lengths, beats, playback, MIDI and the text of the numbers never ask for it,
+and two meters that differ only in the sign are equal.
+
+Only those two pairs exist: the map refuses a sign on any other meter (`MeterMapError::SymbolOfAnotherMeter`).
+4/4 never becomes C by itself, nor the other way round.
+
+Rejected: the sign inside `Meter`, which would make C and 4/4 two meters for every comparison; a list of its
+own in the map, which would have to follow every meter change moved or removed; the cut C for 4/2, found in
+older music, left for later.
 
 ## Alternatives rejected
 

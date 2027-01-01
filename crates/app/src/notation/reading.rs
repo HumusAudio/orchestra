@@ -55,6 +55,8 @@ use orchestra_core_model::{
 use orchestra_core_time::{BarPosition, Duration, MeterChange, MeterMapError};
 use orchestra_i18n::{FluentArgs, Localizer};
 
+use crate::meter_dialog::symbol_name;
+
 /// The reading of `selection` in `localizer`'s language (see the module documentation); `None`
 /// for an empty selection, or if a message is missing from the catalogue (never in a released
 /// program: the catalogues' parity test checks every key). `concert_pitch` says whether the view
@@ -490,11 +492,18 @@ pub(crate) fn instruments_changed(
 }
 
 /// "time signature 7/8", with "beats 2+2+3" when it is counted by a grouping of its own (F2.22b2):
-/// a time signature on the score, and what is heard after a new one was set.
+/// a time signature on the score, and what is heard after a new one was set. C is "time signature
+/// common time, 4/4" (F2.22b4, AI6): what it is called and what it means.
 pub(crate) fn meter_name(change: &MeterChange, localizer: &Localizer) -> Option<String> {
     let mut args = FluentArgs::new();
     args.set("meter", meter_text(&change.meter));
-    let mut text = localizer.format("score-reading-meter", Some(&args)).ok()?;
+    let key = if let Some(name) = symbol_name(change.symbol, localizer) {
+        args.set("name", name);
+        "score-reading-meter-sign"
+    } else {
+        "score-reading-meter"
+    };
+    let mut text = localizer.format(key, Some(&args)).ok()?;
     if let Some(grouping) = &change.grouping {
         let mut args = FluentArgs::new();
         args.set("grouping", grouping_text(grouping, &change.meter));

@@ -499,6 +499,21 @@ The seventh change of the format, made exactly as versions 2 to 7:
   `tests/golden/v8/` holds `short_names` (three instruments with one, one of them outside ASCII, and
   one without) and today's `everything` (the flute and the horn with theirs, the piano without).
 
+## Precision: version 9 (F2.22b4, owner's choice AI8 of 2027-01-01)
+
+The eighth change of the format, made exactly as versions 2 to 8:
+
+- **What changed.** A time signature gains `symbol`, the sign it is drawn with (ADR-0018 §7): `"common"`
+  for C, `"cut"` for the cut C, omitted for numbers. `meter` still says `"4/4"` or `"2/2"`, so every reader
+  knows the length without knowing the sign; a sign on another meter is refused. `orchestra_format` is 9.
+- **The migration `v8 → v9`** changes nothing but the version number: 4/4 stays in numbers, as it was drawn
+  (AI5). A version-1 file goes through the eight steps.
+- **The schema's names.** `MeterMapV1`, `MeterV1` and `MeterChangeV1` are now `…V9`, with the new
+  `MeterSymbolV9`; every other record keeps its name.
+- **Golden files.** `tests/golden/v1/` to `v8/` stay as they were and load through the chain;
+  `tests/golden/v9/` holds `meter_symbols` (both signs, both meters in numbers, a sign beside a grouping)
+  and today's `everything` (its 4/4 drawn as C).
+
 ## Alternatives rejected
 
 Listed with each choice: RON, binary encodings, XML, SQLite, a format of our own (S1); a zip in

@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.90, approvata dal proprietario il 2027-01-01.**
+> **Stato di questo documento: v1.91, approvata dal proprietario il 2027-01-01.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1344,7 +1344,7 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22b2 | **Metri dalla finestra**: finestra *Indicazione metrica…* (Maiusc+M), metri misti con il raggruppamento chiesto subito, cambi di metro, doppio clic sul tempo disegnato, *Raggruppa i movimenti…* (ADR-0066 AH5–AH10) | ✅ PR #198 | 1 |
 | F2.22b3 | **Battute irregolari e numeri di battuta**: finestra *Proprietà della battuta…* (levare, incomplete o più lunghe, libere, non contate, numerazione), numeri disegnati all'inizio di ogni sistema, + e − sopra le battute (ADR-0066 AH11–AH14) | ✅ PR #199 | 1–2 |
 | F2.22b5 | **Rifiniture del levare**: riportando la prima battuta a *Normale*, *Escludi dal conteggio delle battute* si spegne da solo; da normale a levare le pause iniziali si tolgono quando le note stanno alla fine, così andata e ritorno coincidono. Prima di F2.22b4 | ✅ PR #200 | 0,5 |
-| F2.22b4 | **Tempo ordinario e tagliato** (C e C tagliato): oggi non sono nel modello; cambio di formato del file con migrazione. Prima una breve analisi con le scelte del proprietario | ⬜ | 1 |
+| F2.22b4 | **Tempo ordinario e tagliato** (C e C tagliato): oggi non sono nel modello; cambio di formato del file con migrazione. Prima una breve analisi con le scelte del proprietario | ✅ PR #202 | 1 |
 | F2.23 | **Benchmark di fase**: re-layout ≤ 16 ms; 100 battute × 10 righi a ≥ 30 fps software / 60 fps GPU; anche uno strumento aggiunto o tolto, che reincide tutta la partitura (ADR-0068; anche *OK* nella finestra Strumenti, `instruments_step`) | ⬜ | 1 |
 | F2.24 | **Chiusura fase**: guide, documentazione, PR | ⬜ | 1–2 |
 
@@ -1890,6 +1890,9 @@ Da F2.20b1 (ADR-0059, scelta del proprietario): il **sistema non giustificato pr
 un'interruzione forzata** (spaziatura naturale, come l'ultimo sistema), come opzione; rimandato,
 non incluso in F2.20b.
 
+Da F2.22b4 (ADR-0018 §7, AI2): il **C tagliato per 4/2**, che si trova nella musica antica; oggi il C
+tagliato vale solo 2/2.
+
 Scripting, tema ad alto contrasto, notazioni speciali (tablature, percussioni, notazione antica),
 collaborazione, supporto microtonale completo, internazionalizzazione oltre le 6 lingue.
 
@@ -2148,3 +2151,4 @@ raccomandato.
 | 2026-12-31 | 1.88 | F2.22b2 fatto (PR #198; prova a mano ok, dettagli confermati); nuovo F2.22b4 (tempo ordinario e tagliato, con cambio di formato del file), dopo F2.22b3; in F2.23 la misura di un cambio di metro dalla finestra; prossimo passo F2.22b3 | proprietario |
 | 2026-12-31 | 1.89 | F2.22b3 fatto (PR #199; prova a mano ok, dettagli confermati), con tre richieste del proprietario: un levare allungato cresce dall'inizio, una sola indicazione metrica quando si inseriscono battute all'inizio, pause lunghe quanto il levare quando non ha note; nuovo F2.22b5 (rifiniture del levare), prima di F2.22b4; prossimo passo F2.22b5 | proprietario |
 | 2027-01-01 | 1.90 | F2.22b5 fatto (PR #200; prova a mano ok, dettagli confermati): si toglie prima il silenzio iniziale comune alle parti, poi le pause in fondo; se un segno non trova posto non si sposta niente; i righi senza note ritrovano la pausa di battuta intera. `zbus` 5.19.3 per un avviso di sicurezza (PR #201, ADR-0038 S10); prossimo passo F2.22b4 | proprietario |
+| 2027-01-01 | 1.91 | F2.22b4 fatto (PR #202; prova a mano ok, dettagli confermati): C e C tagliato, scelte AI1–AI8 come raccomandate, file di progetto versione 9; il C tagliato per 4/2 in "Oltre"; prossimo passo F2.23 | proprietario |

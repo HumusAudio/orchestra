@@ -705,8 +705,9 @@ interface will ask which grouping to use when a mixed meter is entered (ADR-0019
 `src/meter_map.rs` turns bars and beats into positions and back. It keeps the **source data**
 that the document stores and the commands edit, in lists sorted by bar:
 
-- meter changes (`MeterChange`: a meter and an optional grouping for its section), the first
-  always at bar 0;
+- meter changes (`MeterChange`: a meter, an optional grouping for its section and the sign it is drawn with), the
+  first always at bar 0. The sign, `MeterSymbol`, is the numbers, C (only with 4/4) or the cut C (only with 2/2);
+  `change.drawn(MeterSymbol::Common)` sets it, and it changes nothing but the drawing (F2.22b4, ADR-0018 §7);
 - irregular bars (`IrregularBar`: an explicit length and a `BarKind`): `AlignStart` (the start of
   a nominal bar, e.g. the incomplete bar before a repeat, or a bar longer than its meter),
   `AlignEnd` (the end of a nominal bar: the pickup), `Free` (meter suspended: a free cadenza);
@@ -3597,17 +3598,21 @@ The commands on meters were there since F1.11c. `src/meter_input.rs` (ADR-0066 A
 around them: texts read and written, the choices to offer, the commands planned for a selection.
 
 ```rust
-let change = MeterChange { meter: parse_meter("7/8")?, grouping: parse_grouping("2+2+3", &meter)? };
+let (meter, symbol) = parse_meter("7/8")?; // "C" gives 4/4 and MeterSymbol::Common
+let change = MeterChange { meter, grouping: parse_grouping("2+2+3", &meter)?, symbol };
 let command = set_meter_command(doc, bar, change, false)?; // None: it is there already
 ```
 
-**Texts.** `parse_meter` reads `7/8` and `3+2+2/8`, spaces allowed; `meter_text` writes it back.
+**Texts.** `parse_meter` reads `7/8` and `3+2+2/8`, spaces allowed; `meter_text` writes it back. Since F2.22b4 it also
+reads `C` and `C|` (or `c`, `c|`, `¢`), and answers the sign beside the meter; `meter_sign_text` writes what the
+field shows, sign included, while `meter_text` always gives the numbers, for the messages about lengths.
 `parse_grouping` answers two things at once: the outer `Option` says whether the text is valid, the inner one is
 the model's own value, where `None` is the usual counting. `is_mixed` says for which meters nothing is usual
 (5/8, 7/8, 11/8…), and `grouping_choices` lists the ways of counting to offer.
 
 **Commands.** `set_meter_command` chooses `Rewrite`, or `KeepBars` when the contents of the bars must stay. The
-same meter with another grouping is always `KeepBars`: no barline moves. `remove_meter_command` answers nothing
+same meter with another grouping or another sign is always `KeepBars`: no barline moves. From 4/4 to C the bars' own groupings stay, and a bar
+repeat does not refuse it, as it does another meter (AI4). `remove_meter_command` answers nothing
 for the first bar. `beats_of` gives the meter the selected bars share and the first one's own grouping;
 `group_beats_commands` changes only the bars that need it.
 
@@ -4063,7 +4068,8 @@ A line has no thickness field: its kind decides it, from Bravura's engraving def
 
 `primitive` draws the pieces every bar is built from, each appending items at a given x and
 returning the width it took: `staff`, `clef`, `key_signature`, `time_signature`, `barline`. The
-caller adds the spaces between them (F2.18's spacing). Three rules are worth knowing:
+caller adds the spaces between them (F2.18's spacing). `time_signature` takes the whole `MeterChange`: for C and the
+cut C it draws one glyph on the middle line (F2.22b4). Three rules are worth knowing:
 
 - **Key signature positions.** The treble patterns (sharps F5 C5 G5 D5 A4 E5 B4, flats B4 E5 A4 D5
   G4 C5 F4) are moved by the clef, `(30 − bottom line) mod 7` positions, tried also an octave lower;
@@ -5753,10 +5759,10 @@ so both draw the same views.
 
 #### The project file
 
-`crates/io/src/project/` implements the project file, today in **version 8** (ADR-0029, with the
+`crates/io/src/project/` implements the project file, today in **version 9** (ADR-0029, with the
 owner's choices I1–I10 of 2026-11-06; version 2 added the ottava lines in F2.19c2a, version 3 the
 instrument groups in F2.20a2b1, version 4 the `layout` section with the forced breaks in F2.20a3b,
-version 5 the spacing in that section in F2.20b1, version 6 the stem directions there in F2.22c2b, version 7 the instruments' kinds in F2.22e1, version 8 their short names in F2.22e3a): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
+version 5 the spacing in that section in F2.20b1, version 6 the stem directions there in F2.22c2b, version 7 the instruments' kinds in F2.22e1, version 8 their short names in F2.22e3a, version 9 the sign of a time signature in F2.22b4): one plain UTF-8 JSON file, `.orchestra`, written with `serde` and
 `serde_json`, which only this crate uses (the model has no serialisation dependency, S4). The
 public API is four functions:
 
@@ -5855,7 +5861,10 @@ object with full names.
   `instrument_kinds`, with one instrument of every kind, and the
   `everything` of that version; version 8 added the short name (ADR-0068 AC1: `"abbreviation": "Vl. 1"`, omitted when empty).
   The migration `v7 → v8` only raises the version number, and `tests/golden/v8/` holds
-  `short_names` and today's `everything`. Every other record keeps its `V1` name; structural absences
+  `short_names` and the `everything` of that version; version 9 added the sign of a time signature (ADR-0018 §7), so
+  `MeterMapV1`, `MeterV1` and `MeterChangeV1` became `…V9` (`"symbol": "common"` or `"cut"`, omitted for numbers; on
+  another meter it is an error). The migration `v8 → v9` only raises the version number, and `tests/golden/v9/` holds
+  `meter_symbols` and today's `everything`. Every other record keeps its `V1` name; structural absences
   (no dots, no tie, zero offsets, empty lists) are omitted, settings (the tolerance, the numbering
   style, a tuplet's bracket and number, a hairpin's style) always written (S6). The counter's
   `next_id` is a newtype, so that a missing field is an error and `null` means "exhausted".
@@ -5918,7 +5927,7 @@ A file of an older version takes a slower path when it is loaded: the generic JS
 chain of migrations of `src/project/migrate.rs` (`MIGRATIONS[k]` migrates version `k + 1` to
 `k + 2`, each a pure function on the tree; the engine, `src/migration.rs`, shared with the settings
 file since F2.12a2, sets `orchestra_format` after each step),
-then the current schema. The chain has six steps, `v1 → v2` to `v6 → v7`, all of
+then the current schema. The chain has eight steps, `v1 → v2` to `v8 → v9`, all of
 which change nothing but the version number (every version only added optional lists or fields, so
 each tree is already a valid tree of the next version); each is still a function, so that the chain's length is checked against `FORMAT_VERSION` and a forgotten
 step is an error. Why a new version for an optional list at all: a version-1 reader refuses
@@ -11545,6 +11554,11 @@ self.ui.set_default_enabled(panel, answer.is_some())?; // the button and Enter t
 
 Escape and *Cancel* always work.
 
+**C and cut C** (F2.22b4, AI3). Their rows say "4/4, common time" and "2/2, cut time", because the sign alone would mean
+nothing to a screen reader; the field holds `C` or `C|`. From 4/4 to C the grouping stays in its field: it is the same
+meter. The dialog remembers which meter the grouping is for (`counted`, the last text that was a meter), so emptying the
+field and typing C, or the same numbers again, does not lose it. The reader then says "time signature common time, 4/4", the name and the numbers.
+
 **`src/window/meter.rs`** opens the dialogs and runs the commands. After a rewrite the selected bars may be gone: the
 bar of the change is selected then, and note input goes on there. The new meter is read aloud; the number of bars
 grouped is also shown, because without short notes nothing changes on the page.
@@ -11558,9 +11572,11 @@ and the reason is said and shown.
 one. It is a rare command that changes everything up to the next time signature (ADR-0026 R11). At about 1.5
 instructions per nanosecond the normal score takes some 48 ms, just within the 50 ms from input to frame.
 
-**Tests.** `tests/meters.rs` (6) with real keys and clicks: a meter typed, the grouping asked, a time signature
-clicked, double-clicked and deleted, the contents kept, the beats bar by bar, the row in sight. `ui` +1 for the
-button. Screenshots `meter-dialog` and `score-window-meter`. Six languages, glossary `group_beats`.
+**Tests.** `tests/meters.rs` (7) with real keys and clicks: a meter typed, the grouping asked, a time signature
+clicked, double-clicked and deleted, the contents kept, the beats bar by bar, the row in sight, C and the cut C
+(`common_and_cut_time`: the sign drawn, the grouping kept after the field is emptied, the sentence read, and the selected
+row as the list tells it to a screen reader, which hears that row alone). `ui` +1 for the
+button. Screenshots `meter-dialog`, `score-window-meter` and `score-window-cut-time`. Six languages, glossary `group_beats` and `common_time`.
 
 #### The properties of a bar and its + or − (`bar_dialog`, `window::meter`, `notation::widgets`, F2.22b3)
 
@@ -12013,7 +12029,9 @@ preset has no spacing choices), and on 2026-12-24 (F2.22c2b, version 6) for all 
 presets have no stem choices), and on 2026-12-27
 (F2.22e1, version 7) for all six once more (`"orchestra_format": 7`, the old hashes back with the
 byte set to `6`: those scores' instruments are of unknown kind), and on 2026-12-29 (F2.22e3a, version 8) for all six
-again (`"orchestra_format": 8`, the old hashes back with the byte set to `7`: no short names). The full scores changed those days for their own
+again (`"orchestra_format": 8`, the old hashes back with the byte set to `7`: no short names), and on 2027-01-01
+(F2.22b4, version 9) for all six once more (`"orchestra_format": 9`, the old hashes back with the byte set to `8`: no
+time signature drawn as C). The full scores changed those days for their own
 reasons too, each checked the same way: with the new objects taken out (the groups in F2.20a2b1,
 the forced breaks in F2.20a3b: a page break before section C and before every movement but the
 first, a system break before the coda) and the counter lowered by their number, the bytes of the

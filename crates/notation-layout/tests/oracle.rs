@@ -69,7 +69,7 @@ use orchestra_core_model::{
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
-    Rational, Tempo,
+    MeterSymbol, Rational, Tempo,
 };
 use orchestra_notation_layout::breaking::Breaker;
 use orchestra_notation_layout::cell::Options;
@@ -935,7 +935,11 @@ fn bar_step(doc: &Document, op: u8, a: usize, b: usize, bar: BarId) -> Option<Co
             // different places, the case the first run of the oracle caught. 4/4 also comes
             // counted [2, 2]/4 for the whole section (a grouping that changes no beat length but
             // turns off the half-bar beaming of plain 4/4).
-            let change = match a % 6 {
+            // C and the cut C (F2.22b4): a time signature drawn anew while no beat changes.
+            let change = match a % 9 {
+                6 => MeterChange::new(Meter::new(&[4], 4).ok()?).drawn(MeterSymbol::Common),
+                7 => MeterChange::new(Meter::new(&[2], 2).ok()?).drawn(MeterSymbol::Cut),
+                8 => MeterChange::new(Meter::new(&[2], 2).ok()?),
                 0 => MeterChange::new(Meter::new(&[3], 4).ok()?),
                 1 => MeterChange::new(Meter::new(&[4], 4).ok()?),
                 2 => MeterChange::new(Meter::new(&[6], 8).ok()?),

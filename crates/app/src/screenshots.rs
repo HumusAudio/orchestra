@@ -313,6 +313,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_meter),
     },
     Scene {
+        name: "score-window-cut-time",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_cut_time),
+    },
+    Scene {
         name: "bar-dialog",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1605,6 +1611,12 @@ fn record_meter_dialog(bounds: Rect, list: &mut DisplayList, context: &SceneCont
 /// shows it.
 fn record_score_window_meter(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
     record_typed(bounds, list, context, &meter_keys("3/4\n"));
+}
+
+/// The cut C from the second bar on (F2.22b4, ADR-0066 precision AI3), typed as in
+/// [`record_score_window_meter`]. The same section shows it.
+fn record_score_window_cut_time(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    record_typed(bounds, list, context, &meter_keys("C|\n"));
 }
 
 /// The keys that empty the first bar on every staff and open *Measure properties…* on it, *Pickup*

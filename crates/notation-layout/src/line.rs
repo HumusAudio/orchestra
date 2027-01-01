@@ -882,9 +882,7 @@ fn close_at_break(
             any = true;
         }
     }
-    if doc.meter_map().meter_change_at(next).is_some()
-        && let Some(meter) = ok_or_bug(doc.meter_map().meter_at(next))
-    {
+    if let Some(change) = doc.meter_map().meter_change_at(next) {
         if any {
             after += gaps.key_time;
         }
@@ -893,7 +891,7 @@ fn close_at_break(
         // (F2.22b2): a click on either selects it.
         let target = doc.bars().id_at(next).map(BarId::meter_target);
         for items in lists.iter_mut() {
-            time_width = time_signature(items, after, &meter, target);
+            time_width = time_signature(items, after, &change, target);
         }
         after += time_width;
         any = true;
@@ -1241,7 +1239,8 @@ fn draw_prefix(
     } else {
         0.0
     };
-    let meter = ok_or_bug(doc.meter_map().meter_at(input.bar));
+    // The change at this very bar: with `meter_shown` it is there (the first bar always has one).
+    let meter = doc.meter_map().meter_change_at(input.bar);
     let time_width = match (&meter, meter_shown) {
         (Some(m), true) => time_signature(&mut scratch, 0.0, m, None),
         _ => 0.0,

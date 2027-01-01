@@ -16,7 +16,7 @@
 )]
 
 use orchestra_core_model::{Clef, ClefSign, Key, Mode, Step, TraditionalKey};
-use orchestra_core_time::Meter;
+use orchestra_core_time::{Meter, MeterChange, MeterSymbol};
 use orchestra_notation_layout::item::{Item, ItemKind, Shape};
 use orchestra_notation_layout::primitive::{
     Barline, KEY_SIGNATURE_GAP, barline, clef, key_accidentals, key_positions, key_signature,
@@ -193,7 +193,7 @@ fn time_signatures_stack_their_rows_and_join_additive_groups() {
     // 3+2+2 over 8: five glyphs above (3, plus, 2, plus, 2), one below, both rows centred.
     let meter = Meter::new(&[3, 2, 2], 8).expect("valid meter");
     let mut out = Vec::new();
-    let width = time_signature(&mut out, 0.0, &meter, None);
+    let width = time_signature(&mut out, 0.0, &MeterChange::new(meter), None);
     let shapes: Vec<Shape> = out.iter().map(Item::shape).collect();
     assert_eq!(
         shapes,
@@ -214,9 +214,28 @@ fn time_signatures_stack_their_rows_and_join_additive_groups() {
     assert!((out[5].x() - (width - eight) / 2.0).abs() < 0.01);
     // 12/8: two digits above.
     let mut out = Vec::new();
-    time_signature(&mut out, 0.0, &Meter::new(&[12], 8).expect("valid"), None);
+    let twelve = MeterChange::new(Meter::new(&[12], 8).expect("valid"));
+    time_signature(&mut out, 0.0, &twelve, None);
     assert_eq!(out[0].shape(), Shape::Glyph(Glyph::TimeSig1));
     assert_eq!(out[1].shape(), Shape::Glyph(Glyph::TimeSig2));
+}
+
+/// C and the cut C are one glyph each, whose ink is centred on the middle line (F2.22b4).
+#[test]
+fn common_and_cut_time_are_one_sign() {
+    for (number, symbol, glyph) in [
+        (4, MeterSymbol::Common, Glyph::TimeSigCommon),
+        (2, MeterSymbol::Cut, Glyph::TimeSigCutCommon),
+    ] {
+        let meter = Meter::new(&[number], u16::from(number)).expect("valid meter");
+        let mut out = Vec::new();
+        let change = MeterChange::new(meter).drawn(symbol);
+        let width = time_signature(&mut out, 1.0, &change, None);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].shape(), Shape::Glyph(glyph));
+        assert_eq!((out[0].x(), out[0].y()), (1.0, 2.0));
+        assert!((width - glyph.metrics().advance).abs() < f32::EPSILON);
+    }
 }
 
 #[test]

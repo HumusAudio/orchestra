@@ -19,7 +19,8 @@
 //! forced breaks (a system break and a page break), version 5 the spacing (a global spacing that
 //! is not the default, a passage of two bars and one bar alone), version 6 forced stem directions
 //! (a grace chord and two chords of the piano's first voice), version 7 the kinds of two instruments
-//! (the flute and the horn; the piano's stays unknown), version 8 the short names of the same two.
+//! (the flute and the horn; the piano's stays unknown), version 8 the short names of the same two,
+//! version 9 the sign of common time on the first time signature.
 //!
 //! # One document per version
 //! [`everything`] is the document of the **current** format version, with every object that
@@ -27,8 +28,8 @@
 //! later versions added: `build(1)` without the ottava lines, the groups, the breaks and the
 //! spacing, `build(2)` without the groups, the breaks and the spacing, `build(3)` without the
 //! breaks and the spacing, `build(4)` without the spacing and the stem directions, `build(5)`
-//! without the stem directions, `build(6)` without the kinds, `build(7)` without the short names. Those are the documents of the older golden files, which are never
-//! written again (`golden_docs::everything_v1` to `everything_v7`, kept there because only the golden test uses them). The objects of each version are added after those of the previous ones, so the
+//! without the stem directions, `build(6)` without the kinds, `build(7)` without the short names, `build(8)` without the sign. Those are the documents of the older golden files, which are never
+//! written again (`golden_docs::everything_v1` to `everything_v8`, kept there because only the golden test uses them). The objects of each version are added after those of the previous ones, so the
 //! documents share every ID up to them.
 
 #![expect(
@@ -50,7 +51,7 @@ use orchestra_core_model::{
 };
 use orchestra_core_time::{
     BarIndex, BarKind, BeatGrouping, Duration, IrregularBar, Meter, MeterChange, MeterMap,
-    Rational, Tempo,
+    MeterSymbol, Rational, Tempo,
 };
 
 /// The duration `n/den` of a whole note.
@@ -68,9 +69,16 @@ fn p(step: Step, octave: i8) -> Pitch {
     Pitch::new(step, Alteration::NATURAL, octave)
 }
 
-/// The meter map: pickup, 4/4, 6/8 (3+3) from bar 7, hemiola in bar 8, last bar of 3/8.
-fn meters() -> MeterMap {
-    let mut m = MeterMap::new(MeterChange::new(Meter::new(&[4], 4).unwrap())).unwrap();
+/// The meter map: pickup, 4/4, 6/8 (3+3) from bar 7, hemiola in bar 8, last bar of 3/8. From
+/// version 9 on the 4/4 is drawn as C.
+fn meters(version: u32) -> MeterMap {
+    let symbol = if version >= 9 {
+        MeterSymbol::Common
+    } else {
+        MeterSymbol::Numbers
+    };
+    let first = MeterChange::new(Meter::new(&[4], 4).unwrap()).drawn(symbol);
+    let mut m = MeterMap::new(first).unwrap();
     m.set_irregular_bar(
         BarIndex::new(0),
         IrregularBar {
@@ -107,14 +115,14 @@ fn meters() -> MeterMap {
 
 /// The document of the current format version (see the module documentation).
 pub(crate) fn everything() -> Document {
-    build(8)
+    build(9)
 }
 
 /// The document as format version `version` knew it (see the module documentation).
 pub(crate) fn build(version: u32) -> Document {
     let initial = TempoMark::immediate(Some("Andante"), Metronome::shown(tempo(72))).unwrap();
     let mut b = DocumentBuilder::new(
-        meters(),
+        meters(version),
         initial,
         Key::traditional(-3, Mode::Minor).unwrap(),
     )

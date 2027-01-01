@@ -102,33 +102,74 @@ pub struct IrregularBar {
     pub kind: BarKind,
 }
 
+/// How a time signature is **drawn**: in numbers, or with one of the two signs that stand for a meter
+/// (F2.22b4, ADR-0018 §7).
+///
+/// # Why beside the meter and not in it
+/// C is 4/4 in every way that counts: the bar's length, its beats, the playback. Inside [`Meter`] it
+/// would make the two unequal, and every comparison of meters would have to look past it. A time
+/// signature is a [`MeterChange`], so this belongs there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum MeterSymbol {
+    /// The numbers of the meter: 4/4, 3+2+2/8.
+    #[default]
+    Numbers,
+    /// C, common time: 4/4 only.
+    Common,
+    /// C with a stroke, cut time: 2/2 only.
+    Cut,
+}
+
+impl MeterSymbol {
+    /// Whether this can stand for `meter`: C only for 4/4 and the cut C only for 2/2, each written as
+    /// one number (2+2/4 says more than a C can). O(1).
+    #[must_use]
+    pub fn fits(self, meter: &Meter) -> bool {
+        match self {
+            Self::Numbers => true,
+            Self::Common => meter.groups() == [4] && meter.denominator() == 4,
+            Self::Cut => meter.groups() == [2] && meter.denominator() == 2,
+        }
+    }
+}
+
 /// A meter change: the meter in force from its bar on, with an optional beat grouping for the
-/// whole section (ADR-0019 §3).
+/// whole section (ADR-0019 §3), and how its time signature is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MeterChange {
     /// The written meter.
     pub meter: Meter,
     /// How the bars of the section are counted; `None` means the default rule.
     pub grouping: Option<BeatGrouping>,
+    /// How the time signature is drawn; it must fit the meter ([`MeterSymbol::fits`]).
+    pub symbol: MeterSymbol,
 }
 
 impl MeterChange {
-    /// A meter change counted with the default rule. O(1).
+    /// A meter change counted with the default rule, drawn in numbers. O(1).
     #[must_use]
     pub const fn new(meter: Meter) -> Self {
         Self {
             meter,
             grouping: None,
+            symbol: MeterSymbol::Numbers,
         }
     }
 
-    /// A meter change counted with an explicit grouping. O(1).
+    /// A meter change counted with an explicit grouping, drawn in numbers. O(1).
     #[must_use]
     pub const fn with_grouping(meter: Meter, grouping: BeatGrouping) -> Self {
         Self {
             meter,
             grouping: Some(grouping),
+            symbol: MeterSymbol::Numbers,
         }
+    }
+
+    /// The same change drawn with `symbol`. Whether it fits is checked by the map. O(1).
+    #[must_use]
+    pub const fn drawn(self, symbol: MeterSymbol) -> Self {
+        Self { symbol, ..self }
     }
 }
 
@@ -184,6 +225,12 @@ pub enum MeterMapError {
         /// The bar of the offending grouping (the meter change's bar for a section grouping).
         bar: BarIndex,
     },
+    /// A sign that does not stand for the meter it is on: C on anything but 4/4, the cut C on
+    /// anything but 2/2 ([`MeterSymbol::fits`]).
+    SymbolOfAnotherMeter {
+        /// The bar of the meter change.
+        bar: BarIndex,
+    },
     /// A per-bar beat grouping on a free bar, which has no beats.
     GroupingOnFreeBar {
         /// The offending bar.
@@ -221,6 +268,11 @@ impl fmt::Display for MeterMapError {
             Self::GroupingLengthMismatch { bar } => write!(
                 f,
                 "the beat grouping at bar {} does not add up to the length of its meter",
+                bar.0
+            ),
+            Self::SymbolOfAnotherMeter { bar } => write!(
+                f,
+                "the time signature at bar {} is drawn with the sign of another meter",
                 bar.0
             ),
             Self::GroupingOnFreeBar { bar } => {
@@ -868,6 +920,9 @@ fn build_segments(sources: &Sources) -> Result<Vec<Segment>, MeterMapError> {
         return Err(MeterMapError::NoMeterAtStart);
     }
     for (bar, change) in changes {
+        if !change.symbol.fits(&change.meter) {
+            return Err(MeterMapError::SymbolOfAnotherMeter { bar: *bar });
+        }
         if let Some(grouping) = &change.grouping {
             check_grouping(grouping, &change.meter, *bar)?;
         }

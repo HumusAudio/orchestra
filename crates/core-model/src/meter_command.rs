@@ -145,8 +145,15 @@ pub(crate) fn change_meter(
             .map(|(_, i)| *i);
         return crate::rewrite::rewrite(tx, at, first, FirstMeter::Set(change), meter);
     }
-    check_bar_repeats(doc, at, true)?;
     let map = doc.meter_map();
+    // The same time signature drawn another way (4/4 and C, F2.22b4 AI4) moves no barline and no
+    // beat: a bar repeat around it does not mind.
+    let redrawn = change
+        .zip(map.meter_change_at(at))
+        .is_some_and(|(new, old)| new == old.drawn(new.symbol));
+    if !redrawn {
+        check_bar_repeats(doc, at, true)?;
+    }
     // The meter that will be in force at `at`: the new one, or (when removing) the one before.
     let meter = if let Some(change) = change {
         change.meter

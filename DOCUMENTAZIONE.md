@@ -745,8 +745,9 @@ movimento per unità. Quindi 7/8 conta sette crome: il proprietario ha scelto di
 `src/meter_map.rs` trasforma battute e movimenti in posizioni e viceversa. Conserva i **dati
 sorgente** che il documento memorizza e i comandi modificano, in liste ordinate per battuta:
 
-- i cambi di metro (`MeterChange`: un metro e una suddivisione facoltativa per la sua sezione), il
-  primo sempre alla battuta 0;
+- i cambi di metro (`MeterChange`: un metro, una suddivisione facoltativa per la sua sezione e il segno con cui si
+  disegna), il primo sempre alla battuta 0. Il segno, `MeterSymbol`, sono i numeri, C (solo con 4/4) o il C tagliato
+  (solo con 2/2); `change.drawn(MeterSymbol::Common)` lo imposta, e non cambia altro che il disegno (F2.22b4, ADR-0018 §7);
 - le battute irregolari (`IrregularBar`: una lunghezza esplicita e un `BarKind`): `AlignStart`
   (l'inizio di una battuta nominale, per esempio la battuta incompleta prima di un ritornello, o
   una battuta più lunga del suo metro), `AlignEnd` (la fine di una battuta nominale: il levare),
@@ -3843,17 +3844,22 @@ I comandi sui metri c'erano da F1.11c. `src/meter_input.rs` (ADR-0066 AH5–AH10
 intorno a loro: testi letti e scritti, scelte da offrire, comandi preparati per una selezione.
 
 ```rust
-let change = MeterChange { meter: parse_meter("7/8")?, grouping: parse_grouping("2+2+3", &meter)? };
+let (meter, symbol) = parse_meter("7/8")?; // "C" gives 4/4 and MeterSymbol::Common
+let change = MeterChange { meter, grouping: parse_grouping("2+2+3", &meter)?, symbol };
 let command = set_meter_command(doc, bar, change, false)?; // None: it is there already
 ```
 
-**Testi.** `parse_meter` legge `7/8` e `3+2+2/8`, anche con spazi; `meter_text` lo riscrive. `parse_grouping`
+**Testi.** `parse_meter` legge `7/8` e `3+2+2/8`, anche con spazi; `meter_text` lo riscrive. Da F2.22b4 legge anche
+`C` e `C|` (o `c`, `c|`, `¢`), e risponde il segno accanto al metro; `meter_sign_text` scrive ciò che mostra il campo,
+segno compreso, mentre `meter_text` dà sempre i numeri, per i messaggi sulle lunghezze. `parse_grouping`
 risponde a due domande insieme: l'`Option` esterna dice se il testo è valido, quella interna è il valore del
 modello, dove `None` è il modo consueto di contare. `is_mixed` dice per quali metri non c'è un modo consueto (5/8,
 7/8, 11/8…), e `grouping_choices` elenca i modi da offrire.
 
 **Comandi.** `set_meter_command` sceglie `Rewrite`, o `KeepBars` quando il contenuto delle battute deve restare. Lo
-stesso metro con un altro raggruppamento è sempre `KeepBars`: nessuna stanghetta si sposta.
+stesso metro con un altro raggruppamento o un altro segno è sempre `KeepBars`: nessuna stanghetta si sposta. Da 4/4 a C
+restano i raggruppamenti delle singole battute, e una ripetizione di battuta non lo rifiuta, come fa con un altro metro
+(AI4).
 `remove_meter_command` non risponde niente per la prima battuta. `beats_of` dà il metro comune alle battute
 selezionate e il raggruppamento proprio della prima; `group_beats_commands` cambia solo le battute che ne hanno
 bisogno.
@@ -4330,7 +4336,8 @@ decide il suo tipo, dai valori di incisione di Bravura (`ItemKind::thickness`).
 
 `primitive` disegna i pezzi con cui si costruisce ogni battuta; ciascuno aggiunge elementi a partire
 da una x e restituisce la larghezza occupata: `staff`, `clef`, `key_signature`, `time_signature`,
-`barline`. Gli spazi fra i pezzi li aggiunge chi chiama (la spaziatura di F2.18). Tre regole da
+`barline`. Gli spazi fra i pezzi li aggiunge chi chiama (la spaziatura di F2.18). `time_signature` prende tutto il
+`MeterChange`: per C e C tagliato disegna un solo glifo sulla linea centrale (F2.22b4). Tre regole da
 conoscere:
 
 - **Posizioni dell'armatura.** Gli schemi della chiave di violino (diesis fa5 do5 sol5 re5 la4 mi5
@@ -6159,10 +6166,10 @@ gli altri; da F2.05 è una libreria più due binari, `orchestra` e lo strumento 
 
 #### Il file di progetto
 
-`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 8** (ADR-0029, con le
+`crates/io/src/project/` realizza il file di progetto, oggi nella **versione 9** (ADR-0029, con le
 scelte I1–I10 del proprietario del 2026-11-06; la versione 2 ha aggiunto le linee d'ottava in
 F2.19c2a, la versione 3 i gruppi di strumenti in F2.20a2b1, la versione 4 la sezione `layout` con
-le interruzioni forzate in F2.20a3b, la versione 5 la spaziatura in quella sezione in F2.20b1, la versione 6 le direzioni dei gambi lì in F2.22c2b, la versione 7 il tipo degli strumenti in F2.22e1, la versione 8 la loro abbreviazione in F2.22e3a): un solo file JSON UTF-8, `.orchestra`, scritto con
+le interruzioni forzate in F2.20a3b, la versione 5 la spaziatura in quella sezione in F2.20b1, la versione 6 le direzioni dei gambi lì in F2.22c2b, la versione 7 il tipo degli strumenti in F2.22e1, la versione 8 la loro abbreviazione in F2.22e3a, la versione 9 il segno di un'indicazione metrica in F2.22b4): un solo file JSON UTF-8, `.orchestra`, scritto con
 `serde` e `serde_json`, che usa solo questo crate (il modello non ha dipendenze di
 serializzazione, S4). L'API pubblica è fatta di quattro funzioni:
 
@@ -6262,7 +6269,10 @@ ornamenti `"trill[1]"`, `"tremolo[3]"`; tutto ciò che è raro è un oggetto con
   `tests/golden/v7/` contiene `instrument_kinds`, con uno strumento per tipo, e l'`everything` di
   quella versione; la versione 8 ha aggiunto l'abbreviazione (ADR-0068 AC1: `"abbreviation": "Vl. 1"`, omessa quando è vuota).
   La migrazione `v7 → v8` alza solo il numero di versione, e `tests/golden/v8/` contiene
-  `short_names` e l'`everything` di oggi. Ogni altro
+  `short_names` e l'`everything` di quella versione; la versione 9 ha aggiunto il segno di un'indicazione metrica
+  (ADR-0018 §7), quindi `MeterMapV1`, `MeterV1` e `MeterChangeV1` sono diventati `…V9` (`"symbol": "common"` o `"cut"`,
+  omesso per i numeri; su un altro metro è un errore). La migrazione `v8 → v9` alza solo il numero di versione, e
+  `tests/golden/v9/` contiene `meter_symbols` e l'`everything` di oggi. Ogni altro
   record tiene il suo nome `V1`; le assenze
   strutturali (nessun punto, nessuna legatura, scostamenti a zero, elenchi vuoti) si omettono, le
   impostazioni (la tolleranza, lo stile di numerazione, parentesi e numero di un gruppo
@@ -6333,7 +6343,7 @@ Un file di una versione più vecchia segue una strada più lenta quando viene ca
 generico, la catena delle migrazioni di `src/project/migrate.rs` (`MIGRATIONS[k]` migra dalla
 versione `k + 1` alla `k + 2`, ognuna una funzione pura sull'albero; il motore,
 `src/migration.rs`, in comune con il file delle impostazioni da F2.12a2, imposta `orchestra_format`
-dopo ogni passo), poi lo schema corrente. La catena ha sei passi, da `v1 → v2` a `v6 → v7`, che
+dopo ogni passo), poi lo schema corrente. La catena ha otto passi, da `v1 → v2` a `v8 → v9`, che
 non cambiano nulla tranne il numero di versione (ogni versione ha solo aggiunto elenchi o campi
 facoltativi, quindi ogni albero è già un albero valido della versione successiva);
 ognuno è comunque una funzione, così la lunghezza della catena si
@@ -12313,6 +12323,11 @@ self.ui.set_default_enabled(panel, answer.is_some())?; // the button and Enter t
 
 Esc e *Annulla* funzionano sempre.
 
+**C e C tagliato** (F2.22b4, AI3). Le loro righe dicono "4/4, tempo ordinario" e "2/2, tempo tagliato", perché il segno da
+solo non direbbe nulla a un lettore di schermo; il campo contiene `C` o `C|`. Da 4/4 a C il raggruppamento resta nel suo
+campo: è lo stesso metro. La finestra ricorda di quale metro è il raggruppamento (`counted`, l'ultimo testo che era un
+metro), quindi svuotare il campo e scrivere C, o di nuovo gli stessi numeri, non lo fa perdere. Il lettore poi dice "indicazione metrica tempo ordinario, 4/4", il nome e i numeri.
+
 **`src/window/meter.rs`** apre le finestre ed esegue i comandi. Dopo una riscrittura le battute selezionate possono non
 esserci più: allora si seleziona la battuta del cambio, e l'inserimento note prosegue lì. Il nuovo metro viene letto; il
 numero di battute raggruppate viene anche mostrato, perché senza note brevi sulla pagina non cambia niente.
@@ -12326,9 +12341,10 @@ prima resta, e il motivo viene detto e mostrato.
 pesante. È un comando raro che cambia tutto fino all'indicazione metrica successiva (ADR-0026 R11). A circa 1,5
 istruzioni per nanosecondo la partitura normale richiede circa 48 ms, appena entro i 50 ms dall'input al fotogramma.
 
-**Test.** `tests/meters.rs` (6) con tasti e clic veri: un metro scritto, il raggruppamento chiesto, un'indicazione
+**Test.** `tests/meters.rs` (7) con tasti e clic veri: un metro scritto, il raggruppamento chiesto, un'indicazione
 metrica cliccata, con doppio clic ed eliminata, il contenuto mantenuto, i movimenti battuta per battuta, la riga in
-vista. `ui` +1 per il pulsante. Schermate `meter-dialog` e `score-window-meter`. Sei lingue, glossario `group_beats`.
+vista, C e C tagliato (`common_and_cut_time`: il segno disegnato, il raggruppamento mantenuto dopo aver svuotato il
+campo, la frase letta, e la riga scelta come l'elenco la dice a un lettore di schermo, che sente solo quella). `ui` +1 per il pulsante. Schermate `meter-dialog`, `score-window-meter` e `score-window-cut-time`. Sei lingue, glossario `group_beats` e `common_time`.
 
 #### Le proprietà di una battuta e il suo + o − (`bar_dialog`, `window::meter`, `notation::widgets`, F2.22b3)
 
@@ -12791,7 +12807,8 @@ vecchi hash ritrovati rimettendo il byte a `5`: i preset non hanno scelte di gam
 (F2.22e1, versione 7) ancora per tutte e sei (`"orchestra_format": 7`, i vecchi hash di nuovo con
 il byte a `6`: gli strumenti di quelle partiture sono di tipo ignoto), e il 2026-12-29 (F2.22e3a, versione 8)
 di nuovo per tutte e sei (`"orchestra_format": 8`, i vecchi hash ritrovati rimettendo il byte a `7`: nessuna
-abbreviazione). Quei giorni le
+abbreviazione), e il 2027-01-01 (F2.22b4, versione 9) ancora per tutte e sei (`"orchestra_format": 9`, i vecchi hash
+ritrovati rimettendo il byte a `8`: nessuna indicazione disegnata come C). Quei giorni le
 partiture "full" sono cambiate anche per motivi propri, ognuno controllato allo stesso modo:
 togliendo gli oggetti nuovi (i gruppi in F2.20a2b1, le interruzioni forzate in F2.20a3b:
 un'interruzione di pagina prima della sezione C e prima di ogni movimento tranne il primo, una di

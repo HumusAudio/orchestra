@@ -567,6 +567,15 @@ what to do with them.
   [From 4/4 to 3/4 at the second measure: the notes go on into the new measures.],
 )
 
+*C and cut C* are in the list too, next to 4/4 and 2/2; in the field, type `C` or `C|`. C means 4/4 and the
+cut C means 2/2. Going from 4/4 to C changes only the sign: the music stays as it is. Orchestra never turns
+4/4 into C by itself.
+
+#screenshot(
+  "/dist/screenshots/score-window-cut-time.png",
+  [Cut time from the second measure.],
+)
+
 *5/8, 7/8, 11/8 and the like* can be counted in more than one way, so Orchestra asks: 7/8 may be 2+2+3, 3+2+2
 or 2+3+2, or seven without groups. Choose a row or type the groups; until then *OK* stays off and a line says
 what is missing.

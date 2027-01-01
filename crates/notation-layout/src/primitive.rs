@@ -15,12 +15,11 @@
 //! - **Which barline a bar gets** (double at a change of key or meter, final at the end): the
 //!   model stores no barline styles, only repeats (ADR-0025), so S2 deduces them; here every kind
 //!   can be drawn.
-//! - **Common time and cut time**: the model has no such meters yet (SCALETTA v1.20).
 
 use std::num::NonZeroU64;
 
 use orchestra_core_model::{Clef, ClefSign, Key, KeySignature, Step};
-use orchestra_core_time::{MAX_METER_GROUPS, Meter};
+use orchestra_core_time::{MAX_METER_GROUPS, MeterChange, MeterSymbol};
 
 use orchestra_invariant::some_or;
 
@@ -435,7 +434,8 @@ fn row(numbers: &[u16], glyphs: &mut [Glyph; 64]) -> (usize, f32) {
     (used, width)
 }
 
-/// Draws the time signature of `meter` at `x`: the numerator above the middle line (its digits
+/// Draws the time signature of `change` at `x`. With a sign instead of its numbers (F2.22b4) it is one
+/// glyph on the middle line (y = 2), where `SMuFL` centres C and the cut C. In numbers: the numerator above the middle line (its digits
 /// centred on y = 1, the second line), the denominator below (centred on y = 3). An additive
 /// meter writes its groups joined by plus signs (3+2+2 over 8, P6). Both rows are centred on the
 /// wider one. Returns the width.
@@ -445,9 +445,19 @@ fn row(numbers: &[u16], glyphs: &mut [Glyph; 64]) -> (usize, f32) {
 pub fn time_signature(
     out: &mut Vec<Item>,
     x: f32,
-    meter: &Meter,
+    change: &MeterChange,
     target: Option<NonZeroU64>,
 ) -> f32 {
+    let sign = match change.symbol {
+        MeterSymbol::Numbers => None,
+        MeterSymbol::Common => Some(Glyph::TimeSigCommon),
+        MeterSymbol::Cut => Some(Glyph::TimeSigCutCommon),
+    };
+    if let Some(sign) = sign {
+        out.push(Item::glyph(sign, x, 2.0, target));
+        return sign.metrics().advance;
+    }
+    let meter = &change.meter;
     let mut top = [Glyph::TimeSig0; 64];
     let mut bottom = [Glyph::TimeSig0; 64];
     // An additive meter (several groups) shows each group; otherwise the single numerator. The

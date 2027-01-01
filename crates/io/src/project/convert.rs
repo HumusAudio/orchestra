@@ -32,7 +32,9 @@ use orchestra_core_model::{
     TempoMarkId, Tie, TrackId, TrackParts, Tuplet, TupletDisplay, TupletId, VoiceId, VoiceParts,
     Volta, VoltaId,
 };
-use orchestra_core_time::{BarIndex, Duration, IrregularBar, MeterChange, MeterMap, Tempo};
+use orchestra_core_time::{
+    BarIndex, Duration, IrregularBar, MeterChange, MeterMap, MeterSymbol, Tempo,
+};
 
 use super::codec::{
     ArpeggioName, ArticulationName, BarKindName, Barlines, BarlinesName, BracketName,
@@ -46,10 +48,10 @@ use super::schema::{
     BarGroupingV1, BarRepeatV1, BarSpacingV5, BreakV4, CellV1, ClefChangeV1, DocumentV3, DynamicV1,
     EventV1, FileV4, GraceV1, GradualV1, GroupV3, HairpinV1, InitialTempoV1, IntervalV1,
     IrregularV1, JumpFiresV1, JumpTargetV1, JumpV1, KeyChangeV1, KeyOverrideMarkV1, KeyOverrideV1,
-    KeyV1, LayoutV6, LetRing, MarkerV1, MeterChangeV1, MeterMapV1, MeterV1, MetronomeV1, NextId,
-    NoteV1, OffsetsV1, OttavaV2, PassOffsetV1, PassRuleV1, RepeatEndV1, RepeatStartV1, RestartV1,
-    SettingsV1, SlurV1, SpacingV5, StaffV1, StemV6, TempoChangeV1, TempoMarkV1, TempoV1, TieV1,
-    TrackToleranceV1, TrackV8, TupletV1, VoiceV1, VoltaV1,
+    KeyV1, LayoutV6, LetRing, MarkerV1, MeterChangeV9, MeterMapV9, MeterSymbolV9, MeterV9,
+    MetronomeV1, NextId, NoteV1, OffsetsV1, OttavaV2, PassOffsetV1, PassRuleV1, RepeatEndV1,
+    RepeatStartV1, RestartV1, SettingsV1, SlurV1, SpacingV5, StaffV1, StemV6, TempoChangeV1,
+    TempoMarkV1, TempoV1, TieV1, TrackToleranceV1, TrackV8, TupletV1, VoiceV1, VoltaV1,
 };
 use super::{FORMAT_VERSION, LoadError, SaveError};
 
@@ -275,7 +277,7 @@ fn group_from_file(g: &GroupV3) -> Result<Group, LoadError> {
 }
 
 /// The meter map with bars by ID (ADR-0029 I6). O(entries).
-fn meter_to_file(map: &MeterMap, bars: &[BarId]) -> Result<MeterMapV1, SaveError> {
+fn meter_to_file(map: &MeterMap, bars: &[BarId]) -> Result<MeterMapV9, SaveError> {
     let bar = |index: BarIndex| -> Result<u64, SaveError> {
         usize::try_from(index.get())
             .ok()
@@ -292,14 +294,15 @@ fn meter_to_file(map: &MeterMap, bars: &[BarId]) -> Result<MeterMapV1, SaveError
         .filter(|(b, _)| b.get() == 0)
         .map(|(_, c)| meter_v1(*c))
         .ok_or_else(|| SaveError::Encode("the meter map has no initial meter".into()))?;
-    Ok(MeterMapV1 {
+    Ok(MeterMapV9 {
         initial,
         changes: changes
             .map(|(b, c)| {
-                Ok(MeterChangeV1 {
+                Ok(MeterChangeV9 {
                     bar: bar(*b)?,
                     meter: MeterText(c.meter),
                     grouping: c.grouping.map(GroupingText),
+                    symbol: symbol_to_file(c.symbol),
                 })
             })
             .collect::<Result<_, SaveError>>()?,
@@ -343,10 +346,20 @@ fn meter_to_file(map: &MeterMap, bars: &[BarId]) -> Result<MeterMapV1, SaveError
 }
 
 /// A meter and its grouping. O(1).
-fn meter_v1(change: MeterChange) -> MeterV1 {
-    MeterV1 {
+fn meter_v1(change: MeterChange) -> MeterV9 {
+    MeterV9 {
         meter: MeterText(change.meter),
         grouping: change.grouping.map(GroupingText),
+        symbol: symbol_to_file(change.symbol),
+    }
+}
+
+/// The sign of a time signature; `None` for numbers, which are not written. O(1).
+const fn symbol_to_file(symbol: MeterSymbol) -> Option<MeterSymbolV9> {
+    match symbol {
+        MeterSymbol::Numbers => None,
+        MeterSymbol::Common => Some(MeterSymbolV9::Common),
+        MeterSymbol::Cut => Some(MeterSymbolV9::Cut),
     }
 }
 
@@ -919,26 +932,39 @@ pub(crate) fn to_parts(file: FileV4) -> Result<DocumentParts, LoadError> {
     })
 }
 
-/// A meter change. O(1).
-const fn meter_change(meter: MeterText, grouping: Option<GroupingText>) -> MeterChange {
+/// A meter change; the meter map refuses a sign that is not its meter's. O(1).
+const fn meter_change(
+    meter: MeterText,
+    grouping: Option<GroupingText>,
+    symbol: Option<MeterSymbolV9>,
+) -> MeterChange {
     MeterChange {
         meter: meter.0,
         grouping: match grouping {
             Some(g) => Some(g.0),
             None => None,
         },
+        symbol: match symbol {
+            Some(MeterSymbolV9::Common) => MeterSymbol::Common,
+            Some(MeterSymbolV9::Cut) => MeterSymbol::Cut,
+            None => MeterSymbol::Numbers,
+        },
     }
 }
 
 /// The meter map, refusing two entries of one kind at one bar (a re-save would keep only one).
 /// O(entries × log entries).
-fn meter_from_file(meter: MeterMapV1, bars: &Bars) -> Result<MeterMap, LoadError> {
+fn meter_from_file(meter: MeterMapV9, bars: &Bars) -> Result<MeterMap, LoadError> {
     let model = |e: orchestra_core_time::MeterMapError| {
         LoadError::Document(orchestra_core_model::DocumentError::MeterMap(e))
     };
     let twice = |what: &str, bar: u64| content(format!("two {what} at bar {bar}"));
-    let mut map =
-        MeterMap::new(meter_change(meter.initial.meter, meter.initial.grouping)).map_err(model)?;
+    let mut map = MeterMap::new(meter_change(
+        meter.initial.meter,
+        meter.initial.grouping,
+        meter.initial.symbol,
+    ))
+    .map_err(model)?;
     for c in meter.changes {
         let index = bars.of(c.bar)?;
         if index.get() == 0 {
@@ -947,7 +973,7 @@ fn meter_from_file(meter: MeterMapV1, bars: &Bars) -> Result<MeterMap, LoadError
             ));
         }
         if map
-            .set_meter_change(index, meter_change(c.meter, c.grouping))
+            .set_meter_change(index, meter_change(c.meter, c.grouping, c.symbol))
             .map_err(model)?
             .is_some()
         {

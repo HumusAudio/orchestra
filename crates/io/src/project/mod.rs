@@ -66,7 +66,9 @@ pub use migrate::MigrationError;
 /// - **7** (F2.22e1, ADR-0068): what an instrument is, in its track (`kind`).
 /// - **8** (F2.22e3a, ADR-0068 AC1): the short form of an instrument's name, in its track
 ///   (`abbreviation`).
-pub const FORMAT_VERSION: u32 = 8;
+/// - **9** (F2.22b4, ADR-0018 §7): the sign a time signature is drawn with, C or the cut C
+///   (`symbol`).
+pub const FORMAT_VERSION: u32 = 9;
 
 /// The extension of a project file, without the dot (ADR-0029 S14): `Name.orchestra`. The file
 /// choosers' filter uses it (ADR-0050 DG4, F2.12a5a), so the program has one spelling of it.
