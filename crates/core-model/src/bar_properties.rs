@@ -21,6 +21,11 @@
 //! ottava lines), and the missing rests come before it ([`grow_at_start`]; the owner's request of
 //! 2026-12-31).
 //!
+//! ## A bar made a pickup loses its beginning
+//! The same the other way (F2.22b5): the silence every part begins with goes first, and only then
+//! the rests at the end ([`shrink_at_start`]). So a pickup made normal and a pickup again is what it
+//! was, even when it ends with rests of its own.
+//!
 //! ## A silent pickup has rests of its own length
 //! A quarter rest in a pickup of a quarter, not the whole-bar sign, which reads as a full bar of
 //! silence (the owner's choice of 2026-12-31; `crate::step_input::empty_bar_rests`). Any other bar
@@ -41,6 +46,7 @@ use crate::id::{BarId, EventId, VoiceId};
 use crate::marks::ScorePoint;
 use crate::meter_command::MeterMode;
 use crate::rewrite::{PointKind, is_plain_rest, move_marks};
+use crate::tempo_mark::TempoMarkChange;
 
 /// What a bar is, beyond its music: the content of the *Measure properties…* dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -252,12 +258,61 @@ pub(crate) fn resize_bar(
     } else {
         Duration::ZERO
     };
-    // Where the old bar ends now, for the rests after the music.
-    let old = old.checked_add(shift)?;
+    // Where the old bar ends now, for the rests after the music that moved.
+    let mut moved_end = old.checked_add(shift)?;
+    // At most one of the two moves anything: the first needs music shorter than the new bar, the
+    // second music longer than it.
+    if is_pickup(tx.document(), index) {
+        moved_end = shrink_at_start(tx, &voices, (bar, index), (moved_end, new))?;
+    }
     for voice in voices {
-        fit_rests(tx, voice, (bar, index), (old, new))?;
+        // A silent voice has not moved: its rests still end where the old bar did. Measured against
+        // the moved end it would look like a voice that stopped early, and be left short.
+        let (_, content) = tx
+            .document()
+            .voice(voice)
+            .ok_or(DocumentError::UnknownVoice(voice))?;
+        let silent = is_silent(content, content.events_at(index));
+        let end = if silent { old } else { moved_end };
+        fit_rests(tx, voice, (bar, index), (end, new))?;
     }
     Ok(())
+}
+
+/// Whether `events`, those of `voice` in one bar, are only whole-bar rests and plain rests.
+/// O(events).
+fn is_silent(voice: &crate::document::Voice, events: &[PlacedEvent]) -> bool {
+    events.iter().all(|placed| {
+        is_plain_rest(placed.event(), voice.home_staff()) || is_whole_bar_rest(placed.event())
+    })
+}
+
+/// A voice and its events in the bar that changes, copied.
+type VoiceEvents = (VoiceId, Vec<PlacedEvent>);
+
+/// The voices of `voices` that have music in the bar at `index`, `old` long, with their events, and
+/// where the longest of all the voices ends (`old` at least). A silent voice, a whole-bar rest or
+/// plain rests, is left out: it gets the rests of an empty bar anyway ([`fit_rests`]).
+///
+/// # Complexity
+/// O(events of the bar), copied because the edits that follow change the document.
+fn voices_with_music(
+    doc: &Document,
+    voices: &[VoiceId],
+    index: BarIndex,
+    old: Duration,
+) -> Result<(Vec<VoiceEvents>, Duration), DocumentError> {
+    let mut end = old;
+    let mut moving = Vec::new();
+    for &voice in voices {
+        let (_, content) = doc.voice(voice).ok_or(DocumentError::UnknownVoice(voice))?;
+        let events = content.events_at(index);
+        end = end.max(music_end(content, events, old)?);
+        if !is_silent(content, events) {
+            moving.push((voice, events.to_vec()));
+        }
+    }
+    Ok((moving, end))
 }
 
 /// Moves the music of a pickup, `old` long, to the end of the bar it has become, `new` long, with
@@ -276,24 +331,7 @@ fn grow_at_start(
     (bar, index): (BarId, BarIndex),
     (old, new): (Duration, Duration),
 ) -> Result<Duration, CommandError> {
-    let mut end = old;
-    // The voices to move, with their events: one that is silent, whole-bar rest or plain rests,
-    // gets the rests of an empty bar anyway (`fit_rests`).
-    let mut moving: Vec<(VoiceId, Vec<PlacedEvent>)> = Vec::new();
-    for &voice in voices {
-        let (_, content) = tx
-            .document()
-            .voice(voice)
-            .ok_or(DocumentError::UnknownVoice(voice))?;
-        let events = content.events_at(index);
-        end = end.max(music_end(content, events, old)?);
-        let silent = events.iter().all(|placed| {
-            is_plain_rest(placed.event(), content.home_staff()) || is_whole_bar_rest(placed.event())
-        });
-        if !silent {
-            moving.push((voice, events.to_vec()));
-        }
-    }
+    let (moving, end) = voices_with_music(tx.document(), voices, index, old)?;
     if end >= new || moving.is_empty() {
         return Ok(Duration::ZERO);
     }
@@ -314,6 +352,150 @@ fn grow_at_start(
         Ok(Some(ScorePoint::new(bar, point.offset.checked_add(shift)?)))
     })?;
     Ok(shift)
+}
+
+/// Takes away the silence a bar begins with, now that it is a pickup `new` long where it was `old`:
+/// the opposite of [`grow_at_start`]. Answers where the bar's old end is now: `old` itself when
+/// nothing moves.
+///
+/// Every voice and mark moves back by the same amount, so that no part slips against another: the
+/// silence **common** to the voices with music, and no more than what the bar has too much of. A
+/// voice that plays from the start therefore keeps everything in place, and only the rests at the
+/// end go (`fit_rests`, as for any other bar).
+///
+/// A dynamic or the start of a line that stood on the silence goes to the start of the pickup. When
+/// the marks would not all find a place there ([`marks_fit`]) nothing moves: no mark is ever lost,
+/// and the + says that the bar holds too much.
+///
+/// # Complexity
+/// O(events of the bar) edits, plus those of [`move_marks`].
+fn shrink_at_start(
+    tx: &mut Transaction<'_>,
+    voices: &[VoiceId],
+    (bar, index): (BarId, BarIndex),
+    (old, new): (Duration, Duration),
+) -> Result<Duration, CommandError> {
+    let (moving, end) = voices_with_music(tx.document(), voices, index, old)?;
+    if end <= new || moving.is_empty() {
+        return Ok(old);
+    }
+    let mut shift = end.checked_sub(new)?;
+    // For each voice, how many plain rests it begins with; what comes after them starts its music.
+    let mut leading = Vec::with_capacity(moving.len());
+    for (voice, events) in &moving {
+        let (_, content) = tx
+            .document()
+            .voice(*voice)
+            .ok_or(DocumentError::UnknownVoice(*voice))?;
+        let home = content.home_staff();
+        let rests = events
+            .iter()
+            .take_while(|placed| is_plain_rest(placed.event(), home))
+            .count();
+        // There is always one: a voice of rests alone is not among the moving ones.
+        let music = events
+            .get(rests)
+            .map_or(Duration::ZERO, PlacedEvent::offset);
+        shift = shift.min(music);
+        leading.push((rests, music));
+    }
+    if shift.is_zero() || !marks_fit(tx.document(), bar, shift) {
+        return Ok(old);
+    }
+    for ((voice, events), (rests, music)) in moving.into_iter().zip(leading) {
+        // The rests that begin in the silence taken away go; the last of them may reach past it, and
+        // `rest` is then where the silence that stays must be written again up to.
+        let mut rest = Duration::ZERO;
+        for (i, placed) in events.iter().enumerate() {
+            if i < rests && placed.offset() < shift {
+                tx.apply(Edit::Remove(ObjectRef::Event(placed.event().id())))?;
+                rest = events
+                    .get(i.saturating_add(1))
+                    .map_or(music, PlacedEvent::offset);
+                continue;
+            }
+            // In order, so that grace notes at the same place stay in theirs.
+            let offset = placed.offset().checked_sub(shift)?;
+            replace_event_at(tx, voice, bar, offset, placed.event().clone())?;
+        }
+        if rest > shift {
+            let to = rest.checked_sub(shift)?;
+            crate::step_input::fill_rests(tx, voice, bar, Duration::ZERO, to)?;
+        }
+    }
+    move_marks(tx, &|_, point, _| {
+        if point.bar != bar || point.offset.is_zero() {
+            return Ok(None);
+        }
+        // What stood on the silence goes to the start.
+        let offset = point.offset.max(shift).checked_sub(shift)?;
+        Ok(Some(ScorePoint::new(bar, offset)))
+    })?;
+    Ok(end.checked_sub(shift)?)
+}
+
+/// Whether the marks of `bar` all keep a place of their own when its first `shift` goes and what
+/// stood there moves to its start ([`shrink_at_start`]). They do not when:
+/// - a clef, a key, a tempo or a pass rule would end up on the barline, where another may be in force
+///   already, and where the first bar of the score allows none (`Edit::Insert`);
+/// - a hairpin, an ottava line, a pass rule or a gradual tempo would have no length left;
+/// - two dynamics of the same scope would be at one point.
+///
+/// # Complexity
+/// O(marks of the score), plus O(d²) for the d dynamics on the silence of one instrument (one or
+/// two).
+fn marks_fit(doc: &Document, bar: BarId, shift: Duration) -> bool {
+    // Whether a point is moved to the bar's start, or is there already.
+    let at_start = |point: ScorePoint| point.bar == bar && point.offset <= shift;
+    // The same, for what stands after the barline now and would be on it.
+    let onto_barline = |point: ScorePoint| at_start(point) && !point.offset.is_zero();
+    let collapses = |start: ScorePoint, end: ScorePoint| at_start(start) && at_start(end);
+    let instruments_fit = doc.instruments().all(|instrument| {
+        let on_silence: Vec<_> = instrument
+            .dynamics()
+            .iter()
+            .filter(|d| at_start(d.at()))
+            .map(|d| d.placement().scope)
+            .collect();
+        let twice = on_silence
+            .iter()
+            .enumerate()
+            .any(|(i, scope)| on_silence.iter().take(i).any(|other| other == scope));
+        !twice
+            && !instrument
+                .hairpins()
+                .iter()
+                .any(|h| collapses(h.start(), h.end()))
+            && !instrument
+                .ottavas()
+                .iter()
+                .any(|o| collapses(o.start(), o.end()))
+            && !instrument
+                .pass_rules()
+                .iter()
+                .any(|r| onto_barline(r.start()) || collapses(r.start(), r.end()))
+            && !instrument
+                .key_overrides()
+                .as_slice()
+                .iter()
+                .any(|m| onto_barline(m.point()))
+            && !instrument
+                .staves()
+                .iter()
+                .flat_map(|staff| staff.clef_changes().as_slice())
+                .any(|m| onto_barline(m.point()))
+    });
+    instruments_fit
+        && !doc
+            .key_changes()
+            .as_slice()
+            .iter()
+            .any(|m| onto_barline(m.point()))
+        && !doc.tempo_marks().as_slice().iter().any(|m| {
+            onto_barline(m.point())
+                || matches!(m.value().change(), Some(TempoMarkChange::Gradual(g))
+                    if collapses(m.point(), g.end))
+        })
 }
 
 /// Makes the rests of `voice` in one bar fit its length, `new` where it was `old`. A voice that ended

@@ -524,16 +524,38 @@ fn the_first_bar_becomes_a_pickup() {
     );
     open_properties(&mut window, &mut list);
     key(&mut window, &mut list, NamedKey::ArrowUp, PLAIN);
-    // The check box stays as it was saved: the user turns it off.
-    for _ in 0..2 {
-        key(&mut window, &mut list, NamedKey::Tab, PLAIN);
-    }
-    key(&mut window, &mut list, NamedKey::Space, PLAIN);
+    // The check box goes off by itself, though the dialog was opened again (F2.22b5).
     key(&mut window, &mut list, NamedKey::Enter, PLAIN);
     assert_eq!(irregular(&window), []);
     assert_eq!(silent_bars(&window), 3);
     assert_eq!(document(&window).meter_map().uncounted_bars(), []);
     assert_eq!(marks(&window), []);
+}
+
+/// The check box of a pickup opened again is the user's as soon as they touch it: turned off and on,
+/// it stays on with another kind (F2.22b5).
+#[test]
+fn a_touched_check_box_stays() {
+    let (mut window, mut list) = window(3);
+    open_properties(&mut window, &mut list);
+    key(&mut window, &mut list, NamedKey::ArrowDown, PLAIN);
+    key(&mut window, &mut list, NamedKey::Enter, PLAIN);
+    open_properties(&mut window, &mut list);
+    for _ in 0..2 {
+        key(&mut window, &mut list, NamedKey::Tab, PLAIN);
+    }
+    key(&mut window, &mut list, NamedKey::Space, PLAIN);
+    key(&mut window, &mut list, NamedKey::Space, PLAIN);
+    for _ in 0..2 {
+        key(&mut window, &mut list, NamedKey::Tab, SHIFT);
+    }
+    key(&mut window, &mut list, NamedKey::ArrowUp, PLAIN);
+    key(&mut window, &mut list, NamedKey::Enter, PLAIN);
+    assert_eq!(irregular(&window), []);
+    assert_eq!(
+        document(&window).meter_map().uncounted_bars(),
+        [BarIndex::FIRST]
+    );
 }
 
 /// AH12: the check box *Pickup* turned on goes off with another kind, and stays when the user has

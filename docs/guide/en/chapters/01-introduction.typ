@@ -591,7 +591,8 @@ Measure properties…*:
 
 - *Pickup measure*: the few beats before the first full measure. Orchestra proposes one beat; type another length
   if you need it, such as `3/8`. On the first measure of the score it also turns on *Exclude from the measure
-  count*, so that the first full measure is number 1; you can turn it off.
+  count*, so that the first full measure is number 1; you can turn it off. If you then choose another
+  kind, it turns off by itself.
 - *Incomplete or longer*: for example the short measure before a repeat sign. To make one, you can also just type
   another length.
 - *Free, without a time signature*: a cadenza.
@@ -603,8 +604,10 @@ Measure properties…*:
 
 Rests follow the new length: they are added to a longer measure, and those that no longer fit go away. Your notes
 always stay. A pickup made longer, or normal again, gets its rests at the start: the notes keep their place before the
-next measure. A pickup without notes has rests of its own length: a quarter rest for a quarter. If the notes are too many for the measure, a small *+* appears above it; a small *−* marks a measure shorter
-than its time signature. The two signs are only on the screen.
+next measure. The other way round, a measure made a pickup first loses the rests that all the parts begin with, then
+those at the end: the notes again stay next to the following measure. A pickup without notes has rests of its own
+length: a quarter rest for a quarter. If the notes are too many for the measure, a small *+* appears above it; a small
+*−* marks a measure shorter than its time signature. The two signs are only on the screen.
 
 #screenshot(
   "/dist/screenshots/score-window-pickup.png",

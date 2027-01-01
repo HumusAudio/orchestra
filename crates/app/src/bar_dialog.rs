@@ -14,7 +14,8 @@
 //!
 //! # A pickup is not counted (AH12)
 //! Choosing *Pickup* on the first bar of the score turns the check box on, so that the first full bar
-//! is number 1. The user can turn it off; if they have not touched it, another kind takes it back.
+//! is number 1. The user can turn it off; if they have not touched it, another kind takes it back,
+//! also when the bar was a pickup already when the dialog opened (F2.22b5).
 //!
 //! # Cost
 //! A key typed: O(1) texts and a layout of the dialog.
@@ -137,7 +138,8 @@ pub(crate) struct BarDialog {
     length: String,
     /// The check box.
     uncounted: bool,
-    /// Whether the check box was turned on by choosing *Pickup* and not by the user.
+    /// Whether the check box goes with *Pickup*, and so goes off with another kind: turned on by
+    /// choosing it, now or before the dialog opened, and not touched by the user since.
     automatic: bool,
     /// The text of the number's field now.
     restart: String,
@@ -219,7 +221,9 @@ impl BarDialog {
             kind,
             length,
             uncounted: present.uncounted,
-            automatic: false,
+            // A pickup already left out of the numbering was saved by this dialog, or is as if it had
+            // been: nothing in the file says who chose it, and the full bar it becomes counts.
+            automatic: first && kind == Kind::Pickup && present.uncounted,
             restart,
             widgets: Widgets {
                 panel,
