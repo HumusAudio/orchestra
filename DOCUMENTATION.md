@@ -12125,7 +12125,8 @@ The cases `graces` and `long_notes` measure them on 1 000 bars of one instrument
 quarters, and four voices of notes tied over 32 bars. `plain_part` is the same score without either, to compare with.
 
 The first is real: the whole performance takes 23.5 M instructions without graces and 969 M with them, because the cost
-grows with graces times notes. The second is not what the review suspected: an update among the long notes costs as much
+grows with graces times notes: 51 % is in `previous_end`, 44 % in the function that calls it, into which the compiler seems
+to have put `shorten_previous`. The second is not what the review suspected: an update among the long notes costs as much
 as computing everything (15.0 M, about 4 ms), but the walk over the bars does not even show in the profile. Notes that
 overlap all along the score carry the window to recompute from one to the next.
 

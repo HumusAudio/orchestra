@@ -12909,7 +12909,8 @@ un'acciaccatura prima di ognuna di 4 000 semiminime, e quattro voci di note lega
 partitura senza né le une né le altre, per confronto.
 
 Il primo è reale: l'esecuzione completa richiede 23,5 M di istruzioni senza abbellimenti e 969 M con, perché il costo cresce
-con gli abbellimenti moltiplicati per le note. Il secondo non è ciò che la revisione sospettava: un aggiornamento fra le
+con gli abbellimenti moltiplicati per le note: il 51 % è in `previous_end`, il 44 % nella funzione che la chiama, dove il
+compilatore sembra aver incluso `shorten_previous`. Il secondo non è ciò che la revisione sospettava: un aggiornamento fra le
 note lunghe costa quanto ricalcolare tutto (15,0 M, circa 4 ms), ma il percorso sulle battute nel profilo non si vede
 nemmeno. Le note che si sovrappongono lungo tutta la partitura portano la finestra da ricalcolare dall'una all'altra.
 
