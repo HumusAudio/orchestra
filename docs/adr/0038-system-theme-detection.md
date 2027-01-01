@@ -1,7 +1,8 @@
 # ADR-0038 — Reading the system's light/dark preference: our portal code on Linux, winit elsewhere
 
 - **Status:** Accepted (owner, 2026-11-10; S4 option (a) and S5's 250 ms chosen by the owner; S7
-  added with the owner's approval the same day, S8 by the owner on 2026-12-27, S9 on 2026-12-30)
+  added with the owner's approval the same day, S8 by the owner on 2026-12-27, S9 on 2026-12-30, S10 on
+  2027-01-01)
 - **Date:** 2026-11-10
 - **Implements:** ADR-0014 §5 (system preference detection in `platform/`, changes observed while
   the program runs), within ADR-0006 §2 (platform code only in `platform/` behind traits) and
@@ -154,6 +155,14 @@ panic) and RUSTSEC-2026-0741 (`zvariant`: small data that takes up to 1 GiB, and
 `zbus` 5.19.2 and `zvariant` 5.15.2. The exact pin of S2 moves from 5.19.0 to **5.19.2**; AccessKit
 accepts it (`^5.19`), so the tree still has one copy. No exception is added to `deny.toml`. S8 stays: its
 fix exists only in zbus 6.
+
+### S10 — One more advisory fixed inside zbus 5 (owner, 2027-01-01)
+
+RUSTSEC-2026-0752 (published 2026-12-31: a deadlock can stop a D-Bus service from answering calls) is
+fixed in `zbus` 5.19.3. Only programs that serve objects on the bus are affected: in Orchestra that is
+AccessKit's part, for the screen readers; our own code is a client alone. The exact pin moves from
+5.19.2 to **5.19.3**, with the same dependencies; as in S9, one copy stays in the tree and no
+exception is added. S8 stays.
 
 ## Alternatives rejected
 
