@@ -261,7 +261,8 @@ Claude Code sandbox.
   and no data is exposed. No zbus 5 has the fix. Same exit, with zbus 6.9.0 or later.
 - When a fix exists in the versions we can use, we update instead of ignoring: RUSTSEC-2026-0740 and
   -0741 (one message that ends the connection to D-Bus, uses up memory or causes a panic) are gone
-  with `zbus` 5.19.2 and `zvariant` 5.15.2 (ADR-0038 S9). `zbus` is pinned exactly in `Cargo.toml`, so
+  with `zbus` 5.19.2 and `zvariant` 5.15.2 (ADR-0038 S9), and RUSTSEC-2026-0752 (a deadlock that stops a D-Bus service
+  from answering) with `zbus` 5.19.3 (S10). `zbus` is pinned exactly in `Cargo.toml`, so
   such an update is always a deliberate change.
 
 ### Line endings and ignored files
