@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.93, approvata dal proprietario il 2027-01-01.**
+> **Stato di questo documento: v1.94, approvata dal proprietario il 2027-01-01.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -81,7 +81,7 @@ possono condividere una PR, se il proprietario è d'accordo).
 | Orizzonte | Fasi | Obiettivo | Stima grezza |
 |---|---|---|---|
 | **Breve** | F0+ raccordo, **F1** | Il "motore" senza interfaccia: tempo esatto, modello unico a due strati, forma, comandi e undo, playback derivato, file di progetto v1 | 25–35 sessioni |
-| **Medio** | **F2A** fondamenta UI, **F2B** notazione, **F3** audio e timeline DAW | Il primo programma usabile: si scrive una partitura, la si vede come spartito e come DAW, la si ascolta, la si salva | 125–165 sessioni |
+| **Medio** | **F2A** fondamenta UI, **F2B** notazione, **F2C** segni da scrivere, **F3** audio e timeline DAW | Il primo programma usabile: si scrive una partitura, la si vede come spartito e come DAW, la si ascolta, la si salva | 175–215 sessioni, di cui circa 110 già fatte |
 | **Lungo** | **F4** plugin, **F5** video, **F6** prima alpha pubblica, oltre | Programma completo nelle tre anime, distribuito sulle tre piattaforme | da stimare a fine F3 |
 
 Le stime del medio e lungo termine sono **ordini di grandezza**: verranno ricalcolate alla
@@ -1347,7 +1347,8 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 | F2.22b4 | **Tempo ordinario e tagliato** (C e C tagliato): oggi non sono nel modello; cambio di formato del file con migrazione. Prima una breve analisi con le scelte del proprietario | ✅ PR #202 | 1 |
 | F2.23a | **Benchmark di fase, le misure**: `cargo xtask timings` (tempi veri, anche in una finestra), benchmark con molti abbellimenti e note lunghe; risultati nell'ADR-0007. Partitura normale entro tutti i budget; scorrimento 165 e zoom 136 fotogrammi/s senza GPU | ✅ PR #203 | 1 |
 | F2.23b | **Abbellimenti nell'esecuzione** (D5): via la ricerca della nota precedente fra tutte quelle dello strumento; il risultato suonato resta identico, il guadagno si legge nel benchmark `graces`. Prima una breve analisi | ✅ PR #204 | 0,5 |
-| F2.24 | **Chiusura fase**: guide, documentazione, PR | ⬜ | 1–2 |
+| F2.24a | **Chiusura fase, le guide**: il primo capitolo diviso in quattro, nuovo capitolo *Il tuo primo brano* con i tasti provati da un test, testi superati corretti | ✅ PR #205 | 1 |
+| F2.24b | **Chiusura fase, tappa M2B**: prova a mano su Linux e Windows, riassunto della fase nella ROADMAP, stime e decisioni aperte riviste | 🔄 | 0,5 |
 
 - **F2.15c** Trovato il 2026-12-01 eseguendo `cargo xtask check` per F2.15b: il test
   `any_text_and_selection_are_described_exactly` (`crates/ui/tests/field_access.rs`) si aspetta un
@@ -1782,7 +1783,23 @@ la partitura), vista notazione, inserimento note da tastiera, tutto via comandi.
 
 **Tappa M2B.**
 
-### F3 — Motore audio e timeline DAW (40–65 sessioni)
+### F2C — Ciò che si vede ma non si può ancora scrivere (8–12 sessioni)
+
+**Obiettivo:** scrivere un brano vero, non solo le note. Il modello, l'incisione e la riproduzione conoscono
+già quasi tutti questi segni: mancano i comandi nell'interfaccia. Prima di F3, così la musica che si
+ascolterà sarà completa (scelta AL1 del proprietario, 2027-01-01). Ogni passo comincia con la sua analisi.
+
+| ID | Passo | Stato | Stima |
+|---|---|---|---|
+| F2C.01 | **Taglia, copia e incolla nella partitura**: oggi quei comandi valgono solo per le caselle di testo | ⬜ | 2 |
+| F2C.02 | **Articolazioni, ornamenti e corone** | ⬜ | 1 |
+| F2C.03 | **Cambi di chiave** | ⬜ | 1 |
+| F2C.04 | **Indicazioni di tempo**: metronomo, parole, *rall.* e *accel.* | ⬜ | 1–2 |
+| F2C.05 | **Ritornelli, volte e salti**; con questo passo, il rifiuto dei file di D28 | ⬜ | 1–2 |
+| F2C.06 | **Abbellimenti**: acciaccature, appoggiature, note dopo | ⬜ | 1 |
+| F2C.07 | **Titolo e autore** sulla prima pagina; poi la chiusura della fase | ⬜ | 1–2 |
+
+### F3 — Motore audio e timeline DAW (55–90 sessioni)
 
 **Obiettivo:** ascoltare. Motore in tempo reale con le regole ferree di §5 di CLAUDE.md, vista
 DAW srotolata collegata allo spartito, mixer essenziale, tracce audio.
@@ -1961,11 +1978,11 @@ modifica.
 | D21 | Cambio di metro: mantenere le battute o riscrivere la musica | F1.11 | **chiusa** 2026-11-04: ADR-0026 (riscrivere di default, mantenere come modalità) |
 | D22 | Intonazione (temperamenti, intonazione naturale, segni di comma): in quale passo | F1.13 | **chiusa** 2026-11-05: ADR-0027 (12-TET con microtoni esatti ora, intonazioni dopo F3.04) |
 | D23 | Prima prova a mano su macOS (quando il proprietario avrà un Mac) | F6 | aperta |
-| D24 | Prova su una macchina virtuale GNOME vera (decorazioni, portali, tema di sistema) | F2B | aperta |
+| D24 | Prova su una macchina virtuale GNOME vera (decorazioni, portali, tema di sistema) | F6 | aperta (spostata da F2B a F6, prima dell'alpha pubblica: proprietario, 2027-01-01) |
 | D25 | Registro degli errori per gli sviluppatori (ADR-0054 AR8) | F6 | aperta |
 | D26 | Font di ripiego per il cinese, il giapponese e il coreano | F6 | aperta |
 | D27 | Revisione del glossario da parte di madrelingua (49 voci marcate `review`) | F6 | aperta |
-| D28 | File con un segno di due o quattro battute che ripete battute sotto un segno %: oggi suona silenzio; rifiutare il file o suonare le battute dietro al segno | da fissare | aperta |
+| D28 | File con un segno di due o quattro battute che ripete battute sotto un segno %: oggi suona silenzio; rifiutare il file o suonare le battute dietro al segno | F2C.05 | **chiusa** 2027-01-01: rifiutare il file con un messaggio chiaro (l'interfaccia lo impedisce già); da realizzare in F2C.05 |
 
 Nota su **D20**: `notation-layout` non dipende da `ui`, quindi in teoria si potrebbe incidere la
 musica su immagini PNG (headless) subito dopo la Fase 1, vedendo prima i risultati musicali.
@@ -2173,3 +2190,4 @@ raccomandato.
 | 2027-01-01 | 1.91 | F2.22b4 fatto (PR #202; prova a mano ok, dettagli confermati): C e C tagliato, scelte AI1–AI8 come raccomandate, file di progetto versione 9; il C tagliato per 4/2 in "Oltre"; prossimo passo F2.23 | proprietario |
 | 2027-01-01 | 1.92 | F2.23 diviso in F2.23a e F2.23b; F2.23a fatto (PR #203; AJ1–AJ8 come raccomandate, misura in finestra del proprietario): partitura normale entro tutti i budget; sulla pesante gli sforamenti restano così, e anche le note lunghe (D6); la spaziatura si riprende con la sua finestra; F2.23b corregge solo gli abbellimenti (D5); prossimo passo F2.23b | proprietario |
 | 2027-01-01 | 1.93 | F2.23b fatto (PR #204; AK1–AK5 come raccomandate): gli abbellimenti trovano la nota da cui prendono il tempo con un indice, il suono non cambia; punto D5 chiuso, F2.23 completa; prossimo passo F2.24 (chiusura della fase) | proprietario |
+| 2027-01-01 | 1.94 | F2.24 diviso in F2.24a (guide, PR #205, capitolo *Il tuo primo brano* provato dal proprietario) e F2.24b (tappa M2B); nuova fase **F2C** prima di F3, con sette passi (AL1, AM1); stime ricalcolate con i dati di F2B (circa 60 PR di passo in un mese contro 35–50 sessioni stimate): F3 55–90, F2C 8–12, medio termine 175–215; D24 spostata a F6; D28 chiusa (rifiutare il file, in F2C.05); prossimo passo F2C.01 dopo la prova di M2B | proprietario |
