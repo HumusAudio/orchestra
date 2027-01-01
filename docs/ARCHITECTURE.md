@@ -31,7 +31,7 @@ There is **one project document** (`orchestra-core-model`). Notation, DAW and vi
 | `crates/app` | `orchestra-app` (binaries `orchestra` and the developer tool `orchestra-screenshots`, ADR-0041) | Wiring only; the views shared by both binaries; the screenshot scene catalogue |
 | `crates/test-support` | `orchestra-test-support` | Test-only helpers: per-thread allocation-counting global allocator (ADR-0016), `TempDir` (a fresh folder per test, removed when dropped); `[dev-dependencies]` only |
 | `crates/test-scores` | `orchestra-test-scores` | Test-only deterministic generators of the reference scores (ADR-0031); `[dev-dependencies]` only |
-| `xtask` | `xtask` | Automation: `cargo xtask check/guides/screenshots/bench/setup` |
+| `xtask` | `xtask` | Automation: `cargo xtask check/guides/screenshots/bench/timings/setup` |
 | `spikes/` (separate workspace) | — | Time-boxed evaluation prototypes; never part of release builds |
 
 ## Dependency rules ("only downwards")

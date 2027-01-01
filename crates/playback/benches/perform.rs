@@ -11,6 +11,21 @@
 //! - `update_dynamic`: the update after one dynamic is added to the first piano, which rebuilds the
 //!   piano's timelines and reads the velocities of its notes again (ADR-0027 H11).
 //!
+//! # Graces and long notes (SCALETTA F2.23a, points D5 and D6 of the review of 2026-11-08)
+//! Two scans of this crate are linear where an index would do: every grace note looks for the note
+//! before it among **all** the notes of its instrument (`previous_end`, `shorten_previous`), and
+//! every update walks the bars that long notes cover (`Summary::new`). The reference scores have
+//! almost no graces and no long notes, so nothing measured them. The cases `graces` and `long_notes`
+//! of `full` and `update_note` do, on a score of 1 000 bars of one instrument: an acciaccatura before
+//! each of its 4 000 quarters, or four voices of notes tied over 32 bars. `plain_part` is the same
+//! score of quarters without graces, to compare with.
+//!
+//! First run (2027-01-01): `full` 23.5 M instructions plain and 969 M with the graces, 51 % of them in
+//! `previous_end` and 44 % in the function that calls it, into which the compiler seems to have put
+//! `shorten_previous` (it has no line of its own in the profile). With the long notes the update costs as much as `full` (15.0 M): not for the scan
+//! of `Summary::new`, which does not show in the profile, but because notes that overlap all along the
+//! score carry the window to recompute from one to the next over most of it.
+//!
 //! # The score
 //! The heavy plain score of `orchestra-test-scores` (ADR-0031; 1 000 bars, 30 staves, 41
 //! voices), with a level
@@ -40,10 +55,12 @@ use std::hint::black_box;
 
 use gungraun::prelude::*;
 use orchestra_core_model::{
-    Articulation, ArticulationSet, ChangeSet, Command, Document, DynamicLevel, DynamicMark,
-    DynamicPlacement, Editor, EventChange, HairpinShape, MarkSpec, ScorePoint,
+    Alteration, Articulation, ArticulationSet, BaseValue, ChangeSet, Clef, Command, Document,
+    DocumentBuilder, DynamicLevel, DynamicMark, DynamicPlacement, Editor, EventChange, Grace,
+    GraceAttach, GraceKind, HairpinShape, Interval, Key, MarkSpec, Metronome, Mode, NoteValue,
+    Pitch, Placement, ScorePoint, Step, TempoMark, Tie,
 };
-use orchestra_core_time::{BarIndex, Duration};
+use orchestra_core_time::{BarIndex, Duration, Meter, MeterChange, MeterMap, Rational, Tempo};
 use orchestra_playback::{Performance, Unrolled};
 
 // The plain preset of the reference scores (ADR-0031): `plain(size, instruments)`.
@@ -92,8 +109,10 @@ fn setup_full() -> (Document, Unrolled) {
 }
 
 // The document after `command`, its updated path, the performance before and the change set.
-fn after(command: fn(&Document) -> Command) -> (Document, Unrolled, Performance, ChangeSet) {
-    let mut editor = editor();
+fn after(
+    mut editor: Editor,
+    command: fn(&Document) -> Command,
+) -> (Document, Unrolled, Performance, ChangeSet) {
     let mut path = Unrolled::new(editor.document()).unwrap();
     let performance = Performance::new(editor.document(), &path).unwrap();
     let command = command(editor.document());
@@ -101,6 +120,81 @@ fn after(command: fn(&Document) -> Command) -> (Document, Unrolled, Performance,
     let doc = editor.document().clone();
     path.update(&doc, &changes).unwrap();
     (doc, path, performance, changes)
+}
+
+// What the score of one instrument holds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    // Quarters.
+    Plain,
+    // Quarters, each with an acciaccatura before it.
+    Graces,
+    // Four voices of whole notes tied over 32 bars, each voice 8 bars after the one before.
+    LongNotes,
+}
+
+// A score of 1 000 bars of 4/4 for one instrument, holding `part`.
+fn one_part(part: Part) -> Document {
+    let quarter = |n| Duration::from_rational(Rational::new(n, 4).unwrap());
+    let meters = MeterMap::new(MeterChange::new(Meter::new(&[4], 4).unwrap())).unwrap();
+    let tempo = Tempo::new(quarter(1), Rational::from_integer(120).unwrap()).unwrap();
+    let mut b = DocumentBuilder::new(
+        meters,
+        TempoMark::immediate(None, Metronome::shown(tempo)).unwrap(),
+        Key::traditional(0, Mode::Major).unwrap(),
+    )
+    .unwrap();
+    let bars: Vec<_> = (0..1_000).map(|_| b.add_bar().unwrap()).collect();
+    let track = b
+        .add_instrument_track("Flute", Interval::new(0, Rational::ZERO), &[Clef::TREBLE])
+        .unwrap();
+    let (voice, staff) = {
+        let instrument = b.document().track(track).unwrap().instrument();
+        (instrument.voices()[0].id(), instrument.staves()[0].id())
+    };
+    let pitch = Pitch::new(Step::C, Alteration::NATURAL, 5);
+    if part == Part::LongNotes {
+        let more: Vec<_> = (0..3).map(|_| b.add_voice(staff).unwrap()).collect();
+        for (v, voice) in std::iter::once(voice).chain(more).enumerate() {
+            let mut before = None;
+            for (i, &bar) in bars.iter().enumerate() {
+                let at = Placement::new(voice, bar, Duration::ZERO);
+                let whole = NoteValue::plain(BaseValue::Whole);
+                let note = b.add_chord(at, whole, &[pitch]).unwrap().notes[0];
+                // A new note every 32 bars, at another bar in each voice.
+                if let Some(before) = before
+                    && (i + 8 * v) % 32 != 0
+                {
+                    b.set_tie(before, Tie::To(note)).unwrap();
+                }
+                before = Some(note);
+            }
+        }
+        return b.build().unwrap();
+    }
+    for &bar in &bars {
+        for beat in 0..4 {
+            let at = Placement::new(voice, bar, quarter(beat));
+            if part == Part::Graces {
+                let grace = Grace {
+                    kind: GraceKind::Acciaccatura,
+                    attach: GraceAttach::Before,
+                };
+                let value = NoteValue::plain(BaseValue::Eighth);
+                b.add_grace_chord(at, grace, value, &[pitch]).unwrap();
+            }
+            b.add_chord(at, NoteValue::plain(BaseValue::Quarter), &[pitch])
+                .unwrap();
+        }
+    }
+    b.build().unwrap()
+}
+
+// The score of one part and its path.
+fn setup_part(part: Part) -> (Document, Unrolled) {
+    let doc = one_part(part);
+    let path = Unrolled::new(&doc).unwrap();
+    (doc, path)
 }
 
 // An accent on the first chord of the first piano's first voice in bar 500.
@@ -128,7 +222,7 @@ fn dynamic(doc: &Document) -> Command {
         instrument: instrument.id(),
         at: ScorePoint::new(
             doc.bars().id_at(BarIndex::new(500)).unwrap(),
-            Duration::from_rational(orchestra_core_time::Rational::new(1, 4).unwrap()),
+            Duration::from_rational(Rational::new(1, 4).unwrap()),
         ),
         placement: DynamicPlacement::instrument(instrument.staves()[0].id()),
         mark: DynamicMark::Level(DynamicLevel::Pp),
@@ -136,16 +230,24 @@ fn dynamic(doc: &Document) -> Command {
 }
 
 fn setup_note() -> (Document, Unrolled, Performance, ChangeSet) {
-    after(accent)
+    after(editor(), accent)
+}
+
+// The update after an accent in the score of one part.
+fn setup_part_note(part: Part) -> (Document, Unrolled, Performance, ChangeSet) {
+    after(Editor::new(one_part(part)), accent)
 }
 
 fn setup_dynamic() -> (Document, Unrolled, Performance, ChangeSet) {
-    after(dynamic)
+    after(editor(), dynamic)
 }
 
-// The whole performance of the heavy score.
+// The whole performance of a score.
 #[library_benchmark]
 #[bench::heavy(setup_full())]
+#[bench::plain_part(setup_part(Part::Plain))]
+#[bench::graces(setup_part(Part::Graces))]
+#[bench::long_notes(setup_part(Part::LongNotes))]
 fn full(input: (Document, Unrolled)) -> (Document, Unrolled, Performance) {
     let (doc, path) = input;
     let performance = black_box(Performance::new(&doc, &path).unwrap());
@@ -155,6 +257,9 @@ fn full(input: (Document, Unrolled)) -> (Document, Unrolled, Performance) {
 // The update after one note changed.
 #[library_benchmark]
 #[bench::heavy(setup_note())]
+#[bench::plain_part(setup_part_note(Part::Plain))]
+#[bench::graces(setup_part_note(Part::Graces))]
+#[bench::long_notes(setup_part_note(Part::LongNotes))]
 fn update_note(
     input: (Document, Unrolled, Performance, ChangeSet),
 ) -> (Document, Unrolled, Performance, ChangeSet) {

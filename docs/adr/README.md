@@ -14,7 +14,7 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0004](0004-two-layer-note-model.md) | Two-layer note model; tolerance threshold; unrolled timeline | Accepted |
 | [0005](0005-time-representation.md) | Exact rational time, one tempo map, derived samples and frames | Accepted |
 | [0006](0006-cross-platform-policy.md) | Cross-platform policy | Accepted |
-| [0007](0007-performance-policy.md) | Performance policy: reference hardware, budgets, real-time rules | Accepted |
+| [0007](0007-performance-policy.md) | Performance policy: reference hardware, budgets, real-time rules | Accepted (measured in milliseconds, F2.23a) |
 | [0008](0008-internationalisation.md) | Internationalisation: six languages, Fluent, glossary, parity | Accepted |
 | [0009](0009-documentation-system.md) | Documentation system: four documents, parity, trailers, Typst | Accepted |
 | [0010](0010-project-file-format.md) | Project file format: versioned with migrations | Accepted (policy; format in ADR-0029) |

@@ -12117,6 +12117,18 @@ piece uses it. The owner chose
 this density on 2026-11-07, about half the plain preset's, because it is what a real score has;
 the plain preset still measures the dense case.
 
+#### Many graces and long notes (`playback`, `benches/perform.rs`, F2.23a)
+
+The review of 2026-11-08 found two linear scans in `playback` that no score exercised (points D5 and D6): each grace note
+looks for the note before it among all the notes of its instrument, and each update walks the bars that long notes cover.
+The cases `graces` and `long_notes` measure them on 1 000 bars of one instrument: an acciaccatura before each of 4 000
+quarters, and four voices of notes tied over 32 bars. `plain_part` is the same score without either, to compare with.
+
+The first is real: the whole performance takes 23.5 M instructions without graces and 969 M with them, because the cost
+grows with graces times notes. The second is not what the review suspected: an update among the long notes costs as much
+as computing everything (15.0 M, about 4 ms), but the walk over the bars does not even show in the profile. Notes that
+overlap all along the score carry the window to recompute from one to the next.
+
 #### The phase benchmarks
 
 `benches/phase.rs` (SCALETTA F1.16c) measures **whole paths the user waits for**, end to end, on
@@ -12298,6 +12310,7 @@ cargo xtask screenshots  # render the guides' screenshots into dist/screenshots/
 cargo xtask bench        # instruction-count benchmarks (Linux; compile-only elsewhere)
 cargo xtask bench --compare main  # same, plus the regression gate against main (ADR-0017)
 cargo xtask bench --shard 1/4     # only one part of the benchmarks (ADR-0069)
+cargo xtask timings      # the budgets in milliseconds on this machine (F2.23a), never in CI
 ```
 
 `check` runs, in this order: `cargo fmt --check`, the documentation and guide parity checks,
@@ -12321,6 +12334,33 @@ On failure they point at the first difference.
 `screenshots` runs the developer tool `orchestra-screenshots` (the section "The screenshots"
 above); `guides` runs `screenshots` first, because the guides include the pictures from
 `dist/screenshots/`.
+
+### The times in milliseconds (`crates/app/examples/timings.rs`, F2.23a)
+
+The CI counts instructions, which never change from run to run; the budgets of ADR-0007 are in seconds. This tool tells
+the seconds, on the machine where it runs:
+
+```sh
+cargo xtask timings                  # the normal score: 100 bars, 10 staves
+cargo xtask timings --heavy          # the heavy one: 1000 bars, 30 staves
+cargo xtask timings meter            # only the cases whose name contains "meter"
+cargo xtask timings --window         # scrolling and zooming in a real window, start-up, memory
+```
+
+**What it measures.** Each case prepares a window one key press away from the step, draws it once (the glyphs are then in
+the cache, as in use), and times two things: the *work* (the command, the engraving, the layout, the recording) and the
+*drawing* of what changed, into an image in memory. The table gives the medians and the worst run, and the verdict looks
+at the worst. What is over its budget is marked `OVER`; it is not an error, because what to do about it is a decision.
+
+**The same steps as the benchmarks.** The prepared windows live in `crates/app/benches/steps/mod.rs`, used by the benchmark
+`notation_view` and by this tool: a count and a time of the same name are of the same thing. It is an example and not a
+program because it needs the reference scores, which only tests may use (ADR-0031).
+
+**In a window.** An image in memory says nothing of the way to the screen. `--window` opens the real window, which scrolls
+and zooms the normal score by itself for five seconds each and closes. The tool wraps the main window in an app of its own
+(`Driven`) that asks to be woken at once after every frame and ignores the user's pointer; a wake-up that finds damage
+still waiting counts no frame. It also says how long the first frame took and how much memory an empty project holds (read
+from `/proc`, so only on Linux).
 
 ### Benchmarks and property tests
 
