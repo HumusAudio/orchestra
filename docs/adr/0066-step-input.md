@@ -904,7 +904,7 @@ too much music for it moves only as far as the barline.
 The silence at the start goes first, then the rests at the end. All the parts move by the same amount, the silence
 common to those with notes; a part that plays from the start keeps everything in place. Dynamics, hairpins and ottava
 lines move with the notes, and what stood on the silence goes to the start of the pickup; what is on the barline stays.
-The same holds for a pickup made shorter. Detail of the writing, to be confirmed by the owner: when a mark would not find
+The same holds for a pickup made shorter. Detail of the writing, confirmed by the owner the same day: when a mark would not find
 a place (two dynamics at one point, a line without length, a clef, key or tempo falling on the opening barline) nothing
 moves and the + shows, rather than a mark being lost.
 

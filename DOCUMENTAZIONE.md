@@ -3912,7 +3912,9 @@ anche se finisce con delle pause. Le voci si spostano tutte della stessa quantit
 nessuna si muove. Una dinamica, o l'inizio di una forcella o di una linea d'ottava, che stava sul silenzio tolto va
 all'inizio del levare. `marks_fit` controlla prima che ogni segno trovi posto: se due dinamiche finirebbero nello stesso
 punto, se una linea resterebbe senza lunghezza o se una chiave, un'armatura o un tempo cadrebbe sulla stanghetta
-iniziale, non si sposta niente. Nessun segno si perde, e il + dice che la battuta è troppo piena.
+iniziale, non si sposta niente. Nessun segno si perde, e il + dice che la battuta è troppo piena. Nei due versi, le voci
+senza note non si spostano: `resize_bar` misura le loro pause sulla fine della battuta di prima, così ritrovano la pausa
+di battuta intera.
 
 **Un levare senza note** ha pause della sua stessa durata, una pausa di un quarto per un quarto, e non il segno di battuta
 intera: lo decide `step_input::empty_bar_rests` per ogni comando che svuota una battuta, e un cambio di metro lascia
@@ -3925,7 +3927,7 @@ fine, `Less` per una più corta, niente per una libera.
 era in levare. Se quel levare non era contato, la battuta dopo diventava 0. Ora solo un levare contato è 0, e la prima
 battuta intera è 1 in ogni caso.
 
-**Test.** `bar_properties_tests.rs` (15), un caso in più in `meter_map_cases.rs`; il test di proprietà dell'inserimento
+**Test.** `bar_properties_tests.rs` (16), un caso in più in `meter_map_cases.rs`; il test di proprietà dell'inserimento
 note ha un passo in più, il diciottesimo.
 
 #### Direzioni dei gambi scelte dall'utente (`stem`, `editor`, F2.22c2b)

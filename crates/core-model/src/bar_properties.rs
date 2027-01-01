@@ -258,17 +258,33 @@ pub(crate) fn resize_bar(
     } else {
         Duration::ZERO
     };
-    // Where the old bar ends now, for the rests after the music.
-    let mut old = old.checked_add(shift)?;
+    // Where the old bar ends now, for the rests after the music that moved.
+    let mut moved_end = old.checked_add(shift)?;
     // At most one of the two moves anything: the first needs music shorter than the new bar, the
     // second music longer than it.
     if is_pickup(tx.document(), index) {
-        old = shrink_at_start(tx, &voices, (bar, index), (old, new))?;
+        moved_end = shrink_at_start(tx, &voices, (bar, index), (moved_end, new))?;
     }
     for voice in voices {
-        fit_rests(tx, voice, (bar, index), (old, new))?;
+        // A silent voice has not moved: its rests still end where the old bar did. Measured against
+        // the moved end it would look like a voice that stopped early, and be left short.
+        let (_, content) = tx
+            .document()
+            .voice(voice)
+            .ok_or(DocumentError::UnknownVoice(voice))?;
+        let silent = is_silent(content, content.events_at(index));
+        let end = if silent { old } else { moved_end };
+        fit_rests(tx, voice, (bar, index), (end, new))?;
     }
     Ok(())
+}
+
+/// Whether `events`, those of `voice` in one bar, are only whole-bar rests and plain rests.
+/// O(events).
+fn is_silent(voice: &crate::document::Voice, events: &[PlacedEvent]) -> bool {
+    events.iter().all(|placed| {
+        is_plain_rest(placed.event(), voice.home_staff()) || is_whole_bar_rest(placed.event())
+    })
 }
 
 /// A voice and its events in the bar that changes, copied.
@@ -292,10 +308,7 @@ fn voices_with_music(
         let (_, content) = doc.voice(voice).ok_or(DocumentError::UnknownVoice(voice))?;
         let events = content.events_at(index);
         end = end.max(music_end(content, events, old)?);
-        let silent = events.iter().all(|placed| {
-            is_plain_rest(placed.event(), content.home_staff()) || is_whole_bar_rest(placed.event())
-        });
-        if !silent {
+        if !is_silent(content, events) {
             moving.push((voice, events.to_vec()));
         }
     }

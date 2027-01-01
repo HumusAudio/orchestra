@@ -3664,7 +3664,8 @@ even if it ends with rests. The voices all move by the same amount: if one plays
 dynamic, or the start of a hairpin or of an ottava line, that stood on the silence taken away goes to the start of the
 pickup. `marks_fit` checks first that every mark finds a place: if two dynamics would end up at one point, if a line
 would have no length left, or if a clef, a key or a tempo would fall on the opening barline, nothing moves. No mark is
-lost, and the + says that the bar is too full.
+lost, and the + says that the bar is too full. Both ways, the voices without notes do not move: `resize_bar` measures
+their rests against the end the bar had before, so they get their whole-bar rest back.
 
 **A silent pickup** has rests of its own length, a quarter rest for a quarter, and not the whole-bar sign:
 `step_input::empty_bar_rests` decides it for every command that empties a bar, and a meter change leaves those rests as
@@ -3677,7 +3678,7 @@ they are.
 pickup. When that pickup was not counted, the bar after it became 0. Now only a counted pickup is 0, and the first
 full bar is 1 either way.
 
-**Tests.** `bar_properties_tests.rs` (15), one case more in `meter_map_cases.rs`; the property test of note input has
+**Tests.** `bar_properties_tests.rs` (16), one case more in `meter_map_cases.rs`; the property test of note input has
 one more step, the 18th.
 
 #### Stem directions chosen by the user (`stem`, `editor`, F2.22c2b)

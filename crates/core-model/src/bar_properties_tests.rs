@@ -264,6 +264,32 @@ fn a_pickup_there_and_back() {
     }
 }
 
+/// A part without notes gets its whole-bar rest back with the others, though the music of another part
+/// has moved: its own rests have not (the owner's hand test of 2027-01-01). A longer pickup gives it
+/// rests of the new length.
+#[test]
+fn a_silent_part_grows_with_the_others() {
+    let mut s = score(meter(&[4], 4), 2);
+    s.overwrite(0, d(3, 4), chord(v(BaseValue::Quarter), p(Step::C, 5)));
+    s.run(&Command::Overwrite(crate::NewEvent {
+        at: crate::Placement::new(s.other, s.bar(0), d(0, 1)),
+        body: rest(v(BaseValue::Half)),
+    }));
+    let other = |s: &Score| show(s.doc(), s.other, s.bar(0));
+    for (length, rests) in [
+        (Some(d(1, 4)), vec!["0 r4"]),
+        (Some(d(1, 2)), vec!["0 r2"]),
+        (Some(d(1, 4)), vec!["0 r4"]),
+        (None, vec!["0 R"]),
+        (Some(d(1, 4)), vec!["0 r4"]),
+    ] {
+        let to = length.and_then(|length| irregular(length, BarKind::AlignEnd));
+        resize(&mut s, 0, to);
+        assert_eq!(other(&s), cell(&rests), "{length:?}");
+    }
+    assert_eq!(shown(&s, 0), cell(&["0 C5 4"]));
+}
+
 /// A tuplet keeps its events together when the bar loses its beginning, and gets it back.
 #[test]
 fn a_tuplet_moves_whole() {
