@@ -394,6 +394,14 @@ score-refused-paste-staves = Desde aquí hacia abajo no hay suficientes pentagra
 score-refused-paste-free = No se pueden pegar compases enteros sobre un compás libre
 score-refused-inside = Aquí hay una nota o un silencio ya en curso
 score-refused-paste-place = Seleccione primero dónde pegar
+# F2C.01c (ADR-0070 AP5, AP7): why there is no music to paste on the system's clipboard, or why it did
+# not take the music copied. Glossary: clipboard_music.
+score-refused-clipboard-empty = Nada para pegar
+score-refused-clipboard-other = El portapapeles contiene otra cosa, no música de Orchestra
+score-refused-clipboard-version = Esta música se copió con otra versión de Orchestra
+score-refused-clipboard-unreadable = La música del portapapeles no se puede leer
+score-refused-clipboard-failed = El portapapeles no está disponible
+score-refused-copy-large = Es demasiada música para copiarla de una vez
 # F2.22e2 (ADR-0068 AA1–AA7): what a score without instruments shows over its page and N says there
 # (it names menu-add-instruments, the button beside it), then what the screen reader says after the
 # Instruments dialog: $count instruments added or removed. Glossary: instruments_dialog.

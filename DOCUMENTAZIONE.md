@@ -3834,7 +3834,7 @@ gruppo, durate, interruzioni, una fermata sola. Il test a proprietà sorteggia i
 
 La metà del modello di taglia, copia e incolla (ADR-0070): un valore che contiene un pezzo di musica, e il comando
 che lo scrive. I menu e i tasti sono della finestra (F2C.01b, "Taglia, copia, incolla e ripeti nella finestra"), gli
-appunti di sistema arrivano con F2C.01c.
+appunti di sistema sono di F2C.01c ("La musica negli appunti di sistema").
 
 ```rust
 let fragment = Fragment::copy(document, &selection)?;       // a value, without any ID
@@ -12490,7 +12490,7 @@ tasti veri). Screenshot `score-window-refusal`.
 
 #### Taglia, copia, incolla e ripeti nella finestra (`window/clipboard`, F2C.01b)
 
-La metà dell'ADR-0070 che sta nella finestra: quattro comandi, la musica che tengono da parte, e ciò che si dice
+La metà dell'ADR-0070 che sta nella finestra: quattro comandi, la musica che copiano, e ciò che si dice
 all'utente. Le regole di che cosa si copia e si sovrascrive sono del modello ("Copiare e incollare la musica", più
 sopra), quindi il modulo è breve.
 
@@ -12504,13 +12504,13 @@ match flow.project_mut().editor_mut().execute(&Command::Paste { at, fragment }) 
 **I quattro comandi** (`crates/app/src/window/clipboard.rs`). Sono passi della stessa tabella degli altri comandi di
 modifica (`InputStep`, `single_step`); con R le azioni sono 117 in tutto.
 
-- `copy_music` ricava un `Fragment` dalla selezione e lo tiene nella finestra (`copied`).
+- `copy_music` ricava un `Fragment` dalla selezione e lo mette negli appunti.
 - `cut_music` fa lo stesso, poi chiama `delete`, la funzione del tasto Canc. Se la copia è rifiutata non si elimina
   niente. Una legatura o una dinamica selezionata insieme alle note non è nella copia, quindi esce dalla selezione
   prima dell'eliminazione. Ora `delete` risponde se è stata eseguita, così un rifiuto non viene annunciato come taglio.
 - `paste_music` cerca il posto: il cursore nell'inserimento note (nella voce scelta, anche se il rigo non ce l'ha
   ancora), altrimenti `PastePlace::at_selection`.
-- `repeat_selection` (R) copia la selezione e la incolla alla sua stessa fine, senza toccare `copied`.
+- `repeat_selection` (R) copia la selezione e la incolla alla sua stessa fine, senza toccare gli appunti.
 
 **Tre domande al modello** (`crates/core-model/src/paste.rs`), perché solo il modello conosce stanghette e righi:
 `PastePlace::at_selection` è l'**inizio** della selezione (precisazione di CP2: il cursore è l'ultimo oggetto
@@ -12518,8 +12518,8 @@ scelto, quindi selezionando da destra a sinistra si sarebbe incollato altrove); 
 incollata, dove va il cursore e dove incolla R; `pasted` è quella musica come selezione, senza le pause scritte
 attorno. `Fragment::left_out` conta i segni che hanno ceduto il posto a quelli già presenti.
 
-**Dove sta la musica.** Nella memoria della finestra: un frammento non nomina nessun ID, quindi sopravvive a
-qualunque modifica e all'apertura di un altro progetto. Due finestre non lo condividono fino a F2C.01c.
+**Dove sta la musica.** Negli appunti di sistema (sezione seguente). Un frammento non nomina nessun ID, quindi
+sopravvive a qualunque modifica e all'apertura di un altro progetto.
 
 **Che cosa si dice.** Il lettore di schermo sente "2 battute copiate" o "4 note e pause incollate". Sullo schermo
 questo si vede, quindi lì si scrivono solo due cose: un rifiuto (otto frasi nuove in `reading::refusal`) e i segni
@@ -12536,6 +12536,49 @@ un fotogramma è circa 24 M.
 
 **Test.** `crates/app/tests/clipboard.rs` (nove, con tasti veri), altri due in `paste_tests.rs`. Screenshot
 `score-window-paste`.
+
+#### La musica negli appunti di sistema (`music_text`, `window/clipboard`, F2C.01c)
+
+Ora la musica copiata passa da una finestra di Orchestra a un'altra, e da un progetto a un altro (ADR-0070 CP11,
+AP1–AP10). Gli appunti di sistema portano solo testo, quindi un frammento diventa una riga di JSON.
+
+```rust
+let text = music_text::to_text(&fragment)?;      // {"orchestra_music":1,"length":"1/2","staves":…
+ui.clipboard().write_text(&text)?;               // Copy
+let fragment = music_text::from_text(&text)?;    // Paste: NotMusic, OtherVersion, TooLarge, Unreadable
+```
+
+**Il testo** (`crates/io/src/music_text.rs`). Comincia con il suo nome e la versione, così i primi byte dicono che
+cos'è (`is_music`). Altezze, durate e nomi dei segni si scrivono come nel file di progetto, con lo stesso codice
+(`project::codec`, e alcune funzioni di `project::convert` ora condivise). I record sono suoi: un progetto nomina
+le sue parti con un ID, un frammento con il **posto**, quindi una legatura va a `[rigo, voce, evento, nota]`.
+
+**Nessuna migrazione.** Gli appunti vivono minuti: un testo di un'altra versione è rifiutato. Il campione
+`tests/golden/music-v1/range.json` deve uscire identico byte per byte, così nessuno può cambiare il formato, nemmeno
+attraverso un nome condiviso col file di progetto, senza aumentare `MUSIC_TEXT_VERSION`.
+
+**Un testo che viene da fuori.** Qualunque programma può scrivere negli appunti. La lettura è rigorosa e rifiuta più
+di 64 MiB; che cosa debba essere un frammento per avere senso lo controlla il modello quando lo si incolla
+(`BrokenFragment`). I test tagliano il campione a ogni carattere e cambiano lettere e numeri a caso: ciò che si
+legge ancora viene incollato, ed è rifiutato oppure valido.
+
+**Un posto solo** (`crates/app/src/window/clipboard.rs`). La finestra non tiene più la musica: `copied_music` la legge
+dagli appunti quando l'utente incolla, mai prima, perché una lettura può aspettare un altro programma. Per questo
+*Incolla* è attivo ogni volta che c'è un rigo, e `NoMusic` dice perché non c'era niente da incollare. Un Taglia che
+gli appunti non accettano non elimina niente.
+
+**Le caselle di testo** (`crates/ui`). `Ui::set_not_words` dà alle caselle un controllo per i testi che non devono
+incollare; `EventCx::clipboard_words` lo applica. Senza, Ctrl+V nel nome di uno strumento ci avrebbe scritto tutta
+la riga di codice. L'applicazione passa `music_text::is_music`, quindi `orchestra-ui` continua a non sapere niente
+di musica.
+
+**Costo.** Benchmark `music_to_text` e `music_from_text` (`orchestra-io`): 0,02 M di istruzioni ciascuno per un passaggio,
+0,47 M e 0,48 M per due battute su dieci righi, 23 M e 25 M per tutta la partitura normale. Misurata a mano, tutta la
+partitura pesante (10,7 MB di testo) si scrive in 0,10 s e si legge in 0,13 s.
+
+**Test.** `crates/io/tests/music_text.rs` (sette), altri tre in `crates/app/tests/clipboard.rs` (due finestre con gli
+stessi appunti, ogni rifiuto, appunti che non rispondono), uno in `crates/ui/tests/field.rs`. Gli appunti di sistema
+veri si provano a mano, come per il testo (ADR-0047).
 
 #### La finestra Strumenti e la partitura vuota (`instrument_dialog`, `notation`, F2.22e2)
 

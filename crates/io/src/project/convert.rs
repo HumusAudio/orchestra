@@ -432,7 +432,7 @@ fn jump_to_file(jump: &Jump) -> JumpV1 {
 }
 
 /// Performance offsets with zero components omitted; `None` if all are zero. O(1).
-fn offsets_to_file(offsets: PerformanceOffsets) -> Option<OffsetsV1> {
+pub(crate) fn offsets_to_file(offsets: PerformanceOffsets) -> Option<OffsetsV1> {
     if offsets.is_none() {
         return None;
     }
@@ -588,10 +588,12 @@ fn placement_to_file(placement: DynamicPlacement) -> (u64, Option<u64>) {
     (placement.staff.get(), voice)
 }
 
-/// A dynamic. O(1).
-fn dynamic_to_file(dynamic: &Dynamic) -> DynamicV1 {
-    let (staff, voice) = placement_to_file(dynamic.placement());
-    let (mark, text, level) = match dynamic.mark() {
+/// What a dynamic says, as the three fields `mark`, `text` and `level` of its record: a name, or a
+/// text with an optional level. Shared with the text of copied music (`crate::music_text`). O(1).
+pub(crate) fn dynamic_mark_to_file(
+    mark: &DynamicMark,
+) -> (Option<String>, Option<String>, Option<LevelName>) {
+    match mark {
         DynamicMark::Level(l) => (Some(LevelName::encode(*l).to_owned()), None, None),
         DynamicMark::Other(other) => (
             None,
@@ -606,7 +608,13 @@ fn dynamic_to_file(dynamic: &Dynamic) -> DynamicV1 {
             None,
             None,
         ),
-    };
+    }
+}
+
+/// A dynamic. O(1).
+fn dynamic_to_file(dynamic: &Dynamic) -> DynamicV1 {
+    let (staff, voice) = placement_to_file(dynamic.placement());
+    let (mark, text, level) = dynamic_mark_to_file(dynamic.mark());
     DynamicV1 {
         id: dynamic.id().get(),
         bar: dynamic.at().bar.get(),
@@ -707,7 +715,7 @@ fn event_to_file(placed: &PlacedEvent) -> EventV1 {
 // ------------------------------------------------------------------------------------------------
 
 /// A conversion error naming what is wrong (see the module documentation).
-fn content(message: impl Into<String>) -> LoadError {
+pub(crate) fn content(message: impl Into<String>) -> LoadError {
     LoadError::Schema {
         line: None,
         column: None,
@@ -1097,7 +1105,10 @@ fn jump_from_file(j: JumpV1) -> Result<Jump, LoadError> {
 
 /// Performance offsets, refusing an all-absent object (a re-save would drop it). `owner` names
 /// the notehead. O(1).
-fn offsets_from_file(o: Option<OffsetsV1>, owner: u64) -> Result<PerformanceOffsets, LoadError> {
+pub(crate) fn offsets_from_file(
+    o: Option<OffsetsV1>,
+    owner: u64,
+) -> Result<PerformanceOffsets, LoadError> {
     let Some(o) = o else {
         return Ok(PerformanceOffsets::NONE);
     };
@@ -1280,25 +1291,45 @@ fn track_from_file(t: TrackV8) -> Result<TrackParts, LoadError> {
     })
 }
 
-/// A dynamic: exactly one of a named mark and a free text. O(1).
-fn dynamic_from_file(d: DynamicV1) -> Result<Dynamic, LoadError> {
-    let mark = match (d.mark.as_deref(), d.text) {
-        (Some(name), None) if d.level.is_none() => ACCENT_MARKS
+/// What a dynamic says, from the three fields of its record (see [`dynamic_mark_to_file`]).
+/// O(names).
+///
+/// # Errors
+/// [`LoadError::Schema`] for an unknown name, or for neither or both of a name and a text;
+/// [`LoadError::Document`] for a text the model refuses.
+pub(crate) fn dynamic_mark_from_file(
+    mark: Option<&str>,
+    text: Option<String>,
+    level: Option<LevelName>,
+) -> Result<DynamicMark, LoadError> {
+    match (mark, text) {
+        (Some(name), None) if level.is_none() => ACCENT_MARKS
             .iter()
             .find(|(_, t)| *t == name)
             .map(|(m, _)| m.clone())
             .or_else(|| LevelName::decode(name).map(DynamicMark::Level))
-            .ok_or_else(|| content(format!("dynamic {}: unknown mark {name:?}", d.id)))?,
-        (None, Some(text)) => DynamicMark::Other(
-            OtherDynamic::new(&text, d.level.map(|l| l.0)).map_err(LoadError::Document)?,
-        ),
-        _ => {
-            return Err(content(format!(
-                "dynamic {}: write either a mark or a text (with an optional level)",
-                d.id
-            )));
-        }
-    };
+            .ok_or_else(|| content(format!("unknown mark {name:?}"))),
+        (None, Some(text)) => OtherDynamic::new(&text, level.map(|l| l.0))
+            .map(DynamicMark::Other)
+            .map_err(LoadError::Document),
+        _ => Err(content(
+            "write either a mark or a text (with an optional level)",
+        )),
+    }
+}
+
+/// A dynamic: exactly one of a named mark and a free text. O(1).
+fn dynamic_from_file(d: DynamicV1) -> Result<Dynamic, LoadError> {
+    let mark =
+        dynamic_mark_from_file(d.mark.as_deref(), d.text, d.level).map_err(
+            |error| match error {
+                // Named by its ID, as every record of the file.
+                LoadError::Schema { message, .. } => {
+                    content(format!("dynamic {}: {message}", d.id))
+                }
+                other => other,
+            },
+        )?;
     Ok(Dynamic::new(
         id(d.id, DynamicId::from_raw)?,
         ScorePoint::new(id(d.bar, BarId::from_raw)?, d.at.0),
@@ -1348,6 +1379,15 @@ fn voice_from_file(v: VoiceV1) -> Result<VoiceParts, LoadError> {
     })
 }
 
+/// The set of the written articulations, `None` unless they are in the model's order, once each.
+/// O(articulations).
+pub(crate) fn articulations_from_file(written: &[ArticulationName]) -> Option<ArticulationSet> {
+    let set = written
+        .iter()
+        .fold(ArticulationSet::EMPTY, |set, a| set.with(a.0));
+    set.iter().eq(written.iter().map(|a| a.0)).then_some(set)
+}
+
 /// One event: a chord or a rest, exactly one (ADR-0029 I3). O(noteheads).
 fn event_from_file(e: EventV1) -> Result<PlacedEvent, LoadError> {
     let event_id = id(e.id, EventId::from_raw)?;
@@ -1368,23 +1408,12 @@ fn event_from_file(e: EventV1) -> Result<PlacedEvent, LoadError> {
                         .with_offsets(offsets_from_file(n.offsets, n.id)?))
                 })
                 .collect::<Result<Vec<Note>, LoadError>>()?;
-            let articulations = e
-                .articulations
-                .iter()
-                .fold(ArticulationSet::EMPTY, |set, a| set.with(a.0));
-            // The articulations must be written in the model's order, once each.
-            let canonical: Vec<_> = articulations.iter().collect();
-            if canonical.len() != e.articulations.len()
-                || canonical
-                    .iter()
-                    .zip(&e.articulations)
-                    .any(|(a, b)| *a != b.0)
-            {
-                return Err(content(format!(
+            let articulations = articulations_from_file(&e.articulations).ok_or_else(|| {
+                content(format!(
                     "event {}: the articulations are repeated or out of order",
                     e.id
-                )));
-            }
+                ))
+            })?;
             let chord = Chord::new(
                 value.0,
                 tuplet,

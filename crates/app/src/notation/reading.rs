@@ -55,8 +55,10 @@ use orchestra_core_model::{
 };
 use orchestra_core_time::{BarPosition, Duration, MeterChange, MeterMapError};
 use orchestra_i18n::{FluentArgs, Localizer};
+use orchestra_io::music_text::MusicTextError;
 
 use crate::meter_dialog::symbol_name;
+use crate::window::clipboard::{NoMusic, NotCopied};
 
 /// The reading of `selection` in `localizer`'s language (see the module documentation); `None`
 /// for an empty selection, or if a message is missing from the catalogue (never in a released
@@ -218,6 +220,10 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
         CommandError::Document(DocumentError::NotEnoughStaves) => "score-refused-paste-staves",
         CommandError::Document(DocumentError::PasteInFreeBar(_)) => "score-refused-paste-free",
         CommandError::Document(DocumentError::InsideEvent(_)) => "score-refused-inside",
+        // From the clipboard only: a copy of our own is never broken (F2C.01c).
+        CommandError::Document(DocumentError::BrokenFragment) => {
+            "score-refused-clipboard-unreadable"
+        }
         _ => "score-refused",
     };
     let text = localizer.format(key, None).ok()?;
@@ -485,6 +491,29 @@ pub(crate) fn copied(
 /// goes on past the pasted music (F2C.01b, ADR-0070 CP4, precision AO7).
 pub(crate) fn signs_left_out(count: usize, localizer: &Localizer) -> Option<String> {
     counted("score-pasted-signs-left", count, localizer)
+}
+
+/// What the user hears and sees when there is no music to paste (F2C.01c, ADR-0070 precision AP7).
+pub(crate) fn no_music(reason: &NoMusic, localizer: &Localizer) -> Option<String> {
+    let key = match reason {
+        NoMusic::Empty => "score-refused-clipboard-empty",
+        NoMusic::Text(MusicTextError::NotMusic) => "score-refused-clipboard-other",
+        NoMusic::Text(MusicTextError::OtherVersion { .. }) => "score-refused-clipboard-version",
+        NoMusic::Text(MusicTextError::TooLarge { .. } | MusicTextError::Unreadable { .. }) => {
+            "score-refused-clipboard-unreadable"
+        }
+        NoMusic::Clipboard(_) => "score-refused-clipboard-failed",
+    };
+    news(key, &[], localizer)
+}
+
+/// What the user hears and sees when music could not be put on the clipboard (F2C.01c, AP5, AP8).
+pub(crate) fn not_copied(reason: &NotCopied, localizer: &Localizer) -> Option<String> {
+    let key = match reason {
+        NotCopied::Text(_) => "score-refused-copy-large",
+        NotCopied::Clipboard(_) => "score-refused-clipboard-failed",
+    };
+    news(key, &[], localizer)
 }
 
 /// What the user hears and sees when *Paste* has no place to paste at (F2C.01b, precision AO1).

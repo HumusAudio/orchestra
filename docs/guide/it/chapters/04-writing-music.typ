@@ -224,8 +224,12 @@ Per ripetere ciò che hai appena scritto, selezionalo e premi *R*, oppure *Modif
 ne viene scritta una copia, che resta selezionata, così premendo di nuovo *R* ne aggiungi un'altra. Ciò che avevi
 copiato con *Ctrl+C* non viene toccato.
 
-Ciò che hai copiato resta pronto finché non copi qualcos'altro, anche quando apri un altro progetto nella stessa
-finestra. Non si può ancora incollare in un'altra finestra di Orchestra. Ognuno di questi comandi si annulla con
+Ciò che hai copiato sta negli appunti del sistema finché non copi qualcos'altro: puoi incollarlo in un altro
+progetto e in un'altra finestra di Orchestra. Le due finestre devono essere della stessa versione di Orchestra,
+altrimenti un messaggio dice che la musica è stata copiata con un'altra. Qualunque altra cosa negli appunti, come
+delle parole copiate da una pagina web, non viene incollata nella partitura, e la musica non viene incollata nelle
+caselle di testo. Negli altri programmi la musica appare come una riga di codice. Su Linux ciò che hai copiato può
+andare perso quando chiudi Orchestra, a meno che il tuo desktop conservi la cronologia degli appunti. Ognuno di questi comandi si annulla con
 un solo *Ctrl+Z*. Con un lettore di schermo senti che cosa è stato copiato o incollato: "2 battute copiate", "4
 note e pause incollate".
 

@@ -682,17 +682,18 @@ const fn tuplet_ids(ids: &ActionIds) -> [ActionId; 8] {
 }
 
 /// The states of Cut, Copy and *Repeat selection*, which need selected `music`, and of Paste, which
-/// needs something copied and a staff to write it on (`ready`; F2C.01b, ADR-0070 precision AO2). O(1).
+/// needs a staff to write on (F2C.01b, ADR-0070 precisions AO2, AP2): what is on the clipboard is asked
+/// only when the user pastes. O(1).
 fn copy_states(
     ids: &ActionIds,
     music: bool,
-    ready: bool,
+    staves: bool,
 ) -> impl Iterator<Item = (ActionId, ActionState)> {
     [
         (ids.cut, music),
         (ids.copy, music),
         (ids.repeat_selection, music),
-        (ids.paste, ready),
+        (ids.paste, staves),
     ]
     .into_iter()
     .map(|(id, enabled)| {
@@ -3011,7 +3012,6 @@ impl MainWindow {
             slurs,
         ] = self.selection_kinds();
         let (range, staves) = (self.selection.range().is_some(), self.has_staves());
-        let copied = self.copied.is_some();
         let Some(registry) = self.ui.actions_mut() else {
             return;
         };
@@ -3076,7 +3076,7 @@ impl MainWindow {
             .chain(mark_states(&ids, events || range, dynamic, hairpin))
             .chain(note_states(&ids, notes, slurs))
             .chain(bar_states(&ids, on || keyed, staves))
-            .chain(copy_states(&ids, events || range, copied && staves))
+            .chain(copy_states(&ids, events || range, staves))
             .chain([
                 // On a range it empties the bars (F2.22d1, U5).
                 (ids.delete, state(events || range || objects)),

@@ -3587,7 +3587,7 @@ lengths, breaks, one stop. The property test draws the three spans.
 
 The model's half of cut, copy and paste (ADR-0070): a value that holds a piece of music, and the command that
 writes it. The menus and the keys are the window's (F2C.01b, "Cut, copy, paste and repeat in the window"), the
-system's clipboard comes with F2C.01c.
+system's clipboard is F2C.01c's ("Music on the system's clipboard").
 
 ```rust
 let fragment = Fragment::copy(document, &selection)?;       // a value, without any ID
@@ -11718,7 +11718,7 @@ Screenshot `score-window-refusal`.
 
 #### Cut, copy, paste and repeat in the window (`window/clipboard`, F2C.01b)
 
-The window's half of ADR-0070: four commands, the music they keep, and what the user is told. The rules of what
+The window's half of ADR-0070: four commands, the music they copy, and what the user is told. The rules of what
 is copied and overwritten are the model's ("Copying and pasting music" above), so the module is short.
 
 ```rust
@@ -11731,13 +11731,13 @@ match flow.project_mut().editor_mut().execute(&Command::Paste { at, fragment }) 
 **The four commands** (`crates/app/src/window/clipboard.rs`). They are steps of the same table as the other editing
 commands (`InputStep`, `single_step`); with R the actions are 117 in all.
 
-- `copy_music` makes a `Fragment` of the selection and keeps it in the window (`copied`).
+- `copy_music` makes a `Fragment` of the selection and puts it on the clipboard.
 - `cut_music` does the same, then calls `delete`, the function of the Delete key. If the copy is refused nothing is
   deleted. A slur or a dynamic selected together with the notes is not in the copy, so it leaves the selection
   before the deletion. `delete` now answers whether it was carried out, so a refused one is not announced as a cut.
 - `paste_music` looks for the place: the caret in note input (in the voice chosen, even if the staff does not
   have it yet), otherwise `PastePlace::at_selection`.
-- `repeat_selection` (R) copies the selection and pastes it at its own end, leaving `copied` alone.
+- `repeat_selection` (R) copies the selection and pastes it at its own end, leaving the clipboard alone.
 
 **Three questions for the model** (`crates/core-model/src/paste.rs`), because only the model knows barlines and staves:
 `PastePlace::at_selection` is the **start** of the selection (precision of CP2: the cursor is the last object
@@ -11745,8 +11745,8 @@ picked, so selecting from right to left would have pasted elsewhere); `after` is
 where the caret goes and where R pastes; `pasted` is that music as a selection, without the rests written around it.
 `Fragment::left_out` counts the signs that gave way to those already there.
 
-**Where the music is kept.** In the window's memory: a fragment names no ID, so it survives any edit and the
-opening of another project. Two windows do not share it until F2C.01c.
+**Where the music is kept.** On the system's clipboard (next section). A fragment names no ID, so it survives any
+edit and the opening of another project.
 
 **What is said.** The screen reader hears "2 measures copied" or "4 notes and rests pasted". On the screen that is
 seen, so only two things are written there: a refusal (eight new sentences in `reading::refusal`) and the signs left
@@ -11761,6 +11761,48 @@ undid the score, and Ctrl+X would have cut it. `invoke` now stops there.
 
 **Tests.** `crates/app/tests/clipboard.rs` (nine, with real keys), two more in `paste_tests.rs`. Screenshot
 `score-window-paste`.
+
+#### Music on the system's clipboard (`music_text`, `window/clipboard`, F2C.01c)
+
+Copied music now travels between two windows of Orchestra, and between projects (ADR-0070 CP11, AP1–AP10). The
+system's clipboard carries text only, so a fragment becomes one line of JSON.
+
+```rust
+let text = music_text::to_text(&fragment)?;      // {"orchestra_music":1,"length":"1/2","staves":…
+ui.clipboard().write_text(&text)?;               // Copy
+let fragment = music_text::from_text(&text)?;    // Paste: NotMusic, OtherVersion, TooLarge, Unreadable
+```
+
+**The text** (`crates/io/src/music_text.rs`). It begins with its name and version, so the first bytes tell what it is
+(`is_music`). Pitches, durations and the names of the signs are spelled as in the project file, by the same code
+(`project::codec`, and a few functions of `project::convert` now shared). The records are its own: a project names
+its parts by ID, a fragment by **place**, so a tie goes to `[staff, rank, event, note]`.
+
+**No migrations.** A clipboard lives for minutes: a text of another version is refused. The sample
+`tests/golden/music-v1/range.json` must come out the same byte for byte, so nobody can change the format, not even
+through a name shared with the project file, without raising `MUSIC_TEXT_VERSION`.
+
+**A text from outside.** Any program can write on the clipboard. Reading is strict and refuses more than 64 MiB;
+what a fragment must be to make sense is checked by the model when it is pasted (`BrokenFragment`). The tests cut
+the sample at every character and change letters and numbers at random: what is still read is pasted, and either
+refused or valid.
+
+**One place only** (`crates/app/src/window/clipboard.rs`). The window no longer keeps the music: `copied_music` reads it
+from the clipboard when the user pastes, never before, because a read can wait for another program. For this
+*Paste* is enabled whenever there is a staff, and `NoMusic` says why there was nothing to paste. A Cut that the
+clipboard does not take deletes nothing.
+
+**Text fields** (`crates/ui`). `Ui::set_not_words` gives the fields a test for the texts they must not paste;
+`EventCx::clipboard_words` applies it. Without it, Ctrl+V in an instrument's name would have written the whole line
+of code there. The application passes `music_text::is_music`, so `orchestra-ui` still knows nothing of music.
+
+**Cost.** Benchmarks `music_to_text` and `music_from_text` (`orchestra-io`): 0.02 M instructions each for a passage,
+0.47 M and 0.48 M for two bars on ten staves, 23 M and 25 M for the whole normal score. Measured by hand, the whole
+heavy score (10.7 MB of text) is written in 0.10 s and read in 0.13 s.
+
+**Tests.** `crates/io/tests/music_text.rs` (seven), three more in `crates/app/tests/clipboard.rs` (two windows with one
+clipboard, each refusal, a clipboard that fails), one in `crates/ui/tests/field.rs`. The system's clipboard itself
+is tried by hand, as for text (ADR-0047).
 
 #### The Instruments dialog and the empty score (`instrument_dialog`, `notation`, F2.22e2)
 

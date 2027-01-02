@@ -36,6 +36,8 @@
 //! - [`recovery`]: the recovery copies after a crash (ADR-0054 AR2–AR5; SCALETTA F2.14b1): the
 //!   recovery directory, this process's [`recovery::Session`] and its lock, the copy and its
 //!   versioned [`recovery::Description`], the crashed sessions found by [`recovery::scan`].
+//! - [`music_text`]: copied music as the text the system's clipboard carries (ADR-0070 CP11; SCALETTA
+//!   F2C.01c): [`music_text::to_text`], [`music_text::from_text`], [`music_text::is_music`].
 //! - `safe_write` (internal): the safe write shared by all of them (ADR-0029 S13).
 //! - `migration` (internal): the migration engine and the version scanner shared by every
 //!   versioned file.
@@ -58,6 +60,7 @@
 mod exchange;
 pub mod midi;
 mod migration;
+pub mod music_text;
 mod platform;
 mod project;
 pub mod recovery;

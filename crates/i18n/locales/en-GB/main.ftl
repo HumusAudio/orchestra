@@ -395,6 +395,14 @@ score-refused-paste-staves = There are not enough staves from here down for the 
 score-refused-paste-free = Whole bars cannot be pasted over a free bar
 score-refused-inside = A note or a rest is in progress here
 score-refused-paste-place = Select where to paste first
+# F2C.01c (ADR-0070 AP5, AP7): why there is no music to paste on the system's clipboard, or why it did
+# not take the music copied. Glossary: clipboard_music.
+score-refused-clipboard-empty = Nothing to paste
+score-refused-clipboard-other = The clipboard holds something else, not music from Orchestra
+score-refused-clipboard-version = This music was copied with another version of Orchestra
+score-refused-clipboard-unreadable = The music on the clipboard cannot be read
+score-refused-clipboard-failed = The clipboard is not available
+score-refused-copy-large = This is too much music to copy at once
 # F2.22e2 (ADR-0068 AA1–AA7): what a score without instruments shows over its page and N says there
 # (it names menu-add-instruments, the button beside it), then what the screen reader says after the
 # Instruments dialog: $count instruments added or removed. Glossary: instruments_dialog.

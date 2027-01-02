@@ -657,6 +657,8 @@ pub struct EventCx<'a, M> {
     pub(crate) wakeup: WakeRequest,
     /// The interface's clipboard (ADR-0047 TF12).
     pub(crate) clipboard: &'a mut dyn ClipboardSource,
+    /// Which texts are not words ([`Ui::set_not_words`](super::ui::Ui::set_not_words)).
+    pub(crate) not_words: fn(&str) -> bool,
     /// End the input method's composition ([`EventCx::reset_ime`]).
     pub(crate) ime_reset: bool,
     /// What the widget asks of the window ([`EventCx::request_window`]), if anything.
@@ -696,6 +698,14 @@ impl<M> EventCx<'_, M> {
     /// from it; reading can block for a moment, so it is asked only on a user's paste.
     pub fn clipboard(&mut self) -> &mut dyn ClipboardSource {
         self.clipboard
+    }
+
+    /// The words on the clipboard, for a field to paste (F2C.01c): `None` when it is empty, cannot be
+    /// read, or holds a text that is not words but the application's own data
+    /// ([`Ui::set_not_words`](super::ui::Ui::set_not_words)). O(text), plus the clipboard's answer.
+    pub fn clipboard_words(&mut self) -> Option<String> {
+        let text = self.clipboard.read_text().ok().flatten()?;
+        (!(self.not_words)(&text)).then_some(text)
     }
 
     /// The widget receiving the event.
