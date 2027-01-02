@@ -1701,18 +1701,19 @@ proptest! {
     #[test]
     fn step_input_keeps_the_document_valid(
         steps in prop::collection::vec(
-            (0_u8..19, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
+            (0_u8..20, any::<bool>(), 0_u8..OPS, 0_usize..64, 0_usize..64, 0_u8..4),
             1..24,
         ),
     ) {
         let mut editor = Editor::new(rich());
         let original = editor.document().clone();
         for (step_op, step, op, a, b, action) in steps {
-            if step && matches!(step_op, 5 | 11 | 12 | 14 | 15 | 17) {
+            if step && matches!(step_op, 5 | 11 | 12 | 14 | 15 | 17 | 18 | 19) {
                 // An entry into voice 2–4 of a random staff, as the window does it (F2.22c2a), or
                 // an ottava line added or removed (F2.22d2a), or a key or a respelling (F2.22d2b),
                 // or a dynamic or a hairpin (F2.22f1), or a slur, its side or a spelling (F2.22f2),
-                // or a meter or a grouping (F2.22b2).
+                // or a meter or a grouping (F2.22b2), or a bar's properties (F2.22b3), or a copy and a
+                // paste (F2C.01a).
                 let before = editor.document().clone();
                 let ran = match step_op {
                     5 => voice_entry(&mut editor, a, b),
@@ -1721,6 +1722,7 @@ proptest! {
                     15 => slur_step(&mut editor, a, b),
                     17 => meter_step(&mut editor, a, b),
                     18 => properties_step(&mut editor, a, b),
+                    19 => crate::paste_tests::paste_step(&mut editor, a, b),
                     _ => key_step(&mut editor, a, b),
                 };
                 match ran {

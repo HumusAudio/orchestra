@@ -278,6 +278,27 @@ pub enum DocumentError {
     /// An ottava line would cover this note but not a note tied to it (F2.22d2a, ADR-0066
     /// precision V4): tied notes have one pitch, so they cannot all stay in place on the staff.
     TieLeavesOttava(NoteId),
+    /// *Copy* found no note, chord, rest or bar in the selection (F2C.01a, ADR-0070 CP1): nothing is
+    /// selected, or only other signs, or only grace notes, which go with the note they ornament.
+    NothingToCopy,
+    /// The notes to copy are in several voices, or do not follow one another (ADR-0070 CP1).
+    NotAPassage,
+    /// This bar holds more music than it has room for, which overlaps the next bar's in time: it
+    /// cannot be copied (ADR-0070 CP1).
+    CopyOverfullBar(BarId),
+    /// The selection holds a part of this tuplet only (ADR-0070 CP6).
+    CopyPartOfTuplet(TupletId),
+    /// The selection holds a part of a group of this two- or four-bar repeat only (ADR-0070 CP7).
+    CopyPartOfBarRepeat(BarRepeatId),
+    /// The score has fewer staves, from the one pasted on down, than the copied bars (ADR-0070
+    /// CP2).
+    NotEnoughStaves,
+    /// Copied bars would be pasted over this free bar, which would grow and hold them all (ADR-0070
+    /// CP5).
+    PasteInFreeBar(BarId),
+    /// The fragment to paste contradicts itself: a place it does not have, a time outside it. Never
+    /// one made by [`crate::Fragment::copy`]; one read from a text can be (ADR-0070 CP10).
+    BrokenFragment,
     /// A position or a derived index disagreed with the content: a bug of the model, reported
     /// instead of panicking. Never expected. Build it with [`DocumentError::inconsistent`].
     Inconsistent {
@@ -556,6 +577,34 @@ impl fmt::Display for DocumentError {
                 "note {} is tied to a note outside the ottava line",
                 id.get()
             ),
+            Self::NothingToCopy => {
+                f.write_str("the selection holds no note, chord, rest or bar to copy")
+            }
+            Self::NotAPassage => {
+                f.write_str("the selected notes do not follow one another in one voice")
+            }
+            Self::CopyOverfullBar(id) => write!(
+                f,
+                "bar {} holds more music than it has room for and cannot be copied",
+                id.get()
+            ),
+            Self::CopyPartOfTuplet(id) => {
+                write!(f, "only a part of tuplet {} is selected", id.get())
+            }
+            Self::CopyPartOfBarRepeat(id) => write!(
+                f,
+                "only a part of a group of bar repeat {} is selected",
+                id.get()
+            ),
+            Self::NotEnoughStaves => {
+                f.write_str("there are fewer staves from here down than the copied ones")
+            }
+            Self::PasteInFreeBar(id) => write!(
+                f,
+                "copied bars cannot be pasted over bar {}, whose length is free",
+                id.get()
+            ),
+            Self::BrokenFragment => f.write_str("the music to paste contradicts itself"),
             Self::Inconsistent { at } => write!(
                 f,
                 "the document is inconsistent (a bug of the model, detected at {}:{})",

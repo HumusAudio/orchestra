@@ -513,29 +513,66 @@ pub(crate) fn repeat_bars(
     }
     crate::clear_bars::empty(tx, range, crate::clear_bars::Leave::Nothing)?;
     for plan in plans {
-        let doc = tx.document();
-        if let Some(event) = drawn_there(doc, plan.staff, low, high) {
-            return Err(DocumentError::NotesOfAnotherStaff(event).into());
-        }
-        let first = doc
-            .bars()
-            .id_at(BarIndex::new(plan.first))
-            .ok_or(DocumentError::PastLastBar)?;
-        // The other runs before the first one grows over them.
-        for run in plan.joined.iter().skip(1) {
-            tx.apply(Edit::Remove(ObjectRef::BarRepeat(run.id())))?;
-        }
-        let edit = if let Some(run) = plan.joined.first() {
-            Edit::Replace(Object::BarRepeat(run.with_bars(first, plan.count)))
-        } else {
-            let id = BarRepeatId::from_counter(tx.new_id()?);
-            Edit::Insert(Object::BarRepeat(BarRepeat::new(
-                id, plan.staff, first, plan.count, span,
-            )))
-        };
-        tx.apply(edit)?;
+        put_plan(tx, &plan, low, high, span)?;
     }
     Ok(())
+}
+
+/// Puts signs of `span` on `low..=high` of `staff`, whole groups whose bars are already empty: what the
+/// paste of a range does after writing its music (F2C.01a, ADR-0070 CP7). Nothing when every bar
+/// has its sign.
+///
+/// # Errors
+/// Those of [`plan`]; [`DocumentError::NotesOfAnotherStaff`]; the edits'.
+///
+/// # Complexity
+/// That of [`plan`], plus O(voices of the instrument × bars).
+pub(crate) fn put_signs(
+    tx: &mut Transaction<'_>,
+    staff: StaffId,
+    low: BarIndex,
+    high: BarIndex,
+    span: BarRepeatSpan,
+) -> Result<(), CommandError> {
+    match plan(tx.document(), staff, low, high, span)? {
+        Some(plan) => put_plan(tx, &plan, low, high, span),
+        None => Ok(()),
+    }
+}
+
+/// Writes the run that `plan` decided for signs of `span` on the bars `low..=high`, which hold no music
+/// any more: the runs it joins become one. O(runs joined + voices × bars + events there).
+///
+/// # Errors
+/// [`DocumentError::NotesOfAnotherStaff`]; the edits'.
+fn put_plan(
+    tx: &mut Transaction<'_>,
+    plan: &Plan,
+    low: BarIndex,
+    high: BarIndex,
+    span: BarRepeatSpan,
+) -> Result<(), CommandError> {
+    let doc = tx.document();
+    if let Some(event) = drawn_there(doc, plan.staff, low, high) {
+        return Err(DocumentError::NotesOfAnotherStaff(event).into());
+    }
+    let first = doc
+        .bars()
+        .id_at(BarIndex::new(plan.first))
+        .ok_or(DocumentError::PastLastBar)?;
+    // The other runs before the first one grows over them.
+    for run in plan.joined.iter().skip(1) {
+        tx.apply(Edit::Remove(ObjectRef::BarRepeat(run.id())))?;
+    }
+    let edit = if let Some(run) = plan.joined.first() {
+        Edit::Replace(Object::BarRepeat(run.with_bars(first, plan.count)))
+    } else {
+        let id = BarRepeatId::from_counter(tx.new_id()?);
+        Edit::Insert(Object::BarRepeat(BarRepeat::new(
+            id, plan.staff, first, plan.count, span,
+        )))
+    };
+    tx.apply(edit)
 }
 
 /// The first event drawn on `staff` in the bars `low..=high`, whatever its voice: after the

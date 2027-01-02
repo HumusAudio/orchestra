@@ -82,6 +82,9 @@
 //! - `tuplet_input` (SCALETTA F2.22c2c1, ADR-0066 M11–M12, precisions P1–P10): tuplets in step
 //!   input, a tuplet's span derived from its members, the tuplet a caret writes into, writing
 //!   over and inside tuplets, [`Command::OverwriteTuplet`] and [`Command::ClearTuplet`].
+//! - `fragment` and `paste` (SCALETTA F2C.01a, ADR-0070): a [`Fragment`], the piece of music that
+//!   *Copy* takes from a selection ([`Fragment::copy`]), which names no ID of its document, and
+//!   [`Command::Paste`], which writes it over the music at a [`PastePlace`].
 //! - `navigate` (SCALETTA F2.21c2b1, ADR-0064): [`Selection::navigate`], the selection moved
 //!   from the keyboard ([`Move`], [`Direction`]): events, bars, the notes of a chord, staves.
 //! - `selection` (SCALETTA F2.21c2a, ADR-0063): the [`Selection`] a window keeps, named by the
@@ -141,6 +144,7 @@ mod editor;
 mod editor_tests;
 mod event;
 mod form;
+mod fragment;
 mod group;
 #[cfg(test)]
 mod group_tests;
@@ -174,6 +178,9 @@ mod parts;
 #[cfg(test)]
 mod parts_tests;
 mod pass_offsets;
+mod paste;
+#[cfg(test)]
+mod paste_tests;
 mod pitch;
 mod plain_values;
 #[cfg(test)]
@@ -240,6 +247,11 @@ pub use form::{
     BarLabel, BarNumbering, Form, FormSections, MAX_PLAYS, PassSet, RepeatEnd, RepeatSection,
     RepeatStart, SectionVolta, Volta,
 };
+pub use fragment::{
+    EventPlace, Fragment, FragmentBody, FragmentChord, FragmentDynamic, FragmentEvent,
+    FragmentHairpin, FragmentKind, FragmentNote, FragmentOttava, FragmentRepeat, FragmentSlur,
+    FragmentStaff, FragmentTie, FragmentTuplet, FragmentVoice, NotePlace, VoicePlace,
+};
 pub use group::{Group, GroupKind, GroupSpec};
 pub use id::{
     BarId, BarRepeatId, BreakId, ClefId, DynamicId, EventId, GroupId, HairpinId, IdHasher, IdMap,
@@ -266,6 +278,7 @@ pub use ottava::{Ottava, OttavaKind};
 pub use ottava_input::{add_ottava_commands, remove_ottava_commands};
 pub use parts::{CellParts, DocumentParts, StaffParts, TrackParts, VoiceParts};
 pub use pass_offsets::{PassOffset, PassOffsets};
+pub use paste::PastePlace;
 pub use pitch::{
     Alteration, Interval, Key, MidiNote, Mode, Pitch, PitchError, Quality, Step, TraditionalKey,
 };

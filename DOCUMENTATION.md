@@ -3583,6 +3583,60 @@ arrows cross a sign in one step.
 **Tests.** Five more in `repeat_input_tests.rs`: groups of two and four, one bar standing for its group,
 lengths, breaks, one stop. The property test draws the three spans.
 
+#### Copying and pasting music (`fragment`, `paste`, F2C.01a)
+
+The model's half of cut, copy and paste (ADR-0070): a value that holds a piece of music, and the command that
+writes it. The menus and the keys come with F2C.01b, the system's clipboard with F2C.01c.
+
+```rust
+let fragment = Fragment::copy(document, &selection)?;       // a value, without any ID
+let at = PastePlace::at_caret(document, &caret);            // staff, rank of the voice, bar, offset
+editor.execute(&Command::Paste { at, fragment: Arc::new(fragment) })?; // one step of undo
+```
+
+**A value without IDs.** A `Fragment` names nothing of the document it came from: its events, tuplets and
+staves are told by their **place** inside it (`EventPlace`, `NotePlace`, `VoicePlace`), its times are counted from
+its start. So it stays valid whatever happens to that document, and everything pasted is new. There are two
+kinds (`FragmentKind`): a **passage**, a run of events of one voice, and a **range**, whole bars of one or more
+staves with every voice living on them.
+
+**`src/fragment.rs`.** `copy` reads the selection. `Copier` copies each voice, remembers the place of every
+event and notehead, and only at the end resolves ties and slurs (`links`): one with an end outside is dropped.
+Graces follow the note they ornament. Refused: `NothingToCopy`, `NotAPassage` (several voices, or a hole between
+the notes), `CopyOverfullBar`, `CopyPartOfTuplet`, `CopyPartOfBarRepeat`. The fields are public because a
+fragment will be read from a text that may come from anywhere: `check` verifies its structure before a paste
+changes anything (`BrokenFragment`).
+
+**`src/paste.rs`.** The work goes in this order:
+
+1. **Room** (`room_for_passage`, `room_for_range`): missing voices are created, bars are added at the end, a free
+   bar is lengthened by a passage. A passage deletes what starts inside it in its own voice, as typing does; a
+   range starts at a barline and empties every voice of its staves, with the dynamics, the hairpins wholly inside
+   and the bar repeats.
+2. **Plan** (`plan`): where each event falls, cut at the barlines (`barline_parts`), and the IDs of all its parts.
+   A tie names the notehead it goes to, which may come later or be in another voice, so every ID must exist
+   before the first event is written.
+3. **Write** (`write_parts`): the first part keeps the markings, the offsets and the stem; the event's own tie goes
+   on from the last (ADR-0026 R5). A whole-bar rest becomes what the new bars ask for (`write_bar_rest`).
+4. **The rest**: the gaps of the first voices, the slurs, the signs, the bar repeats (`put_signs`, shared with
+   `RepeatBars`).
+
+**Signs that meet others.** A dynamic, a hairpin or an ottava line that is already there gives way to the pasted
+one if it lies wholly inside the destination. If it reaches outside, it stays and the pasted one is left out: a
+paste never changes the music around it. `Fragment::signs` and the `ChangeSet` tell how many were left out.
+
+**Between instruments.** Pitches are concert pitches, so the sound stays. A tie or a slur between two staves of a
+piano is dropped when they are pasted on two different instruments.
+
+**Refusals** of a paste: `NotEnoughStaves`, `PasteInFreeBar` (a range only), `InsideEvent`, `OverwritesTuplet`,
+`TupletCrossesBarline`, `BarRepeatLength`, those of `RepeatBars`, `NotWritable` for a silence that no rest can
+write, `BrokenFragment`.
+
+**Tests.** `paste_tests.rs` (18): a case for each rule, thirteen broken fragments, and a property test: a random
+range pasted over itself leaves the same music, pasted in a score of another meter it is valid or refused. The
+property test of note input has two more steps, the 19th (bar properties, written in F2.22b3 but never drawn until
+now) and the 20th, a random copy and paste.
+
 #### Bars put in and deleted (`bar_input`, F2.22b1)
 
 `Command::InsertBars` puts in bars with nothing in them, which is right for whoever imports a file. Someone who
