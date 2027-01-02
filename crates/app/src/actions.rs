@@ -204,6 +204,11 @@ action_table! {
         everywhere(ch(PRIMARY, 'v')?),
         Some(EditRole::Paste),
     ),
+    /// `edit.repeat-selection` (F2C.01b, ADR-0070 CP10, precisions AO4, AO5): the selected music written
+    /// again right after itself. In the Edit menu, under Paste. R, as in MuseScore, in the score only.
+    /// Not repeatable: holding the key must not fill the score with copies.
+    repeat_selection => in_score_once(notation, "edit.repeat-selection",
+        "menu-edit-repeat-selection", ch(NONE, 'r')?),
     /// `edit.select-all`.
     select_all => global(
         "edit.select-all",
@@ -1197,6 +1202,7 @@ pub fn menu_bar(ids: &ActionIds, texts: &ActionTexts) -> MenuModel {
         .action(ids.cut)
         .action(ids.copy)
         .action(ids.paste)
+        .action(ids.repeat_selection)
         .action(ids.delete)
         .action(ids.delete_bars)
         .separator()

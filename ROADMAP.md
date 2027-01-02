@@ -40,8 +40,14 @@ line of CP5 was corrected to say what ADR-0026 R5 says of a slur that ends on a 
 passage or a range, without any ID; `Command::Paste` (`paste.rs`) writes it in one undo step. 18 tests; the
 property test of note input draws random copies and pastes too. Found while writing: ties and slurs between
 two staves of one instrument are dropped when those staves are pasted on two instruments; a paste that
-leaves a silence no rest can write (bars of odd lengths, as 1/3) is refused. **Next:** F2C.01b, the window;
-nothing of this is visible yet.
+leaves a silence no rest can write (bars of odd lengths, as 1/3) is refused. Merged (PR #207).
+
+**F2C.01b written (2027-01-02, `feature/f2c-01b`):** the window. The owner approved AO1–AO9 of the analysis as
+recommended, with a precision of ADR-0070 CP2: out of note input a paste starts at the **start** of the
+selection. Cut, Copy and Paste work in the score, R (*Repeat selection*) writes the selection again after itself
+(`app/src/window/clipboard.rs`); the music stays in the window's memory, also across projects. Both guides have the
+section *Copying and pasting*. Found while writing: behind a dialog, with the focus on a button, Ctrl+Z reached
+the score; it no longer does. **Next:** F2C.01c, the system's clipboard (music between two windows).
 
 ### Phase 2A summary
 

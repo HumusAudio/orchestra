@@ -171,9 +171,6 @@ Ciò che hai scritto si può cambiare dopo, dentro o fuori dall'inserimento note
     legato al primo.],
 )
 
-Tagliare, copiare e incollare la musica non è ancora possibile: nel menu *Modifica* quei comandi valgono solo
-per le caselle di testo.
-
 Dopo *Ctrl+Z* o *Ctrl+Maiusc+Z* è selezionato ciò che è tornato o è andato di nuovo, e
 nell'inserimento note l'annullamento riporta la linea blu dove cominciavano le note annullate, così
 puoi riscriverle. Il segno delle modifiche non salvate nel titolo sparisce quando annulli fino allo
@@ -187,6 +184,50 @@ una terzina di crome occupa uno dei suoi tre posti, e quello che resta si riempi
 Una nota che finirebbe dopo il gruppo non viene scritta («Non entra nel gruppo irregolare»). Una nota
 lunga scritta da prima di un gruppo lo sostituisce tutto quando lo copre per intero; se ne coprirebbe
 solo una parte, non cambia niente («Taglierebbe un gruppo irregolare»).
+
+== Copiare e incollare
+
+Puoi scrivere un passaggio una volta sola e riusarlo altrove. Seleziona la musica e premi *Ctrl+C* (⌘C su macOS),
+oppure *Modifica → Copia*; seleziona la nota, la pausa o la battuta dove deve andare e premi *Ctrl+V* (⌘V), oppure
+*Modifica → Incolla*. *Ctrl+X* (⌘X), oppure *Modifica → Taglia*, copia la musica e poi la toglie, come fa *Canc*.
+
+#screenshot(
+  "/dist/screenshots/score-window-paste.png",
+  [Due note incollate: dopo un clic sulla prima nota della seconda battuta, Maiusc+→ e Ctrl+C, poi Ctrl+→
+    fino alla terza battuta e Ctrl+V. Le note incollate sono selezionate; il _f_ è venuto con loro.],
+)
+
+*Che cosa si può copiare.* Note e pause di fila in una sola voce, oppure battute intere, su uno o più righi. Le
+note portano con sé articolazioni, legature e note di abbellimento; di un accordo puoi copiare anche solo alcune
+note. Le battute portano tutto ciò che contengono, con tutte le voci. Dinamiche, forcelle e linee di ottava vengono
+insieme quando stanno tutte dentro ciò che hai copiato. Chiavi, armature, indicazioni metriche e tempi no: la
+musica incollata prende quelli del posto dove va, e le note conservano il loro suono. Un gruppo irregolare e una
+ripetizione di battuta vanno selezionati per intero.
+
+*Dove va.* La musica incollata comincia all'inizio di ciò che è selezionato e *scrive sopra* quello che c'è, per
+tutta la sua durata: niente viene spinto avanti. Nell'inserimento note comincia dalla linea blu, nella voce in cui
+stai scrivendo, e poi la linea blu si sposta alla fine della musica incollata. Le battute copiate cominciano sempre
+all'inizio di una battuta, sul rigo più alto della selezione, e sostituiscono tutte le voci dei righi che coprono.
+Se la musica supera l'ultima battuta, Orchestra aggiunge le battute che servono; se lì le battute hanno un'altra
+durata, le note che attraversano una stanghetta vengono divise e legate. Non si può incollare dentro un gruppo
+irregolare, né incollare battute intere sopra una battuta libera.
+
+*I segni che ci sono già.* Una dinamica, una forcella o una linea di ottava che si trova dove ne va incollata
+un'altra viene sostituita, a meno che continui oltre la musica incollata: allora resta, quella copiata non viene
+incollata e un messaggio in fondo alla partitura lo dice.
+
+*Tagliare* lascia le stesse cose di *Canc*: quando tagli delle note, le dinamiche e le forcelle sotto di loro restano
+nella partitura, anche se vengono copiate. Quando tagli battute intere, quelle che stanno tutte lì dentro vanno
+via con la musica.
+
+Per ripetere ciò che hai appena scritto, selezionalo e premi *R*, oppure *Modifica → Ripeti la selezione*: subito dopo
+ne viene scritta una copia, che resta selezionata, così premendo di nuovo *R* ne aggiungi un'altra. Ciò che avevi
+copiato con *Ctrl+C* non viene toccato.
+
+Ciò che hai copiato resta pronto finché non copi qualcos'altro, anche quando apri un altro progetto nella stessa
+finestra. Non si può ancora incollare in un'altra finestra di Orchestra. Ognuno di questi comandi si annulla con
+un solo *Ctrl+Z*. Con un lettore di schermo senti che cosa è stato copiato o incollato: "2 battute copiate", "4
+note e pause incollate".
 
 == Scrivere a più voci
 

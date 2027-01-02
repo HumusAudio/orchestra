@@ -32,6 +32,9 @@ menu-edit-copy = Kopieren
     .mnemonic = k
 menu-edit-paste = Einfügen
     .mnemonic = i
+# F2C.01b (ADR-0070 CP10, AO5): the selection written again right after itself. Glossary: repeat_selection.
+menu-edit-repeat-selection = Auswahl wiederholen
+    .mnemonic = u
 menu-edit-delete = Löschen
     .mnemonic = s
 # F2.22b1 (ADR-0066 AH3): the bars themselves go, on every staff. Glossary: insert_bars.
@@ -352,6 +355,45 @@ score-refused-repeat-break = Ein System- oder Seitenumbruch kann nicht in einer 
 score-refused-repeat-length = Der zu wiederholende Takt hat eine andere Länge
 score-refused-repeat-form = Eine Taktwiederholung kann nicht über eine Wiederholung, eine Volta oder einen Sprung reichen
 score-refused-repeat-staff = Hier sind Noten einer anderen Notenzeile gezeichnet
+# F2C.01b (ADR-0070, AO6-AO8): $count measures, or notes and rests, copied, cut, pasted; the signs a paste
+# left out; then why music cannot be copied or pasted. Glossary: copy_music.
+score-copied-measures = { $count ->
+        [one] { $count } Takt kopiert
+       *[other] { $count } Takte kopiert
+    }
+score-copied-notes = { $count ->
+        [one] { $count } Note oder Pause kopiert
+       *[other] { $count } Noten und Pausen kopiert
+    }
+score-cut-measures = { $count ->
+        [one] { $count } Takt ausgeschnitten
+       *[other] { $count } Takte ausgeschnitten
+    }
+score-cut-notes = { $count ->
+        [one] { $count } Note oder Pause ausgeschnitten
+       *[other] { $count } Noten und Pausen ausgeschnitten
+    }
+score-pasted-measures = { $count ->
+        [one] { $count } Takt eingefügt
+       *[other] { $count } Takte eingefügt
+    }
+score-pasted-notes = { $count ->
+        [one] { $count } Note oder Pause eingefügt
+       *[other] { $count } Noten und Pausen eingefügt
+    }
+score-pasted-signs-left = { $count ->
+        [one] { $count } Zeichen nicht eingefügt: ein vorhandenes reicht über die eingefügte Musik hinaus
+       *[other] { $count } Zeichen nicht eingefügt: vorhandene reichen über die eingefügte Musik hinaus
+    }
+score-refused-copy-nothing = Vorschlagsnoten werden mit der Note kopiert, zu der sie gehören
+score-refused-copy-scattered = Zum Kopieren aufeinanderfolgende Noten einer Stimme oder ganze Takte auswählen
+score-refused-copy-overfull = Ein Takt mit mehr Noten, als er fassen kann, lässt sich nicht kopieren
+score-refused-copy-tuplet = Zum Kopieren die ganze N-tole auswählen
+score-refused-copy-repeat = Zum Kopieren alle Takte der Taktwiederholung auswählen
+score-refused-paste-staves = Ab hier abwärts gibt es nicht genug Notenzeilen für die kopierten
+score-refused-paste-free = Ganze Takte können nicht über einen freien Takt eingefügt werden
+score-refused-inside = Hier läuft bereits eine Note oder Pause
+score-refused-paste-place = Zuerst auswählen, wo eingefügt werden soll
 # F2.22e2 (ADR-0068 AA1–AA7): what a score without instruments shows over its page and N says there
 # (it names menu-add-instruments, the button beside it), then what the screen reader says after the
 # Instruments dialog: $count instruments added or removed. Glossary: instruments_dialog.

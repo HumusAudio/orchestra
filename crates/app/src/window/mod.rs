@@ -28,10 +28,11 @@
 
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use orchestra_core_model::{
-    Caret, Command, CommandError, Document, EventId, Move, Selected, Selection,
+    Caret, Command, CommandError, Document, EventId, Fragment, Move, Selected, Selection,
 };
 use orchestra_core_time::BarIndex;
 use orchestra_i18n::{I18nError, Locale, Localizer};
@@ -68,6 +69,7 @@ use orchestra_io::IoFailure;
 use orchestra_io::recovery::{Found, Session};
 
 mod app;
+mod clipboard;
 mod flow;
 mod frame;
 mod meter;
@@ -103,6 +105,9 @@ pub struct MainWindow {
     /// ADR-0066 precisions M1–M2): the next entry creates it. `None` when the caret's own voice
     /// is the one written into. View state like the caret.
     pending_voice: Option<PendingVoice>,
+    /// The music copied last (F2C.01b, ADR-0070 CP10), for *Paste*; `None` until the first copy. It
+    /// belongs to the window, not to the project: it stays when another one is opened (AO9).
+    copied: Option<Arc<Fragment>>,
     /// The note a slur opened with S in note input starts on (F2.22f2, ADR-0066 precision AB8), until
     /// S closes it on a later note. The slur enters the document only then; leaving note input, or
     /// losing the note, forgets it. View state like the caret.
@@ -275,6 +280,7 @@ impl MainWindow {
             selection: Selection::default(),
             caret: None,
             pending_voice: None,
+            copied: None,
             open_slur: None,
             input_value: InputValue::START,
             locale: texts.locale,

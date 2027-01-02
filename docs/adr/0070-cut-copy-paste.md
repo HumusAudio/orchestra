@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (owner, 2027-01-02; SCALETTA F2C.01a: choices AN1–AN14 of the analysis
   approved as recommended, then this text with the seven details marked **(new)**, settled while
-  writing it).
+  writing it). Precision of CP2 approved on the same day (F2C.01b, AO1).
 - **Date:** 2027-01-02
 - **Refines:** ADR-0022 §1 (pasted objects get new IDs), ADR-0026 V2, V3, V5 and W3 (writing over
   music, tie chains, free bars, bars added at the end) and R5 (what a split note keeps), ADR-0063
@@ -60,6 +60,18 @@ Other objects selected together with a passage do not count: CP3 alone says whic
   created (M2).
 - With nothing selected and no caret there is no place: refused.
 - The destination takes the fragment's length once, however long the selection there is.
+
+**Precision (F2C.01b, AO1): which end of the selection.** "The selection's cursor" above is read as the
+**start** of the selection. The cursor is the last object picked and a range's moving end, so the same notes
+selected from right to left would have been pasted over somewhere else. Out of note input a paste starts:
+
+- with notes, chords or rests selected, at the **earliest** of them, in its voice; of several at the same time,
+  at the one on the highest staff, then in the first voice;
+- with a range, at its **first bar**, on its **highest staff**, whichever way it was drawn;
+- with only other signs selected, or nothing, nowhere: refused with a message that asks for a place.
+
+In note input nothing changes: the caret is the place. A voice chosen but not there yet (ADR-0066 M2) is created
+by the paste.
 
 ### CP3 — What goes with the music (AN4, AN5)
 

@@ -159,9 +159,6 @@ What you wrote can be changed afterwards, in or out of note input:
   [A tie written in note input: G with 5 and G, then + writes a second G tied to the first.],
 )
 
-Cutting, copying and pasting music is not possible yet: in the *Edit* menu those commands work only in text
-fields.
-
 After *Ctrl+Z* or *Ctrl+Shift+Z* what came back or went again is selected, and in note input
 undo brings the blue line back to where the undone notes began, so you can write them again. The
 mark of unsaved changes in the title goes away when you undo back to the state you last saved.
@@ -174,6 +171,47 @@ of eighths takes one of its three places, and what is left is filled with rests 
 note that would end after the tuplet is not written ("It does not fit in the tuplet"). A long note
 written from before a tuplet replaces the whole tuplet when it covers all of it; if it would cover
 only part of it, nothing changes ("That would cut a tuplet").
+
+== Copying and pasting
+
+You can write a passage once and use it again elsewhere. Select the music and press *Ctrl+C* (⌘C on macOS),
+or *Edit → Copy*; select the note, the rest or the bar where it should go, and press *Ctrl+V* (⌘V), or
+*Edit → Paste*. *Ctrl+X* (⌘X), or *Edit → Cut*, copies the music and then takes it away, as *Delete* does.
+
+#screenshot(
+  "/dist/screenshots/score-window-paste.png",
+  [Two notes pasted: after a click on the first note of the second bar, Shift+→ and Ctrl+C, then Ctrl+→
+    to the third bar and Ctrl+V. The pasted notes are selected; the _f_ came with them.],
+)
+
+*What you can copy.* Either notes and rests that follow one another in one voice, or whole bars, on one or more
+staves. Notes carry their articulations, ties, slurs and grace notes; of a chord you can copy some notes only.
+Bars carry everything written in them, with all the voices. Dynamics, hairpins and ottava lines go along when
+they lie wholly inside what you copied. Clefs, key signatures, time signatures and tempos do not: the pasted
+music takes those of the place it goes to, and the notes keep their sound. A tuplet, and a measure repeat, must
+be selected whole.
+
+*Where it goes.* Pasting starts at the beginning of what is selected, and *writes over* what is there, for as
+long as the copied music lasts: nothing is pushed on. In note input it starts at the blue line, in the voice
+you are writing in, and the blue line then moves to the end of the pasted music. Copied bars always start at the
+beginning of a bar, on the highest staff of the selection, and replace all the voices of the staves they cover. If
+the music goes past the last bar, Orchestra adds the bars it needs; if the bars there have another length, notes
+that cross a barline are divided and tied. You cannot paste inside a tuplet, nor whole bars over a free bar.
+
+*Signs already there.* A dynamic, a hairpin or an ottava line in the way of a pasted one is replaced, unless it goes on
+past the pasted music: then it stays, the pasted one is left out, and a message at the bottom of the score says
+so.
+
+*Cutting* leaves the same things as *Delete*: when you cut notes, the dynamics and the hairpins under them stay in the
+score, although they are copied too. When you cut whole bars, those that lie wholly inside go with the music.
+
+To repeat what you have just written, select it and press *R*, or *Edit → Repeat selection*: a copy is written
+right after it and is selected, so pressing *R* again adds another. What you copied with *Ctrl+C* is not
+touched.
+
+What you copied stays ready until you copy something else, also when you open another project in the same window. It
+cannot be pasted in another window of Orchestra yet. Each of these commands is a single *Ctrl+Z*. With a screen
+reader you hear what was copied or pasted: "2 measures copied", "4 notes and rests pasted".
 
 == Writing in several voices
 

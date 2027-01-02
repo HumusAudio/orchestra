@@ -49,8 +49,9 @@ mod objects;
 
 use orchestra_core_model::{
     BarFullness, BarId, BarRange, BarRepeatSpan, BaseValue, BreakKind, CommandError, Document,
-    DocumentError, EventRef, GraceKind, Key, Mode, Note, NoteValue, Pitch, RestValue, Selected,
-    Selection, Staff, StaffId, Step, Tie, Violation, bar_fullness, grouping_text, meter_text,
+    DocumentError, EventRef, Fragment, GraceKind, Key, Mode, Note, NoteValue, Pitch, RestValue,
+    Selected, Selection, Staff, StaffId, Step, Tie, Violation, bar_fullness, grouping_text,
+    meter_text,
 };
 use orchestra_core_time::{BarPosition, Duration, MeterChange, MeterMapError};
 use orchestra_i18n::{FluentArgs, Localizer};
@@ -206,6 +207,17 @@ pub(crate) fn refusal(error: &CommandError, localizer: &Localizer) -> Option<Str
         CommandError::Document(DocumentError::NotesOfAnotherStaff(_)) => {
             "score-refused-repeat-staff"
         }
+        // Copying and pasting (F2C.01b, ADR-0070 CP1–CP7, precision AO8).
+        CommandError::Document(DocumentError::NothingToCopy) => "score-refused-copy-nothing",
+        CommandError::Document(DocumentError::NotAPassage) => "score-refused-copy-scattered",
+        CommandError::Document(DocumentError::CopyOverfullBar(_)) => "score-refused-copy-overfull",
+        CommandError::Document(DocumentError::CopyPartOfTuplet(_)) => "score-refused-copy-tuplet",
+        CommandError::Document(DocumentError::CopyPartOfBarRepeat(_)) => {
+            "score-refused-copy-repeat"
+        }
+        CommandError::Document(DocumentError::NotEnoughStaves) => "score-refused-paste-staves",
+        CommandError::Document(DocumentError::PasteInFreeBar(_)) => "score-refused-paste-free",
+        CommandError::Document(DocumentError::InsideEvent(_)) => "score-refused-inside",
         _ => "score-refused",
     };
     let text = localizer.format(key, None).ok()?;
@@ -431,6 +443,53 @@ pub(crate) fn tuplets_plain(count: usize, localizer: &Localizer) -> Option<Strin
 /// What the screen reader hears after Delete removed `count` objects (F2.22d2a, V6, V7).
 pub(crate) fn objects_deleted(count: usize, localizer: &Localizer) -> Option<String> {
     counted("score-objects-deleted", count, localizer)
+}
+
+/// What happened to the music of a fragment, for [`copied`] (F2C.01b).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CopyNews {
+    /// *Copy* kept it.
+    Copied,
+    /// *Cut* kept it and took it away.
+    Cut,
+    /// *Paste* or *Repeat selection* wrote it.
+    Pasted,
+}
+
+/// What the screen reader hears after music was copied, cut or pasted (F2C.01b, ADR-0070 precisions
+/// AO6, AO7): "2 measures copied", or how many notes and rests (a chord is one), then how many
+/// signs, `left`, a paste left out.
+pub(crate) fn copied(
+    what: CopyNews,
+    fragment: &Fragment,
+    left: usize,
+    localizer: &Localizer,
+) -> Option<String> {
+    let (key, count) = match (what, fragment.bars()) {
+        (CopyNews::Copied, Some(bars)) => ("score-copied-measures", bars),
+        (CopyNews::Cut, Some(bars)) => ("score-cut-measures", bars),
+        (CopyNews::Pasted, Some(bars)) => ("score-pasted-measures", bars),
+        (CopyNews::Copied, None) => ("score-copied-notes", fragment.events()),
+        (CopyNews::Cut, None) => ("score-cut-notes", fragment.events()),
+        (CopyNews::Pasted, None) => ("score-pasted-notes", fragment.events()),
+    };
+    let mut segments = vec![counted(key, count, localizer)?];
+    if left > 0 {
+        segments.push(signs_left_out(left, localizer)?);
+    }
+    let separator = localizer.format("score-reading-separator", None).ok()?;
+    Some(segments.join(&separator))
+}
+
+/// What the score shows after a paste that left `count` signs out, because one that is there already
+/// goes on past the pasted music (F2C.01b, ADR-0070 CP4, precision AO7).
+pub(crate) fn signs_left_out(count: usize, localizer: &Localizer) -> Option<String> {
+    counted("score-pasted-signs-left", count, localizer)
+}
+
+/// What the user hears and sees when *Paste* has no place to paste at (F2C.01b, precision AO1).
+pub(crate) fn no_place_to_paste(localizer: &Localizer) -> Option<String> {
+    news("score-refused-paste-place", &[], localizer)
 }
 
 /// The message `key`, whose one argument is `$count`.

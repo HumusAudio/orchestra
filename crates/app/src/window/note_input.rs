@@ -27,6 +27,7 @@
 //! | Primary+Z, Primary+Shift+Z | undo, redo (J6) | the same; the caret starts again if its place went |
 //! | Primary+Alt+1–4 | the selected notes moved to that voice (F2.22d1, U1–U4) | the voice written into, the caret kept in place (F2.22c2a, M1–M3) |
 //! | Delete | chords become rests; rests of voices 2–4 go (M5); a rest of a tuplet of rests takes the tuplet away (P7, T6) | the same |
+//! | Primary+X, C, V; R | cut, copy, paste at the start of the selection; the selection repeated (F2C.01b, module `clipboard`) | the same; the paste at the caret, which goes after it |
 //! | Primary+2–9 | a tuplet on each selected chord or rest, of its value, kept as the first member (F2.22c2c2, P5, T1–T5) | a tuplet of the current duration at the caret, the caret on its first rest (P4) |
 //! | X | the selected chords' stems flipped from the drawn direction (F2.22c2b, M10) | the same: the chord just entered |
 //! | *Turn into normal notes* (no key) | the selection's tuplets become plain values (F2.22d2a, V8) | the same |
@@ -75,12 +76,13 @@ use orchestra_core_model::{
     BarCell, BarRange, BarRepeatSpan, BaseValue, BreakKind, Caret, ChangeSet, Command,
     CommandError, Document, DocumentError, DynamicMark, EventBody, EventChange, EventId,
     HairpinShape, HairpinStyle, InstrumentKind, Move, NewBody, NewEvent, NoteId, NoteValue,
-    ObjectRef, OttavaKind, Pitch, PitchShift, Placement, RestValue, Selected, Selection, SlurId,
-    StaffId, StemDirection, Step, TrackId, Transaction, Tuplet, VoiceId, add_ottava_commands,
-    delete_bars_commands, dynamic_commands, hairpin_commands, holds_only_rests, interval_above,
-    key_commands, next_spelling_commands, note_above, plain_value_runs, remove_meter_command,
-    remove_ottava_commands, respell_commands, slur_between, slur_commands, slur_side_command,
-    staff_voice, staff_voice_for_entry, voice_move_units, voice_rank,
+    ObjectRef, OttavaKind, PastePlace, Pitch, PitchShift, Placement, RestValue, Selected,
+    Selection, SlurId, StaffId, StemDirection, Step, TrackId, Transaction, Tuplet, VoiceId,
+    add_ottava_commands, delete_bars_commands, dynamic_commands, hairpin_commands,
+    holds_only_rests, interval_above, key_commands, next_spelling_commands, note_above,
+    plain_value_runs, remove_meter_command, remove_ottava_commands, respell_commands, slur_between,
+    slur_commands, slur_side_command, staff_voice, staff_voice_for_entry, voice_move_units,
+    voice_rank,
 };
 use orchestra_core_time::{BarIndex, Duration};
 use orchestra_i18n::Localizer;
@@ -132,6 +134,18 @@ pub(super) struct PendingVoice {
     staff: StaffId,
     /// Its rank on the staff, counted from 0 (voice 2 is 1).
     rank: usize,
+}
+
+impl PendingVoice {
+    /// `at` in this voice: the same bar and offset (F2C.01b). The paste creates the voice, as an entry
+    /// does. O(1).
+    pub(super) const fn place(self, at: PastePlace) -> PastePlace {
+        PastePlace {
+            staff: self.staff,
+            rank: self.rank,
+            ..at
+        }
+    }
 }
 
 /// The caret an entry writes at, inside the transaction `tx`: `caret` itself, or, with a voice
@@ -242,6 +256,14 @@ pub(super) enum InputStep {
     Dot(u8),
     /// Delete (F2.22c1, precision L1): the selection's notes and chords become rests.
     Delete,
+    /// *Cut*, *Copy* and *Paste* in the score, and R (F2C.01b, ADR-0070): module `clipboard`.
+    Cut,
+    /// See [`Self::Cut`].
+    Copy,
+    /// See [`Self::Cut`].
+    Paste,
+    /// *Repeat selection*, see [`Self::Cut`].
+    RepeatSelection,
     /// `+` (F2.22c1, precision L4): a tied note in note input, ties toggled outside.
     Tie,
     /// A letter: a note of that step at the caret.
@@ -645,6 +667,40 @@ fn bar_states(
     })
 }
 
+/// The actions of Primary+2–9, in order.
+const fn tuplet_ids(ids: &ActionIds) -> [ActionId; 8] {
+    [
+        ids.tuplet_2,
+        ids.tuplet_3,
+        ids.tuplet_4,
+        ids.tuplet_5,
+        ids.tuplet_6,
+        ids.tuplet_7,
+        ids.tuplet_8,
+        ids.tuplet_9,
+    ]
+}
+
+/// The states of Cut, Copy and *Repeat selection*, which need selected `music`, and of Paste, which
+/// needs something copied and a staff to write it on (`ready`; F2C.01b, ADR-0070 precision AO2). O(1).
+fn copy_states(
+    ids: &ActionIds,
+    music: bool,
+    ready: bool,
+) -> impl Iterator<Item = (ActionId, ActionState)> {
+    [
+        (ids.cut, music),
+        (ids.copy, music),
+        (ids.repeat_selection, music),
+        (ids.paste, ready),
+    ]
+    .into_iter()
+    .map(|(id, enabled)| {
+        let checked = None;
+        (id, ActionState { enabled, checked })
+    })
+}
+
 /// `shape` as a word with dashes (*cresc.*, *dim.*) instead of a wedge. O(1).
 const fn as_text(shape: HairpinShape) -> HairpinShape {
     HairpinShape {
@@ -719,6 +775,10 @@ fn single_step(ids: &ActionIds, id: ActionId) -> Option<InputStep> {
         (ids.dot, InputStep::Dot(1)),
         (ids.double_dot, InputStep::Dot(2)),
         (ids.delete, InputStep::Delete),
+        (ids.cut, InputStep::Cut),
+        (ids.copy, InputStep::Copy),
+        (ids.paste, InputStep::Paste),
+        (ids.repeat_selection, InputStep::RepeatSelection),
         (ids.tie, InputStep::Tie),
         (ids.enter_rest, InputStep::Rest),
         (ids.undo, InputStep::Undo),
@@ -867,7 +927,13 @@ impl MainWindow {
                     list,
                 );
             }
-            InputStep::Delete => self.delete(list),
+            InputStep::Delete => {
+                self.delete(list);
+            }
+            InputStep::Cut => self.cut_music(list),
+            InputStep::Copy => self.copy_music(),
+            InputStep::Paste => self.paste_music(list),
+            InputStep::RepeatSelection => self.repeat_selection(list),
             InputStep::Tie => self.tie(list),
             InputStep::Note(letter) => {
                 self.enter(
@@ -1351,22 +1417,23 @@ impl MainWindow {
     /// Delete on a selected range (F2.22d1, ADR-0066 precisions U5–U6): its bars emptied by one
     /// [`Command::ClearBars`], one undo step. The range stays selected, so the user can write or
     /// delete again; the screen reader says how many bars were emptied, or, when bar-repeat signs
-    /// went (those after the range in their run too, F2.22d3, R8), how many signs.
-    fn clear_range(&mut self, range: BarRange, list: &mut DisplayList) {
+    /// went (those after the range in their run too, F2.22d3, R8), how many signs. Answers `false` for
+    /// a refusal.
+    fn clear_range(&mut self, range: BarRange, list: &mut DisplayList) -> bool {
         let Some(flow) = self.flow.as_ref() else {
-            return;
+            return false;
         };
         let bars = flow.project().editor().document().bars();
         let (Some(a), Some(b)) = (
             bars.index_of(range.anchor.bar),
             bars.index_of(range.focus.bar),
         ) else {
-            return;
+            return false;
         };
         let count = a.get().abs_diff(b.get()).saturating_add(1);
         let signs = range.bar_repeats_cleared(flow.project().editor().document());
         if self.run_edit(&Command::ClearBars(range), list).is_err() {
-            return;
+            return false;
         }
         self.caret_to_selection();
         self.say(|localizer| {
@@ -1376,6 +1443,7 @@ impl MainWindow {
                 reading::bar_repeats(BarRepeatNews::Removed, signs, localizer)
             }
         });
+        true
     }
 
     /// Enter and Primary+Enter (F2.22d1, ADR-0066 precisions U7–U8): a break of `kind` after the
@@ -2354,13 +2422,14 @@ impl MainWindow {
     /// F2.22d2a, precisions V6, V7); the screen reader says how many went.
     ///
     /// A selected range is emptied instead ([`Self::clear_range`], F2.22d1).
-    fn delete(&mut self, list: &mut DisplayList) {
+    ///
+    /// Answers `false` when it was refused, so that *Cut* does not say it cut (F2C.01b).
+    pub(super) fn delete(&mut self, list: &mut DisplayList) -> bool {
         if let Some(range) = self.selection.range() {
-            self.clear_range(range, list);
-            return;
+            return self.clear_range(range, list);
         }
         let Some(flow) = self.flow.as_ref() else {
-            return;
+            return false;
         };
         let document = flow.project().editor().document();
         // The chosen chords, and the notes chosen alone, grouped by their chord.
@@ -2459,22 +2528,24 @@ impl MainWindow {
         }
         // After the notes, which are named by their IDs wherever the new bars put them.
         commands.extend(meters.into_iter().map(|(_, command)| command));
-        self.run_delete(&commands, last_rest, removed, list);
+        let done = self.run_delete(&commands, last_rest, removed, list);
         self.refuse_first_meter();
+        done
     }
 
     /// Runs the `commands` that [`Self::delete`] planned, in one transaction, then selects what
     /// stands at `last_rest` if the selection is gone, moves the caret there and, when nothing at
     /// all is selected, says that `removed` drawn objects went (F2.22d2a). Nothing for no command.
+    /// Answers `false` for a refusal.
     fn run_delete(
         &mut self,
         commands: &[Command],
         last_rest: Option<Placement>,
         removed: usize,
         list: &mut DisplayList,
-    ) {
+    ) -> bool {
         if commands.is_empty() {
-            return;
+            return true;
         }
         let ran = self.run_transaction(list, |tx| {
             for command in commands {
@@ -2489,7 +2560,7 @@ impl MainWindow {
             Ok(())
         });
         if ran.is_err() {
-            return;
+            return false;
         }
         if self.selection.is_empty()
             && let Some(at) = last_rest
@@ -2502,6 +2573,7 @@ impl MainWindow {
         if self.selection.is_empty() && removed > 0 {
             self.say(|localizer| reading::objects_deleted(removed, localizer));
         }
+        true
     }
 
     /// Selects (and shows, so the screen reader reads it) the event that now covers the place
@@ -2939,16 +3011,7 @@ impl MainWindow {
             slurs,
         ] = self.selection_kinds();
         let (range, staves) = (self.selection.range().is_some(), self.has_staves());
-        let tuplets = [
-            ids.tuplet_2,
-            ids.tuplet_3,
-            ids.tuplet_4,
-            ids.tuplet_5,
-            ids.tuplet_6,
-            ids.tuplet_7,
-            ids.tuplet_8,
-            ids.tuplet_9,
-        ];
+        let copied = self.copied.is_some();
         let Some(registry) = self.ui.actions_mut() else {
             return;
         };
@@ -3009,10 +3072,11 @@ impl MainWindow {
             .chain(voices.iter().map(|&id| (id, state(on || notes))))
             // The tuplets (F2.22c2c2): at the caret in note input, otherwise on selected events
             // or a range's (P5, T4).
-            .chain(tuplets.iter().map(|&id| (id, state(on || events || range))))
+            .chain(tuplet_ids(&ids).map(|id| (id, state(on || events || range))))
             .chain(mark_states(&ids, events || range, dynamic, hairpin))
             .chain(note_states(&ids, notes, slurs))
             .chain(bar_states(&ids, on || keyed, staves))
+            .chain(copy_states(&ids, events || range, copied && staves))
             .chain([
                 // On a range it empties the bars (F2.22d1, U5).
                 (ids.delete, state(events || range || objects)),

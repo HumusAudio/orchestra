@@ -15,7 +15,7 @@
 //! A pasted dynamic, hairpin or ottava line may meet one that is already there, and two of them
 //! cannot stand together. The one there gives way when it lies wholly inside the destination;
 //! otherwise it also speaks about the music outside, so it stays and the pasted one is left out.
-//! [`Fragment::signs`] tells how to count those.
+//! [`Fragment::left_out`] counts those.
 //!
 //! # The order of the work
 //! Everything is **removed** first, then the events are **planned** (where each falls, cut at the
@@ -44,7 +44,7 @@ use crate::id::{
 };
 use crate::marking::GraceAttach;
 use crate::ottava::Ottava;
-use crate::selection::{BarCell, BarRange};
+use crate::selection::{BarCell, BarRange, Selected, Selection};
 use crate::slur::Slur;
 use crate::step_input::{
     Caret, check_not_inside, fill_after, fill_before, fill_rests, locate, staff_voice_for_entry,
@@ -83,6 +83,151 @@ impl PastePlace {
             bar: caret.bar,
             offset: caret.offset,
         })
+    }
+
+    /// Where a paste starts out of note input (ADR-0070 CP2, precision AO1): the **start** of the
+    /// selection, not its cursor, which is the last object picked.
+    /// - Objects: the earliest of the selected notes, chords and rests, in its voice; of several at the
+    ///   same time, the one on the highest staff, then in the first voice. A grace chord stands
+    ///   where the event it ornaments does.
+    /// - A range: its first bar, on its highest staff.
+    ///
+    /// `None` when nothing is selected, or only other signs: they name no place in a voice.
+    ///
+    /// # Complexity
+    /// O(objects selected × voices of the instrument + staves of the score).
+    #[must_use]
+    pub fn at_selection(doc: &Document, selection: &Selection) -> Option<Self> {
+        if let Some(range) = selection.range() {
+            let (low, _) = range.bars(doc).ok()?;
+            return Some(Self {
+                staff: *range.staves(doc).ok()?.first()?,
+                rank: 0,
+                bar: doc.bars().id_at(low)?,
+                offset: Duration::ZERO,
+            });
+        }
+        let order = crate::navigate::staves(doc);
+        selection
+            .objects()
+            .iter()
+            .filter_map(|object| {
+                let found = match *object {
+                    Selected::Event(id) => doc.event(id)?,
+                    Selected::Note(id) => doc.note(id)?.0,
+                    Selected::Object(_) | Selected::Meter(_) => return None,
+                };
+                let (_, voice) = doc.voice(found.voice())?;
+                let place = Self {
+                    staff: voice.home_staff(),
+                    rank: voice_rank(doc, voice.id())?,
+                    bar: found.bar(),
+                    offset: found.offset(),
+                };
+                let staff = order.iter().position(|staff| *staff == place.staff)?;
+                let position = doc.event_position(found.event().id()).ok()?;
+                Some(((position, staff, place.rank), place))
+            })
+            .min_by_key(|(key, _)| *key)
+            .map(|(_, place)| place)
+    }
+
+    /// The place right after the music of `fragment` once it is at this one (ADR-0070 CP10): where a
+    /// paste leaves the note-input caret, and where *Repeat selection* puts the copy of a selection
+    /// that starts here. At a barline, the start of the bar after it; at the end of the score, the end
+    /// of the last bar.
+    ///
+    /// # Errors
+    /// The lookups'; [`DocumentError::PastLastBar`] when the music does not fit before the end of the
+    /// score, so it is not there.
+    ///
+    /// # Complexity
+    /// O(bars of the fragment + log m).
+    pub fn after(&self, doc: &Document, fragment: &Fragment) -> Result<Self, DocumentError> {
+        let end = self
+            .start(doc, &fragment.kind)?
+            .checked_add(fragment.length()?)?;
+        let at = locate(doc, end)?;
+        Ok(Self {
+            bar: bar_id(doc, at.bar)?,
+            offset: at.offset,
+            ..*self
+        })
+    }
+
+    /// The caret at this place; `None` while the staff does not have the voice yet. O(voices of the
+    /// instrument).
+    #[must_use]
+    pub fn caret(&self, doc: &Document) -> Option<Caret> {
+        Some(Caret {
+            voice: crate::step_input::staff_voice(doc, self.staff, self.rank)?,
+            bar: self.bar,
+            offset: self.offset,
+        })
+    }
+
+    /// The music of `fragment` just pasted here, as a selection (ADR-0070 CP10, precision AO3): of a
+    /// passage its chords and rests, without the rests that fill the gaps around it and without the
+    /// grace chords, which go with their note; of a range the bars it covers, all of the last one
+    /// even where the music ends inside it. `None` if it is not there.
+    ///
+    /// # Complexity
+    /// O(events of the bars covered + staves of the score).
+    #[must_use]
+    pub fn pasted(&self, doc: &Document, fragment: &Fragment) -> Option<Selection> {
+        let start = self.start(doc, &fragment.kind).ok()?;
+        let end = start.checked_add(fragment.length().ok()?).ok()?;
+        let first = locate(doc, start).ok()?.bar;
+        let last = end_of(doc, end).ok()?.bar;
+        if matches!(fragment.kind, FragmentKind::Range { .. }) {
+            let order = crate::navigate::staves(doc);
+            let top = order.iter().position(|staff| *staff == self.staff)?;
+            let bottom = top.checked_add(fragment.staves.len())?.checked_sub(1)?;
+            return Some(Selection::Range(BarRange {
+                anchor: BarCell {
+                    staff: self.staff,
+                    bar: bar_id(doc, first).ok()?,
+                },
+                focus: BarCell {
+                    staff: *order.get(bottom)?,
+                    bar: bar_id(doc, last).ok()?,
+                },
+            }));
+        }
+        let (_, voice) = doc.voice(self.caret(doc)?.voice)?;
+        let mut objects = Vec::new();
+        for i in first.get()..=last.get() {
+            let index = BarIndex::new(i);
+            let bar_start = doc.meter_map().bar_start(index).ok()?;
+            for placed in voice.events_at(index) {
+                let at = bar_start.checked_add(placed.offset()).ok()?;
+                if start <= at && at < end && placed.event().grace().is_none() {
+                    objects.push(Selected::Event(placed.event().id()));
+                }
+            }
+        }
+        (!objects.is_empty()).then_some(Selection::Objects(objects))
+    }
+
+    /// Where music of this `kind` starts when it is pasted here: a passage at the place itself, a range
+    /// at the start of the bar, or after the bar if the place is its end (CP2). O(log m).
+    ///
+    /// # Errors
+    /// The lookups'.
+    fn start(&self, doc: &Document, kind: &FragmentKind) -> Result<Position, DocumentError> {
+        let bar_start = doc.bar_start(self.bar)?;
+        let into = match kind {
+            FragmentKind::Passage { .. } => self.offset,
+            FragmentKind::Range { .. } => {
+                let length = doc.meter_map().bar_length(doc.bar_index(self.bar)?)?;
+                if self.offset >= length {
+                    length
+                } else {
+                    Duration::ZERO
+                }
+            }
+        };
+        Ok(bar_start.checked_add(into)?)
     }
 }
 
@@ -332,12 +477,7 @@ fn room_for_range(
     if staves.len() < fragment.staves.len() {
         return Err(DocumentError::NotEnoughStaves.into());
     }
-    // From the start of the bar; a place at the bar's end is the start of the bar after it.
-    let bar_length = doc.meter_map().bar_length(doc.bar_index(at.bar)?)?;
-    let mut start = doc.bar_start(at.bar)?;
-    if at.offset >= bar_length {
-        start = start.checked_add(bar_length)?;
-    }
+    let start = at.start(doc, &fragment.kind)?;
     let end = start.checked_add(fragment.length()?)?;
     add_bars_until(tx, end)?;
     let doc = tx.document();

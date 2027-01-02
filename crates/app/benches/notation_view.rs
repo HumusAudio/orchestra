@@ -95,6 +95,13 @@
 //!   the re-layout of those cells, the layout.
 //! - `repeat_two_bars_step` (F2.22g, ADR-0066 AG2–AG7): *Repeat previous two measures* over the third and
 //!   fourth bars on every staff: as above, plus the systems broken again so that no pair is cut.
+//! - `paste_step` (F2C.01b, ADR-0070 CP2–CP4): *Paste* of four chords and rests over the start of the
+//!   second bar of the first staff: what they cover overwritten, their signs, the rests after
+//!   them (`Command::Paste`), the re-layout of the cells, the pasted music selected and read, the
+//!   layout.
+//! - `repeat_selection_step` (F2C.01b, ADR-0070 CP6, AO4): *Repeat selection* on the range of
+//!   `select_range` (two bars on every staff): the range copied with its signs and pasted over the
+//!   two bars after it, the re-layout of those cells, the copy selected, the layout.
 //! - `insert_bar_step` (F2.22b1, ADR-0066 AH2): Insert before the range of `select_range`, near the
 //!   start: a bar with a whole-bar rest on every staff, every bar after it one place on, the
 //!   systems broken again, those in sight placed, the message shown, the layout.
@@ -150,9 +157,9 @@ mod steps;
 use steps::{
     WINDOW, character, named, opened, primary_alt_three, primary_three, right, to_bars, to_click,
     to_entry, to_instruments, to_key, to_marks, to_meter, to_move_voice, to_open, to_ottava,
-    to_pitched, to_plain_values, to_range, to_refusal, to_repeat_bar, to_repeat_two_bars,
-    to_respell, to_selected_range, to_slurs, to_step, to_tuplet_of_rests, to_voice_entry, up,
-    waiting,
+    to_paste, to_pitched, to_plain_values, to_range, to_refusal, to_repeat_bar,
+    to_repeat_selection, to_repeat_two_bars, to_respell, to_selected_range, to_slurs, to_step,
+    to_tuplet_of_rests, to_voice_entry, up, waiting,
 };
 
 #[library_benchmark]
@@ -458,6 +465,29 @@ fn repeat_two_bars_step(input: (MainWindow, DisplayList)) -> (MainWindow, Displa
 }
 
 #[library_benchmark]
+#[bench::normal(to_paste(Size::Normal))]
+#[bench::heavy(to_paste(Size::Heavy))]
+fn paste_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.run_action(black_box(window.actions().unwrap().paste), &mut list);
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+#[library_benchmark]
+#[bench::normal(to_repeat_selection(Size::Normal))]
+#[bench::heavy(to_repeat_selection(Size::Heavy))]
+fn repeat_selection_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = input;
+    window.run_action(
+        black_box(window.actions().unwrap().repeat_selection),
+        &mut list,
+    );
+    window.layout(WINDOW, &mut list);
+    (window, list)
+}
+
+#[library_benchmark]
 #[bench::normal(to_bars(Size::Normal, |ids| ids.insert_bar, true))]
 #[bench::heavy(to_bars(Size::Heavy, |ids| ids.insert_bar, true))]
 fn insert_bar_step(input: (MainWindow, DisplayList)) -> (MainWindow, DisplayList) {
@@ -539,6 +569,8 @@ library_benchmark_group!(
         respell_step,
         repeat_bar_step,
         repeat_two_bars_step,
+        paste_step,
+        repeat_selection_step,
         insert_bar_step,
         delete_bars_step,
         meter_step,

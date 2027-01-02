@@ -744,27 +744,13 @@ fn signs_at_the_destination() {
     // A passage takes the signs of its instrument on its staff too, but not those that reach out.
     let passage = Fragment::copy(s.doc(), &events(&s, &[(0, Duration::ZERO)])).unwrap();
     assert_eq!(passage.signs(), 1);
-    let signs = |changes: &ChangeSet| {
-        changes
-            .inserted()
-            .iter()
-            .filter(|o| {
-                matches!(
-                    o,
-                    crate::ObjectRef::Dynamic(_)
-                        | crate::ObjectRef::Hairpin(_)
-                        | crate::ObjectRef::Ottava(_)
-                )
-            })
-            .count()
-    };
     let changes = paste(&mut s, 2, Duration::ZERO, &fragment);
-    assert_eq!(signs(&changes), 3);
+    assert_eq!(fragment.left_out(&changes), 0);
     let (f, p) = (level(DynamicLevel::F), level(DynamicLevel::P));
     assert_eq!(dynamics(&s), vec![(0, f.clone()), (2, f.clone())]);
     // Inside the long hairpin: that one stays, the pasted one is left out.
     let changes = paste(&mut s, 3, Duration::ZERO, &fragment);
-    assert_eq!(signs(&changes), 2);
+    assert_eq!(fragment.left_out(&changes), 1);
     // An empty bar takes the dynamic away (U6); a passage leaves what it does not conflict with.
     let empty = bars(&s, 5, 5);
     paste(&mut s, 2, Duration::ZERO, &empty);
@@ -900,6 +886,88 @@ fn a_broken_fragment_is_refused() {
     assert!(s.doc().events(s.voice, s.bar(0)).unwrap().iter().all(|e| {
         !matches!(e.event().body(), crate::EventBody::Rest(r) if r.value() == RestValue::WholeBar)
     }));
+}
+
+// ------------------------------------------------------------------------------------------------
+// Places and selections (F2C.01b, precisions AO1, AO3, AO4)
+// ------------------------------------------------------------------------------------------------
+
+/// A paste starts at the start of the selection, whatever was picked last; other signs name no place
+/// (AO1).
+#[test]
+fn the_start_of_a_selection() {
+    let mut s = score(meter(&[4], 4), 3);
+    four_quarters(&mut s, 1);
+    let at = |s: &Score, selection: &Selection| PastePlace::at_selection(s.doc(), selection);
+    let first = PastePlace {
+        staff: staff_of(&s),
+        rank: 0,
+        bar: s.bar(1),
+        offset: d(1, 4),
+    };
+    for order in [[(1, d(1, 4)), (1, d(1, 2))], [(1, d(1, 2)), (1, d(1, 4))]] {
+        assert_eq!(at(&s, &events(&s, &order)), Some(first));
+    }
+    assert_eq!(at(&s, &Selection::None), None);
+    // A range drawn from its lowest staff and last bar.
+    let back = range(s.doc(), (s.other, 2), (s.voice, 1));
+    let corner = PastePlace {
+        offset: Duration::ZERO,
+        ..first
+    };
+    assert_eq!(at(&s, &Selection::Range(back)), Some(corner));
+}
+
+/// What was pasted becomes the selection, without the rests around it, and its end is the next place:
+/// so *Repeat selection* can be given again and again (AO3, AO4).
+#[test]
+fn the_pasted_music_is_selected() {
+    let mut s = score(meter(&[4], 4), 2);
+    four_quarters(&mut s, 0);
+    let two = events(&s, &[(0, Duration::ZERO), (0, d(1, 4))]);
+    let fragment = Fragment::copy(s.doc(), &two).unwrap();
+    assert_eq!((fragment.events(), fragment.bars()), (2, None));
+    let mut at = PastePlace::at_selection(s.doc(), &two).unwrap();
+    let mut places = Vec::new();
+    for _ in 0..4 {
+        at = at.after(s.doc(), &fragment).unwrap();
+        let command = Command::Paste {
+            at,
+            fragment: Arc::new(fragment.clone()),
+        };
+        done(&mut s, &command);
+        let selected = at.pasted(s.doc(), &fragment).unwrap();
+        assert_eq!(selected.objects().len(), 2);
+        assert_eq!(Fragment::copy(s.doc(), &selected).unwrap(), fragment);
+        places.push((s.doc().bars().index_of(at.bar).unwrap().get(), at.offset));
+    }
+    let zero = Duration::ZERO;
+    // The last one starts at the end of the score, where a bar was added.
+    assert_eq!(
+        places,
+        [(0, d(1, 2)), (1, zero), (1, d(1, 2)), (1, d(1, 1))]
+    );
+    assert_eq!(
+        bar_of(&s, s.voice, 2),
+        cell(&["0 C4 4", "1/4 D4 4", "1/2 r2"])
+    );
+    // A range in a shorter meter: every bar it touches.
+    let bars = bars(&s, 0, 0);
+    let mut waltz = score(meter(&[3], 4), 3);
+    let at = PastePlace {
+        staff: staff_of(&waltz),
+        rank: 0,
+        bar: waltz.bar(1),
+        offset: d(1, 4),
+    };
+    paste(&mut waltz, 1, d(1, 4), &bars);
+    let expected = range(waltz.doc(), (waltz.voice, 1), (waltz.voice, 2));
+    assert_eq!(
+        at.pasted(waltz.doc(), &bars),
+        Some(Selection::Range(expected))
+    );
+    let end = at.after(waltz.doc(), &bars).unwrap();
+    assert_eq!((end.bar, end.offset), (waltz.bar(2), d(1, 4)));
 }
 
 // ------------------------------------------------------------------------------------------------

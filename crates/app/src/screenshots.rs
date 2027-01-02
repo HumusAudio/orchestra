@@ -259,6 +259,12 @@ pub const SCENES: &[Scene] = &[
         record: Record::Plain(record_score_window_moved),
     },
     Scene {
+        name: "score-window-paste",
+        width: PREFERENCES_WIDTH,
+        height: PREFERENCES_HEIGHT,
+        record: Record::Plain(record_score_window_paste),
+    },
+    Scene {
         name: "score-window-break",
         width: PREFERENCES_WIDTH,
         height: PREFERENCES_HEIGHT,
@@ -1439,6 +1445,31 @@ fn record_score_window_moved(bounds: Rect, list: &mut DisplayList, context: &Sce
         ..plain
     };
     let keys = [('n', plain), ('n', plain), ('2', voice)];
+    record_typed(bounds, list, context, &keys);
+}
+
+/// Music pasted (F2C.01b, ADR-0070): `score-window`, a click on the second bar's first chord, N
+/// twice (as [`record_score_window_stems`]), Shift+→ (two chords selected), Primary+C, then
+/// Primary+→ to the next bar and Primary+V: the two chords are there too, and selected. The guides'
+/// *Copying and pasting* section shows it.
+fn record_score_window_paste(bounds: Rect, list: &mut DisplayList, context: &SceneContext) {
+    let plain = Modifiers::default();
+    let shift = Modifiers {
+        shift: true,
+        ..plain
+    };
+    let primary = Modifiers {
+        primary: true,
+        ..plain
+    };
+    let keys = [
+        ('n', plain),
+        ('n', plain),
+        ('→', shift),
+        ('c', primary),
+        ('→', primary),
+        ('v', primary),
+    ];
     record_typed(bounds, list, context, &keys);
 }
 

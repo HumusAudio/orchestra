@@ -3833,7 +3833,8 @@ gruppo, durate, interruzioni, una fermata sola. Il test a proprietà sorteggia i
 #### Copiare e incollare la musica (`fragment`, `paste`, F2C.01a)
 
 La metà del modello di taglia, copia e incolla (ADR-0070): un valore che contiene un pezzo di musica, e il comando
-che lo scrive. I menu e i tasti arrivano con F2C.01b, gli appunti di sistema con F2C.01c.
+che lo scrive. I menu e i tasti sono della finestra (F2C.01b, "Taglia, copia, incolla e ripeti nella finestra"), gli
+appunti di sistema arrivano con F2C.01c.
 
 ```rust
 let fragment = Fragment::copy(document, &selection)?;       // a value, without any ID
@@ -3871,8 +3872,7 @@ prima che l'incolla cambi qualcosa (`BrokenFragment`).
 
 **Segni che ne incontrano altri.** Una dinamica, una forcella o una linea d'ottava già presente cede il posto a
 quella incollata se sta tutta dentro la destinazione. Se sporge fuori resta, e quella incollata si omette:
-incollare non cambia mai la musica attorno. `Fragment::signs` e il `ChangeSet` dicono quanti segni sono stati
-omessi.
+incollare non cambia mai la musica attorno. `Fragment::left_out` li conta dal `ChangeSet`.
 
 **Fra strumenti.** Le altezze sono suoni reali, quindi il suono resta. Una legatura fra due righi di un pianoforte
 si perde quando si incollano su due strumenti diversi.
@@ -12487,6 +12487,55 @@ quella pesante.
 **Test.** `crates/ui/tests/popups.rs` (il tempo, la posizione, i clic che passano, nessun nodo, una finestra
 stretta), `widgets_no_alloc.rs` (nessuna allocazione a regime), `crates/app/tests/note_input.rs` (tre, con
 tasti veri). Screenshot `score-window-refusal`.
+
+#### Taglia, copia, incolla e ripeti nella finestra (`window/clipboard`, F2C.01b)
+
+La metà dell'ADR-0070 che sta nella finestra: quattro comandi, la musica che tengono da parte, e ciò che si dice
+all'utente. Le regole di che cosa si copia e si sovrascrive sono del modello ("Copiare e incollare la musica", più
+sopra), quindi il modulo è breve.
+
+```rust
+match flow.project_mut().editor_mut().execute(&Command::Paste { at, fragment }) {
+    Ok(change) => /* fragment.left_out(&change), at.pasted(document, &fragment), at.after(…) */,
+    Err(error) => self.say_refusal(&error),
+}
+```
+
+**I quattro comandi** (`crates/app/src/window/clipboard.rs`). Sono passi della stessa tabella degli altri comandi di
+modifica (`InputStep`, `single_step`); con R le azioni sono 117 in tutto.
+
+- `copy_music` ricava un `Fragment` dalla selezione e lo tiene nella finestra (`copied`).
+- `cut_music` fa lo stesso, poi chiama `delete`, la funzione del tasto Canc. Se la copia è rifiutata non si elimina
+  niente. Una legatura o una dinamica selezionata insieme alle note non è nella copia, quindi esce dalla selezione
+  prima dell'eliminazione. Ora `delete` risponde se è stata eseguita, così un rifiuto non viene annunciato come taglio.
+- `paste_music` cerca il posto: il cursore nell'inserimento note (nella voce scelta, anche se il rigo non ce l'ha
+  ancora), altrimenti `PastePlace::at_selection`.
+- `repeat_selection` (R) copia la selezione e la incolla alla sua stessa fine, senza toccare `copied`.
+
+**Tre domande al modello** (`crates/core-model/src/paste.rs`), perché solo il modello conosce stanghette e righi:
+`PastePlace::at_selection` è l'**inizio** della selezione (precisazione di CP2: il cursore è l'ultimo oggetto
+scelto, quindi selezionando da destra a sinistra si sarebbe incollato altrove); `after` è il posto dopo la musica
+incollata, dove va il cursore e dove incolla R; `pasted` è quella musica come selezione, senza le pause scritte
+attorno. `Fragment::left_out` conta i segni che hanno ceduto il posto a quelli già presenti.
+
+**Dove sta la musica.** Nella memoria della finestra: un frammento non nomina nessun ID, quindi sopravvive a
+qualunque modifica e all'apertura di un altro progetto. Due finestre non lo condividono fino a F2C.01c.
+
+**Che cosa si dice.** Il lettore di schermo sente "2 battute copiate" o "4 note e pause incollate". Sullo schermo
+questo si vede, quindi lì si scrivono solo due cose: un rifiuto (otto frasi nuove in `reading::refusal`) e i segni
+lasciati fuori. Il messaggio arriva dopo aver mostrato la selezione, perché una selezione che si sposta toglie il
+messaggio precedente.
+
+**Un difetto trovato strada facendo** (`crates/ui/src/widget/ui.rs`). Con una finestra di dialogo aperta valgono solo le
+azioni di modifica, sul suo campo attivo. Con il fuoco su un *pulsante* arrivavano invece all'applicazione: Ctrl+Z
+dietro la finestra *Informazioni* annullava nella partitura, e Ctrl+X l'avrebbe tagliata. Ora `invoke` si ferma lì.
+
+**Costo.** Benchmark (`notation_view`), partitura normale e pesante: `paste_step` (quattro accordi e pause) 3,36 M / 8,85 M di
+istruzioni, `repeat_selection_step` (due battute su tutti i righi, copiate e incollate) 7,42 M / 15,18 M; il budget di
+un fotogramma è circa 24 M.
+
+**Test.** `crates/app/tests/clipboard.rs` (nove, con tasti veri), altri due in `paste_tests.rs`. Screenshot
+`score-window-paste`.
 
 #### La finestra Strumenti e la partitura vuota (`instrument_dialog`, `notation`, F2.22e2)
 
