@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.94, approvata dal proprietario il 2027-01-01.**
+> **Stato di questo documento: v1.95, approvata dal proprietario il 2027-01-02.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1791,7 +1791,9 @@ ascolterà sarà completa (scelta AL1 del proprietario, 2027-01-01). Ogni passo 
 
 | ID | Passo | Stato | Stima |
 |---|---|---|---|
-| F2C.01 | **Taglia, copia e incolla nella partitura**: oggi quei comandi valgono solo per le caselle di testo | ⬜ | 2 |
+| F2C.01a | **Taglia, copia e incolla, il modello**: ADR-0070, frammento di musica e comando che lo incolla, test di proprietà (AN1–AN12) | 🔄 | 1 |
+| F2C.01b | **Taglia, copia e incolla, la finestra**: menu, tasti, R per ripetere (AN14), messaggi in 6 lingue, lettore di schermo, benchmark, guide | ⬜ | 1 |
+| F2C.01c | **Appunti di sistema**: copiare tra finestre e progetti, testo JSON con versione (AN13) | ⬜ | 1 |
 | F2C.02 | **Articolazioni, ornamenti e corone** | ⬜ | 1 |
 | F2C.03 | **Cambi di chiave** | ⬜ | 1 |
 | F2C.04 | **Indicazioni di tempo**: metronomo, parole, *rall.* e *accel.* | ⬜ | 1–2 |
@@ -2191,3 +2193,4 @@ raccomandato.
 | 2027-01-01 | 1.92 | F2.23 diviso in F2.23a e F2.23b; F2.23a fatto (PR #203; AJ1–AJ8 come raccomandate, misura in finestra del proprietario): partitura normale entro tutti i budget; sulla pesante gli sforamenti restano così, e anche le note lunghe (D6); la spaziatura si riprende con la sua finestra; F2.23b corregge solo gli abbellimenti (D5); prossimo passo F2.23b | proprietario |
 | 2027-01-01 | 1.93 | F2.23b fatto (PR #204; AK1–AK5 come raccomandate): gli abbellimenti trovano la nota da cui prendono il tempo con un indice, il suono non cambia; punto D5 chiuso, F2.23 completa; prossimo passo F2.24 (chiusura della fase) | proprietario |
 | 2027-01-01 | 1.94 | F2.24 diviso in F2.24a (guide, PR #205, capitolo *Il tuo primo brano* provato dal proprietario) e F2.24b (tappa M2B); nuova fase **F2C** prima di F3, con sette passi (AL1, AM1); stime ricalcolate con i dati di F2B (circa 60 PR di passo in un mese contro 35–50 sessioni stimate): F3 55–90, F2C 8–12, medio termine 175–215; D24 spostata a F6; D28 chiusa (rifiutare il file, in F2C.05); prossimo passo F2C.01 dopo la prova di M2B | proprietario |
+| 2027-01-02 | 1.95 | F2C.01 diviso in F2C.01a (modello), F2C.01b (finestra) e F2C.01c (appunti di sistema); AN1–AN14 come raccomandate; stima da 2 a 3 sessioni | proprietario |

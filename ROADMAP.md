@@ -29,6 +29,13 @@ Orchestra shows a score on its pages and lets the user write it with the keyboar
 and paste in the score; articulations, ornaments and fermatas; clef changes; tempo marks; repeats, voltas
 and jumps; grace notes; title and composer. Then Phase 3, the audio engine and the DAW view.
 
+### Phase 2C, step by step
+
+**F2C.01a started (2027-01-02, `feature/f2c-01a`):** cut, copy and paste in the score. The owner approved
+AN1–AN14 of the analysis as recommended and the split into **a** (model), **b** (window) and **c** (the
+system's clipboard) (SCALETTA v1.95). Written: **ADR-0070, Proposed**. **To do:** the owner reads it (the
+details marked "new" are still to be approved); then the fragment and `Command::Paste`.
+
 ### Phase 2A summary
 
 **Written on 2026-11-30 (F2.15).** Phase 2A, the interface foundations, is written (F2.01–F2.14,
