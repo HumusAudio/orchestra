@@ -32,6 +32,9 @@ menu-edit-copy = Copiar
     .mnemonic = c
 menu-edit-paste = Pegar
     .mnemonic = p
+# F2C.01b (ADR-0070 CP10, AO5): the selection written again right after itself. Glossary: repeat_selection.
+menu-edit-repeat-selection = Repetir la selección
+    .mnemonic = i
 menu-edit-delete = Eliminar
     .mnemonic = l
 # F2.22b1 (ADR-0066 AH3): the bars themselves go, on every staff. Glossary: insert_bars.
@@ -352,6 +355,45 @@ score-refused-repeat-break = Un salto de sistema o de página no puede estar den
 score-refused-repeat-length = El compás que se repite tiene otra duración
 score-refused-repeat-form = Una repetición de compás no puede cruzar una repetición, una casilla o un salto
 score-refused-repeat-staff = Aquí hay notas dibujadas de otro pentagrama
+# F2C.01b (ADR-0070, AO6-AO8): $count measures, or notes and rests, copied, cut, pasted; the signs a paste
+# left out; then why music cannot be copied or pasted. Glossary: copy_music.
+score-copied-measures = { $count ->
+        [one] { $count } compás copiado
+       *[other] { $count } compases copiados
+    }
+score-copied-notes = { $count ->
+        [one] { $count } nota o silencio copiado
+       *[other] { $count } notas y silencios copiados
+    }
+score-cut-measures = { $count ->
+        [one] { $count } compás cortado
+       *[other] { $count } compases cortados
+    }
+score-cut-notes = { $count ->
+        [one] { $count } nota o silencio cortado
+       *[other] { $count } notas y silencios cortados
+    }
+score-pasted-measures = { $count ->
+        [one] { $count } compás pegado
+       *[other] { $count } compases pegados
+    }
+score-pasted-notes = { $count ->
+        [one] { $count } nota o silencio pegado
+       *[other] { $count } notas y silencios pegados
+    }
+score-pasted-signs-left = { $count ->
+        [one] { $count } signo no pegado: ya hay otro aquí que continúa más allá de la música pegada
+       *[other] { $count } signos no pegados: ya hay otros aquí que continúan más allá de la música pegada
+    }
+score-refused-copy-nothing = Las notas de adorno se copian con la nota a la que pertenecen
+score-refused-copy-scattered = Para copiar, seleccione notas seguidas de una sola voz, o compases enteros
+score-refused-copy-overfull = Un compás con más notas de las que puede contener no se puede copiar
+score-refused-copy-tuplet = Seleccione todo el grupillo para copiarlo
+score-refused-copy-repeat = Seleccione todos los compases de la repetición de compás para copiarla
+score-refused-paste-staves = Desde aquí hacia abajo no hay suficientes pentagramas para los copiados
+score-refused-paste-free = No se pueden pegar compases enteros sobre un compás libre
+score-refused-inside = Aquí hay una nota o un silencio ya en curso
+score-refused-paste-place = Seleccione primero dónde pegar
 # F2.22e2 (ADR-0068 AA1–AA7): what a score without instruments shows over its page and N says there
 # (it names menu-add-instruments, the button beside it), then what the screen reader says after the
 # Instruments dialog: $count instruments added or removed. Glossary: instruments_dialog.

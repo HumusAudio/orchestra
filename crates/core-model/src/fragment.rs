@@ -32,9 +32,11 @@
 use orchestra_core_time::{BarIndex, Duration, Position, Rational};
 
 use crate::bar_repeat::BarRepeatSpan;
+use crate::change::ChangeSet;
 use crate::command::graces_of;
 use crate::document::{Document, DocumentError, EventRef, Voice};
 use crate::dynamic::{DynamicMark, DynamicScope, HairpinShape};
+use crate::edit::ObjectRef;
 use crate::event::{EventBody, MAX_TUPLET_DEPTH, NoteValue, PlacedEvent, RestValue, Tie, Tuplet};
 use crate::id::{BarId, EventId, IdMap, IdSet, NoteId, StaffId, TupletId};
 use crate::marking::{
@@ -411,8 +413,7 @@ impl Fragment {
     }
 
     /// How many signs beside the notes it holds: dynamics, hairpins and ottava lines. A paste may
-    /// leave some out (CP4): those are this number less the signs its
-    /// [`ChangeSet`](crate::ChangeSet) lists as inserted. O(1).
+    /// leave some out (CP4): [`Self::left_out`]. O(1).
     #[must_use]
     pub const fn signs(&self) -> usize {
         // Three lengths of lists in memory: their sum cannot overflow.
@@ -420,6 +421,43 @@ impl Fragment {
             .len()
             .saturating_add(self.hairpins.len())
             .saturating_add(self.ottavas.len())
+    }
+
+    /// How many of its [signs](Self::signs) the paste that made `change` left out, because one that
+    /// reaches out of the destination was in the way (CP4). O(objects inserted).
+    #[must_use]
+    pub fn left_out(&self, change: &ChangeSet) -> usize {
+        let pasted = change
+            .inserted()
+            .iter()
+            .filter(|object| {
+                matches!(
+                    object,
+                    ObjectRef::Dynamic(_) | ObjectRef::Hairpin(_) | ObjectRef::Ottava(_)
+                )
+            })
+            .count();
+        self.signs().saturating_sub(pasted)
+    }
+
+    /// How many bars a range holds; `None` for a passage. O(1).
+    #[must_use]
+    pub const fn bars(&self) -> Option<usize> {
+        match &self.kind {
+            FragmentKind::Passage { .. } => None,
+            FragmentKind::Range { bars } => Some(bars.len()),
+        }
+    }
+
+    /// How many chords and rests it holds, in every voice, without the grace chords. O(events).
+    #[must_use]
+    pub fn events(&self) -> usize {
+        self.staves
+            .iter()
+            .flat_map(|staff| &staff.voices)
+            .flat_map(|voice| &voice.events)
+            .filter(|event| event.grace().is_none())
+            .count()
     }
 
     /// The voice at `place`, if the fragment has it. O(1).

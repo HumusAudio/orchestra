@@ -1523,6 +1523,11 @@ impl<M: 'static> Ui<M> {
             }
             return enabled;
         }
+        // Behind a dialog there is no field to take the editing action: it must not reach the
+        // application either (F2C.01b: Ctrl+X on a dialog's button cut the music behind it).
+        if !self.dialogs.is_empty() {
+            return false;
+        }
         if !actions
             .registry
             .state(id)

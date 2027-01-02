@@ -234,6 +234,32 @@ pub(crate) fn named(key: NamedKey) -> InputEvent {
     }
 }
 
+/// Shift alone.
+const SHIFT: Modifiers = Modifiers {
+    primary: false,
+    secondary: false,
+    shift: true,
+    alt: false,
+};
+
+/// The primary modifier alone.
+const PRIMARY: Modifiers = Modifiers {
+    primary: true,
+    shift: false,
+    ..SHIFT
+};
+
+/// A press of the named key `key` with `modifiers`.
+fn with_modifiers(key: NamedKey, modifiers: Modifiers) -> InputEvent {
+    InputEvent::Key {
+        key: Key::Named(key),
+        physical: PhysicalKey::Other,
+        state: ButtonState::Pressed,
+        repeat: false,
+        modifiers,
+    }
+}
+
 /// `to_entry`, then Primary+Alt and the digit of the first voice the first staff does not have
 /// yet (the reference scores give it one or two voices), so the measured letter creates it.
 pub(crate) fn to_voice_entry(size: Size) -> (MainWindow, DisplayList) {
@@ -512,6 +538,40 @@ pub(crate) fn to_respell(size: Size) -> (MainWindow, DisplayList) {
     window.run_action(window.actions().unwrap().respell, &mut list);
     assert_eq!(undo_steps(&window), before + 1);
     ready()
+}
+
+/// The first four chords and rests of the first staff copied, the first event of the bar after them
+/// selected: where `paste_step` presses Primary+V (tried first on a second window: the paste is
+/// known to be carried out).
+pub(crate) fn to_paste(size: Size) -> (MainWindow, DisplayList) {
+    let ready = || {
+        let (mut window, mut list) = to_pitched(size);
+        let ids = window.actions().unwrap();
+        for _ in 0..3 {
+            window.input(&with_modifiers(NamedKey::ArrowRight, SHIFT), &mut list);
+        }
+        window.run_action(ids.copy, &mut list);
+        assert_eq!(window.copied_music().unwrap().events(), 4);
+        window.input(&with_modifiers(NamedKey::ArrowRight, PRIMARY), &mut list);
+        window.layout(WINDOW, &mut list);
+        (window, list)
+    };
+    let (mut window, mut list) = ready();
+    let before = undo_steps(&window);
+    window.run_action(window.actions().unwrap().paste, &mut list);
+    assert_eq!(undo_steps(&window), before + 1);
+    ready()
+}
+
+/// `to_selected_range`, its two bars on every staff known to be repeated by *Repeat selection* (tried
+/// first on a second window).
+pub(crate) fn to_repeat_selection(size: Size) -> (MainWindow, DisplayList) {
+    let (mut window, mut list) = to_selected_range(size);
+    let before = undo_steps(&window);
+    let action = window.actions().unwrap().repeat_selection;
+    window.run_action(action, &mut list);
+    assert_eq!(undo_steps(&window), before + 1);
+    to_selected_range(size)
 }
 
 /// `to_selected_range`, its bars all as long as the one before them and with no form marking near

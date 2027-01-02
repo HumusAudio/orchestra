@@ -227,7 +227,7 @@ fn enter(window: &mut MainWindow, list: &mut DisplayList) {
 }
 
 /// The steps the user waits for: from a key to its frame, 50 ms.
-const CASES: [Case; 11] = [
+const CASES: [Case; 13] = [
     Case {
         name: "arrow_step",
         limit: Limit::Total(50.0),
@@ -252,6 +252,25 @@ const CASES: [Case; 11] = [
         limit: Limit::Total(50.0),
         setup: steps::to_selected_range,
         step: |window, list| window.input(&named(NamedKey::Delete), list),
+    },
+    Case {
+        // Four chords and rests pasted over one staff: an edit of a few notes, as `pitch_step`.
+        name: "paste_step",
+        limit: Limit::Work(16.0),
+        setup: steps::to_paste,
+        step: |window, list| {
+            let action = window.actions().unwrap().paste;
+            window.run_action(action, list);
+        },
+    },
+    Case {
+        name: "repeat_selection_step",
+        limit: Limit::Total(50.0),
+        setup: steps::to_repeat_selection,
+        step: |window, list| {
+            let action = window.actions().unwrap().repeat_selection;
+            window.run_action(action, list);
+        },
     },
     Case {
         name: "insert_bar_step",

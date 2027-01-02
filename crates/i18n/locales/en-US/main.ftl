@@ -39,6 +39,9 @@ menu-edit-copy = Copy
     .mnemonic = c
 menu-edit-paste = Paste
     .mnemonic = p
+# F2C.01b (ADR-0070 CP10, AO5): the selection written again right after itself. Glossary: repeat_selection.
+menu-edit-repeat-selection = Repeat selection
+    .mnemonic = s
 menu-edit-delete = Delete
     .mnemonic = d
 # F2.22b1 (ADR-0066 AH3): the bars themselves go, on every staff. Glossary: insert_bars.
@@ -359,6 +362,45 @@ score-refused-repeat-break = A system or page break cannot stand inside a measur
 score-refused-repeat-length = The repeated measure has another length
 score-refused-repeat-form = A measure repeat cannot cross a repeat, an ending or a jump
 score-refused-repeat-staff = Notes of another staff are drawn here
+# F2C.01b (ADR-0070, AO6-AO8): $count measures, or notes and rests, copied, cut, pasted; the signs a paste
+# left out; then why music cannot be copied or pasted. Glossary: copy_music.
+score-copied-measures = { $count ->
+        [one] { $count } measure copied
+       *[other] { $count } measures copied
+    }
+score-copied-notes = { $count ->
+        [one] { $count } note or rest copied
+       *[other] { $count } notes and rests copied
+    }
+score-cut-measures = { $count ->
+        [one] { $count } measure cut
+       *[other] { $count } measures cut
+    }
+score-cut-notes = { $count ->
+        [one] { $count } note or rest cut
+       *[other] { $count } notes and rests cut
+    }
+score-pasted-measures = { $count ->
+        [one] { $count } measure pasted
+       *[other] { $count } measures pasted
+    }
+score-pasted-notes = { $count ->
+        [one] { $count } note or rest pasted
+       *[other] { $count } notes and rests pasted
+    }
+score-pasted-signs-left = { $count ->
+        [one] { $count } sign not pasted: one already here goes on past the pasted music
+       *[other] { $count } signs not pasted: others already here go on past the pasted music
+    }
+score-refused-copy-nothing = Grace notes are copied with the note they belong to
+score-refused-copy-scattered = To copy, select notes that follow one another in one voice, or whole measures
+score-refused-copy-overfull = A measure with more notes than it can hold cannot be copied
+score-refused-copy-tuplet = Select the whole tuplet to copy it
+score-refused-copy-repeat = Select all the measures of the measure repeat to copy it
+score-refused-paste-staves = There are not enough staves from here down for the copied ones
+score-refused-paste-free = Whole measures cannot be pasted over a free measure
+score-refused-inside = A note or a rest is in progress here
+score-refused-paste-place = Select where to paste first
 # F2.22e2 (ADR-0068 AA1–AA7): what a score without instruments shows over its page and N says there
 # (it names menu-add-instruments, the button beside it), then what the screen reader says after the
 # Instruments dialog: $count instruments added or removed. Glossary: instruments_dialog.

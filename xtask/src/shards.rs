@@ -56,6 +56,7 @@ const NAMED_SHARDS: [&[Share]; 3] = [
             "spelling_step",
             "ottava_step",
             "plain_values_step",
+            "repeat_selection_step",
         ],
     )],
     &[Share::Functions(
@@ -77,6 +78,7 @@ const NAMED_SHARDS: [&[Share]; 3] = [
             "pitch_step",
             "delete_step",
             "duration_step",
+            "paste_step",
         ],
     )],
     &[

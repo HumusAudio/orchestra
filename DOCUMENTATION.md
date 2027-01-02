@@ -3586,7 +3586,8 @@ lengths, breaks, one stop. The property test draws the three spans.
 #### Copying and pasting music (`fragment`, `paste`, F2C.01a)
 
 The model's half of cut, copy and paste (ADR-0070): a value that holds a piece of music, and the command that
-writes it. The menus and the keys come with F2C.01b, the system's clipboard with F2C.01c.
+writes it. The menus and the keys are the window's (F2C.01b, "Cut, copy, paste and repeat in the window"), the
+system's clipboard comes with F2C.01c.
 
 ```rust
 let fragment = Fragment::copy(document, &selection)?;       // a value, without any ID
@@ -3623,7 +3624,7 @@ changes anything (`BrokenFragment`).
 
 **Signs that meet others.** A dynamic, a hairpin or an ottava line that is already there gives way to the pasted
 one if it lies wholly inside the destination. If it reaches outside, it stays and the pasted one is left out: a
-paste never changes the music around it. `Fragment::signs` and the `ChangeSet` tell how many were left out.
+paste never changes the music around it. `Fragment::left_out` counts them from the `ChangeSet`.
 
 **Between instruments.** Pitches are concert pitches, so the sound stays. A tie or a slur between two staves of a
 piano is dropped when they are pasted on two different instruments.
@@ -11714,6 +11715,52 @@ heavy one.
 **Tests.** `crates/ui/tests/popups.rs` (the time, the place, clicks through it, no node, a narrow window),
 `widgets_no_alloc.rs` (no allocation once warm), `crates/app/tests/note_input.rs` (three, with real keys).
 Screenshot `score-window-refusal`.
+
+#### Cut, copy, paste and repeat in the window (`window/clipboard`, F2C.01b)
+
+The window's half of ADR-0070: four commands, the music they keep, and what the user is told. The rules of what
+is copied and overwritten are the model's ("Copying and pasting music" above), so the module is short.
+
+```rust
+match flow.project_mut().editor_mut().execute(&Command::Paste { at, fragment }) {
+    Ok(change) => /* fragment.left_out(&change), at.pasted(document, &fragment), at.after(…) */,
+    Err(error) => self.say_refusal(&error),
+}
+```
+
+**The four commands** (`crates/app/src/window/clipboard.rs`). They are steps of the same table as the other editing
+commands (`InputStep`, `single_step`); with R the actions are 117 in all.
+
+- `copy_music` makes a `Fragment` of the selection and keeps it in the window (`copied`).
+- `cut_music` does the same, then calls `delete`, the function of the Delete key. If the copy is refused nothing is
+  deleted. A slur or a dynamic selected together with the notes is not in the copy, so it leaves the selection
+  before the deletion. `delete` now answers whether it was carried out, so a refused one is not announced as a cut.
+- `paste_music` looks for the place: the caret in note input (in the voice chosen, even if the staff does not
+  have it yet), otherwise `PastePlace::at_selection`.
+- `repeat_selection` (R) copies the selection and pastes it at its own end, leaving `copied` alone.
+
+**Three questions for the model** (`crates/core-model/src/paste.rs`), because only the model knows barlines and staves:
+`PastePlace::at_selection` is the **start** of the selection (precision of CP2: the cursor is the last object
+picked, so selecting from right to left would have pasted elsewhere); `after` is the place after the pasted music,
+where the caret goes and where R pastes; `pasted` is that music as a selection, without the rests written around it.
+`Fragment::left_out` counts the signs that gave way to those already there.
+
+**Where the music is kept.** In the window's memory: a fragment names no ID, so it survives any edit and the
+opening of another project. Two windows do not share it until F2C.01c.
+
+**What is said.** The screen reader hears "2 measures copied" or "4 notes and rests pasted". On the screen that is
+seen, so only two things are written there: a refusal (eight new sentences in `reading::refusal`) and the signs left
+out. The message comes after the selection is shown, because a moved selection takes an older message away.
+
+**A fault found on the way** (`crates/ui/src/widget/ui.rs`). While a dialog is open only the editing actions run, on its
+focused field. With the focus on a *button* they went on to the application instead: Ctrl+Z behind the *About* dialog
+undid the score, and Ctrl+X would have cut it. `invoke` now stops there.
+
+**Cost.** Benchmarks (`notation_view`), normal and heavy score: `paste_step` (four chords and rests) 3.36 M / 8.85 M instructions,
+`repeat_selection_step` (two bars on every staff, copied and pasted) 7.42 M / 15.18 M; a frame's budget is about 24 M.
+
+**Tests.** `crates/app/tests/clipboard.rs` (nine, with real keys), two more in `paste_tests.rs`. Screenshot
+`score-window-paste`.
 
 #### The Instruments dialog and the empty score (`instrument_dialog`, `notation`, F2.22e2)
 

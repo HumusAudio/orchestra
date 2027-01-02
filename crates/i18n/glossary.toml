@@ -1264,6 +1264,32 @@ note = "Edit menu command (edit.paste). Both sources agree. en-GB as en-US (Ardo
 review = false
 
 [[term]]
+id = "repeat_selection"
+category = "general"
+en-US = "Repeat selection"
+en-GB = "Repeat selection"
+it = "Ripeti la selezione"
+fr = "Répéter la sélection"
+de = "Auswahl wiederholen"
+es = "Repetir la selección"
+sources = ["musescore-ui"]
+note = "R, the selected music written again right after itself (menu-edit-repeat-selection; F2C.01b, ADR-0070 AO5). MuseScore Studio's 'Repeat selection' in the five languages; es: MuseScore 'Repetir selección', with the article as our other commands have it. Not to be confused with 'bar_repeat', the sign %. Research 2027-01-02 on the shipped catalogues (share/locale, branch main)."
+review = false
+
+[[term]]
+id = "copy_music"
+category = "notation"
+en-US = "copied, cut, pasted; free measure"
+en-GB = "copied, cut, pasted; free bar"
+it = "copiata, tagliata, incollata; battuta libera"
+fr = "copiée, coupée, collée ; mesure libre"
+de = "kopiert, ausgeschnitten, eingefügt; freier Takt"
+es = "copiado, cortado, pegado; compás libre"
+sources = ["musescore-ui"]
+note = "What the screen reader says after Cut, Copy, Paste and Repeat selection, and why they were refused (score-copied-*, score-cut-*, score-pasted-*, score-refused-copy-*, score-refused-paste-*, score-refused-inside; F2C.01b, ADR-0070 AO6–AO8). The participles of 'cut', 'copy' and 'paste', agreeing with the counted noun: it feminine in both (battuta, nota), fr 'mesure' feminine but 'note ou silence' masculine, es masculine. Nouns from 'measure', 'rest', 'tuplet', 'staff', 'bar_repeat' and 'grace_note'; 'free measure' is the kind that the Measure properties dialog calls 'Free' (bar-dialog-free). MuseScore Studio's 'No destination to paste' ('Nessuna destinazione per incollare', 'Aucune destination pour coller', 'Kein Ziel für's Einfügen', 'No hay ningún destino en que pegar') says what is missing; ours says what to do. Research 2027-01-02 on the shipped catalogues."
+review = false
+
+[[term]]
 id = "select_all"
 category = "general"
 en-US = "Select all"

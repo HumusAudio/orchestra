@@ -32,6 +32,9 @@ menu-edit-copy = Copier
     .mnemonic = c
 menu-edit-paste = Coller
     .mnemonic = e
+# F2C.01b (ADR-0070 CP10, AO5): the selection written again right after itself. Glossary: repeat_selection.
+menu-edit-repeat-selection = Répéter la sélection
+    .mnemonic = l
 menu-edit-delete = Supprimer
     .mnemonic = s
 # F2.22b1 (ADR-0066 AH3): the bars themselves go, on every staff. Glossary: insert_bars.
@@ -352,6 +355,45 @@ score-refused-repeat-break = Un saut de système ou de page ne peut pas se trouv
 score-refused-repeat-length = La mesure à répéter n'a pas la même durée
 score-refused-repeat-form = Une répétition de mesure ne peut pas franchir une reprise, une volta ou un renvoi
 score-refused-repeat-staff = Des notes d'une autre portée sont dessinées ici
+# F2C.01b (ADR-0070, AO6-AO8): $count measures, or notes and rests, copied, cut, pasted; the signs a paste
+# left out; then why music cannot be copied or pasted. Glossary: copy_music.
+score-copied-measures = { $count ->
+        [one] { $count } mesure copiée
+       *[other] { $count } mesures copiées
+    }
+score-copied-notes = { $count ->
+        [one] { $count } note ou silence copié
+       *[other] { $count } notes et silences copiés
+    }
+score-cut-measures = { $count ->
+        [one] { $count } mesure coupée
+       *[other] { $count } mesures coupées
+    }
+score-cut-notes = { $count ->
+        [one] { $count } note ou silence coupé
+       *[other] { $count } notes et silences coupés
+    }
+score-pasted-measures = { $count ->
+        [one] { $count } mesure collée
+       *[other] { $count } mesures collées
+    }
+score-pasted-notes = { $count ->
+        [one] { $count } note ou silence collé
+       *[other] { $count } notes et silences collés
+    }
+score-pasted-signs-left = { $count ->
+        [one] { $count } signe non collé : un autre déjà présent se prolonge au-delà de la musique collée
+       *[other] { $count } signes non collés : d'autres déjà présents se prolongent au-delà de la musique collée
+    }
+score-refused-copy-nothing = Les petites notes se copient avec la note dont elles dépendent
+score-refused-copy-scattered = Pour copier, sélectionnez des notes qui se suivent dans une seule voix, ou des mesures entières
+score-refused-copy-overfull = Une mesure trop remplie ne peut pas être copiée
+score-refused-copy-tuplet = Sélectionnez toute la division irrégulière pour la copier
+score-refused-copy-repeat = Sélectionnez toutes les mesures de la répétition de mesure pour la copier
+score-refused-paste-staves = Il n'y a pas assez de portées à partir d'ici pour toutes celles qui ont été copiées
+score-refused-paste-free = Des mesures entières ne peuvent pas être collées sur une mesure libre
+score-refused-inside = Une note ou un silence est déjà en cours ici
+score-refused-paste-place = Sélectionnez d'abord où coller
 # F2.22e2 (ADR-0068 AA1–AA7): what a score without instruments shows over its page and N says there
 # (it names menu-add-instruments, the button beside it), then what the screen reader says after the
 # Instruments dialog: $count instruments added or removed. Glossary: instruments_dialog.

@@ -32,6 +32,9 @@ menu-edit-copy = Copia
     .mnemonic = c
 menu-edit-paste = Incolla
     .mnemonic = i
+# F2C.01b (ADR-0070 CP10, AO5): the selection written again right after itself. Glossary: repeat_selection.
+menu-edit-repeat-selection = Ripeti la selezione
+    .mnemonic = l
 menu-edit-delete = Elimina
     .mnemonic = e
 # F2.22b1 (ADR-0066 AH3): the bars themselves go, on every staff. Glossary: insert_bars.
@@ -352,6 +355,45 @@ score-refused-repeat-break = Un'interruzione di sistema o di pagina non può sta
 score-refused-repeat-length = La battuta da ripetere ha un'altra durata
 score-refused-repeat-form = Una ripetizione di battuta non può attraversare un ritornello, una volta o un salto
 score-refused-repeat-staff = Qui sono disegnate note di un altro rigo
+# F2C.01b (ADR-0070, AO6-AO8): $count measures, or notes and rests, copied, cut, pasted; the signs a paste
+# left out; then why music cannot be copied or pasted. Glossary: copy_music.
+score-copied-measures = { $count ->
+        [one] { $count } battuta copiata
+       *[other] { $count } battute copiate
+    }
+score-copied-notes = { $count ->
+        [one] { $count } nota o pausa copiata
+       *[other] { $count } note e pause copiate
+    }
+score-cut-measures = { $count ->
+        [one] { $count } battuta tagliata
+       *[other] { $count } battute tagliate
+    }
+score-cut-notes = { $count ->
+        [one] { $count } nota o pausa tagliata
+       *[other] { $count } note e pause tagliate
+    }
+score-pasted-measures = { $count ->
+        [one] { $count } battuta incollata
+       *[other] { $count } battute incollate
+    }
+score-pasted-notes = { $count ->
+        [one] { $count } nota o pausa incollata
+       *[other] { $count } note e pause incollate
+    }
+score-pasted-signs-left = { $count ->
+        [one] { $count } segno non incollato: qui ce n'è già uno che continua oltre la musica incollata
+       *[other] { $count } segni non incollati: qui ce ne sono già altri che continuano oltre la musica incollata
+    }
+score-refused-copy-nothing = Le note di abbellimento si copiano con la nota a cui appartengono
+score-refused-copy-scattered = Per copiare, seleziona note di fila in una sola voce, oppure battute intere
+score-refused-copy-overfull = Una battuta con più note di quante ne può contenere non si può copiare
+score-refused-copy-tuplet = Seleziona tutto il gruppo irregolare per copiarlo
+score-refused-copy-repeat = Seleziona tutte le battute della ripetizione di battuta per copiarla
+score-refused-paste-staves = Da qui in giù non ci sono abbastanza righi per quelli copiati
+score-refused-paste-free = Le battute intere non si possono incollare sopra una battuta libera
+score-refused-inside = Qui c'è una nota o una pausa già iniziata
+score-refused-paste-place = Prima seleziona dove incollare
 # F2.22e2 (ADR-0068 AA1–AA7): what a score without instruments shows over its page and N says there
 # (it names menu-add-instruments, the button beside it), then what the screen reader says after the
 # Instruments dialog: $count instruments added or removed. Glossary: instruments_dialog.
