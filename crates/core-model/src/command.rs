@@ -47,6 +47,8 @@
 //! - **W3**: entering an event that would reach past the last bar is refused.
 //! - **ADR-0026 W4–W6**: see [`Command::DeleteBars`] and [`Command::InsertBars`].
 
+use std::sync::Arc;
+
 use orchestra_core_time::{
     BarIndex, BarKind, BarSpan, BeatGrouping, Duration, IrregularBar, MeterChange,
 };
@@ -61,6 +63,7 @@ use crate::editor::{CommandError, Transaction};
 use crate::event::{
     BaseValue, Chord, Event, EventBody, Note, NoteValue, PlacedEvent, Rest, RestValue, Tie, Tuplet,
 };
+use crate::fragment::Fragment;
 use crate::group::{self, GroupSpec};
 use crate::id::{
     BarId, EventId, GroupId, IdMap, IdSet, NoteId, StaffId, TrackId, TupletId, VoiceId,
@@ -72,6 +75,7 @@ use crate::marking::{
 };
 use crate::marks::{Mark, ScorePoint, point_key};
 use crate::meter_command::{self, MeterMode};
+use crate::paste::PastePlace;
 use crate::pitch::Pitch;
 use crate::selection::BarRange;
 use crate::spacing::{self, Spacing, SpacingFactor};
@@ -440,6 +444,27 @@ pub enum Command {
     /// [`plain_value_runs`](crate::plain_value_runs) groups a selection so. Refused when it would
     /// cut another tuplet ([`DocumentError::OverwritesTuplet`]). One step of undo.
     PlainValues(Vec<TupletId>),
+    /// Writes a fragment over the music at `at` (F2C.01a, ADR-0070): a passage over its own voice, a
+    /// range of bars over every voice of its staves, from the start of a bar. The music keeps its
+    /// lengths: a note over a barline becomes a tie chain, bars are added at the end of the score,
+    /// a free bar is lengthened by a passage. Signs of the fragment that cannot stand beside one
+    /// reaching out of the destination are left out. Every object is new. One step of undo.
+    ///
+    /// Refused for a fragment whose structure is broken ([`DocumentError::BrokenFragment`]), for a
+    /// range with more staves than there are from `at` down ([`DocumentError::NotEnoughStaves`]) or
+    /// over a free bar ([`DocumentError::PasteInFreeBar`]), inside an event
+    /// ([`DocumentError::InsideEvent`]), over a part of a tuplet
+    /// ([`DocumentError::OverwritesTuplet`]), for a tuplet that would cross a barline
+    /// ([`DocumentError::TupletCrossesBarline`]), for bar repeats over bars of other lengths
+    /// ([`DocumentError::BarRepeatLength`]) or where [`Command::RepeatBars`] would refuse them, and
+    /// for a passage under a bar-repeat sign
+    /// ([`Violation::BarRepeatNotEmpty`](crate::Violation::BarRepeatNotEmpty)).
+    Paste {
+        /// Where.
+        at: PastePlace,
+        /// What. Shared: the clipboard keeps it, and the history may hold the command's copy.
+        fragment: Arc<Fragment>,
+    },
     /// Adds an instrument as a new track at position `at`, counted from 0 at the top (F2.22e1,
     /// ADR-0068): the tracks from there on move down, and every staff gets a whole-bar rest in every
     /// bar. Inside the range of a group it becomes part of the group; at a group's edge it stays
@@ -637,6 +662,7 @@ pub(crate) fn run(tx: &mut Transaction<'_>, command: &Command) -> Result<(), Com
         Command::ClearBars(range) => crate::clear_bars::clear_bars(tx, *range),
         Command::RepeatBars { range, span } => crate::repeat_input::repeat_bars(tx, *range, *span),
         Command::PlainValues(tuplets) => crate::plain_values::plain_values(tx, tuplets),
+        Command::Paste { at, fragment } => crate::paste::paste(tx, *at, fragment),
         Command::AddInstrument { instrument, at } => {
             crate::instrument::add_instrument(tx, instrument, *at)
         }

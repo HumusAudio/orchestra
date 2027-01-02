@@ -53,25 +53,39 @@ pub(crate) fn clear_bars(tx: &mut Transaction<'_>, range: BarRange) -> Result<()
     let cuts = crate::repeat_input::cuts(tx.document(), range)?;
     empty(tx, range, Leave::Rests)?;
     for cut in cuts {
-        let edit = cut.edit(tx.document());
-        tx.apply(edit)?;
-        let Some(voice) = first_voice(tx.document(), cut.repeat.staff()) else {
-            continue;
-        };
-        for i in cut.from..cut.end {
-            let index = BarIndex::new(i);
-            let bars = tx.document().bars();
-            let bar = bars.id_at(index).ok_or(DocumentError::PastLastBar)?;
-            let length = tx.document().meter_map().bar_length(index)?;
-            fill_rests(tx, voice, bar, Duration::ZERO, length)?;
-        }
+        cut_with_rests(tx, &cut)?;
+    }
+    Ok(())
+}
+
+/// Shortens (or removes) the bar repeat of `cut` and writes whole-bar rests, in the staff's first
+/// voice, in every bar that loses its sign (R8). Shared with the paste of a range (ADR-0070 CP7).
+/// O(bars that lose their sign).
+///
+/// # Errors
+/// The lookups' and the edits'.
+pub(crate) fn cut_with_rests(
+    tx: &mut Transaction<'_>,
+    cut: &crate::repeat_input::RepeatCut,
+) -> Result<(), CommandError> {
+    let edit = cut.edit(tx.document());
+    tx.apply(edit)?;
+    let Some(voice) = first_voice(tx.document(), cut.repeat.staff()) else {
+        return Ok(());
+    };
+    for i in cut.from..cut.end {
+        let index = BarIndex::new(i);
+        let bars = tx.document().bars();
+        let bar = bars.id_at(index).ok_or(DocumentError::PastLastBar)?;
+        let length = tx.document().meter_map().bar_length(index)?;
+        fill_rests(tx, voice, bar, Duration::ZERO, length)?;
     }
     Ok(())
 }
 
 /// The first voice living on `staff`, which holds the rests of an empty bar (U5). `None` for a
 /// staff no voice lives on. O(voices of the instrument).
-fn first_voice(doc: &Document, staff: StaffId) -> Option<VoiceId> {
+pub(crate) fn first_voice(doc: &Document, staff: StaffId) -> Option<VoiceId> {
     let (instrument, _) = doc.staff(staff)?;
     let mut voices = instrument.voices().iter();
     voices.find(|v| v.home_staff() == staff).map(Voice::id)

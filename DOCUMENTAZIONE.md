@@ -3830,6 +3830,62 @@ la divisione in sistemi.
 **Test.** Altri cinque in `repeat_input_tests.rs`: gruppi di due e di quattro, una battuta che sta per il suo
 gruppo, durate, interruzioni, una fermata sola. Il test a proprietà sorteggia i tre `span`.
 
+#### Copiare e incollare la musica (`fragment`, `paste`, F2C.01a)
+
+La metà del modello di taglia, copia e incolla (ADR-0070): un valore che contiene un pezzo di musica, e il comando
+che lo scrive. I menu e i tasti arrivano con F2C.01b, gli appunti di sistema con F2C.01c.
+
+```rust
+let fragment = Fragment::copy(document, &selection)?;       // a value, without any ID
+let at = PastePlace::at_caret(document, &caret);            // staff, rank of the voice, bar, offset
+editor.execute(&Command::Paste { at, fragment: Arc::new(fragment) })?; // one step of undo
+```
+
+**Un valore senza ID.** Un `Fragment` non nomina niente del documento da cui viene: eventi, gruppi irregolari e
+righi sono indicati dal loro **posto** al suo interno (`EventPlace`, `NotePlace`, `VoicePlace`), i tempi si contano
+dal suo inizio. Così resta valido qualunque cosa succeda a quel documento, e tutto ciò che si incolla è nuovo. I
+tipi sono due (`FragmentKind`): un **passaggio**, cioè eventi di fila di una sola voce, e un **intervallo**, cioè
+battute intere di uno o più righi con tutte le voci che ci abitano.
+
+**`src/fragment.rs`.** `copy` legge la selezione. `Copier` copia ogni voce, ricorda il posto di ogni evento e di
+ogni testa di nota, e solo alla fine risolve legature di valore e di portamento (`links`): se un estremo resta
+fuori, la legatura si perde. Le note di abbellimento seguono quella che ornano. Rifiuti: `NothingToCopy`, `NotAPassage`
+(più voci, o un buco fra le note), `CopyOverfullBar`, `CopyPartOfTuplet`, `CopyPartOfBarRepeat`. I campi sono
+pubblici perché un frammento si leggerà da un testo che può arrivare da chiunque: `check` ne verifica la struttura
+prima che l'incolla cambi qualcosa (`BrokenFragment`).
+
+**`src/paste.rs`.** Il lavoro procede in quest'ordine:
+
+1. **Il posto** (`room_for_passage`, `room_for_range`): si creano le voci mancanti, si aggiungono battute in fondo,
+   un passaggio allunga una battuta libera. Un passaggio cancella ciò che inizia al suo interno nella propria voce,
+   come quando si scrive; un intervallo parte da una stanghetta e svuota ogni voce dei suoi righi, con le
+   dinamiche, le forcelle tutte dentro e le ripetizioni di battuta.
+2. **Il piano** (`plan`): dove cade ogni evento, tagliato alle stanghette (`barline_parts`), e gli ID di tutte le
+   sue parti. Una legatura di valore nomina la testa di nota a cui va, che può venire dopo o stare in un'altra voce:
+   ogni ID deve quindi esistere prima di scrivere il primo evento.
+3. **La scrittura** (`write_parts`): la prima parte tiene i segni, gli scostamenti e il gambo; la legatura propria
+   dell'evento riparte dall'ultima (ADR-0026 R5). Una pausa di battuta intera diventa ciò che chiedono le battute
+   nuove (`write_bar_rest`).
+4. **Il resto**: i vuoti delle prime voci, le legature di portamento, i segni, le ripetizioni di battuta
+   (`put_signs`, condivisa con `RepeatBars`).
+
+**Segni che ne incontrano altri.** Una dinamica, una forcella o una linea d'ottava già presente cede il posto a
+quella incollata se sta tutta dentro la destinazione. Se sporge fuori resta, e quella incollata si omette:
+incollare non cambia mai la musica attorno. `Fragment::signs` e il `ChangeSet` dicono quanti segni sono stati
+omessi.
+
+**Fra strumenti.** Le altezze sono suoni reali, quindi il suono resta. Una legatura fra due righi di un pianoforte
+si perde quando si incollano su due strumenti diversi.
+
+**Rifiuti** dell'incolla: `NotEnoughStaves`, `PasteInFreeBar` (solo per un intervallo), `InsideEvent`,
+`OverwritesTuplet`, `TupletCrossesBarline`, `BarRepeatLength`, quelli di `RepeatBars`, `NotWritable` per un silenzio
+che nessuna pausa può scrivere, `BrokenFragment`.
+
+**Test.** `paste_tests.rs` (18): un caso per ogni regola, tredici frammenti rotti, e un test a proprietà: un
+intervallo a caso incollato su se stesso lascia la stessa musica, incollato in uno spartito di un altro metro è
+valido o rifiutato. Il test a proprietà dell'inserimento ha due passi in più, il 19° (le proprietà delle battute,
+scritto in F2.22b3 ma finora mai estratto) e il 20°, una copia e un'incolla a caso.
+
 #### Battute inserite ed eliminate (`bar_input`, F2.22b1)
 
 `Command::InsertBars` mette battute senza niente dentro, com'è giusto per chi importa un file. Chi inserisce una

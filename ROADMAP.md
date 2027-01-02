@@ -33,8 +33,15 @@ and jumps; grace notes; title and composer. Then Phase 3, the audio engine and t
 
 **F2C.01a started (2027-01-02, `feature/f2c-01a`):** cut, copy and paste in the score. The owner approved
 AN1–AN14 of the analysis as recommended and the split into **a** (model), **b** (window) and **c** (the
-system's clipboard) (SCALETTA v1.95). Written: **ADR-0070, Proposed**. **To do:** the owner reads it (the
-details marked "new" are still to be approved); then the fragment and `Command::Paste`.
+system's clipboard) (SCALETTA v1.95). **ADR-0070 Accepted** on the same day, with its seven new details; one
+line of CP5 was corrected to say what ADR-0026 R5 says of a slur that ends on a note cut in two.
+
+**F2C.01a written (2027-01-02):** the model. `Fragment` (`core-model/src/fragment.rs`) is what Copy takes, a
+passage or a range, without any ID; `Command::Paste` (`paste.rs`) writes it in one undo step. 18 tests; the
+property test of note input draws random copies and pastes too. Found while writing: ties and slurs between
+two staves of one instrument are dropped when those staves are pasted on two instruments; a paste that
+leaves a silence no rest can write (bars of odd lengths, as 1/3) is refused. **Next:** F2C.01b, the window;
+nothing of this is visible yet.
 
 ### Phase 2A summary
 

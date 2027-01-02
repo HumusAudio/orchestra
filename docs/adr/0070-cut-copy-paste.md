@@ -1,8 +1,8 @@
 # ADR-0070 — Cut, copy and paste in the score: a fragment of music, pasted over what is there
 
-- **Status:** Proposed (SCALETTA F2C.01a: choices AN1–AN14 of the analysis approved by the owner as
-  recommended on 2027-01-02; the details marked **(new)** below were settled while writing this
-  text and wait for the owner's approval).
+- **Status:** Accepted (owner, 2027-01-02; SCALETTA F2C.01a: choices AN1–AN14 of the analysis
+  approved as recommended, then this text with the seven details marked **(new)**, settled while
+  writing it).
 - **Date:** 2027-01-02
 - **Refines:** ADR-0022 §1 (pasted objects get new IDs), ADR-0026 V2, V3, V5 and W3 (writing over
   music, tie chains, free bars, bars added at the end) and R5 (what a split note keeps), ADR-0063
@@ -92,7 +92,8 @@ Other objects selected together with a passage do not count: CP3 alone says whic
 The music keeps its lengths and flows over the barlines of the destination:
 
 - a note crossing a barline becomes a tie chain (V3): the first part keeps the markings and the
-  offsets, the others are plain, slurs and ties leaving the note start from the last part (R5);
+  offsets, the others are plain; the note's own tie goes on from the last part, and a slur that
+  ended on it ends there (R5);
 - copied tie chains are not joined again, even where no barline cuts them any more (R5);
 - a whole-bar rest stays one where it fills a bar exactly; otherwise it becomes rests by the beats
   of the new bar (SI3);
