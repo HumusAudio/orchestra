@@ -42,6 +42,11 @@ midly.workspace = true
 name = "project"
 harness = false
 
+# Instruction-count benchmarks of the text of copied music (ADR-0070 CP11, SCALETTA F2C.01c).
+[[bench]]
+name = "music_text"
+harness = false
+
 # Instruction-count benchmarks of the MIDI export on the full preset (ADR-0032, SCALETTA F1.18).
 [[bench]]
 name = "midi"

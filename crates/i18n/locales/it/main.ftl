@@ -394,6 +394,14 @@ score-refused-paste-staves = Da qui in giù non ci sono abbastanza righi per que
 score-refused-paste-free = Le battute intere non si possono incollare sopra una battuta libera
 score-refused-inside = Qui c'è una nota o una pausa già iniziata
 score-refused-paste-place = Prima seleziona dove incollare
+# F2C.01c (ADR-0070 AP5, AP7): why there is no music to paste on the system's clipboard, or why it did
+# not take the music copied. Glossary: clipboard_music.
+score-refused-clipboard-empty = Niente da incollare
+score-refused-clipboard-other = Negli appunti c'è qualcos'altro, non musica di Orchestra
+score-refused-clipboard-version = Questa musica è stata copiata con un'altra versione di Orchestra
+score-refused-clipboard-unreadable = La musica negli appunti non si può leggere
+score-refused-clipboard-failed = Gli appunti non sono disponibili
+score-refused-copy-large = È troppa musica da copiare in una volta
 # F2.22e2 (ADR-0068 AA1–AA7): what a score without instruments shows over its page and N says there
 # (it names menu-add-instruments, the button beside it), then what the screen reader says after the
 # Instruments dialog: $count instruments added or removed. Glossary: instruments_dialog.

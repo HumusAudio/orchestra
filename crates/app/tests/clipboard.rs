@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Cut, copy, paste and repeat in the main window (SCALETTA F2C.01b, ADR-0070, precisions
-//! AO1–AO9): the keys, the states of the menu items, what is selected afterwards, what the screen
+//! AO1–AO9, and F2C.01c, AP1–AP9): the keys, the states of the menu items, what is selected afterwards, what the screen
 //! reader hears and what shows at the bottom of the score. Through real key presses, headless
 //! (CLAUDE.md §3), on the empty piano of `orchestra-test-scores`. The rules of what is copied and
 //! overwritten are the model's (`paste_tests`).
@@ -11,16 +11,20 @@
     reason = "test helpers: a failed unwrap or index fails the test"
 )]
 
+use std::cell::{Cell, RefCell};
 use std::num::NonZeroU64;
+use std::rc::Rc;
 
-use orchestra_app::{MainWindow, SceneContext, ScoreClick, ScoreHit};
+use orchestra_app::{MainWindow, NoMusic, SceneContext, ScoreClick, ScoreHit};
 use orchestra_core_model::{
     BarCell, Command, Document, DynamicLevel, DynamicMark, DynamicPlacement, EventBody,
     HairpinShape, MarkSpec, ScorePoint, Selected,
 };
 use orchestra_core_time::BarIndex;
 use orchestra_test_scores::empty_piano;
-use orchestra_ui::{DisplayList, Key, Modifiers, NamedKey, Rect, WindowApp};
+use orchestra_ui::{
+    ClipboardError, ClipboardSource, DisplayList, Key, Modifiers, NamedKey, Rect, WindowApp,
+};
 
 mod common;
 use common::{PRIMARY, press};
@@ -177,10 +181,10 @@ fn copy_and_paste_notes() {
     // AO1, AO2, AO3, AO6: nothing to copy at first; E F copied with the cursor on E (extended
     // backwards); pasted on the next bar, selected, said, in one undo step.
     let (mut window, mut list) = window(4);
-    assert_eq!(states(&window), [false; 4]);
+    assert_eq!(states(&window), [false, false, false, true]);
     type_keys(&mut window, &mut list, "ncdef");
     key(&mut window, &mut list, NamedKey::Escape, PLAIN);
-    assert_eq!(states(&window), [true, true, true, false]);
+    assert_eq!(states(&window), [true; 4]);
     key(&mut window, &mut list, NamedKey::ArrowLeft, SHIFT);
     let (before, steps) = (document(&window).clone(), undo_steps(&window));
     letter(&mut window, &mut list, 'c', PRIMARY);
@@ -229,7 +233,8 @@ fn a_refused_cut_deletes_nothing() {
     // CP1, CP9, AO8: C and E without D. What was copied before stays.
     let (mut window, mut list) = four_notes(4);
     letter(&mut window, &mut list, 'c', PRIMARY);
-    let kept = window.copied_music().cloned();
+    let kept = window.copied_music();
+    assert!(kept.is_ok());
     let voice = document(&window).tracks()[0].instrument().voices()[0].id();
     let (events, cell) = {
         let doc = document(&window);
@@ -260,7 +265,7 @@ fn a_refused_cut_deletes_nothing() {
         assert_eq!(toast(&window).as_deref(), Some(why));
     }
     assert!(document(&window).same_content(&before));
-    assert_eq!(window.copied_music().cloned(), kept);
+    assert_eq!(window.copied_music(), kept);
 }
 
 #[test]
@@ -269,7 +274,8 @@ fn r_repeats_the_selection() {
     // stays; R held down does not go on.
     let (mut window, mut list) = four_notes(2);
     letter(&mut window, &mut list, 'c', PRIMARY);
-    let kept = window.copied_music().cloned();
+    let kept = window.copied_music();
+    assert!(kept.is_ok());
     for _ in 0..3 {
         key(&mut window, &mut list, NamedKey::ArrowLeft, SHIFT);
     }
@@ -283,7 +289,7 @@ fn r_repeats_the_selection() {
     }
     assert_eq!(selected(&window), "CDEF");
     assert_eq!(reading(&window), "4 notes and rests pasted");
-    assert_eq!(window.copied_music().cloned(), kept);
+    assert_eq!(window.copied_music(), kept);
     let ids = window.actions().unwrap();
     let registry = window.ui().actions().unwrap();
     assert!(!registry.spec(ids.repeat_selection).unwrap().repeatable);
@@ -399,5 +405,108 @@ fn a_dialog_keeps_the_keys_from_the_score() {
         letter(&mut window, &mut list, c, PRIMARY);
     }
     assert!(document(&window).same_content(&before));
-    assert!(window.copied_music().is_none());
+    assert_eq!(window.copied_music(), Err(NoMusic::Empty));
+}
+
+/// A clipboard shared by two windows, as the system's is; `broken`, it answers nothing.
+#[derive(Debug, Clone, Default)]
+struct Shared {
+    /// What it holds.
+    text: Rc<RefCell<Option<String>>>,
+    /// Whether it fails.
+    broken: Rc<Cell<bool>>,
+}
+
+impl Shared {
+    /// The failure, while broken.
+    fn answer(&self) -> Result<(), ClipboardError> {
+        if self.broken.get() {
+            return Err(ClipboardError::Failed {
+                detail: "broken".to_owned(),
+            });
+        }
+        Ok(())
+    }
+}
+
+impl ClipboardSource for Shared {
+    fn read_text(&mut self) -> Result<Option<String>, ClipboardError> {
+        self.answer()?;
+        Ok(self.text.borrow().clone())
+    }
+
+    fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
+        self.answer()?;
+        *self.text.borrow_mut() = Some(text.to_owned());
+        Ok(())
+    }
+}
+
+#[test]
+fn music_goes_from_a_window_to_another() {
+    // CP11, AP1: two windows with the system's clipboard.
+    let clipboard = Shared::default();
+    let (mut first, mut list) = four_notes(4);
+    first.attach_clipboard(Box::new(clipboard.clone()));
+    letter(&mut first, &mut list, 'x', PRIMARY);
+    let (mut second, mut other) = window(2);
+    second.attach_clipboard(Box::new(clipboard));
+    drop(first);
+    select_bar(&mut second, &mut other, 1);
+    letter(&mut second, &mut other, 'v', PRIMARY);
+    assert_eq!(shown(&second, 0, 1), "Frr");
+    assert_eq!(reading(&second), "1 note or rest pasted");
+}
+
+#[test]
+fn why_there_is_nothing_to_paste() {
+    // AP7: each reason has its sentence, said and shown; nothing changes.
+    let clipboard = Shared::default();
+    let (mut window, mut list) = four_notes(2);
+    window.attach_clipboard(Box::new(clipboard.clone()));
+    let before = document(&window).clone();
+    let good = {
+        letter(&mut window, &mut list, 'c', PRIMARY);
+        clipboard.text.borrow().clone().unwrap()
+    };
+    // The note said to belong to a tuplet that is not there: read, then refused by the model.
+    let broken = good.replace("\"value\"", "\"tuplet\":7,\"value\"");
+    assert_ne!(broken, good);
+    let other = "The clipboard holds something else, not music from Orchestra";
+    let version = "This music was copied with another version of Orchestra";
+    let unreadable = "The music on the clipboard cannot be read";
+    for (text, why) in [
+        (None, "Nothing to paste"),
+        (Some(String::new()), "Nothing to paste"),
+        (Some("Violin".to_owned()), other),
+        (Some("{\"orchestra_music\":2}".to_owned()), version),
+        (Some("{\"orchestra_music\":1}".to_owned()), unreadable),
+        (Some(broken), unreadable),
+    ] {
+        *clipboard.text.borrow_mut() = text;
+        letter(&mut window, &mut list, 'v', PRIMARY);
+        assert_eq!(toast(&window).as_deref(), Some(why));
+        assert!(document(&window).same_content(&before));
+    }
+}
+
+#[test]
+fn a_clipboard_that_fails_loses_no_music() {
+    // CP9, AP8: Cut deletes nothing, Copy and Paste say why.
+    let clipboard = Shared::default();
+    clipboard.broken.set(true);
+    let (mut window, mut list) = four_notes(2);
+    window.attach_clipboard(Box::new(clipboard));
+    let before = document(&window).clone();
+    for c in ['x', 'c', 'v'] {
+        letter(&mut window, &mut list, c, PRIMARY);
+        assert_eq!(
+            toast(&window).as_deref(),
+            Some("The clipboard is not available")
+        );
+        assert!(document(&window).same_content(&before));
+    }
+    // R does not need it (AP9).
+    type_keys(&mut window, &mut list, "r");
+    assert_eq!(shown(&window, 0, 1), "Frr");
 }

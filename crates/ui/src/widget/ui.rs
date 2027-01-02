@@ -253,6 +253,8 @@ pub struct Ui<M> {
     /// The clipboard widgets copy to and paste from (ADR-0047 TF12): one in memory until the
     /// application hands in the system's ([`Ui::set_clipboard`]).
     clipboard: Box<dyn ClipboardSource>,
+    /// Which texts the fields do not paste ([`Ui::set_not_words`]).
+    not_words: fn(&str) -> bool,
     /// The pending wake-ups, one at most per widget, in no order. By ID, not by slot: a slot
     /// freed and reused must not inherit a wake-up. A handful at most (a blinking caret), so a
     /// linear scan beats any ordered structure.
@@ -431,6 +433,7 @@ impl<M: 'static> Ui<M> {
             access_sent: false,
             now: Instant::now(),
             clipboard: Box::new(MemoryClipboard::default()),
+            not_words: |_| false,
             wakeups: Vec::new(),
             due: Vec::new(),
             ime_resets: 0,
@@ -484,6 +487,13 @@ impl<M: 'static> Ui<M> {
     /// interface has one in memory ([`MemoryClipboard`]), which works inside the program only.
     pub fn set_clipboard(&mut self, clipboard: Box<dyn ClipboardSource>) {
         self.clipboard = clipboard;
+    }
+
+    /// Tells the fields which texts are not words (F2C.01c, ADR-0070 precision AP6): an application that
+    /// puts its own data on the clipboard as text gives the test that recognises it, and a field then
+    /// pastes nothing instead of a page of code. At first every text is words.
+    pub const fn set_not_words(&mut self, not_words: fn(&str) -> bool) {
+        self.not_words = not_words;
     }
 
     /// The interface's clipboard: for an application's own Copy and Paste commands, and for
@@ -1703,6 +1713,7 @@ impl<M: 'static> Ui<M> {
             now: self.now,
             wakeup: WakeRequest::Keep,
             clipboard: self.clipboard.as_mut(),
+            not_words: self.not_words,
             ime_reset: false,
             window: None,
             close_dialog: false,

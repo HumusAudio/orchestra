@@ -394,6 +394,14 @@ score-refused-paste-staves = Il n'y a pas assez de portées à partir d'ici pour
 score-refused-paste-free = Des mesures entières ne peuvent pas être collées sur une mesure libre
 score-refused-inside = Une note ou un silence est déjà en cours ici
 score-refused-paste-place = Sélectionnez d'abord où coller
+# F2C.01c (ADR-0070 AP5, AP7): why there is no music to paste on the system's clipboard, or why it did
+# not take the music copied. Glossary: clipboard_music.
+score-refused-clipboard-empty = Rien à coller
+score-refused-clipboard-other = Le presse-papiers contient autre chose que de la musique d'Orchestra
+score-refused-clipboard-version = Cette musique a été copiée avec une autre version d'Orchestra
+score-refused-clipboard-unreadable = La musique du presse-papiers est illisible
+score-refused-clipboard-failed = Le presse-papiers n'est pas disponible
+score-refused-copy-large = Il y a trop de musique à copier en une seule fois
 # F2.22e2 (ADR-0068 AA1–AA7): what a score without instruments shows over its page and N says there
 # (it names menu-add-instruments, the button beside it), then what the screen reader says after the
 # Instruments dialog: $count instruments added or removed. Glossary: instruments_dialog.

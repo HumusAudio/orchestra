@@ -47,7 +47,14 @@ recommended, with a precision of ADR-0070 CP2: out of note input a paste starts 
 selection. Cut, Copy and Paste work in the score, R (*Repeat selection*) writes the selection again after itself
 (`app/src/window/clipboard.rs`); the music stays in the window's memory, also across projects. Both guides have the
 section *Copying and pasting*. Found while writing: behind a dialog, with the focus on a button, Ctrl+Z reached
-the score; it no longer does. **Next:** F2C.01c, the system's clipboard (music between two windows).
+the score; it no longer does. Merged (PR #208), `main` green on the three platforms.
+
+**F2C.01c written (2027-01-02, `feature/f2c-01c`):** the system's clipboard. The owner approved AP1–AP10 of the
+analysis as recommended (precisions of ADR-0070 CP11; AP2 changes AO2: Paste is enabled whenever there is a staff).
+Copied music is one line of JSON with a version of its own (`io/src/music_text.rs`), on the clipboard only, so it
+goes between windows and projects; text fields do not paste it. Tried by hand by the owner between two windows on
+Linux (2027-01-02), all well; on Windows it is to be tried with the checks of M2B. **Next:** F2C.02, articulations,
+ornaments and fermatas.
 
 ### Phase 2A summary
 

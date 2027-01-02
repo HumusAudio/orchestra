@@ -1290,6 +1290,19 @@ note = "What the screen reader says after Cut, Copy, Paste and Repeat selection,
 review = false
 
 [[term]]
+id = "clipboard_music"
+category = "general"
+en-US = "clipboard"
+en-GB = "clipboard"
+it = "appunti"
+fr = "presse-papiers"
+de = "Zwischenablage"
+es = "portapapeles"
+sources = ["musescore-ui"]
+note = "Why there is no music to paste, or why it was not copied (score-refused-clipboard-*, score-refused-copy-large; F2C.01c, ADR-0070 AP5, AP7). MuseScore Studio's 'Copy/paste: swap with clipboard' has the word in every language: it 'appunti' (plural), fr 'presse-papiers' (its catalogue also has 'presse-papier'; the dictionaries' invariable form is kept), de 'Zwischenablage', es 'portapapeles'. 'Nothing to paste' after its 'Nichts zum Einfügen' and 'Nada para pegar'. Research 2027-01-02 on the shipped catalogues (share/locale, branch main)."
+review = false
+
+[[term]]
 id = "select_all"
 category = "general"
 en-US = "Select all"

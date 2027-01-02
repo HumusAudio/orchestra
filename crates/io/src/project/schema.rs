@@ -85,7 +85,7 @@ use super::codec::{
 };
 
 /// Whether a vector is empty (serde helper for omitted lists).
-fn is_empty<T>(v: &[T]) -> bool {
+pub(crate) fn is_empty<T>(v: &[T]) -> bool {
     v.is_empty()
 }
 
@@ -94,7 +94,7 @@ fn is_empty<T>(v: &[T]) -> bool {
     clippy::trivially_copy_pass_by_ref,
     reason = "serde's skip_serializing_if passes a reference"
 )]
-const fn is_false(b: &bool) -> bool {
+pub(crate) const fn is_false(b: &bool) -> bool {
     !*b
 }
 

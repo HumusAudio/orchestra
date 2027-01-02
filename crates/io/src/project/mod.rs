@@ -31,11 +31,11 @@
 //! The bytes are written to a temporary file in the target's directory, synced, then renamed over
 //! the target (ADR-0029 S13): a failed save leaves the previous file intact.
 
-mod codec;
-mod convert;
+pub(crate) mod codec;
+pub(crate) mod convert;
 mod header;
 mod migrate;
-mod schema;
+pub(crate) mod schema;
 mod writer;
 
 use std::fmt;

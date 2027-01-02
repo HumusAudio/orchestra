@@ -780,6 +780,19 @@ fn an_empty_clipboard_pastes_nothing() {
 }
 
 #[test]
+fn what_is_not_words_is_not_pasted() {
+    let mut bench = Bench::new("Violin");
+    bench.ui.set_not_words(|text| text.starts_with('{'));
+    bench.tab();
+    let _ = bench.messages();
+    for (text, after) in [("{\"music\":1}", "Violin"), ("Cello", "Cello")] {
+        bench.ui.clipboard().write_text(text).unwrap();
+        bench.press(Key::Character("v".to_owned()), ctrl());
+        assert_eq!(bench.field().text(), after);
+    }
+}
+
+#[test]
 fn a_clipboard_that_fails_loses_no_text() {
     let mut bench = Bench::new("Violin");
     bench.ui.set_clipboard(Box::new(Broken));

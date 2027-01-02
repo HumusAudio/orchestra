@@ -857,8 +857,8 @@ impl<M> TextField<M> {
     /// - **Cut** copies and then deletes the selection (one undo step). If the clipboard could
     ///   not be written the selection is **not** deleted: the text would be lost.
     /// - **Paste** replaces the selection with the clipboard's text, cleaned to one line (one
-    ///   undo step, [`TextEditor::paste`]). An empty clipboard, or one holding no text, pastes
-    ///   nothing.
+    ///   undo step, [`TextEditor::paste`]). An empty clipboard, or one holding no words (an image,
+    ///   the application's own data: [`EventCx::clipboard_words`]), pastes nothing.
     ///
     /// A clipboard that fails is ignored: nothing is shown to the user for now (precision of
     /// ADR-0047, F2.10c1).
@@ -880,10 +880,9 @@ impl<M> TextField<M> {
                     EditResponse::Unchanged
                 }
             }
-            EditAction::Paste => match cx.clipboard().read_text() {
-                Ok(Some(text)) => self.editor.paste(&text),
-                Ok(None) | Err(_) => EditResponse::Unchanged,
-            },
+            EditAction::Paste => cx
+                .clipboard_words()
+                .map_or(EditResponse::Unchanged, |text| self.editor.paste(&text)),
             // Every other action was carried out by the editor itself.
             _ => EditResponse::Unchanged,
         }

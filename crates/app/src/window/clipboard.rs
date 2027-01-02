@@ -1,26 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! # Cut, copy, paste and repeat in the score (F2C.01b, ADR-0070)
+//! # Cut, copy, paste and repeat in the score (F2C.01b, F2C.01c, ADR-0070)
 //!
 //! The window's side of copying music. What is copied, what a paste overwrites and where the pasted
 //! music ends are the model's ([`Fragment`], [`Command::Paste`], [`PastePlace`]); this module turns
-//! the four commands into those calls, keeps what was copied, and tells the user what happened.
+//! the four commands into those calls, puts the music on the clipboard and takes it from there, and tells
+//! the user what happened.
 //!
 //! # The commands
 //! | Command | Key | What it does |
 //! |---|---|---|
 //! | *Cut* | Primary+X | copies, then does what Delete does to the same music (CP9) |
-//! | *Copy* | Primary+C | keeps a [`Fragment`] of the selection; the document does not change |
+//! | *Copy* | Primary+C | puts the selection's music on the clipboard; the document does not change |
 //! | *Paste* | Primary+V | at the note-input caret, or at the start of the selection (AO1) |
 //! | *Repeat selection* | R | the selection pasted right after itself (AO4) |
 //!
 //! Cut, Copy and Paste are also the commands of the text fields: while a field has the focus they are
-//! its own (ADR-0048 AM13), and its text and the copied music do not mix.
+//! its own (ADR-0048 AM13). The clipboard is the same one, but a field does not paste music
+//! ([`Ui::set_not_words`](orchestra_ui::Ui::set_not_words), AP6) and the score does not paste words.
 //!
 //! # Where the music is kept
-//! In the window, in memory, until F2C.01c brings the system's clipboard. A fragment names no object of
-//! the document it came from, so it stays good after any edit and in another project opened in the
-//! same window (AO9).
+//! On the system's clipboard **only** (CP11, AP1), as the text of [`orchestra_io::music_text`]: another
+//! window of Orchestra pastes it, and there is no second copy here that could disagree with it. Without
+//! a system clipboard the interface's own, in memory, takes its place. A fragment names no object of the
+//! document it came from, so it can be pasted after any edit and in any project.
+//!
+//! The clipboard is read only when the user pastes: reading can wait for the program that owns it. So
+//! *Paste* is enabled whenever there is a staff, and says why when there is nothing to paste (AP2).
 //!
 //! # What the user is told (AO6–AO8)
 //! The screen reader says what was copied, cut or pasted, with its size. On the screen that is seen,
@@ -28,22 +34,54 @@
 //! how many signs a paste left out.
 //!
 //! # Cost
-//! Copying is O(events and signs of the selection). Pasting is one command and the view's incremental
-//! re-layout, measured by the benchmarks `paste_step` and `repeat_selection_step` (`notation_view`).
+//! Copying and reading back are O(events and signs of the selection) (benchmarks `music_to_text` and
+//! `music_from_text` of `orchestra-io`). Pasting is one command and the view's incremental re-layout,
+//! measured by the benchmarks `paste_step` and `repeat_selection_step` (`notation_view`).
 
 use std::sync::Arc;
 
 use orchestra_core_model::{Command, Document, Fragment, PastePlace, Selected, Selection};
-use orchestra_ui::DisplayList;
+use orchestra_io::music_text::{self, MusicTextError};
+use orchestra_ui::{ClipboardError, DisplayList};
 
 use super::MainWindow;
 use crate::notation::reading::{self, CopyNews};
 
+/// Why there is no music to paste (ADR-0070 precision AP7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoMusic {
+    /// The clipboard is empty, or holds no text (an image).
+    Empty,
+    /// It holds a text that is not music this program reads.
+    Text(MusicTextError),
+    /// It could not be asked.
+    Clipboard(ClipboardError),
+}
+
+/// Why music was not copied, apart from the model's refusals.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum NotCopied {
+    /// It has no text: it would be too large.
+    Text(MusicTextError),
+    /// The clipboard did not take it.
+    Clipboard(ClipboardError),
+}
+
 impl MainWindow {
-    /// The music copied last, if any (ADR-0070 CP10).
-    #[must_use]
-    pub fn copied_music(&self) -> Option<&Fragment> {
-        self.copied.as_deref()
+    /// The music on the clipboard.
+    ///
+    /// # Errors
+    /// Why there is none to paste.
+    ///
+    /// # Complexity
+    /// O(text), plus the wait for the program that owns the clipboard.
+    pub fn copied_music(&mut self) -> Result<Fragment, NoMusic> {
+        match self.ui.clipboard().read_text() {
+            Ok(None) => Err(NoMusic::Empty),
+            Ok(Some(text)) if text.is_empty() => Err(NoMusic::Empty),
+            Ok(Some(text)) => music_text::from_text(&text).map_err(NoMusic::Text),
+            Err(error) => Err(NoMusic::Clipboard(error)),
+        }
     }
 
     /// The window's document, if a project is open. O(1).
@@ -65,14 +103,19 @@ impl MainWindow {
         }
     }
 
-    /// Keeps the selection as the copied music and answers it. What was copied before stays when this
-    /// is refused.
-    fn keep_copy(&mut self) -> Option<Arc<Fragment>> {
-        let fragment = Arc::new(self.fragment_of_selection()?);
-        self.copied = Some(Arc::clone(&fragment));
-        // *Paste* may have been waiting for something to paste.
-        self.sync_edit_actions();
-        Some(fragment)
+    /// Puts the selection's music on the clipboard and answers it. Refused, or if the clipboard does not
+    /// take it, the user is told, the answer is `None` and what was there stays.
+    fn keep_copy(&mut self) -> Option<Fragment> {
+        let fragment = self.fragment_of_selection()?;
+        let failure = match music_text::to_text(&fragment) {
+            Ok(text) => match self.ui.clipboard().write_text(&text) {
+                Ok(()) => return Some(fragment),
+                Err(error) => NotCopied::Clipboard(error),
+            },
+            Err(error) => NotCopied::Text(error),
+        };
+        self.say_and_show(|localizer| reading::not_copied(&failure, localizer));
+        None
     }
 
     /// *Copy*.
@@ -107,9 +150,9 @@ impl MainWindow {
 
     /// *Paste* (CP2, AO1): at the caret in note input, in the voice chosen even if the staff does not
     /// have it yet; otherwise at the start of the selection. With neither, the user is told to select
-    /// a place first.
+    /// a place first, and the clipboard is not asked; then, if it has no music, why.
     pub(super) fn paste_music(&mut self, list: &mut DisplayList) {
-        let (Some(fragment), Some(document)) = (self.copied.clone(), self.score()) else {
+        let Some(document) = self.score() else {
             return;
         };
         let place = match self.caret.as_ref() {
@@ -121,14 +164,18 @@ impl MainWindow {
             }
             None => PastePlace::at_selection(document, &self.selection),
         };
-        match place {
-            Some(at) => self.paste_at(at, &fragment, list),
-            None => self.say_and_show(reading::no_place_to_paste),
+        let Some(at) = place else {
+            self.say_and_show(reading::no_place_to_paste);
+            return;
+        };
+        match self.copied_music() {
+            Ok(fragment) => self.paste_at(at, &Arc::new(fragment), list),
+            Err(reason) => self.say_and_show(|localizer| reading::no_music(&reason, localizer)),
         }
     }
 
     /// *Repeat selection* (CP10, AO4): the selection copied and pasted right after itself, without
-    /// touching what *Copy* kept. The copy becomes the selection, so the command can be given again.
+    /// touching the clipboard (AP9). The copy becomes the selection, so the command can be given again.
     pub(super) fn repeat_selection(&mut self, list: &mut DisplayList) {
         let Some(fragment) = self.fragment_of_selection() else {
             return;

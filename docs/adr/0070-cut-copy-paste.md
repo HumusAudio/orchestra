@@ -2,7 +2,8 @@
 
 - **Status:** Accepted (owner, 2027-01-02; SCALETTA F2C.01a: choices AN1–AN14 of the analysis
   approved as recommended, then this text with the seven details marked **(new)**, settled while
-  writing it). Precision of CP2 approved on the same day (F2C.01b, AO1).
+  writing it). Precision of CP2 approved on the same day (F2C.01b, AO1);
+  precisions of CP11 on the same day too (F2C.01c, AP1–AP10).
 - **Date:** 2027-01-02
 - **Refines:** ADR-0022 §1 (pasted objects get new IDs), ADR-0026 V2, V3, V5 and W3 (writing over
   music, tie chains, free bars, bars added at the end) and R5 (what a split note keeps), ADR-0063
@@ -154,8 +155,6 @@ passage never deletes other objects selected with it, which were not copied **(n
 
 ### CP11 — The clipboard (AN13)
 
-Written in F2C.01c; until then the fragment stays in the window's memory.
-
 - The system's clipboard carries the fragment as **JSON text**, through the text-only
   `ClipboardSource` of TF12, so copying works between windows and projects. The text begins with a
   format name and its own **version number**, independent of the project file's.
@@ -165,6 +164,29 @@ Written in F2C.01c; until then the fragment stays in the window's memory.
   refused with a message saying so.
 - It holds the music only: no title, no instrument or file name.
 - Text that is not a fragment pastes nothing, and the reason is said.
+
+**Precisions (F2C.01c, AP1–AP10):**
+
+- **AP1, one place.** The music is on the clipboard **only**: the window keeps no copy of its own, which
+  could disagree. Without a system clipboard the interface's in-memory one (TF12) takes its place.
+- **AP2, when Paste is enabled.** Whenever the score has a staff. Knowing whether there is music would mean
+  reading the clipboard again and again, and a read can wait for another program; it is read only when the user
+  pastes, and a message says why nothing is pasted.
+- **AP3, the text.** One line, `{"orchestra_music":1,…`, written by `orchestra_io::music_text`: records of its
+  own, where a part is named by its place (`[staff, rank, event, note]`, from 0), and the project file's spelling
+  of the simple values.
+- **AP4, the version.** Any other version is refused, older or newer. A sample text in the repository fails the
+  tests if the format changes and its number does not.
+- **AP5, the size.** At most 64 MiB, both ways.
+- **AP6, text fields.** A field pastes nothing when the clipboard holds music: the application gives the
+  interface the test (`Ui::set_not_words`), so `orchestra-ui` knows nothing of music.
+- **AP7, the reasons**, each with its sentence: nothing there; something else; another version; unreadable or too
+  large; the clipboard does not answer. And one for a copy over the limit.
+- **AP8.** A Cut that the clipboard does not take deletes nothing (CP9), and says so.
+- **AP9.** *Repeat selection* does not touch the clipboard (CP10).
+- **AP10, cost.** Benchmarks `music_to_text` and `music_from_text` (`orchestra-io`).
+- **Recorded limit.** On Linux what was copied is lost when Orchestra closes, unless a clipboard manager keeps it
+  (TF12).
 
 ### CP12 — Cost and tests
 

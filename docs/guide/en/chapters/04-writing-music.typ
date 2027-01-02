@@ -209,8 +209,12 @@ To repeat what you have just written, select it and press *R*, or *Edit → Repe
 right after it and is selected, so pressing *R* again adds another. What you copied with *Ctrl+C* is not
 touched.
 
-What you copied stays ready until you copy something else, also when you open another project in the same window. It
-cannot be pasted in another window of Orchestra yet. Each of these commands is a single *Ctrl+Z*. With a screen
+What you copied is on your system's clipboard, until you copy something else: you can paste it in another project,
+and in another window of Orchestra. Both windows must be of the same version of Orchestra, or a message says that
+the music was copied with another one. Anything else on the clipboard, such as words copied from a web page, is
+not pasted in the score, and music is not pasted in text boxes. In other programs the music appears as a line of
+code. On Linux, what you copied may be lost when you close Orchestra, unless your desktop keeps the clipboard's
+history. Each of these commands is a single *Ctrl+Z*. With a screen
 reader you hear what was copied or pasted: "2 measures copied", "4 notes and rests pasted".
 
 == Writing in several voices

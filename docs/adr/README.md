@@ -77,4 +77,4 @@ New ADRs: `docs/adr/NNNN-short-title.md`, next free number, same structure.
 | [0067](0067-engraving-choices-stems.md) | Engraving choices in the document: stem directions, file version 6 | Accepted |
 | [0068](0068-instruments.md) | Instruments: their kind, adding and removing them, file version 7 | Accepted (precisions: F2.22e2; the names on the score, F2.22e3) |
 | [0069](0069-parallel-benchmarks.md) | The benchmark gate in parallel shards, and no second measurement of the same code (refines ADR-0017 §1, §7) | Accepted |
-| [0070](0070-cut-copy-paste.md) | Cut, copy and paste in the score: a fragment of music, pasted over what is there | Accepted (precision: a paste starts at the start of the selection, F2C.01b) |
+| [0070](0070-cut-copy-paste.md) | Cut, copy and paste in the score: a fragment of music, pasted over what is there | Accepted (precisions: a paste starts at the start of the selection, F2C.01b; the clipboard, F2C.01c) |

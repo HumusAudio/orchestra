@@ -120,4 +120,5 @@ pub use settings::convert::{
 };
 pub use settings::{SettingsStore, WRITE_DELAY};
 pub use template::Template;
+pub use window::clipboard::NoMusic;
 pub use window::{MainWindow, WindowMessage, WindowTexts};
