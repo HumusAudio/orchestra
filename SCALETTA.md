@@ -1,6 +1,6 @@
 # Scaletta di lavoro — Orchestra
 
-> **Stato di questo documento: v1.97, approvata dal proprietario il 2027-01-02.**
+> **Stato di questo documento: v1.98, approvata dal proprietario il 2027-01-02.**
 > L'impianto è approvato; le voci marcate **❓ Decisione** restano domande aperte che Claude non
 > risolve da solo, e ogni passo si avvia solo con il protocollo di §0.2.
 
@@ -1793,7 +1793,7 @@ ascolterà sarà completa (scelta AL1 del proprietario, 2027-01-01). Ogni passo 
 |---|---|---|---|
 | F2C.01a | **Taglia, copia e incolla, il modello**: ADR-0070, frammento di musica e comando che lo incolla, test di proprietà (AN1–AN12) | ✅ | 1 |
 | F2C.01b | **Taglia, copia e incolla, la finestra**: menu, tasti, R per ripetere (AN14), messaggi in 6 lingue, lettore di schermo, benchmark, guide | ✅ | 1 |
-| F2C.01c | **Appunti di sistema**: copiare tra finestre e progetti, testo JSON con versione (AN13) | ⬜ | 1 |
+| F2C.01c | **Appunti di sistema**: copiare tra finestre e progetti, testo JSON con versione (AN13) | ✅ | 1 |
 | F2C.02 | **Articolazioni, ornamenti e corone** | ⬜ | 1 |
 | F2C.03 | **Cambi di chiave** | ⬜ | 1 |
 | F2C.04 | **Indicazioni di tempo**: metronomo, parole, *rall.* e *accel.* | ⬜ | 1–2 |
@@ -2196,3 +2196,4 @@ raccomandato.
 | 2027-01-02 | 1.95 | F2C.01 diviso in F2C.01a (modello), F2C.01b (finestra) e F2C.01c (appunti di sistema); AN1–AN14 come raccomandate; stima da 2 a 3 sessioni | proprietario |
 | 2027-01-02 | 1.96 | F2C.01a ✅ (PR #207): ADR-0070 accettato con i sette dettagli; CP5 corretto secondo ADR-0026 R5 (una legatura di portamento che finiva su una nota divisa arriva all'ultima parte); le legature tra due righi di uno strumento si perdono se i righi si incollano su due strumenti diversi; prossimo passo F2C.01b | proprietario |
 | 2027-01-02 | 1.97 | F2C.01b ✅ (PR #208): AO1–AO9 come raccomandate; precisazione di CP2 nell'ADR-0070 (fuori dall'inserimento note si incolla dall'inizio della selezione); corretto un difetto: con una finestra di dialogo aperta e un pulsante attivo, Ctrl+Z agiva sulla partitura; prossimo passo F2C.01c | proprietario |
+| 2027-01-02 | 1.98 | F2C.01c ✅ (PR #209): AP1–AP10 come raccomandate, precisazioni di CP11 nell'ADR-0070; AP2 sostituisce AO2 (Incolla attivo ogni volta che c'è un rigo); prova a mano degli appunti di sistema fatta dal proprietario su Linux, tutto bene; su Windows con le prove di M2B; prossimo passo F2C.02 | proprietario |
